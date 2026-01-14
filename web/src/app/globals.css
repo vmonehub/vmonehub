@@ -1,0 +1,97 @@
+@import "tailwindcss";
+
+:root {
+  /* Common */
+  --foreground: #1e293b; /* Slate 800 */
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+
+  /* Helper Colors */
+  --color-success: #10b981;
+  --color-warning: #f59e0b;
+  --color-danger: #ef4444;
+
+  /* --- Theme: Fresh Mint (Customer Portal) --- */
+  --fresh-bg: #f0fdf4; /* emerald-50 */
+  --fresh-primary: #059669; /* emerald-600 */
+  --fresh-primary-hover: #047857; /* emerald-700 */
+  --fresh-accent: #34d399; /* emerald-400 */
+  --fresh-glass-bg: rgba(255, 255, 255, 0.7);
+  --fresh-glass-border: rgba(255, 255, 255, 0.5);
+
+  /* --- Theme: Deep Cosmos (Admin Portal) --- */
+  --cosmos-bg: #0f172a; /* slate-900 */
+  --cosmos-bg-gradient: linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%);
+  --cosmos-text: #f8fafc; /* slate-50 */
+  --cosmos-primary: #6366f1; /* indigo-500 */
+  --cosmos-primary-hover: #4f46e5; /* indigo-600 */
+  --cosmos-accent: #818cf8; /* indigo-400 */
+  --cosmos-glass-bg: rgba(30, 41, 59, 0.7); /* slate-800 / 0.7 */
+  --cosmos-glass-border: rgba(99, 102, 241, 0.2);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  font-family: var(--font-sans), Arial, sans-serif;
+  @apply antialiased text-slate-800;
+}
+
+/* Utilities */
+.glass-panel {
+  @apply backdrop-blur-md border border-white/20 shadow-xl;
+}
+
+.glass-card-fresh {
+  background: var(--fresh-glass-bg);
+  border: 1px solid var(--fresh-glass-border);
+  @apply backdrop-blur-lg rounded-xl shadow-sm transition-all duration-300 hover:shadow-md;
+}
+
+.glass-card-cosmos {
+  background: var(--cosmos-glass-bg);
+  border: 1px solid var(--cosmos-glass-border);
+  @apply backdrop-blur-lg rounded-xl shadow-lg text-white;
+}
+
+.btn-primary-fresh {
+  background-color: var(--fresh-primary);
+  color: white;
+  @apply px-4 py-2 rounded-lg font-medium transition-colors hover:bg-emerald-700 shadow-lg shadow-emerald-200;
+}
+
+.btn-primary-cosmos {
+  background-color: var(--cosmos-primary);
+  color: white;
+  @apply px-4 py-2 rounded-lg font-medium transition-colors hover:bg-indigo-600 shadow-lg shadow-indigo-900/50;
+}
+
+.input-fresh {
+  @apply w-full px-4 py-2 rounded-lg border border-gray-200 bg-white/80 focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none transition-all;
+}
+
+.input-cosmos {
+  @apply w-full px-4 py-2 rounded-lg border border-slate-700 bg-slate-800/50 text-white focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all;
+}
+
+.text-gradient-fresh {
+  @apply bg-clip-text text-transparent bg-gradient-to-r from-emerald-600 to-teal-500;
+}
+
+.text-gradient-cosmos {
+  @apply bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-indigo-400;
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.5s ease-out forwards;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
