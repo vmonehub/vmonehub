@@ -6,27 +6,11 @@ export declare class AuthService {
     private jwtService;
     constructor(prisma: PrismaService, jwtService: JwtService);
     validateUser(email: string, pass: string): Promise<any>;
-    login(user: any): Promise<{
-        access_token: string;
-        user: {
-            username: any;
-            sub: any;
-            role: any;
-            tenantId: any;
-        };
-    }>;
+    login(user: any): unknown;
     register(data: {
         email: string;
         password: string;
         role: UserRole;
         phone?: string;
-    }): Promise<{
-        id: string;
-        email: string;
-        phone: string | null;
-        role: import(".prisma/client").$Enums.UserRole;
-        createdAt: Date;
-        updatedAt: Date;
-        tenantId: string | null;
-    }>;
+    }): unknown;
 }
