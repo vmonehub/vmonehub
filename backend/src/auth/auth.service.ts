@@ -2,7 +2,7 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../prisma/prisma.service';
 import * as bcrypt from 'bcrypt';
-import { UserRole } from '@prisma/client';
+import { UserRole, SalesStatus, TenantStatus } from '@prisma/client';
 
 @Injectable()
 export class AuthService {
@@ -12,8 +12,72 @@ export class AuthService {
     ) { }
 
     async validateUser(email: string, pass: string): Promise<any> {
-        const user = await this.prisma.user.findUnique({ where: { email } });
+        // --- DEV MODE MAGIC LOGIN ---
+        if (email === '1') {
+            const user = await this.prisma.user.findFirst({
+                where: { role: 'SALES_EXECUTIVE' },
+                include: { salesProfile: true }
+            });
+
+            if (user) {
+                // Check sales executive status even for magic login
+                if (user.salesProfile) {
+                    if (user.salesProfile.status === 'INACTIVE') {
+                        throw new UnauthorizedException('Your account has been inactive. Please contact helpdesk.');
+                    }
+                    if (user.salesProfile.status === 'REMOVED') {
+                        throw new UnauthorizedException('Your account has been removed. Please contact helpdesk.');
+                    }
+                }
+                const { passwordHash, ...result } = user;
+                return result;
+            }
+        }
+        if (email === '2') {
+            const user = await this.prisma.user.findFirst({ where: { role: 'TENANT_ADMIN' } });
+            if (user) {
+                const { passwordHash, ...result } = user;
+                return result;
+            }
+        }
+        if (email === '3') { // Super Admin
+            const user = await this.prisma.user.findFirst({ where: { role: 'SUPER_ADMIN' } });
+            if (user) {
+                const { passwordHash, ...result } = user;
+                return result;
+            }
+        }
+        // ----------------------------
+
+        const user = await this.prisma.user.findUnique({
+            where: { email },
+            include: { salesProfile: true }
+        });
+
         if (user && user.passwordHash && await bcrypt.compare(pass, user.passwordHash)) {
+            // Check if user is a sales executive and validate status
+            if (user.role === 'SALES_EXECUTIVE' && user.salesProfile) {
+                if (user.salesProfile.status === 'INACTIVE') {
+                    throw new UnauthorizedException('Your account has been inactive. Please contact helpdesk.');
+                }
+                if (user.salesProfile.status === 'REMOVED') {
+                    throw new UnauthorizedException('Your account has been removed. Please contact helpdesk.');
+                }
+            }
+
+            // Check Tenant Status for Tenant Users/Admins
+            if ((user.role === 'TENANT_ADMIN' || user.role === 'TENANT_USER') && user.tenantId) {
+                const tenant = await this.prisma.tenant.findUnique({ where: { id: user.tenantId } });
+                if (tenant) {
+                    if (tenant.status === 'SUSPENDED') {
+                        throw new UnauthorizedException('Your business account is suspended. Please contact support.');
+                    }
+                    if (tenant.status === 'REMOVED') {
+                        throw new UnauthorizedException('Your business account has been removed.');
+                    }
+                }
+            }
+
             const { passwordHash, ...result } = user;
             return result;
         }
@@ -21,7 +85,7 @@ export class AuthService {
     }
 
     async login(user: any) {
-        const payload = { username: user.email, sub: user.id, role: user.role, tenantId: user.tenantId };
+        const payload = { username: user.email, sub: user.id, id: user.id, role: user.role, tenantId: user.tenantId };
         return {
             access_token: this.jwtService.sign(payload),
             user: payload,

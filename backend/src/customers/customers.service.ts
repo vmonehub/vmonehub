@@ -14,6 +14,17 @@ export class CustomersService {
         });
     }
 
+    async createBulk(customers: any[], tenantId: string) {
+        const data = customers.map(c => ({
+            ...c,
+            tenantId,
+        }));
+
+        return this.prisma.customer.createMany({
+            data,
+        });
+    }
+
     async findAll(tenantId: string) {
         return this.prisma.customer.findMany({
             where: { tenantId },
@@ -30,6 +41,15 @@ export class CustomersService {
 
         return this.prisma.customer.delete({
             where: { id },
+        });
+    }
+
+    async deleteBulk(ids: string[], tenantId: string) {
+        return this.prisma.customer.deleteMany({
+            where: {
+                id: { in: ids },
+                tenantId,
+            }
         });
     }
 }

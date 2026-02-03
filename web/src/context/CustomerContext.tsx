@@ -14,7 +14,9 @@ export interface Customer {
 interface CustomerContextType {
     customers: Customer[];
     addCustomer: (customer: Omit<Customer, 'id'>) => Promise<void>;
+    addBulkCustomers: (customers: Omit<Customer, 'id'>[]) => Promise<void>;
     deleteCustomer: (id: string) => Promise<void>;
+    deleteBulkCustomers: (ids: string[]) => Promise<void>;
     loading: boolean;
 }
 
@@ -74,6 +76,27 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
         }
     };
 
+    const addBulkCustomers = async (newCustomers: Omit<Customer, 'id'>[]) => {
+        const token = getToken();
+        if (!token) return;
+
+        try {
+            const res = await fetch(`${API_URL}/customers/bulk`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`
+                },
+                body: JSON.stringify(newCustomers)
+            });
+            if (res.ok) {
+                fetchCustomers();
+            }
+        } catch (e) {
+            console.error(e);
+        }
+    };
+
     const deleteCustomer = async (id: string) => {
         const token = getToken();
         try {
@@ -88,9 +111,33 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
             console.error(e);
         }
     };
+    const deleteBulkCustomers = async (ids: string[]) => {
+        const token = getToken();
+        if (!token) return;
+
+        try {
+            const res = await fetch(`${API_URL}/customers/bulk-delete`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`
+                },
+                body: JSON.stringify({ ids })
+            });
+            if (res.ok) {
+                setCustomers(prev => prev.filter(c => !ids.includes(c.id)));
+            } else {
+                alert("Failed to delete customers");
+            }
+        } catch (e) {
+            console.error(e);
+            alert("Error deleting customers");
+        }
+    };
+
 
     return (
-        <CustomerContext.Provider value={{ customers, addCustomer, deleteCustomer, loading }}>
+        <CustomerContext.Provider value={{ customers, addCustomer, addBulkCustomers, deleteCustomer, deleteBulkCustomers, loading }}>
             {children}
         </CustomerContext.Provider>
     );

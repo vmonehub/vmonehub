@@ -6,18 +6,33 @@ export class PlansService {
     constructor(private prisma: PrismaService) { }
 
     async create(data: any) {
+        // Expect data.pricing to be array of { region, price, interval }
+        const pricingData = data.pricing?.map((p: any) => ({
+            region: p.region,
+            price: p.price,
+            interval: p.interval || 'YEARLY'
+        })) || [];
+
         return this.prisma.plan.create({
             data: {
                 name: data.name,
-                price: data.price,
-                interval: data.interval,
                 description: data.description,
-                config: data.config || {}
+                config: data.config || {},
+                pricing: {
+                    create: pricingData
+                }
+            },
+            include: {
+                pricing: true
             }
         });
     }
 
     async findAll() {
-        return this.prisma.plan.findMany();
+        return this.prisma.plan.findMany({
+            include: {
+                pricing: true
+            }
+        });
     }
 }

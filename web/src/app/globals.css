@@ -1,8 +1,13 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 @import "tailwindcss";
+@import "../styles/theme.css";
+@import "../styles/typography.css";
+@import "../styles/animations.css";
+@import "../styles/mobile-utils.css";
+
 
 :root {
   /* Common */
-  --foreground: #1e293b; /* Slate 800 */
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 
@@ -10,24 +15,122 @@
   --color-success: #10b981;
   --color-warning: #f59e0b;
   --color-danger: #ef4444;
+}
 
-  /* --- Theme: Fresh Mint (Customer Portal) --- */
-  --fresh-bg: #f0fdf4; /* emerald-50 */
-  --fresh-primary: #059669; /* emerald-600 */
-  --fresh-primary-hover: #047857; /* emerald-700 */
-  --fresh-accent: #34d399; /* emerald-400 */
-  --fresh-glass-bg: rgba(255, 255, 255, 0.7);
-  --fresh-glass-border: rgba(255, 255, 255, 0.5);
+/* --- Dark Theme (Default) --- */
+.theme-dark {
+  /* Background */
+  --background: #0F1624;
+  --foreground: #FFFFFF;
+  /* Primary Text */
+  --bg-gradient: linear-gradient(135deg, #0F1624 0%, #131B2B 100%);
 
-  /* --- Theme: Deep Cosmos (Admin Portal) --- */
-  --cosmos-bg: #0f172a; /* slate-900 */
-  --cosmos-bg-gradient: linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%);
-  --cosmos-text: #f8fafc; /* slate-50 */
-  --cosmos-primary: #6366f1; /* indigo-500 */
-  --cosmos-primary-hover: #4f46e5; /* indigo-600 */
-  --cosmos-accent: #818cf8; /* indigo-400 */
-  --cosmos-glass-bg: rgba(30, 41, 59, 0.7); /* slate-800 / 0.7 */
-  --cosmos-glass-border: rgba(99, 102, 241, 0.2);
+  /* Glass Effects */
+  --glass-bg: rgba(26, 35, 51, 0.7);
+  /* Based on new card bg */
+  --glass-border: rgba(255, 255, 255, 0.08);
+
+  /* Primary Colors */
+  --primary: #3B82F6;
+  /* New Blue */
+  --primary-hover: #2563EB;
+  --accent: #60A5FA;
+
+  /* Text Colors */
+  --text-primary: #FFFFFF;
+  --text-secondary: #A6B3C8;
+  --text-muted: #6E7A92;
+
+  /* Card/Panel Colors */
+  --card-bg: #1A2333;
+  --card-border: rgba(255, 255, 255, 0.08);
+  --card-hover: #232d3f;
+  /* Slightly lighter than card-bg */
+
+  /* Input Colors */
+  --input-bg: #121A28;
+  --input-border: rgba(255, 255, 255, 0.08);
+  --input-focus: #4DA3FF;
+
+  /* Sidebar */
+  --sidebar-bg: #131B2B;
+  --sidebar-border: rgba(255, 255, 255, 0.08);
+  --sidebar-link-active: rgba(255, 255, 255, 0.07);
+  --sidebar-link-hover: rgba(255, 255, 255, 0.12);
+  --sidebar-icon: #8CB7FF;
+
+  /* Stepper */
+  --stepper-active: #3BFF9D;
+  --stepper-inactive: #2A3242;
+  --stepper-line: rgba(255, 255, 255, 0.2);
+}
+
+/* --- Light Theme --- */
+.theme-light {
+  /* Background */
+  --background: #ffffff;
+  /* pure white */
+  --foreground: #0f172a;
+  /* slate-900 */
+  --bg-gradient: linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 100%);
+
+  /* Glass Effects */
+  --glass-bg: rgba(255, 255, 255, 0.95);
+  --glass-border: rgba(148, 163, 184, 0.3);
+
+  /* Primary Colors */
+  --primary: #3b82f6;
+  /* blue-500 */
+  --primary-hover: #2563eb;
+  /* blue-600 */
+  --accent: #60a5fa;
+  /* blue-400 */
+
+  /* Text Colors */
+  --text-primary: #0f172a;
+  /* slate-900 - very dark for high contrast */
+  --text-secondary: #334155;
+  /* slate-700 - darker for better readability */
+  --text-muted: #64748b;
+  /* slate-500 */
+
+  /* Card/Panel Colors */
+  --card-bg: rgba(255, 255, 255, 0.95);
+  --card-border: rgba(148, 163, 184, 0.3);
+  --card-hover: rgba(248, 250, 252, 1);
+
+  /* Sidebar */
+  --sidebar-bg: #f8fafc;
+  /* slate-50 - light gray */
+  --sidebar-border: #e2e8f0;
+  /* slate-200 */
+  --sidebar-link-active: rgba(59, 130, 246, 0.15);
+  --sidebar-link-hover: #e2e8f0;
+}
+
+/* Portal-specific overrides for Fresh theme */
+.portal-fresh.theme-light {
+  --background: #f0fdf4;
+  /* emerald-50 */
+  --primary: #059669;
+  /* emerald-600 */
+  --primary-hover: #047857;
+  /* emerald-700 */
+  --accent: #34d399;
+  /* emerald-400 */
+  --glass-bg: rgba(255, 255, 255, 0.7);
+  --sidebar-link-active: rgba(5, 150, 105, 0.1);
+}
+
+.portal-fresh.theme-dark {
+  --background: #022c22;
+  /* dark emerald */
+  --primary: #10b981;
+  /* emerald-500 */
+  --primary-hover: #059669;
+  /* emerald-600 */
+  --accent: #34d399;
+  /* emerald-400 */
 }
 
 @theme inline {
@@ -56,7 +159,8 @@ body {
 .glass-card-cosmos {
   background: var(--cosmos-glass-bg);
   border: 1px solid var(--cosmos-glass-border);
-  @apply backdrop-blur-lg rounded-xl shadow-lg text-white;
+  @apply backdrop-blur-lg rounded-xl shadow-lg;
+  color: var(--text-primary);
 }
 
 .btn-primary-fresh {
@@ -92,6 +196,197 @@ body {
 }
 
 @keyframes fadeIn {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-slide-up {
+  animation: slideUp 0.3s ease-out forwards;
+}
+
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ============================================
+   RESPONSIVE UTILITIES
+   ============================================ */
+
+/* Touch-friendly tap targets (minimum 44px for mobile) */
+.tap-target {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+/* Mobile-safe content wrapper - prevents hamburger menu overlap */
+.mobile-safe-content {
+  @apply pt-14 pl-16 md:pt-0 md:pl-0;
+}
+
+/* Alternative: Just top padding (for centered content) */
+.mobile-safe-top {
+  @apply pt-14 md:pt-0;
+}
+
+/* Mobile-first responsive spacing */
+.spacing-responsive {
+  @apply p-4 md:p-6 lg:p-8;
+}
+
+.spacing-card-responsive {
+  @apply p-3 md:p-4 lg:p-6;
+}
+
+/* Responsive text sizing */
+.text-responsive-sm {
+  @apply text-xs md:text-sm;
+}
+
+.text-responsive-base {
+  @apply text-sm md:text-base;
+}
+
+.text-responsive-lg {
+  @apply text-base md:text-lg;
+}
+
+.text-responsive-xl {
+  @apply text-lg md:text-xl lg:text-2xl;
+}
+
+.text-responsive-2xl {
+  @apply text-xl md:text-2xl lg:text-3xl;
+}
+
+/* Responsive grid helpers */
+.grid-responsive-1-2-3 {
+  @apply grid-cols-1 md:grid-cols-2 lg:grid-cols-3;
+}
+
+.grid-responsive-1-2-4 {
+  @apply grid-cols-1 sm:grid-cols-2 lg:grid-cols-4;
+}
+
+.grid-responsive-2-3-4 {
+  @apply grid-cols-2 md:grid-cols-3 lg:grid-cols-4;
+}
+
+/* Horizontal scroll wrapper with shadow hints */
+.scroll-wrapper {
+  @apply overflow-x-auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.scroll-wrapper::-webkit-scrollbar {
+  height: 8px;
+}
+
+.scroll-wrapper::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.scroll-wrapper::-webkit-scrollbar-thumb {
+  background: rgba(156, 163, 175, 0.3);
+  border-radius: 4px;
+}
+
+.scroll-wrapper::-webkit-scrollbar-thumb:hover {
+  background: rgba(156, 163, 175, 0.5);
+}
+
+/* Mobile menu animations */
+@keyframes slideInFromLeft {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes slideOutToLeft {
+  from {
+    transform: translateX(0);
+  }
+
+  to {
+    transform: translateX(-100%);
+  }
+}
+
+.slide-in-left {
+  animation: slideInFromLeft 0.3s ease-out forwards;
+}
+
+.slide-out-left {
+  animation: slideOutToLeft 0.3s ease-in forwards;
+}
+
+/* Mobile-specific utilities */
+@media (max-width: 768px) {
+  .mobile-full-width {
+    width: 100% !important;
+  }
+
+  .mobile-stack {
+    flex-direction: column !important;
+  }
+
+  .mobile-hidden {
+    display: none !important;
+  }
+
+  .mobile-p-4 {
+    padding: 1rem !important;
+  }
+}
+
+/* Tablet-specific utilities */
+@media (min-width: 768px) and (max-width: 1024px) {
+  .tablet-hidden {
+    display: none !important;
+  }
+}
+
+/* Desktop-only utilities */
+@media (min-width: 1024px) {
+  .desktop-only {
+    display: block;
+  }
+}
+
+@media (max-width: 1023px) {
+  .desktop-only {
+    display: none;
+  }
+}
+
+/* Responsive modal/dialog */
+.modal-responsive {
+  @apply w-full max-w-lg mx-4 md:mx-auto;
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+@media (max-width: 640px) {
+  .modal-responsive {
+    width: calc(100% - 2rem);
+    max-height: 95vh;
+  }
 }

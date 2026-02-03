@@ -1,5 +1,3 @@
-// This is your Prisma schema file.
-
 generator client {
   provider = "prisma-client-js"
 }
@@ -8,6 +6,478 @@ datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
 }
+
+model State {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  code      String   @unique
+  gstCode   String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  cities    City[]
+}
+
+model City {
+  id         String     @id @default(uuid())
+  name       String
+  stateId    String
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+  regionType RegionType @default(RURAL)
+  state      State      @relation(fields: [stateId], references: [id], onDelete: Cascade)
+
+  @@unique([name, stateId])
+  @@index([stateId])
+}
+
+model User {
+  id             String          @id @default(uuid())
+  email          String          @unique
+  passwordHash   String?
+  phone          String?         @unique
+  role           UserRole
+  isVerified     Boolean         @default(false)
+  lastLogin      DateTime?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  tenantId       String?
+  createdById    String?
+  auditLogs      AuditLog[]
+  salesProfile   SalesExecutive?
+  createdTenants Tenant[]        @relation("TenantCreator")
+  createdBy      User?           @relation("UserCreator", fields: [createdById], references: [id])
+  createdUsers   User[]          @relation("UserCreator")
+  tenant         Tenant?         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+}
+
+model SalesExecutive {
+  id              String            @id @default(uuid())
+  userId          String            @unique
+  name            String
+  
+  // Synced from User for easier access/compliance with doc
+  email           String?           // Should match User.email
+  phone           String?           // Should match User.phone
+  
+  totalEarnings   Decimal           @default(0.0)
+  pendingPayout   Decimal           @default(0.0)
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  status          SalesStatus       @default(ACTIVE)
+  location        String?
+  profileImage    String?
+  state           String?
+  street          String?
+  pincode         String?
+  
+  // New Fields from Documentation
+  employeeId       String?          @unique
+  department       String?
+  designation      String?
+  totalTenantsOnboarded Int           @default(0)
+  activeTenantsCount    Int           @default(0)
+  canOnboardTenants     Boolean       @default(true)
+  forcePassChange       Boolean       @default(false)
+
+  inactivatedAt   DateTime?
+  inactivatedBy   String?
+  inactiveReason  String?
+
+  commissions     Commission[]
+  paymentRequests PaymentRequest[]
+  payouts         Payout[]
+  activations     SalesActivation[]
+  user            User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// ... other models ...
+
+model RemovedSalesExecutive {
+  id               String   @id @default(uuid())
+  originalId       String   @unique
+  userId           String
+  name             String
+  email            String
+  phone            String?
+  
+  // Auth Backup
+  passwordHash     String?
+  
+  totalEarnings    Decimal
+  pendingPayout    Decimal
+  totalActivations Int
+  totalCommissions Decimal
+  removedAt        DateTime @default(now())
+  removedBy        String
+  removalReason    String?
+  activationsData  Json?
+  commissionsData  Json?
+  payoutsData      Json?
+  createdAt        DateTime @default(now())
+}
+
+
+model PaymentRequest {
+  id              String         @id @default(uuid())
+  quotationNumber String         @unique
+  businessName    String
+  contactEmail    String
+  contactPhone    String
+  amount          Decimal
+  gstAmount       Decimal?
+  totalAmount     Decimal
+  paymentMethod   String?
+  paymentLink     String?
+  qrCodeData      String?
+  transactionId   String?
+  status          PaymentStatus  @default(PENDING)
+  paidAt          DateTime?
+  verifiedAt      DateTime?
+  verifiedBy      String?
+  salesId         String
+  metadata        Json?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  linkExpiresAt   DateTime?
+  linkSentAt      DateTime?
+  linkToken       String?        @unique
+  sentViaEmail    Boolean        @default(false)
+  sentViaSMS      Boolean        @default(false)
+  salesExecutive  SalesExecutive @relation(fields: [salesId], references: [id], onDelete: Cascade)
+}
+
+model Plan {
+  id            String         @id @default(uuid())
+  name          String
+  description   String?
+  config        Json?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  pricing       PlanPricing[]
+  subscriptions Subscription[]
+}
+
+model PlanPricing {
+  id       String     @id @default(uuid())
+  planId   String
+  region   RegionType
+  price    Decimal
+  interval String     @default("YEARLY")
+  plan     Plan       @relation(fields: [planId], references: [id])
+
+  @@unique([planId, region, interval])
+}
+
+model AddOn {
+  id            String              @id @default(uuid())
+  name          String
+  type          AddOnType           @unique
+  description   String?
+  price         Decimal
+  subscriptions SubscriptionAddOn[]
+}
+
+model Tenant {
+  id             String           @id @default(uuid())
+  name           String
+  businessType   String?
+  address        String?
+  gstin          String?
+  phone          String?
+  email          String?
+  status         TenantStatus     @default(ACTIVE)
+  
+  // Trial & Subscription
+  onboardingChoice OnboardingChoice @default(TRIAL)
+  isTrial          Boolean          @default(true)
+  trialStartDate   DateTime?
+  trialEndDate     DateTime?
+  trialExpired     Boolean          @default(false)
+  canCreateInvoice Boolean          @default(true)
+  
+  // Onboarding
+  onboardedBy      OnboardedBy      @default(TENANT)
+  onboardedById    String?
+  onboardedAt      DateTime         @default(now())
+  
+  businessConfig Json?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  city           String?
+  state          String?
+  stateCode      String?
+  street         String?
+  createdById    String?
+  customers      Customer[]
+  invoices       Invoice[]
+  items          Item[]
+  customerLedger CustomerLedger[]
+  activation     SalesActivation?
+  subscription   Subscription?
+  createdBy      User?            @relation("TenantCreator", fields: [createdById], references: [id])
+  users          User[]
+}
+
+model Subscription {
+  id           String              @id @default(uuid())
+  tenantId     String              @unique
+  planId       String
+  status       SubscriptionStatus  @default(ACTIVE)
+  startDate    DateTime            @default(now())
+  endDate      DateTime
+  
+  // Payment Details
+  paymentStatus    PaymentStatus       @default(PENDING)
+  paymentMethod    String?
+  transactionId    String?
+  amountPaid       Decimal?
+  autoRenew        Boolean             @default(false)
+  
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+  region       RegionType          @default(RURAL)
+  gstInclusive Boolean             @default(false)
+  plan         Plan                @relation(fields: [planId], references: [id])
+  tenant       Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  addOns       SubscriptionAddOn[]
+}
+
+model SubscriptionAddOn {
+  id                  String       @id @default(uuid())
+  subscriptionId      String
+  addOnId             String
+  priceAtSubscription Decimal
+  addOn               AddOn        @relation(fields: [addOnId], references: [id])
+  subscription        Subscription @relation(fields: [subscriptionId], references: [id])
+}
+
+model CommissionRule {
+  id     String     @id @default(uuid())
+  region RegionType
+  action String
+  amount Decimal
+
+  @@unique([region, action])
+}
+
+model SalesActivation {
+  id             String         @id @default(uuid())
+  salesId        String
+  tenantId       String         @unique
+  activatedAt    DateTime       @default(now())
+  status         String         @default("COMPLETED")
+  salesExecutive SalesExecutive @relation(fields: [salesId], references: [id], onDelete: Cascade)
+  tenant         Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+}
+
+model Commission {
+  id             String           @id @default(uuid())
+  salesId        String
+  tenantId       String?
+  amount         Decimal
+  type           CommissionType
+  status         CommissionStatus @default(PENDING)
+  description    String?
+  approvedAt     DateTime?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  salesExecutive SalesExecutive   @relation(fields: [salesId], references: [id], onDelete: Cascade)
+}
+
+model Payout {
+  id             String         @id @default(uuid())
+  salesId        String
+  amount         Decimal
+  status         PayoutStatus   @default(REQUESTED)
+  transactionRef String?
+  requestedAt    DateTime       @default(now())
+  processedAt    DateTime?
+  salesExecutive SalesExecutive @relation(fields: [salesId], references: [id], onDelete: Cascade)
+}
+
+model Customer {
+  id        String    @id @default(uuid())
+  tenantId  String
+  name      String
+  phone     String?
+  gstin     String?
+  email     String?
+  address   String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  invoices  Invoice[]
+  ledgerEntries CustomerLedger[]
+}
+
+model Item {
+  id               String        @id @default(uuid())
+  tenantId         String
+  tenant           Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  name             String
+  sku              String?
+  hsnCode          String? // Linked to HSNMaster.code or SACMaster.code (loose coupling)
+  price            Decimal
+  taxRate          Decimal       @default(0.0) // GST %
+
+  // Unit Conversion
+  unit             String? // Default / Sales Unit
+  purchaseUnit     String? // Unit in which item is bought (e.g., kg)
+  salesUnit        String? // Unit in which item is sold (e.g., g) - usually same as 'unit'
+  conversionFactor Decimal       @default(1.0) // 1 Purchase Unit = X Sales Units (e.g., 1 kg = 1000 g)
+
+  stock            Decimal       @default(0) // Changed from Int to Decimal to support fractional stock (e.g., 1.5 kg)
+  lowStockThreshold Decimal? // Threshold for low stock alert
+  isActive         Boolean       @default(true)
+
+  invoiceItems     InvoiceItem[]
+
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+}
+
+model HSNMaster {
+  id          String   @id @default(uuid())
+  code        String   @unique
+  description String
+  gstRate     Decimal
+  type        String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model SACMaster {
+  id          String   @id @default(uuid())
+  code        String   @unique
+  description String
+  gstRate     Decimal
+  type        String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model UQCMaster {
+  id          String   @id @default(uuid())
+  code        String   @unique
+  description String
+  type        String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+
+
+model PincodeMaster {
+  id             String   @id @default(uuid())
+  pincode        String
+  circleName     String?
+  regionName     String?
+  divisionName   String?
+  officeName     String?
+  officeType     String?
+  deliveryStatus String?
+  district       String?
+  stateName      String?
+  gstStateCode   String?  // GST State Code (e.g. 33 for TN)
+  latitude       String?  // Keeping as string to avoid parsing issues initially, or can be Float if source guarantees it
+  longitude      String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([pincode])
+  @@index([stateName])
+  @@index([district])
+}
+
+model Invoice {
+  id            String        @id @default(uuid())
+  tenantId      String
+  customerId    String?
+  number        String
+  date          DateTime      @default(now())
+  dueDate       DateTime?
+  poNumber      String?
+  poDate        DateTime?
+  deliveryNote  String?
+  deliveryDate  DateTime?
+  ewayBillNo    String?
+  vehicleNumber String?
+  transportMode String?
+  placeOfSupply String?
+  paymentTerms  String?
+  subtotal      Decimal
+  taxTotal      Decimal
+  grandTotal    Decimal
+  paymentMode   String        @default("Cash") // Cash, UPI, Card, Partial, Due
+  amountPaid    Decimal       @default(0) // Amount paid (for partial payments)
+  balanceDue    Decimal       @default(0) // Balance remaining (for partial/due payments)
+  status        String        @default("DRAFT")
+  paymentStatus String        @default("UNPAID")
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  customer      Customer?     @relation(fields: [customerId], references: [id])
+  tenant        Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  items         InvoiceItem[]
+  payments      Payment[]
+}
+
+model InvoiceItem {
+  id          String  @id @default(uuid())
+  invoiceId   String
+  itemId      String?
+  description String
+  hsnCode     String?
+  quantity    Decimal
+  unit        String?
+  unitPrice   Decimal
+  taxRate     Decimal
+  total       Decimal
+  invoice     Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  item        Item?   @relation(fields: [itemId], references: [id])
+}
+
+model Payment {
+  id        String   @id @default(uuid())
+  invoiceId String
+  amount    Decimal
+  method    String
+  reference String?
+  paidAt    DateTime @default(now())
+  invoice   Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  action    String
+  entity    String
+  entityId  String?
+  details   Json?
+  createdAt DateTime @default(now())
+  user      User?    @relation(fields: [userId], references: [id])
+}
+
+model CustomerLedger {
+  id          String   @id @default(uuid())
+  tenantId    String
+  customerId  String
+  date        DateTime @default(now())
+  type        String   // "DEBIT" or "CREDIT"
+  refType     String   // "INVOICE", "PAYMENT", "ADVANCE", "ADJUSTMENT"
+  refId       String?  // Linked Invoice ID or Payment ID
+  amount      Decimal
+  description String?
+  
+  customer    Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+
+  @@index([customerId])
+  @@index([tenantId])
+}
+
+
 
 enum UserRole {
   SUPER_ADMIN
@@ -41,271 +511,59 @@ enum SubscriptionStatus {
   INACTIVE
   PAST_DUE
   CANCELLED
+  TRIAL
+  EXPIRED
 }
 
-// --------------------------------------
-// Core Identity & Access
-// --------------------------------------
-
-model User {
-  id              String    @id @default(uuid())
-  email           String    @unique
-  passwordHash    String?   // Nullable if using OTP-only for some roles
-  phone           String?   @unique
-  role            UserRole
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
-  
-  // Relations
-  tenant          Tenant?   @relation(fields: [tenantId], references: [id])
-  tenantId        String?
-  
-  salesProfile    SalesExecutive?
-  auditLogs       AuditLog[]
+enum PaymentStatus {
+  PENDING
+  PAID
+  VERIFIED
+  FAILED
+  EXPIRED
+  REFUNDED
 }
 
-model SalesExecutive {
-  id              String    @id @default(uuid())
-  user            User      @relation(fields: [userId], references: [id])
-  userId          String    @unique
-  name            String
-  
-  status          String    @default("ACTIVE") // ACTIVE, SUSPENDED
-  totalEarnings   Decimal   @default(0.0)
-  pendingPayout   Decimal   @default(0.0)
-  
-  // Relations
-  activations     SalesActivation[]
-  commissions     Commission[]
-  payouts         Payout[]
-  
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+enum SalesStatus {
+  ACTIVE
+  INACTIVE
+  REMOVED
 }
 
-// --------------------------------------
-// Tenant / Business Management
-// --------------------------------------
-
-model Plan {
-  id          String   @id @default(uuid())
-  name        String
-  description String?
-  price       Decimal
-  interval    String   // MONTHLY, YEARLY
-  config      Json?    // Limits, features enabled
-  
-  subscriptions Subscription[]
-  
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+enum TenantStatus {
+  ACTIVE
+  SUSPENDED
+  REMOVED
 }
 
-model Tenant {
-  id              String    @id @default(uuid())
-  name            String
-  businessType    String?   // RETAIL, RESTAURANT, PHARMACY, SERVICE
-  address         String?
-  gstin           String?
-  phone           String?
-  
-  // Dynamic Configuration
-  businessConfig  Json?     // { "invoiceTemplate": "classic", "inventoryEnabled": true, "taxRules": [...] }
-  
-  // Relations
-  users           User[]
-  subscription    Subscription?
-  activation      SalesActivation?
-  
-  customers       Customer[]
-  items           Item[]
-  invoices        Invoice[]
-  
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+enum RegionType {
+  RURAL
+  SEMI_URBAN
+  URBAN
 }
 
-model Subscription {
-  id              String             @id @default(uuid())
-  tenant          Tenant             @relation(fields: [tenantId], references: [id])
-  tenantId        String             @unique // One active sub per tenant usually
-  
-  plan            Plan               @relation(fields: [planId], references: [id])
-  planId          String
-  
-  status          SubscriptionStatus @default(ACTIVE)
-  startDate       DateTime           @default(now())
-  endDate         DateTime
-  
-  createdAt       DateTime           @default(now())
-  updatedAt       DateTime           @updatedAt
+enum AddOnType {
+  WHATSAPP_SHARING
+  POS_MODE
+  INVENTORY_ADVANCED
+  MULTI_BRANCH
+  BATCH_EXPIRY
+  E_INVOICE
+  WHATSAPP_REMINDERS
+  EXTRA_USER
+  CLOUD_BACKUP
+  TALLY_EXPORT
+  INVOICE_PACK_1000
+  INVOICE_PACK_5000
 }
 
-// --------------------------------------
-// Sales & Commissions
-// --------------------------------------
-
-model SalesActivation {
-  id              String    @id @default(uuid())
-  salesExecutive  SalesExecutive @relation(fields: [salesId], references: [id])
-  salesId         String
-  
-  tenant          Tenant    @relation(fields: [tenantId], references: [id])
-  tenantId        String    @unique
-  
-  activatedAt     DateTime  @default(now())
-  status          String    @default("COMPLETED") // DRAFT, COMPLETED
+enum OnboardingChoice {
+  TRIAL
+  SUBSCRIPTION
 }
 
-model Commission {
-  id              String           @id @default(uuid())
-  salesExecutive  SalesExecutive   @relation(fields: [salesId], references: [id])
-  salesId         String
-  
-  tenantId        String?          // Linked tenant
-  amount          Decimal
-  type            CommissionType
-  status          CommissionStatus @default(PENDING)
-  
-  description     String?
-  approvedAt      DateTime?
-  
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
-}
-
-model Payout {
-  id              String           @id @default(uuid())
-  salesExecutive  SalesExecutive   @relation(fields: [salesId], references: [id])
-  salesId         String
-  
-  amount          Decimal
-  status          PayoutStatus     @default(REQUESTED)
-  transactionRef  String?
-  
-  requestedAt     DateTime         @default(now())
-  processedAt     DateTime?
-}
-
-// --------------------------------------
-// Billing & Invoicing (Tenant Data)
-// --------------------------------------
-
-model Customer {
-  id              String    @id @default(uuid())
-  tenant          Tenant    @relation(fields: [tenantId], references: [id])
-  tenantId        String
-  
-  name            String
-  phone           String?
-  gstin           String?
-  email           String?
-  address         String?
-  
-  invoices        Invoice[]
-  
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
-}
-
-model Item {
-  id              String    @id @default(uuid())
-  tenant          Tenant    @relation(fields: [tenantId], references: [id])
-  tenantId        String
-  
-  name            String
-  sku             String?
-  hsnCode         String?   // Added for GST compliance
-  price           Decimal
-  taxRate         Decimal   @default(0.0) // GST %
-  unit            String?   // pcs, kg, etc.
-  stock           Int       @default(0)
-  
-  invoiceItems    InvoiceItem[]
-  
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
-}
-
-model Invoice {
-  id              String    @id @default(uuid())
-  tenant          Tenant    @relation(fields: [tenantId], references: [id])
-  tenantId        String
-  
-  customer        Customer? @relation(fields: [customerId], references: [id])
-  customerId      String?
-  
-  number          String    // INV-001
-  date            DateTime  @default(now())
-  dueDate         DateTime?
-  
-  // -- Transport & Order Details --
-  poNumber        String?   // Buyer's Order No
-  poDate          DateTime?
-  deliveryNote    String?
-  deliveryDate    DateTime?
-  ewayBillNo      String?
-  vehicleNumber   String?
-  transportMode   String?   // Road, Rail, etc.
-  placeOfSupply   String?   // State Code
-  paymentTerms    String?   // e.g., "30 Days"
-  
-  subtotal        Decimal
-  taxTotal        Decimal
-  grandTotal      Decimal
-  
-  status          String    @default("DRAFT") // DRAFT, PAID, CANCELLED
-  paymentStatus   String    @default("UNPAID")
-  
-  items           InvoiceItem[]
-  payments        Payment[]
-  
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
-}
-
-model InvoiceItem {
-  id              String    @id @default(uuid())
-  invoice         Invoice   @relation(fields: [invoiceId], references: [id])
-  invoiceId       String
-  
-  item            Item?     @relation(fields: [itemId], references: [id])
-  itemId          String?
-  
-  description     String
-  hsnCode         String?   // Snapshot from Item
-  quantity        Decimal   // Changed from Int to Decimal for KGS/Mtrs support
-  unit            String?   // Snapshot e.g., KGS
-  unitPrice       Decimal
-  taxRate         Decimal
-  total           Decimal
-}
-
-model Payment {
-  id              String    @id @default(uuid())
-  invoice         Invoice   @relation(fields: [invoiceId], references: [id])
-  invoiceId       String
-  
-  amount          Decimal
-  method          String    // CASH, UPI, CARD
-  reference       String?
-  
-  paidAt          DateTime  @default(now())
-}
-
-// --------------------------------------
-// System
-// --------------------------------------
-
-model AuditLog {
-  id              String    @id @default(uuid())
-  user            User?     @relation(fields: [userId], references: [id])
-  userId          String?
-  
-  action          String
-  entity          String
-  entityId        String?
-  details         Json?
-  
-  createdAt       DateTime  @default(now())
+enum OnboardedBy {
+  TENANT
+  ADMIN
+  SALES
 }

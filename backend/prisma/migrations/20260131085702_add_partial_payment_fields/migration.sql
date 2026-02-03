@@ -1,0 +1,4 @@
+-- AlterTable
+ALTER TABLE "Invoice" ADD COLUMN     "amountPaid" DECIMAL(65,30) NOT NULL DEFAULT 0,
+ADD COLUMN     "balanceDue" DECIMAL(65,30) NOT NULL DEFAULT 0,
+ADD COLUMN     "paymentMode" TEXT NOT NULL DEFAULT 'Cash';

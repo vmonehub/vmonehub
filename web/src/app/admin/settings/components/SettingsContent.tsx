@@ -26,22 +26,22 @@ export function SettingsContent({ config, data, onSave }: SettingsContentProps) 
     return (
         <div className="space-y-6 animate-fade-in">
             <div>
-                <h2 className="text-2xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-indigo-400">
+                <h2 className="text-2xl font-bold" style={{ color: 'var(--primary)' }}>
                     {config.title}
                 </h2>
-                <p className="text-slate-400 text-sm mt-1">{config.description}</p>
+                <p className="text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>{config.description}</p>
             </div>
 
             <GlassCard variant="cosmos" className="space-y-6">
                 {config.fields.map((field, idx) => (
-                    <div key={field.key} className={idx !== config.fields.length - 1 ? 'border-b border-slate-700/50 pb-6' : ''}>
+                    <div key={field.key} className={idx !== config.fields.length - 1 ? 'border-b pb-6' : ''} style={{ borderColor: 'var(--card-border)' }}>
                         <div className="flex justify-between items-start gap-8">
                             <div className="flex-1">
-                                <label className="text-sm font-semibold text-slate-200 block mb-1">
+                                <label className="text-sm font-semibold block mb-1" style={{ color: 'var(--text-primary)' }}>
                                     {field.label}
                                 </label>
                                 {field.description && (
-                                    <p className="text-xs text-slate-500 mb-2">{field.description}</p>
+                                    <p className="text-xs mb-2" style={{ color: 'var(--text-muted)' }}>{field.description}</p>
                                 )}
                             </div>
 
@@ -51,7 +51,10 @@ export function SettingsContent({ config, data, onSave }: SettingsContentProps) 
                                     <div className="flex justify-end">
                                         <label className="relative inline-flex items-center cursor-pointer">
                                             <input type="checkbox" defaultChecked={data[field.key]} className="sr-only peer" />
-                                            <div className="w-11 h-6 bg-slate-700 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-indigo-500 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500"></div>
+                                            <div
+                                                className="w-11 h-6 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500"
+                                                style={{ backgroundColor: data[field.key] ? 'var(--primary)' : 'var(--glass-border)' }}
+                                            ></div>
                                         </label>
                                     </div>
                                 )}
@@ -60,7 +63,8 @@ export function SettingsContent({ config, data, onSave }: SettingsContentProps) 
                                     <input
                                         type={field.type}
                                         defaultValue={data[field.key]}
-                                        className="w-full bg-slate-800 border border-slate-700 rounded px-3 py-2 text-white text-sm focus:ring-2 focus:ring-indigo-500 outline-none transition-all"
+                                        className="w-full rounded px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none transition-all"
+                                        style={{ backgroundColor: 'var(--glass-bg)', borderColor: 'var(--glass-border)', color: 'var(--text-primary)' }}
                                         placeholder={field.placeholder}
                                     />
                                 )}
@@ -68,7 +72,8 @@ export function SettingsContent({ config, data, onSave }: SettingsContentProps) 
                                 {field.type === 'select' && (
                                     <select
                                         defaultValue={data[field.key]}
-                                        className="w-full bg-slate-800 border border-slate-700 rounded px-3 py-2 text-white text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+                                        className="w-full rounded px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+                                        style={{ backgroundColor: 'var(--glass-bg)', borderColor: 'var(--glass-border)', color: 'var(--text-primary)' }}
                                     >
                                         {field.options.map(opt => <option key={opt}>{opt}</option>)}
                                     </select>
@@ -77,7 +82,8 @@ export function SettingsContent({ config, data, onSave }: SettingsContentProps) 
                                 {field.type === 'json' && (
                                     <textarea
                                         defaultValue={JSON.stringify(data[field.key], null, 2)}
-                                        className={`w-full bg-slate-900 border border-slate-700 rounded px-3 py-2 text-indigo-300 font-mono text-xs focus:ring-2 focus:ring-indigo-500 outline-none ${field.height || 'h-32'}`}
+                                        className={`w-full rounded px-3 py-2 font-mono text-xs focus:ring-2 focus:ring-indigo-500 outline-none ${field.height || 'h-32'}`}
+                                        style={{ backgroundColor: 'var(--glass-bg)', borderColor: 'var(--glass-border)', color: 'var(--text-primary)' }}
                                     />
                                 )}
                             </div>
@@ -85,7 +91,7 @@ export function SettingsContent({ config, data, onSave }: SettingsContentProps) 
                     </div>
                 ))}
 
-                <div className="pt-4 flex justify-end gap-3 border-t border-slate-700">
+                <div className="pt-4 flex justify-end gap-3 border-t" style={{ borderColor: 'var(--card-border)' }}>
                     <Button variant="cosmos" className="w-auto px-6">Save Changes</Button>
                 </div>
             </GlassCard>

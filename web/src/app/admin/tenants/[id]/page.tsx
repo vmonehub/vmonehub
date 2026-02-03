@@ -11,10 +11,10 @@ export default function TenantDetailPage() {
     // Simulated Fetch based on ID
     const tenant = {
         id: params.id,
-        name: "Krishna Provision Store",
-        email: "krishna@store.com",
-        phone: "+91 98765 43210",
-        address: "T. Nagar, Chennai",
+        name: "Sample Store",
+        email: "store@example.com",
+        phone: "+91 00000 00000",
+        address: "Sample Address",
         plan: "Growth (Monthly)",
         status: "Active",
         modules: {
@@ -33,37 +33,52 @@ export default function TenantDetailPage() {
     ];
 
     return (
-        <div>
+        <div className="pt-14 pl-16 md:pt-0 md:pl-0">
             {/* Header */}
-            <div className="flex justify-between items-start mb-8">
+            <div className="flex flex-col sm:flex-row justify-between items-start gap-4 mb-6 md:mb-8">
                 <div>
-                    <div className="flex items-center gap-3 mb-2">
-                        <h1 className="text-3xl font-bold text-white">{tenant.name}</h1>
-                        <span className="px-2 py-1 bg-emerald-900/30 text-emerald-400 border border-emerald-900 rounded text-xs font-medium">
-                            {tenant.status}
-                        </span>
+                    <div className="flex flex-wrap items-center gap-3 mb-2">
+                        <h1 className="text-responsive-2xl font-bold" style={{ color: 'var(--text-primary)' }}>{tenant.name}</h1>
+                        {(() => {
+                            let color = 'slate';
+                            const status = tenant.status?.toUpperCase();
+                            if (status === 'ACTIVE') color = 'emerald';
+                            else if (status === 'INACTIVE') color = 'orange';
+                            else if (status === 'SUSPENDED') color = 'red';
+                            else if (status === 'TRIAL') color = 'blue';
+
+                            return (
+                                <span className={`px-2 py-1 rounded text-[10px] font-bold uppercase border bg-${color}-100 text-${color}-700 border-${color}-200 dark:bg-${color}-900/30 dark:text-${color}-400 dark:border-${color}-900`}>
+                                    {tenant.status}
+                                </span>
+                            );
+                        })()}
                     </div>
-                    <div className="text-slate-400 flex gap-4 text-sm">
+                    <div className="flex flex-wrap gap-2 md:gap-4 text-sm" style={{ color: 'var(--text-secondary)' }}>
                         <span>{tenant.id}</span>
-                        <span>•</span>
+                        <span className="hidden sm:inline">•</span>
                         <span>{tenant.plan}</span>
-                        <span>•</span>
+                        <span className="hidden sm:inline">•</span>
                         <span>{tenant.phone}</span>
                     </div>
                 </div>
-                <div className="flex gap-3">
-                    <Button variant="cosmos" className="bg-red-900/20 hover:bg-red-900/40 text-red-400 border-red-900/50">Suspend Account</Button>
-                    <Button variant="cosmos">Login as Tenant</Button>
+                <div className="flex gap-2 md:gap-3 w-full sm:w-auto">
+                    <Button variant="cosmos" className="flex-1 sm:flex-none bg-red-900/20 hover:bg-red-900/40 text-red-400 border-red-900/50 tap-target">Suspend</Button>
+                    <Button variant="cosmos" className="flex-1 sm:flex-none tap-target">Login as Tenant</Button>
                 </div>
             </div>
 
-            {/* Tabs */}
-            <div className="flex border-b border-slate-700 mb-6">
+            {/* Tabs - Scrollable on mobile */}
+            <div className="flex border-b mb-6 overflow-x-auto scroll-wrapper" style={{ borderColor: 'var(--card-border)' }}>
                 {tabs.map(tab => (
                     <button
                         key={tab.id}
                         onClick={() => setActiveTab(tab.id)}
-                        className={`px-6 py-3 text-sm font-medium transition-colors border-b-2 ${activeTab === tab.id ? 'border-indigo-500 text-indigo-400' : 'border-transparent text-slate-500 hover:text-slate-300'}`}
+                        className={`px-6 py-3 text-sm font-medium transition-colors border-b-2 ${activeTab === tab.id ? 'border-indigo-500' : 'border-transparent hover:text-indigo-400'}`}
+                        style={{
+                            color: activeTab === tab.id ? 'var(--primary)' : 'var(--text-muted)',
+                            borderBottomColor: activeTab === tab.id ? 'var(--primary)' : 'transparent'
+                        }}
                     >
                         {tab.label}
                     </button>
@@ -75,27 +90,27 @@ export default function TenantDetailPage() {
                 {activeTab === 'overview' && (
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                         <GlassCard variant="cosmos">
-                            <div className="text-slate-400 text-xs uppercase font-bold">Total Revenue</div>
-                            <div className="text-2xl font-bold text-white mt-1">₹ 14.5L</div>
+                            <div className="text-xs uppercase font-bold" style={{ color: 'var(--text-secondary)' }}>Total Revenue</div>
+                            <div className="text-2xl font-bold mt-1" style={{ color: 'var(--text-primary)' }}>₹ 14.5L</div>
                         </GlassCard>
                         <GlassCard variant="cosmos">
-                            <div className="text-slate-400 text-xs uppercase font-bold">Active Invoices</div>
-                            <div className="text-2xl font-bold text-white mt-1">1,204</div>
+                            <div className="text-xs uppercase font-bold" style={{ color: 'var(--text-secondary)' }}>Active Invoices</div>
+                            <div className="text-2xl font-bold mt-1" style={{ color: 'var(--text-primary)' }}>1,204</div>
                         </GlassCard>
                         <GlassCard variant="cosmos">
-                            <div className="text-slate-400 text-xs uppercase font-bold">Storage Used</div>
-                            <div className="text-2xl font-bold text-white mt-1">450 MB</div>
+                            <div className="text-xs uppercase font-bold" style={{ color: 'var(--text-secondary)' }}>Storage Used</div>
+                            <div className="text-2xl font-bold mt-1" style={{ color: 'var(--text-primary)' }}>450 MB</div>
                         </GlassCard>
 
                         <GlassCard variant="cosmos" className="md:col-span-2">
-                            <h3 className="text-lg font-bold text-white mb-4">Activity Log</h3>
+                            <h3 className="text-lg font-bold mb-4" style={{ color: 'var(--text-primary)' }}>Activity Log</h3>
                             <div className="space-y-3">
-                                <div className="text-sm text-slate-300 border-b border-slate-800 pb-2">
-                                    <span className="text-indigo-400 font-mono text-xs mr-2">[10:00 AM]</span>
-                                    User 'Krishna' created Invoice #INV-1024
+                                <div className="text-sm pb-2 border-b" style={{ color: 'var(--text-secondary)', borderColor: 'var(--card-border)' }}>
+                                    <span className="font-mono text-xs mr-2" style={{ color: 'var(--primary)' }}>[10:00 AM]</span>
+                                    User created Invoice #INV-1024
                                 </div>
-                                <div className="text-sm text-slate-300 border-b border-slate-800 pb-2">
-                                    <span className="text-indigo-400 font-mono text-xs mr-2">[09:15 AM]</span>
+                                <div className="text-sm pb-2 border-b" style={{ color: 'var(--text-secondary)', borderColor: 'var(--card-border)' }}>
+                                    <span className="font-mono text-xs mr-2" style={{ color: 'var(--primary)' }}>[09:15 AM]</span>
                                     System auto-backup completed
                                 </div>
                             </div>
@@ -106,19 +121,19 @@ export default function TenantDetailPage() {
                 {activeTab === 'settings' && (
                     <div className="max-w-2xl">
                         <GlassCard variant="cosmos">
-                            <h3 className="text-lg font-bold text-white mb-2">Module Overrides</h3>
-                            <p className="text-slate-400 text-sm mb-6">Enable or disable specific features for this tenant, overriding their plan defaults.</p>
+                            <h3 className="text-lg font-bold mb-2" style={{ color: 'var(--text-primary)' }}>Module Overrides</h3>
+                            <p className="text-sm mb-6" style={{ color: 'var(--text-secondary)' }}>Enable or disable specific features for this tenant, overriding their plan defaults.</p>
 
                             <div className="space-y-4">
                                 {Object.entries(tenant.modules).map(([key, enabled]) => (
-                                    <div key={key} className="flex justify-between items-center p-3 border border-slate-700 rounded bg-slate-800/50">
+                                    <div key={key} className="flex justify-between items-center p-3 border rounded" style={{ backgroundColor: 'var(--card-bg)', borderColor: 'var(--card-border)' }}>
                                         <div>
-                                            <div className="font-medium text-white capitalize">{key} Module</div>
-                                            <div className="text-xs text-slate-500">Currently {enabled ? 'Active' : 'Disabled'} via Plan</div>
+                                            <div className="font-medium capitalize" style={{ color: 'var(--text-primary)' }}>{key} Module</div>
+                                            <div className="text-xs" style={{ color: 'var(--text-muted)' }}>Currently {enabled ? 'Active' : 'Disabled'} via Plan</div>
                                         </div>
                                         <div className="flex items-center gap-2">
-                                            <span className="text-xs text-slate-400">Override:</span>
-                                            <select className="bg-slate-900 border border-slate-600 rounded text-xs px-2 py-1 text-white outline-none">
+                                            <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>Override:</span>
+                                            <select className="border rounded text-xs px-2 py-1 outline-none" style={{ backgroundColor: 'var(--background)', borderColor: 'var(--card-border)', color: 'var(--text-primary)' }}>
                                                 <option>Default</option>
                                                 <option>Force Enable</option>
                                                 <option>Force Disable</option>

@@ -92,7 +92,7 @@ const SECTIONS: { id: string; label: string; config: SectionConfig }[] = [
 
 const MOCK_DATA: Record<string, any> = {
     general: {
-        platformName: 'VMark Ledger',
+        platformName: 'VM BillX',
         supportEmail: 'admin@vmark.in',
         timezone: 'Asia/Kolkata (IST)',
         currency: 'INR (₹)',
@@ -146,18 +146,70 @@ export default function SettingsPage() {
     const activeData = MOCK_DATA[activeSection] || {};
 
     return (
-        <div className="h-[calc(100vh-100px)] flex gap-6">
-            {/* Left Sidebar */}
-            <div className="w-64 shrink-0">
-                <SettingsSidebar
-                    activeSection={activeSection}
-                    setActiveSection={setActiveSection}
-                    sections={SECTIONS.map(s => ({ id: s.id, label: s.label }))}
-                />
+        <div>
+            {/* Header with Responsive Title */}
+            <div className="mb-4 md:mb-6">
+                <h1 className="text-responsive-2xl font-bold mb-1 md:mb-2" style={{ color: 'var(--primary)' }}>
+                    Platform Settings
+                </h1>
+                <p className="text-responsive-sm" style={{ color: 'var(--text-secondary)' }}>
+                    Configure core platform settings and modules
+                </p>
             </div>
 
-            {/* Main Content Area */}
-            <div className="flex-1 overflow-y-auto pr-2">
+            {/* Mobile: Dropdown / Desktop: Tabs */}
+            <div className="mb-4 md:mb-6">
+                {/* Mobile Dropdown */}
+                <div className="lg:hidden">
+                    <select
+                        value={activeSection}
+                        onChange={(e) => setActiveSection(e.target.value)}
+                        className="w-full border rounded-lg px-4 py-3 text-sm font-medium focus:ring-2 focus:ring-indigo-500 outline-none"
+                        style={{
+                            backgroundColor: 'var(--card-bg)',
+                            borderColor: 'var(--card-border)',
+                            color: 'var(--text-primary)'
+                        }}
+                    >
+                        {SECTIONS.map((section) => (
+                            <option key={section.id} value={section.id}>
+                                {section.label}
+                            </option>
+                        ))}
+                    </select>
+                </div>
+
+                {/* Desktop: Sidebar Layout */}
+                <div className="hidden lg:block">
+                    <div className="flex gap-6">
+                        {/* Left Sidebar */}
+                        <div className="w-64 shrink-0">
+                            <SettingsSidebar
+                                activeSection={activeSection}
+                                setActiveSection={setActiveSection}
+                                sections={SECTIONS.map(s => ({ id: s.id, label: s.label }))}
+                            />
+                        </div>
+
+                        {/* Main Content Area */}
+                        <div className="flex-1 overflow-y-auto pr-2">
+                            {activeConfig ? (
+                                <SettingsContent
+                                    key={activeSection}
+                                    config={activeConfig}
+                                    data={activeData}
+                                    onSave={(d) => console.log('Saving', d)}
+                                />
+                            ) : (
+                                <div className="text-slate-400">Select a section</div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {/* Mobile: Content Below Dropdown */}
+            <div className="lg:hidden">
                 {activeConfig ? (
                     <SettingsContent
                         key={activeSection}

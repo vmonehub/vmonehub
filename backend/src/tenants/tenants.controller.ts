@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Param, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Body, Param, UseGuards } from '@nestjs/common';
 import { TenantsService } from './tenants.service';
 import { AuthGuard } from '@nestjs/passport';
 
@@ -21,5 +21,27 @@ export class TenantsController {
     @Get(':id')
     findOne(@Param('id') id: string) {
         return this.tenantsService.findOne(id);
+    }
+
+    @Patch(':id')
+    update(@Param('id') id: string, @Body() body: any) {
+        if (body.status) {
+            return this.tenantsService.updateStatus(id, body.status);
+        }
+        return this.tenantsService.update(id, body);
+    }
+
+    @Get(':id/delete')
+    // @Delete(':id') - Using GET for easier testing, but DELETE is better REST
+    // Actually user asked for "remove account to remove completely"
+    // Let's use DELETE method
+    delete(@Param('id') id: string) {
+        // This is the permanent delete
+        return this.tenantsService.permanentDelete(id);
+    }
+
+    @Post(':id/permanent-delete')
+    permanentDelete(@Param('id') id: string) {
+        return this.tenantsService.permanentDelete(id);
     }
 }

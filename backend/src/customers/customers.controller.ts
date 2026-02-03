@@ -15,10 +15,17 @@ export class CustomersController {
     }
 
     @UseGuards(AuthGuard('jwt'))
+    @Post('bulk')
+    createBulk(@Body() bulkCustomers: any[], @Request() req: any) {
+        const tenantId = req.user.tenantId;
+        return this.customersService.createBulk(bulkCustomers, tenantId);
+    }
+
+    @UseGuards(AuthGuard('jwt'))
     @Get()
     findAll(@Request() req: any) {
         const tenantId = req.user.tenantId;
-        if (!tenantId) throw new Error("User not associated with a tenant");
+        if (!tenantId) return [];
         return this.customersService.findAll(tenantId);
     }
 
@@ -27,5 +34,12 @@ export class CustomersController {
     delete(@Param('id') id: string, @Request() req: any) {
         const tenantId = req.user.tenantId;
         return this.customersService.delete(id, tenantId);
+    }
+
+    @UseGuards(AuthGuard('jwt'))
+    @Post('bulk-delete')
+    deleteBulk(@Body() body: { ids: string[] }, @Request() req: any) {
+        const tenantId = req.user.tenantId;
+        return this.customersService.deleteBulk(body.ids, tenantId);
     }
 }

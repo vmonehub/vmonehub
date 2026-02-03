@@ -1,129 +1,208 @@
 'use client';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { Button } from '@/components/ui/Button';
-
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { DashboardService } from '@/services/dashboardService';
+import { SalesTrendChart } from '@/components/charts/SalesTrendChart';
+import { CategorySalesChart } from '@/components/charts/CategorySalesChart';
+import { ProductPerformanceChart } from '@/components/charts/ProductPerformanceChart';
+import { PaymentSplitChart } from '@/components/charts/PaymentSplitChart';
+import { GSTSummaryChart } from '@/components/charts/GSTSummaryChart';
 
 export default function CustomerDashboard() {
     const router = useRouter();
+    const [loading, setLoading] = useState(true);
+    const [dateRange, setDateRange] = useState({ start: '', end: '' });
+
+    // Data States
+    const [metrics, setMetrics] = useState<any>(null);
+    const [salesTrend, setSalesTrend] = useState<any[]>([]);
+    const [categorySales, setCategorySales] = useState<any[]>([]);
+    const [productPerf, setProductPerf] = useState<any[]>([]);
+    const [paymentSplit, setPaymentSplit] = useState<any[]>([]);
+    const [gstSummary, setGstSummary] = useState<any[]>([]);
+
+    useEffect(() => {
+        const loadData = async () => {
+            setLoading(true);
+            const { start, end } = dateRange;
+
+            // Parallel Fetch
+            const [
+                m, s, c, p, pay, g
+            ] = await Promise.all([
+                DashboardService.getMetrics(start, end),
+                DashboardService.getSalesTrend(start, end),
+                DashboardService.getCategorySales(start, end),
+                DashboardService.getProductPerformance(start, end),
+                DashboardService.getPaymentSplit(start, end),
+                DashboardService.getGSTSummary(start, end)
+            ]);
+
+            setMetrics(m || {
+                totalSales: 0,
+                invoiceCount: 0,
+                avgInvoiceValue: 0,
+                outstanding: 0,
+                totalCustomers: 0,
+                topProduct: 'N/A'
+            });
+            setSalesTrend(s || []);
+            setCategorySales(c || []);
+            setProductPerf(p || []);
+            setPaymentSplit(pay || []);
+            setGstSummary(g || []);
+
+            setLoading(false);
+        };
+        loadData();
+    }, [dateRange]);
+
+    const fmt = (val: number) => `₹${(val || 0).toLocaleString('en-IN')}`;
+
+    if (loading) return (
+        <div className="flex h-screen items-center justify-center">
+            <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-emerald-500"></div>
+        </div>
+    );
 
     return (
-        <div>
-            <header className="flex justify-between items-end mb-8">
+        <div className="p-4 md:p-6 space-y-6">
+            {/* Header section with Date Actions */}
+            <header className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4 pt-12 md:pt-0">
                 <div>
-                    <h1 className="text-3xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-emerald-600 to-teal-600 mb-2">
-                        Shop Overview
+                    <h1 className="text-2xl md:text-3xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-emerald-600 to-teal-500">
+                        Business Overview
                     </h1>
-                    <p className="text-gray-500">Good Morning, Krishna. Ready for business?</p>
+                    <p className="text-gray-500 text-sm mt-1">Here's how your shop is performing.</p>
                 </div>
-                <div className="flex gap-3">
-                    <Button variant="fresh" onClick={() => router.push('/portal/billing')}>
+                <div className="flex flex-wrap gap-2 w-full md:w-auto">
+                    <select
+                        className="bg-white border border-gray-200 text-sm rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-emerald-500"
+                        onChange={(e) => {
+                            const today = new Date();
+                            let start = new Date();
+                            if (e.target.value === 'today') {
+                                // Default is today
+                            } else if (e.target.value === 'week') {
+                                start.setDate(today.getDate() - 7);
+                            } else if (e.target.value === 'month') {
+                                start.setMonth(today.getMonth() - 1);
+                            }
+                            setDateRange({
+                                start: e.target.value === 'all' ? '' : start.toISOString().split('T')[0],
+                                end: e.target.value === 'all' ? '' : today.toISOString().split('T')[0]
+                            });
+                        }}
+                    >
+                        <option value="today">Today</option>
+                        <option value="week">This Week</option>
+                        <option value="month">This Month</option>
+                        <option value="all">All Time</option>
+                    </select>
+                    <Button variant="primary" onClick={() => router.push('/portal/billing')} className="tap-target shadow-lg shadow-emerald-500/20">
                         + New Bill
                     </Button>
                 </div>
             </header>
 
-            {/* Stats Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
-                <Link href="/portal/reports" className="block h-full">
-                    <GlassCard variant="fresh" className="hover:border-emerald-400 transition-colors cursor-pointer h-full">
-                        <div className="text-gray-500 text-sm font-medium mb-1">Total Sales (Today)</div>
-                        <div className="text-3xl font-bold text-gray-800">₹ 12,450</div>
-                        <div className="text-emerald-600 text-xs mt-2">14 Invoices generated</div>
-                    </GlassCard>
-                </Link>
-
-                <Link href="/portal/inventory" className="block h-full">
-                    <GlassCard variant="fresh" className="hover:border-emerald-400 transition-colors cursor-pointer h-full">
-                        <div className="text-gray-500 text-sm font-medium mb-1">Low Stock Items</div>
-                        <div className="text-3xl font-bold text-gray-800">3</div>
-                        <div className="text-orange-500 text-xs mt-2">Needs Reordering</div>
-                    </GlassCard>
-                </Link>
-
-                <Link href="/portal/reports" className="block h-full">
-                    <GlassCard variant="fresh" className="hover:border-emerald-400 transition-colors cursor-pointer h-full">
-                        <div className="text-gray-500 text-sm font-medium mb-1">Monthly Goal</div>
-                        <div className="text-3xl font-bold text-gray-800">65%</div>
-                        <div className="w-full bg-gray-200 h-1.5 rounded-full mt-2 overflow-hidden">
-                            <div className="bg-emerald-500 h-full w-[65%]" />
-                        </div>
-                    </GlassCard>
-                </Link>
-
-                <Link href="/portal/settings" className="block h-full">
-                    <GlassCard variant="fresh" className="hover:border-emerald-400 transition-colors cursor-pointer h-full">
-                        <div className="text-gray-500 text-sm font-medium mb-1">Subscription</div>
-                        <div className="text-lg font-bold text-emerald-700">Premium Plan</div>
-                        <div className="text-gray-400 text-xs mt-2">Valid till Mar 2026</div>
-                    </GlassCard>
-                </Link>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                {/* Recent Invoices */}
-                <GlassCard variant="fresh" className="lg:col-span-2 min-h-96">
-                    <div className="flex justify-between items-center mb-6">
-                        <h3 className="text-lg font-semibold text-gray-800">Recent Transactions</h3>
-                        <Link href="/portal/reports" className="text-emerald-600 text-sm font-medium cursor-pointer hover:underline">View All</Link>
+            {/* KPI Cards Grid */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <GlassCard className="p-4 flex items-center justify-between border-l-4 border-l-emerald-500">
+                    <div>
+                        <p className="text-xs font-bold text-gray-400 uppercase tracking-wider">Total Sales</p>
+                        <h3 className="text-xl md:text-2xl font-bold text-gray-800 mt-1">{fmt(metrics?.totalSales)}</h3>
+                        <p className="text-[10px] text-emerald-600 font-bold mt-1">
+                            +{metrics?.invoiceCount} Invoices
+                        </p>
                     </div>
-
-                    <table className="w-full text-left">
-                        <thead>
-                            <tr className="text-xs text-gray-400 border-b border-gray-100">
-                                <th className="pb-3 font-medium">Invoice #</th>
-                                <th className="pb-3 font-medium">Customer</th>
-                                <th className="pb-3 font-medium">Items</th>
-                                <th className="pb-3 font-medium text-right">Amount</th>
-                                <th className="pb-3 font-medium text-right">Status</th>
-                            </tr>
-                        </thead>
-                        <tbody className="text-sm">
-                            {[1, 2, 3, 4].map((i) => (
-                                <tr key={i} className="border-b border-gray-50 last:border-0 hover:bg-gray-50/50 transition-colors">
-                                    <td className="py-4 text-gray-600">INV-00{i}</td>
-                                    <td className="py-4 font-medium text-gray-800">Walk-in Customer</td>
-                                    <td className="py-4 text-gray-500">3 items</td>
-                                    <td className="py-4 text-right font-medium">₹ 450.00</td>
-                                    <td className="py-4 text-right">
-                                        <span className="px-2 py-1 bg-emerald-100 text-emerald-700 rounded text-xs">Paid</span>
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
+                    <div className="p-3 bg-emerald-100 rounded-full text-emerald-600">
+                        💰
+                    </div>
                 </GlassCard>
 
-                {/* Quick Actions / Alerts */}
-                <GlassCard variant="fresh" className="lg:col-span-1">
-                    <h3 className="text-lg font-semibold text-gray-800 mb-6">Quick Actions</h3>
-                    <div className="space-y-3">
-                        <Link href="/portal/inventory" className="w-full p-3 text-left bg-white border border-gray-100 rounded-lg shadow-sm hover:shadow-md transition-shadow flex items-center gap-3">
-                            <span className="p-2 bg-blue-50 text-blue-600 rounded-md">📦</span>
-                            <span className="text-sm font-medium text-gray-700">Add Inventory</span>
-                        </Link>
-                        <Link href="/portal/customers" className="w-full p-3 text-left bg-white border border-gray-100 rounded-lg shadow-sm hover:shadow-md transition-shadow flex items-center gap-3">
-                            <span className="p-2 bg-purple-50 text-purple-600 rounded-md">👥</span>
-                            <span className="text-sm font-medium text-gray-700">Add Customer</span>
-                        </Link>
-                        <Link href="/portal/reports" className="w-full p-3 text-left bg-white border border-gray-100 rounded-lg shadow-sm hover:shadow-md transition-shadow flex items-center gap-3">
-                            <span className="p-2 bg-orange-50 text-orange-600 rounded-md">🧾</span>
-                            <span className="text-sm font-medium text-gray-700">Expense Entry</span>
-                        </Link>
+                <GlassCard className="p-4 flex items-center justify-between border-l-4 border-l-blue-500">
+                    <div>
+                        <p className="text-xs font-bold text-gray-400 uppercase tracking-wider">Avg. Invoice</p>
+                        <h3 className="text-xl md:text-2xl font-bold text-gray-800 mt-1">{fmt(Math.round(metrics?.totalSales / (metrics?.invoiceCount || 1)))}</h3>
                     </div>
+                    <div className="p-3 bg-blue-100 rounded-full text-blue-600">
+                        🧾
+                    </div>
+                </GlassCard>
 
-                    <h3 className="text-lg font-semibold text-gray-800 mt-8 mb-4">Inventory Alerts</h3>
-                    <div className="p-3 bg-red-50 border border-red-100 rounded-lg flex gap-3 items-start">
-                        <div className="w-2 h-2 mt-1.5 rounded-full bg-red-500 shrink-0" />
-                        <div>
-                            <div className="text-sm font-medium text-red-800">Milk (500ml)</div>
-                            <div className="text-xs text-red-600">Only 4 units left. Reorder now.</div>
-                        </div>
+                <GlassCard className="p-4 flex items-center justify-between border-l-4 border-l-orange-500">
+                    <div>
+                        <p className="text-xs font-bold text-gray-400 uppercase tracking-wider">Outstanding</p>
+                        <h3 className="text-xl md:text-2xl font-bold text-gray-800 mt-1">{fmt(metrics?.outstanding)}</h3>
+                        <p className="text-[10px] text-orange-600 font-bold mt-1">
+                            Pending Payments
+                        </p>
+                    </div>
+                    <div className="p-3 bg-orange-100 rounded-full text-orange-600">
+                        ⚠️
+                    </div>
+                </GlassCard>
+
+                <GlassCard className="p-4 flex items-center justify-between border-l-4 border-l-purple-500">
+                    <div>
+                        <p className="text-xs font-bold text-gray-400 uppercase tracking-wider">Top Product</p>
+                        <h3 className="text-sm md:text-md font-bold text-gray-800 mt-1 line-clamp-2">{metrics?.topProduct || 'N/A'}</h3>
+                    </div>
+                    <div className="p-3 bg-purple-100 rounded-full text-purple-600">
+                        🏆
                     </div>
                 </GlassCard>
             </div>
 
+            {/* Main Charts Section */}
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                {/* Sales Trend - Takes 2 cols on Desktop */}
+                <div className="lg:col-span-2">
+                    <SalesTrendChart data={salesTrend} />
+                </div>
+                {/* Category Sales - Takes 1 col */}
+                <div className="lg:col-span-1">
+                    <CategorySalesChart data={categorySales} />
+                </div>
+            </div>
+
+            {/* Secondary Charts Section */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <ProductPerformanceChart data={productPerf} />
+                <PaymentSplitChart data={paymentSplit} />
+                <GSTSummaryChart data={gstSummary} />
+            </div>
+
+            {/* Quick Actions Footer */}
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <Link href="/portal/inventory" className="block">
+                    <GlassCard className="p-4 hover:bg-gray-50 transition-colors cursor-pointer text-center group">
+                        <div className="text-2xl mb-2 group-hover:scale-110 transition-transform">📦</div>
+                        <div className="font-bold text-sm text-gray-700">Inventory</div>
+                    </GlassCard>
+                </Link>
+                <Link href="/portal/customers" className="block">
+                    <GlassCard className="p-4 hover:bg-gray-50 transition-colors cursor-pointer text-center group">
+                        <div className="text-2xl mb-2 group-hover:scale-110 transition-transform">👥</div>
+                        <div className="font-bold text-sm text-gray-700">Customers</div>
+                    </GlassCard>
+                </Link>
+                <Link href="/portal/reports" className="block">
+                    <GlassCard className="p-4 hover:bg-gray-50 transition-colors cursor-pointer text-center group">
+                        <div className="text-2xl mb-2 group-hover:scale-110 transition-transform">📊</div>
+                        <div className="font-bold text-sm text-gray-700">Detailed Reports</div>
+                    </GlassCard>
+                </Link>
+                <Link href="/portal/settings" className="block">
+                    <GlassCard className="p-4 hover:bg-gray-50 transition-colors cursor-pointer text-center group">
+                        <div className="text-2xl mb-2 group-hover:scale-110 transition-transform">⚙️</div>
+                        <div className="font-bold text-sm text-gray-700">Settings</div>
+                    </GlassCard>
+                </Link>
+            </div>
         </div>
     );
 }

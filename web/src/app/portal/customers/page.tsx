@@ -2,22 +2,41 @@
 import { GlassCard } from '@/components/ui/GlassCard';
 import { Button } from '@/components/ui/Button';
 import { useState } from 'react';
+import * as XLSX from 'xlsx';
 import { useCustomers } from '@/context/CustomerContext';
+import CustomerLedgerModal from '@/components/portal/CustomerLedgerModal';
 
 export default function CustomersPage() {
-    const { customers, addCustomer, deleteCustomer } = useCustomers();
+    const { customers, addCustomer, addBulkCustomers, deleteCustomer, deleteBulkCustomers } = useCustomers();
     const [search, setSearch] = useState('');
     const [showModal, setShowModal] = useState(false);
+    const [showImportMenu, setShowImportMenu] = useState(false);
+    const [showExportMenu, setShowExportMenu] = useState(false);
+    const [selectedIds, setSelectedIds] = useState<string[]>([]);
+    const [activeLedgerCustomer, setActiveLedgerCustomer] = useState<any>(null);
 
     // Form State
     const [formData, setFormData] = useState({
         name: '', phone: '', email: '', address: '', gstin: ''
     });
 
-    const handleExport = () => {
+    const handleBulkDelete = async () => {
+        if (selectedIds.length === 0) return;
+        if (!confirm(`Are you sure you want to delete ${selectedIds.length} customers?`)) return;
+        await deleteBulkCustomers(selectedIds);
+        setSelectedIds([]);
+    };
+
+    const handleBulkExport = () => {
+        if (selectedIds.length === 0) return;
+        const selectedCustomers = customers.filter(c => selectedIds.includes(c.id));
+        handleExport(selectedCustomers);
+    };
+
+    const handleExport = (dataset = customers) => {
         const headers = ["Name", "Phone", "Email", "Address", "GSTIN"];
 
-        // Helper to escape CSV fields (wrap in quotes if contains comma)
+        // Helper to escape CSV fields
         const escapeCsv = (str: string) => {
             if (!str) return '';
             const val = String(str);
@@ -27,7 +46,7 @@ export default function CustomersPage() {
             return val;
         };
 
-        const rows = customers.map(c => [
+        const rows = dataset.map(c => [
             escapeCsv(c.name),
             escapeCsv(c.phone),
             escapeCsv(c.email || ''),
@@ -41,10 +60,175 @@ export default function CustomersPage() {
         const encodedUri = encodeURI(csvContent);
         const link = document.createElement("a");
         link.setAttribute("href", encodedUri);
-        link.setAttribute("download", "customers.csv");
+        link.setAttribute("download", dataset.length === customers.length ? "customers.csv" : "selected_customers.csv");
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
+    };
+
+    const handleExportTally = () => {
+        let xmlContent = `<ENVELOPE>\n <HEADER>\n  <TALLYREQUEST>Import Data</TALLYREQUEST>\n </HEADER>\n <BODY>\n  <IMPORTDATA>\n   <REQUESTDESC>\n    <REPORTNAME>All Masters</REPORTNAME>\n   </REQUESTDESC>\n   <REQUESTDATA>\n    <TALLYMESSAGE xmlns:UDF="TallyUDF">\n`;
+
+        customers.forEach(c => {
+            xmlContent += `     <LEDGER NAME="${c.name}" RESERVEDNAME="">
+      <NAME>${c.name}</NAME>
+      <PARENT>Sundry Debtors</PARENT>
+      <MAILINGNAME>${c.name}</MAILINGNAME>
+      <ADDRESS>${c.address || ''}</ADDRESS>
+      <STATENAME>Tamil Nadu</STATENAME>
+      <PINCODE></PINCODE>
+      <INCOMETAXNUMBER>${c.gstin || ''}</INCOMETAXNUMBER>
+      <OPENINGBALANCE>0</OPENINGBALANCE>
+     </LEDGER>\n`;
+        });
+
+        xmlContent += `    </TALLYMESSAGE>\n   </REQUESTDATA>\n  </IMPORTDATA>\n </BODY>\n</ENVELOPE>`;
+
+        const blob = new Blob([xmlContent], { type: 'text/xml' });
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = "tally_customer_masters.xml";
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        window.URL.revokeObjectURL(url);
+    };
+
+    const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        const isExcel = file.name.endsWith('.xlsx') || file.name.endsWith('.xls');
+
+        reader.onload = (evt) => {
+            const data = evt.target?.result;
+            let rows: any[] = [];
+
+            if (file.name.endsWith('.xml')) {
+                // Parse Tally XML for Ledgers
+                const content = data as string;
+                const parser = new DOMParser();
+                const xmlDoc = parser.parseFromString(content, "text/xml");
+                const ledgers = xmlDoc.getElementsByTagName("LEDGER");
+                Array.from(ledgers).forEach(ledger => {
+                    const name = ledger.getAttribute("NAME") || "Unknown";
+                    const address = ledger.getElementsByTagName("ADDRESS")[0]?.textContent || "";
+                    const gstin = ledger.getElementsByTagName("INCOMETAXNUMBER")[0]?.textContent || "";
+
+                    addCustomer({
+                        name: name,
+                        phone: "",
+                        email: "",
+                        address,
+                        gstin
+                    });
+                });
+                alert(`Imported ${ledgers.length} customers from Tally XML`);
+                return;
+            } else if (isExcel) {
+                const workbook = XLSX.read(data, { type: 'binary' });
+                const firstSheetName = workbook.SheetNames[0];
+                const worksheet = workbook.Sheets[firstSheetName];
+                rows = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
+            } else {
+                // Parse CSV
+                rows = parseCSV(data as string);
+            }
+
+            const headers = rows[0]?.map((h: any) => h?.toString().toLowerCase().trim()) || [];
+
+            const getColumnIndex = (possibleNames: string[]) => {
+                return headers.findIndex((h: string | undefined) => possibleNames.some(p => h && h.includes(p)));
+            };
+
+            const nameIdx = getColumnIndex(['name', 'customer', 'client']);
+            const phoneIdx = getColumnIndex(['phone', 'mobile', 'contact']);
+            const emailIdx = getColumnIndex(['email', 'mail']);
+            const addrIdx = getColumnIndex(['address', 'location', 'street']);
+            const gstinIdx = getColumnIndex(['gstin', 'gst']);
+
+            const isHeaderMissing = nameIdx === -1;
+            const startIdx = isHeaderMissing ? 0 : 1;
+
+            const customersToImport: any[] = [];
+            let skipped = 0;
+
+            rows.slice(startIdx).forEach((row: any) => {
+                const name = nameIdx !== -1 ? row[nameIdx] : row[0];
+                const phone = phoneIdx !== -1 ? row[phoneIdx] : (isHeaderMissing ? row[1] : '');
+                const email = emailIdx !== -1 ? row[emailIdx] : (isHeaderMissing ? row[2] : '');
+                const address = addrIdx !== -1 ? row[addrIdx] : (isHeaderMissing ? row[3] : '');
+                const gstin = gstinIdx !== -1 ? row[gstinIdx] : (isHeaderMissing ? row[4] : '');
+
+                const cleanName = name ? name.toString().trim() : '';
+                if (cleanName) {
+                    customersToImport.push({
+                        name: cleanName,
+                        phone: phone ? phone.toString() : "",
+                        email: email ? email.toString() : "",
+                        address: address ? address.toString() : "",
+                        gstin: gstin ? gstin.toString() : ""
+                    });
+                } else if (row.some((cell: any) => cell)) {
+                    skipped++;
+                }
+            });
+
+            if (customersToImport.length > 0) {
+                addBulkCustomers(customersToImport);
+                alert(`Imported ${customersToImport.length} customers${skipped ? `. Skipped ${skipped} rows without names.` : ''}`);
+            } else {
+                alert("No valid customers found in file. Please ensure Name column is present.");
+            }
+        };
+
+        if (isExcel) {
+            reader.readAsBinaryString(file);
+        } else {
+            reader.readAsText(file);
+        }
+    };
+
+    // Helper: Parse CSV with Quote Handling
+    const parseCSV = (text: string) => {
+        const rows = [];
+        let currentRow = [];
+        let currentField = '';
+        let insideQuotes = false;
+
+        for (let i = 0; i < text.length; i++) {
+            const char = text[i];
+            const nextChar = text[i + 1];
+
+            if (char === '"') {
+                if (insideQuotes && nextChar === '"') {
+                    currentField += '"';
+                    i++; // Skip escaped quote
+                } else {
+                    insideQuotes = !insideQuotes;
+                }
+            } else if (char === ',' && !insideQuotes) {
+                currentRow.push(currentField);
+                currentField = '';
+            } else if ((char === '\n' || char === '\r') && !insideQuotes) {
+                if (currentField || currentRow.length > 0) {
+                    currentRow.push(currentField);
+                    rows.push(currentRow);
+                }
+                currentRow = [];
+                currentField = '';
+                if (char === '\r' && nextChar === '\n') i++; // Handle \r\n
+            } else {
+                currentField += char;
+            }
+        }
+        if (currentField || currentRow.length > 0) {
+            currentRow.push(currentField);
+            rows.push(currentRow);
+        }
+        return rows;
     };
 
     const handleSave = () => {
@@ -55,6 +239,12 @@ export default function CustomersPage() {
 
         if (!name) {
             alert("Customer Name is required");
+            return;
+        }
+
+        const address = formData.address.trim();
+        if (!address) {
+            alert("Billing Address is required");
             return;
         }
 
@@ -85,7 +275,7 @@ export default function CustomersPage() {
             name: boundaryName(formattedName), // Helper or just use formattedName
             phone,
             email,
-            address: formData.address,
+            address: address,
             gstin
         });
 
@@ -100,72 +290,9 @@ export default function CustomersPage() {
     return (
         <div className="flex flex-col h-[calc(100vh-100px)]">
             {/* ... Header ... */}
-            <div className="flex justify-between items-center mb-6">
-                <div>
-                    <h1 className="text-2xl font-bold text-gray-800">Customers</h1>
-                    <p className="text-sm text-gray-500">Manage your client database</p>
-                </div>
-                <div className="flex gap-3">
-                    <Button variant="fresh" className="bg-emerald-100 text-emerald-800 hover:bg-emerald-200 border-transparent" onClick={handleExport}>⬆ Export CSV</Button>
-                    <input
-                        value={search}
-                        onChange={e => setSearch(e.target.value)}
-                        placeholder="Search customers..."
-                        className="bg-white border border-gray-200 rounded-lg px-4 py-2 outline-none focus:ring-2 focus:ring-emerald-500"
-                    />
-                    <Button variant="fresh" onClick={() => setShowModal(true)}>+ Add Customer</Button>
-                </div>
-            </div>
 
-            {/* List */}
-            <div className="flex-1 overflow-y-auto">
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {filtered.map(c => (
-                        <GlassCard key={c.id} variant="fresh" className="p-4 flex flex-col gap-2 relative group hover:border-emerald-300 transition-colors">
-                            <button
-                                onClick={(e) => {
-                                    e.stopPropagation();
-                                    if (confirm(`Delete customer ${c.name}?`)) deleteCustomer(c.id);
-                                }}
-                                className="absolute top-2 right-2 text-gray-400 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity z-10 p-1"
-                                title="Delete Customer"
-                            >
-                                🗑
-                            </button>
-                            {/* ... Card Content ... */}
-                            <div className="flex justify-between items-start">
-                                <h3 className="font-bold text-gray-800 text-lg">{c.name}</h3>
-                                {c.gstin ? (
-                                    <span className="text-[10px] bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded font-bold">GST</span>
-                                ) : (
-                                    <span className="text-[10px] bg-gray-100 text-gray-500 px-2 py-0.5 rounded">CONSUMER</span>
-                                )}
-                            </div>
-                            <div className="text-sm text-gray-600">
-                                <div className="flex items-center gap-2">
-                                    <span>📞</span> {c.phone || "N/A"}
-                                </div>
-                                {c.email && (
-                                    <div className="flex items-center gap-2 text-xs">
-                                        <span>📧</span> {c.email}
-                                    </div>
-                                )}
-                            </div>
-                            <div className="mt-2 text-xs text-gray-500 border-t border-gray-100 pt-2 line-clamp-2">
-                                {c.address || "No address provided"}
-                            </div>
-                            {c.gstin && (
-                                <div className="text-[10px] font-mono text-gray-400 mt-1">
-                                    GSTIN: {c.gstin}
-                                </div>
-                            )}
-                        </GlassCard>
-                    ))}
-                    {filtered.length === 0 && <div className="text-gray-400 text-center col-span-full py-10">No customers found</div>}
-                </div>
-            </div>
+            {/* Skipping to Modal Content */}
 
-            {/* Modal */}
             {showModal && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-fade-in">
                     <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg overflow-hidden">
@@ -208,7 +335,7 @@ export default function CustomersPage() {
                                 </div>
                             </div>
                             <div>
-                                <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Billing Address</label>
+                                <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Billing Address *</label>
                                 <textarea
                                     className="w-full bg-gray-50 border border-gray-200 rounded px-3 py-2 outline-none focus:border-emerald-500 h-20"
                                     value={formData.address}
@@ -231,7 +358,7 @@ export default function CustomersPage() {
                         </div>
                         <div className="px-6 py-4 bg-gray-50 border-t border-gray-100 flex justify-end gap-3">
                             <button onClick={() => setShowModal(false)} className="px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-200 rounded">Cancel</button>
-                            <Button variant="fresh" onClick={handleSave}>Save Customer</Button>
+                            <Button variant="primary" onClick={handleSave}>Save Customer</Button>
                         </div>
                     </div>
                 </div>

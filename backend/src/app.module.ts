@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { PrismaModule } from './prisma/prisma.module';
@@ -7,17 +8,30 @@ import { TenantsModule } from './tenants/tenants.module';
 import { SalesModule } from './sales/sales.module';
 import { InvoicesModule } from './invoices/invoices.module';
 import { PlansModule } from './plans/plans.module';
+import { AddOnsModule } from './add-ons/add-ons.module';
 import { CustomersModule } from './customers/customers.module';
+import { DashboardModule } from './dashboard/dashboard.module';
+import { ItemsModule } from './items/items.module';
+import { MasterDataModule } from './master-data/master-data.module';
+import { LedgerModule } from './ledger/ledger.module';
+import { ReportsModule } from './reports/reports.module';
 
 @Module({
   imports: [
+    ConfigModule.forRoot({ isGlobal: true }),
     PrismaModule,
     AuthModule,
     TenantsModule,
     SalesModule,
     InvoicesModule,
     PlansModule,
-    CustomersModule
+    AddOnsModule,
+    CustomersModule,
+    DashboardModule,
+    ItemsModule,
+    MasterDataModule,
+    LedgerModule,
+    ReportsModule
   ],
   controllers: [AppController],
   providers: [AppService],

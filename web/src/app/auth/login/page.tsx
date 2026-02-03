@@ -9,14 +9,15 @@ import { GlassCard } from '@/components/ui/GlassCard';
 
 export default function LoginPage() {
     const router = useRouter();
-    const [role, setRole] = useState<'shop' | 'admin'>('shop');
+    const [role, setRole] = useState<'shop' | 'admin' | 'sales'>('shop');
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [loading, setLoading] = useState(false);
     const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
 
     const isShop = role === 'shop';
-    const theme = isShop ? 'fresh' : 'cosmos';
+    const isSales = role === 'sales';
+    const theme = isShop ? 'fresh' : isSales ? 'cosmos' : 'cosmos'; // Sales/Admin share theme for now
 
     const handleLogin = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -34,15 +35,17 @@ export default function LoginPage() {
                 localStorage.setItem('token', data.access_token);
                 localStorage.setItem('user', JSON.stringify(data.user)); // Access token payload
 
-                // Redirect based on role (simple check for now)
-                // In future, trust the backend provided role
-                if (data.user.role === 'SALES_EXECUTIVE' || data.user.role === 'SUPER_ADMIN') {
+                // Redirect based on backend role
+                if (data.user.role === 'SUPER_ADMIN') {
                     router.push('/admin/dashboard');
+                } else if (data.user.role === 'SALES_EXECUTIVE') {
+                    router.push('/sales/dashboard');
                 } else {
                     router.push('/portal/dashboard');
                 }
             } else {
-                alert("Login Failed: Invalid Credentials");
+                const errorData = await res.json();
+                alert(errorData.message || "Login Failed: Invalid Credentials");
             }
         } catch (err) {
             console.error(err);
@@ -70,9 +73,9 @@ export default function LoginPage() {
             <div className="w-full max-w-md relative z-10">
                 <div className="text-center mb-8">
                     <Link href="/">
-                        <h1 className={`text-4xl font-bold mb-2 transition-colors ${isShop ? 'text-emerald-800' : 'text-white'}`}>VMark Ledger</h1>
+                        <h1 className={`text-4xl font-bold mb-2 transition-colors ${isShop ? 'text-emerald-900' : 'text-white'}`}>VM BillX</h1>
                     </Link>
-                    <p className={`transition-colors ${isShop ? 'text-emerald-600' : 'text-slate-400'}`}>Sign in to your account</p>
+                    <p className={`transition-colors ${isShop ? 'text-emerald-700' : 'text-slate-400'}`}>Sign in to your account</p>
                 </div>
 
                 <GlassCard variant={theme} className="animate-fade-in">
@@ -80,27 +83,33 @@ export default function LoginPage() {
                     {/* Role Toggle */}
                     <div className="flex bg-black/5 p-1 rounded-lg mb-8 relative overflow-hidden">
                         <div
-                            className={`absolute inset-y-1 w-[calc(50%-4px)] rounded-md shadow-sm transition-all duration-300 ease-out bg-white ${isShop ? 'left-1' : 'left-[calc(50%+4px)]'}`}
+                            className={`absolute inset-y-1 w-[calc(33.33%-4px)] rounded-md shadow-sm transition-all duration-300 ease-out bg-white ${role === 'shop' ? 'left-1' : role === 'sales' ? 'left-[calc(33.33%+4px)]' : 'left-[calc(66.66%+4px)]'}`}
                         />
                         <button
                             onClick={() => setRole('shop')}
-                            className={`flex-1 py-2 text-sm font-medium z-10 transition-colors relative ${isShop ? 'text-emerald-700' : 'text-gray-500 hover:text-gray-300'}`}
+                            className={`flex-1 py-2 text-xs font-medium z-10 transition-colors relative ${role === 'shop' ? 'text-emerald-700' : 'text-gray-500 hover:text-gray-900'}`}
                         >
                             Shop Owner
                         </button>
                         <button
-                            onClick={() => setRole('admin')}
-                            className={`flex-1 py-2 text-sm font-medium z-10 transition-colors relative ${!isShop ? 'text-indigo-700' : 'text-gray-500 hover:text-gray-700'}`}
+                            onClick={() => setRole('sales')}
+                            className={`flex-1 py-2 text-xs font-medium z-10 transition-colors relative ${role === 'sales' ? 'text-blue-700' : 'text-gray-500 hover:text-gray-900'}`}
                         >
-                            Admin / Sales
+                            Sales Exec
+                        </button>
+                        <button
+                            onClick={() => setRole('admin')}
+                            className={`flex-1 py-2 text-xs font-medium z-10 transition-colors relative ${role === 'admin' ? 'text-indigo-700' : 'text-gray-500 hover:text-gray-900'}`}
+                        >
+                            Super Admin
                         </button>
                     </div>
 
                     <form onSubmit={handleLogin} className="space-y-6">
                         <Input
-                            label="Email Address"
-                            type="email"
-                            placeholder="you@company.com"
+                            label="Email Address / ID"
+                            type="text"
+                            placeholder="you@company.com or 1/2/3"
                             variant={theme}
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
@@ -114,7 +123,6 @@ export default function LoginPage() {
                             variant={theme}
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}
-                            required
                         />
 
                         <Button
