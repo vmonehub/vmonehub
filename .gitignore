@@ -25,3 +25,7 @@ backend/uploads/*
 **/__pycache__
 **/*.pyc
 **/.pytest_cache
+
+backend/.env
+
+web/.env.production
