@@ -4,7 +4,7 @@ import { CustomersController } from './customers.controller';
 import { PrismaService } from '../prisma/prisma.service';
 
 @Module({
-    controllers: [CustomersController],
-    providers: [CustomersService, PrismaService],
+  controllers: [CustomersController],
+  providers: [CustomersService, PrismaService],
 })
-export class CustomersModule { }
+export class CustomersModule {}

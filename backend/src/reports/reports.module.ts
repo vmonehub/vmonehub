@@ -4,9 +4,9 @@ import { ReportsService } from './reports.service';
 import { PrismaModule } from '../prisma/prisma.module';
 
 @Module({
-    imports: [PrismaModule],
-    controllers: [ReportsController],
-    providers: [ReportsService],
-    exports: [ReportsService] // Export service if other modules need report data
+  imports: [PrismaModule],
+  controllers: [ReportsController],
+  providers: [ReportsService],
+  exports: [ReportsService], // Export service if other modules need report data
 })
-export class ReportsModule { }
+export class ReportsModule {}

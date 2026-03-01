@@ -1,7 +1,11 @@
 'use client';
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Customer } from '../types';
 import { Button } from '@/components/ui/Button';
+import { GlassCard } from '@/components/ui/GlassCard';
+import { useCustomers } from '@/context/CustomerContext';
+import { ArrowRight, Search, User, Check, RotateCcw, ClipboardList } from 'lucide-react';
+import { INDIAN_STATES, getStateFromCode } from '@/data/states';
 
 interface CustomerSelectionStepProps {
     customer: Customer;
@@ -14,88 +18,98 @@ export function CustomerSelectionStep({
     onCustomerChange,
     onNext
 }: CustomerSelectionStepProps) {
-    const [activeTab, setActiveTab] = useState<'existing' | 'new'>('existing');
+
+    const { customers: existingCustomers, loading } = useCustomers();
     const [searchQuery, setSearchQuery] = useState('');
-    const [existingCustomers, setExistingCustomers] = useState<Customer[]>([]);
     const [errors, setErrors] = useState<Record<string, string>>({});
+    const [isConfirmed, setIsConfirmed] = useState(false);
 
-    // Fetch existing customers
-    useEffect(() => {
-        const fetchCustomers = async () => {
-            try {
-                const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
-                const token = localStorage.getItem('token');
-                const res = await fetch(`${API_URL}/customers`, {
-                    headers: { 'Authorization': `Bearer ${token}` }
-                });
-                if (res.ok) {
-                    const data = await res.json();
-                    setExistingCustomers(data);
-                }
-            } catch (e) {
-                console.error('Failed to fetch customers:', e);
-            }
-        };
-        fetchCustomers();
-    }, []);
+    console.log('CustomerSelectionStep Rendering', { existingCustomers, loading });
 
-    const filteredCustomers = existingCustomers.filter(c =>
-        c.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (c.phone && c.phone.includes(searchQuery)) ||
-        (c.gstin && c.gstin.toLowerCase().includes(searchQuery.toLowerCase()))
-    );
+    const safeCustomers = Array.isArray(existingCustomers) ? existingCustomers : [];
 
-    const handleSelectCustomer = (selectedCustomer: Customer) => {
-        onCustomerChange(selectedCustomer);
-        setActiveTab('new');
+    const filteredCustomers = safeCustomers.filter(c => {
+        if (!c) return false;
+        try {
+            const nameMatch = c.name?.toLowerCase().includes(searchQuery.toLowerCase());
+            const phoneMatch = c.phone?.includes(searchQuery);
+            const gstMatch = c.gstin?.toLowerCase().includes(searchQuery.toLowerCase());
+            return nameMatch || phoneMatch || gstMatch;
+        } catch (e) {
+            console.error('Error filtering customer:', c, e);
+            return false;
+        }
+    });
+
+    const handleSelectCustomer = (selected: any) => {
+        onCustomerChange({
+            ...selected,
+            billingAddress: selected.billing || selected.billingAddress || '',
+            shippingAddress: selected.delivery || selected.shippingAddress || '',
+            isWalkin: false,
+            sameAsBilling: !selected.delivery || selected.delivery === selected.billing,
+            transportMode: selected.transportMode || 'Road',
+            placeOfSupply: selected.placeOfSupply || '33 - Tamil Nadu'
+        });
+        setIsConfirmed(false);
+    };
+
+    const handleWalkinSelect = () => {
+        onCustomerChange({
+            name: 'Walk-in Customer',
+            isWalkin: true,
+            phone: '',
+            billingAddress: 'Fast Counter Sale',
+            sameAsBilling: true,
+            transportMode: 'Road',
+            placeOfSupply: '33 - Tamil Nadu'
+        });
+        setIsConfirmed(false);
+    };
+
+    const handleAddNew = () => {
+        onCustomerChange({
+            name: '',
+            isWalkin: false,
+            sameAsBilling: true,
+            transportMode: 'Road',
+            placeOfSupply: '33 - Tamil Nadu'
+        });
+        setIsConfirmed(false);
     };
 
     const handleFieldChange = (field: keyof Customer, value: any) => {
-        onCustomerChange({ ...customer, [field]: value });
-        if (errors[field]) {
-            setErrors(prev => ({ ...prev, [field]: '' }));
-        }
-    };
+        const updates: Partial<Customer> = { [field]: value };
 
-    const validateGSTIN = (gstin: string): boolean => {
-        if (!gstin) return true;
-        const gstinRegex = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
-        return gstinRegex.test(gstin);
+        // Auto-populate Place of Supply from GSTIN
+        if (field === 'gstin' && typeof value === 'string' && value.length >= 2) {
+            const stateCode = value.substring(0, 2);
+            const matchedState = getStateFromCode(stateCode);
+            if (matchedState) {
+                updates.placeOfSupply = matchedState;
+            }
+        }
+
+        onCustomerChange({ ...customer, ...updates });
+        if (errors[field]) {
+            setErrors(prev => {
+                const newErrs = { ...prev };
+                delete newErrs[field];
+                return newErrs;
+            });
+        }
     };
 
     const handleNext = () => {
         const newErrors: Record<string, string> = {};
 
-        // Basic details validation
-        if (!customer.name || customer.name.trim() === '') {
-            newErrors.name = 'Customer name is required';
-        }
+        if (!customer.name) newErrors.name = 'Required';
+        if (customer.isWalkin && !customer.phone) newErrors.phone = 'Required for walk-in';
+        if (!customer.isWalkin && !customer.billingAddress) newErrors.billingAddress = 'Required';
 
-        if (customer.gstin && !validateGSTIN(customer.gstin)) {
-            newErrors.gstin = 'Invalid GSTIN format';
-        }
-
-        // Address validation
-        if (!customer.billingAddress || customer.billingAddress.trim() === '') {
-            newErrors.billingAddress = 'Billing address is required';
-        }
-        if (!customer.billingCity || customer.billingCity.trim() === '') {
-            newErrors.billingCity = 'City is required';
-        }
-        if (!customer.billingPinCode || customer.billingPinCode.trim() === '') {
-            newErrors.billingPinCode = 'Pin Code is required';
-        }
-
-        if (!customer.sameAsBilling) {
-            if (!customer.shippingAddress || customer.shippingAddress.trim() === '') {
-                newErrors.shippingAddress = 'Shipping address is required';
-            }
-            if (!customer.shippingCity || customer.shippingCity.trim() === '') {
-                newErrors.shippingCity = 'City is required';
-            }
-            if (!customer.shippingPinCode || customer.shippingPinCode.trim() === '') {
-                newErrors.shippingPinCode = 'Pin Code is required';
-            }
+        if (!isConfirmed) {
+            alert('Please confirm that the details are verified.');
+            return;
         }
 
         if (Object.keys(newErrors).length > 0) {
@@ -106,334 +120,336 @@ export function CustomerSelectionStep({
         onNext();
     };
 
+    const states = INDIAN_STATES;
+
     return (
-        <div className="max-w-7xl mx-auto p-6">
-            {/* Header */}
-            <div className="mb-6">
-                <h2 className="text-2xl font-bold text-gray-800">Step 1: Customer Intake</h2>
-                <div className="flex items-center justify-between mt-2">
-                    <p className="text-sm text-blue-600">Next: Item Selection & Pricing</p>
-                    <div className="text-sm text-gray-500">25% Complete</div>
-                </div>
-            </div>
+        <div className="flex flex-col h-full bg-[var(--bg-primary)]">
+            {/* Main Content Area */}
+            <div className="flex flex-1 overflow-hidden min-h-[600px]">
+                {/* Left Sidebar - Selection */}
+                <div className="w-80 border-r border-[var(--card-border)] bg-[var(--bg-secondary)] flex flex-col">
+                    <div className="p-6">
+                        <h2 className="text-xl font-bold text-[var(--text-primary)] mb-1">Select Customer</h2>
+                        <p className="text-xs text-[var(--text-secondary)] mb-6">Pick a client to verify billing details.</p>
 
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                {/* Left Sidebar - Existing Customers */}
-                <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4">
-                    <input
-                        type="text"
-                        placeholder="Search existing customer..."
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:border-blue-500 outline-none mb-4"
-                    />
+                        <div className="relative mb-6">
+                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]">🔍</span>
+                            <input
+                                type="text"
+                                placeholder="Search by name or GSTIN..."
+                                value={searchQuery}
+                                onChange={(e) => setSearchQuery(e.target.value)}
+                                className="w-full pl-9 pr-3 py-2.5 rounded-xl text-sm outline-none border border-[var(--card-border)] bg-[var(--input-bg)] text-[var(--text-primary)] transition-all focus:ring-2 focus:ring-[var(--primary)]"
+                            />
+                        </div>
 
-                    <div className="mb-3 flex justify-between items-center">
-                        <h3 className="text-xs font-bold text-gray-500 uppercase">Recent Customers</h3>
-                        <button className="text-xs text-blue-600 hover:underline">View All</button>
-                    </div>
+                        <h3 className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest mb-4">Recent & Favorites</h3>
 
-                    <div className="space-y-2 max-h-64 overflow-y-auto">
-                        {filteredCustomers.slice(0, 10).map((c) => (
+                        <div className="space-y-3 overflow-y-auto max-h-[calc(100vh-350px)] pr-2 custom-scrollbar">
+                            {/* Walk-in Option */}
                             <button
-                                key={c.id}
-                                onClick={() => handleSelectCustomer(c)}
-                                className="w-full text-left p-3 rounded-lg hover:bg-blue-50 border border-gray-100 transition-colors"
+                                onClick={handleWalkinSelect}
+                                className={`w-full text-left p-4 rounded-xl border transition-all duration-200 group relative ${customer.isWalkin
+                                    ? 'bg-[var(--card-bg)] border-[var(--primary)] shadow-md'
+                                    : 'border-[var(--card-border)] hover:bg-[var(--hover-overlay)]'}`}
                             >
-                                <div className="flex items-center gap-2">
-                                    <div className="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center text-blue-600 font-bold text-sm">
-                                        {c.name.substring(0, 2).toUpperCase()}
+                                <div className="flex items-center gap-3">
+                                    <div className={`w-10 h-10 rounded-lg flex items-center justify-center text-xl ${customer.isWalkin ? 'bg-[var(--primary)] text-white' : 'bg-[var(--bg-secondary)] text-[var(--text-muted)]'}`}>
+                                        <User size={20} />
                                     </div>
-                                    <div className="flex-1">
-                                        <div className="font-medium text-sm text-gray-800">{c.name}</div>
-                                        {c.gstin && <div className="text-xs text-gray-500">GSTIN: {c.gstin}</div>}
+                                    <div className="flex-1 min-w-0">
+                                        <p className="text-sm font-bold text-[var(--text-primary)] truncate">Walk-in Customer</p>
+                                        <p className="text-[10px] text-[var(--text-secondary)]">Fast counter sale</p>
                                     </div>
+                                    {customer.isWalkin && <span className="text-[var(--primary)]">✓</span>}
                                 </div>
                             </button>
-                        ))}
-                    </div>
 
-                    <button
-                        onClick={() => {
-                            onCustomerChange({ name: '', isWalkin: false });
-                            setActiveTab('new');
-                        }}
-                        className="w-full mt-4 py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg transition-colors flex items-center justify-center gap-2"
-                    >
-                        <span>👤</span> Add New Customer
-                    </button>
-                </div>
-
-                {/* Right Section - Customer Form */}
-                <div className="lg:col-span-2 bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-                    {/* Tabs */}
-                    <div className="flex gap-4 mb-6 border-b border-gray-200">
-                        <button
-                            onClick={() => setActiveTab('existing')}
-                            className={`py-2 px-1 font-medium text-sm ${activeTab === 'existing'
-                                ? 'text-blue-600 border-b-2 border-blue-600'
-                                : 'text-gray-500 hover:text-gray-700'
-                                }`}
-                        >
-                            Existing Details
-                        </button>
-                        <button
-                            onClick={() => setActiveTab('new')}
-                            className={`py-2 px-1 font-medium text-sm ${activeTab === 'new'
-                                ? 'text-blue-600 border-b-2 border-blue-600'
-                                : 'text-gray-500 hover:text-gray-700'
-                                }`}
-                        >
-                            New Customer Entry
-                        </button>
-                    </div>
-
-                    {/* Business Identity */}
-                    <div className="mb-6">
-                        <h3 className="text-sm font-bold text-gray-700 mb-3 flex items-center gap-2">
-                            <span className="text-blue-600">🏢</span> Business Identity
-                        </h3>
-                        <div className="grid grid-cols-2 gap-4">
-                            <div>
-                                <label className="block text-xs font-medium text-gray-700 mb-1">
-                                    Legal Business Name<span className="text-red-500">*</span>
-                                </label>
-                                <input
-                                    type="text"
-                                    placeholder="e.g. Acme Corporation Pvt Ltd"
-                                    value={customer.name}
-                                    onChange={(e) => handleFieldChange('name', e.target.value)}
-                                    className={`w-full px-3 py-2 border ${errors.name ? 'border-red-500' : 'border-gray-300'} rounded-lg text-sm focus:border-blue-500 outline-none`}
-                                />
-                                {errors.name && <p className="text-xs text-red-500 mt-1">{errors.name}</p>}
-                            </div>
-                            <div className="relative">
-                                <label className="block text-xs font-medium text-gray-700 mb-1">
-                                    GSTIN<span className="text-red-500">*</span>
-                                </label>
-                                <div className="flex gap-2">
-                                    <input
-                                        type="text"
-                                        placeholder="15-digit GST Identification"
-                                        value={customer.gstin || ''}
-                                        onChange={(e) => handleFieldChange('gstin', e.target.value.toUpperCase())}
-                                        maxLength={15}
-                                        className={`flex-1 px-3 py-2 border ${errors.gstin ? 'border-red-500' : 'border-gray-300'} rounded-lg text-sm focus:border-blue-500 outline-none`}
-                                    />
-                                    <button className="px-4 py-2 bg-blue-100 text-blue-600 text-xs font-bold rounded-lg hover:bg-blue-200">
-                                        Verify
-                                    </button>
+                            {/* Loading State */}
+                            {loading && (
+                                <div className="p-8 flex items-center justify-center">
+                                    <div className="w-6 h-6 border-2 border-[var(--primary)] border-t-transparent rounded-full animate-spin"></div>
                                 </div>
-                                {errors.gstin && <p className="text-xs text-red-500 mt-1">{errors.gstin}</p>}
-                            </div>
-                            <div>
-                                <label className="block text-xs font-medium text-gray-700 mb-1">
-                                    Place of Supply<span className="text-red-500">*</span>
-                                </label>
-                                <select
-                                    value={customer.placeOfSupply || '33 - Tamil Nadu'}
-                                    onChange={(e) => handleFieldChange('placeOfSupply', e.target.value)}
-                                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:border-blue-500 outline-none"
+                            )}
+
+                            {/* Existing Customers */}
+                            {filteredCustomers.map((c) => (
+                                <button
+                                    key={c.id || Math.random()}
+                                    onClick={() => handleSelectCustomer(c)}
+                                    className={`w-full text-left p-4 rounded-xl border transition-all duration-200 group relative ${customer.id === c.id && !customer.isWalkin
+                                        ? 'bg-[var(--card-bg)] border-[var(--primary)] shadow-md'
+                                        : 'border-[var(--card-border)] hover:bg-[var(--hover-overlay)]'}`}
                                 >
-                                    <option>33 - Tamil Nadu</option>
-                                    <option>29 - Karnataka</option>
-                                    <option>32 - Kerala</option>
-                                    <option>27 - Maharashtra</option>
-                                    <option>07 - Delhi</option>
-                                    <option>36 - Telangana</option>
-                                    <option>09 - Uttar Pradesh</option>
-                                    <option>19 - West Bengal</option>
-                                </select>
-                            </div>
-                            <div>
-                                <label className="block text-xs font-medium text-gray-700 mb-1">
-                                    Registration Type
-                                </label>
-                                <select
-                                    value={customer.registrationType || 'Regular Taxpayer'}
-                                    onChange={(e) => handleFieldChange('registrationType', e.target.value)}
-                                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:border-blue-500 outline-none"
-                                >
-                                    <option>Regular Taxpayer</option>
-                                    <option>Composition</option>
-                                    <option>Unregistered</option>
-                                </select>
-                            </div>
-                        </div>
-                    </div>
+                                    <div className="flex items-center gap-3">
+                                        <div className={`w-10 h-10 rounded-lg flex items-center justify-center text-sm font-bold ${customer.id === c.id && !customer.isWalkin ? 'bg-[var(--primary)] text-white' : 'bg-emerald-100/20 text-emerald-500'}`}>
+                                            {(c.name || '?').substring(0, 2).toUpperCase()}
+                                        </div>
+                                        <div className="flex-1 min-w-0">
+                                            <div className="flex items-center justify-between">
+                                                <p className="text-sm font-bold text-[var(--text-primary)] truncate">{c.name || 'Unknown'}</p>
+                                                {customer.id === c.id && !customer.isWalkin && <span className="text-[var(--primary)]">✓</span>}
+                                            </div>
+                                            <p className="text-[10px] text-[var(--text-secondary)] truncate">
+                                                {c.gstin ? `GSTIN: ${c.gstin}` : c.phone || 'No Contact'}
+                                            </p>
+                                            <div className="mt-1 flex gap-1">
+                                                <span className="text-[8px] px-1.5 py-0.5 rounded-full font-bold uppercase tracking-tighter bg-emerald-100/20 text-emerald-500">
+                                                    {c.registrationType === 'Regular Taxpayer' ? 'REGULAR' : 'UNREG'}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </button>
+                            ))}
 
-                    {/* Addresses */}
-                    <div className="grid grid-cols-2 gap-6 mb-6">
-                        {/* Billing Address */}
-                        <div>
-                            <h3 className="text-sm font-bold text-gray-700 mb-3">BILLING ADDRESS</h3>
-                            <div className="mb-3">
-                                <label className="block text-xs font-medium text-gray-700 mb-1">
-                                    Address<span className="text-red-500">*</span>
-                                </label>
-                                <textarea
-                                    placeholder="Street Address, Building Name..."
-                                    value={customer.billingAddress || ''}
-                                    onChange={(e) => handleFieldChange('billingAddress', e.target.value)}
-                                    rows={3}
-                                    className={`w-full px-3 py-2 border ${errors.billingAddress ? 'border-red-500' : 'border-gray-300'} rounded-lg text-sm focus:border-blue-500 outline-none resize-none`}
-                                />
-                                {errors.billingAddress && <p className="text-xs text-red-500 mt-1">{errors.billingAddress}</p>}
-                            </div>
-                            <div className="grid grid-cols-2 gap-3">
-                                <div>
-                                    <label className="block text-xs font-medium text-gray-700 mb-1">
-                                        City<span className="text-red-500">*</span>
-                                    </label>
-                                    <input
-                                        type="text"
-                                        placeholder="City"
-                                        value={customer.billingCity || ''}
-                                        onChange={(e) => handleFieldChange('billingCity', e.target.value)}
-                                        className={`w-full px-3 py-2 border ${errors.billingCity ? 'border-red-500' : 'border-gray-300'} rounded-lg text-sm focus:border-blue-500 outline-none`}
-                                    />
-                                    {errors.billingCity && <p className="text-xs text-red-500 mt-1">{errors.billingCity}</p>}
+                            {filteredCustomers.length === 0 && !loading && (
+                                <div className="p-8 text-center border border-[var(--card-border)] rounded-xl border-dashed">
+                                    <p className="text-2xl mb-2">🤷‍♂️</p>
+                                    <p className="text-sm font-medium text-[var(--text-primary)]">No customers found</p>
+                                    <p className="text-[10px] text-[var(--text-secondary)] mt-1">Try a different search or add a new one.</p>
                                 </div>
-                                <div>
-                                    <label className="block text-xs font-medium text-gray-700 mb-1">
-                                        PIN Code<span className="text-red-500">*</span>
-                                    </label>
-                                    <input
-                                        type="text"
-                                        placeholder="PIN Code"
-                                        value={customer.billingPinCode || ''}
-                                        onChange={(e) => handleFieldChange('billingPinCode', e.target.value)}
-                                        maxLength={6}
-                                        className={`w-full px-3 py-2 border ${errors.billingPinCode ? 'border-red-500' : 'border-gray-300'} rounded-lg text-sm focus:border-blue-500 outline-none`}
-                                    />
-                                    {errors.billingPinCode && <p className="text-xs text-red-500 mt-1">{errors.billingPinCode}</p>}
-                                </div>
-                            </div>
-                        </div>
+                            )}
 
-                        {/* Shipping Address */}
-                        <div>
-                            <div className="flex justify-between items-center mb-3">
-                                <h3 className="text-sm font-bold text-gray-700">SHIPPING ADDRESS</h3>
-                                <label className="flex items-center gap-2 text-xs text-gray-600 cursor-pointer">
-                                    <input
-                                        type="checkbox"
-                                        checked={customer.sameAsBilling || false}
-                                        onChange={(e) => {
-                                            const checked = e.target.checked;
-                                            handleFieldChange('sameAsBilling', checked);
-                                            if (checked) {
-                                                handleFieldChange('shippingAddress', customer.billingAddress);
-                                                handleFieldChange('shippingCity', customer.billingCity);
-                                                handleFieldChange('shippingPinCode', customer.billingPinCode);
-                                            }
-                                        }}
-                                        className="rounded text-blue-600"
-                                    />
-                                    Same as Billing
-                                </label>
-                            </div>
-                            <div className="mb-3">
-                                <label className="block text-xs font-medium text-gray-700 mb-1">
-                                    Address{!customer.sameAsBilling && <span className="text-red-500">*</span>}
-                                </label>
-                                <textarea
-                                    placeholder="Street Address, Building Name..."
-                                    value={customer.shippingAddress || ''}
-                                    onChange={(e) => handleFieldChange('shippingAddress', e.target.value)}
-                                    disabled={customer.sameAsBilling}
-                                    rows={3}
-                                    className={`w-full px-3 py-2 border ${errors.shippingAddress ? 'border-red-500' : 'border-gray-300'} rounded-lg text-sm focus:border-blue-500 outline-none resize-none disabled:bg-gray-50`}
-                                />
-                                {errors.shippingAddress && <p className="text-xs text-red-500 mt-1">{errors.shippingAddress}</p>}
-                            </div>
-                            <div className="grid grid-cols-2 gap-3">
-                                <div>
-                                    <label className="block text-xs font-medium text-gray-700 mb-1">
-                                        City{!customer.sameAsBilling && <span className="text-red-500">*</span>}
-                                    </label>
-                                    <input
-                                        type="text"
-                                        placeholder="City"
-                                        value={customer.shippingCity || ''}
-                                        onChange={(e) => handleFieldChange('shippingCity', e.target.value)}
-                                        disabled={customer.sameAsBilling}
-                                        className={`w-full px-3 py-2 border ${errors.shippingCity ? 'border-red-500' : 'border-gray-300'} rounded-lg text-sm focus:border-blue-500 outline-none disabled:bg-gray-50`}
-                                    />
-                                    {errors.shippingCity && <p className="text-xs text-red-500 mt-1">{errors.shippingCity}</p>}
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-medium text-gray-700 mb-1">
-                                        PIN Code{!customer.sameAsBilling && <span className="text-red-500">*</span>}
-                                    </label>
-                                    <input
-                                        type="text"
-                                        placeholder="PIN Code"
-                                        value={customer.shippingPinCode || ''}
-                                        onChange={(e) => handleFieldChange('shippingPinCode', e.target.value)}
-                                        disabled={customer.sameAsBilling}
-                                        maxLength={6}
-                                        className={`w-full px-3 py-2 border ${errors.shippingPinCode ? 'border-red-500' : 'border-gray-300'} rounded-lg text-sm focus:border-blue-500 outline-none disabled:bg-gray-50`}
-                                    />
-                                    {errors.shippingPinCode && <p className="text-xs text-red-500 mt-1">{errors.shippingPinCode}</p>}
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Transport & Order Details */}
-                    <div className="mb-6 p-4 bg-gray-50 rounded-lg border border-gray-200">
-                        <h3 className="text-sm font-bold text-gray-700 mb-3">Transport & Order Details (Optional)</h3>
-                        <div className="grid grid-cols-3 gap-4">
-                            <input
-                                type="text"
-                                placeholder="PO Number"
-                                value={customer.poNumber || ''}
-                                onChange={(e) => handleFieldChange('poNumber', e.target.value)}
-                                className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:border-blue-500 outline-none bg-white"
-                            />
-                            <input
-                                type="text"
-                                placeholder="Vehicle Number"
-                                value={customer.vehicleNumber || ''}
-                                onChange={(e) => handleFieldChange('vehicleNumber', e.target.value.toUpperCase())}
-                                className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:border-blue-500 outline-none bg-white"
-                            />
-                            <select
-                                value={customer.transportMode || 'Road'}
-                                onChange={(e) => handleFieldChange('transportMode', e.target.value)}
-                                className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:border-blue-500 outline-none bg-white"
-                            >
-                                <option>Road</option>
-                                <option>Rail</option>
-                                <option>Air</option>
-                                <option>Ship</option>
-                            </select>
-                        </div>
-                    </div>
-
-                    {/* Action Buttons */}
-                    <div className="flex justify-between items-center pt-4 border-t border-gray-200">
-                        <button
-                            onClick={() => onCustomerChange({ name: '', isWalkin: false })}
-                            className="px-4 py-2 text-gray-600 hover:text-gray-800 font-medium text-sm"
-                        >
-                            Cancel
-                        </button>
-                        <div className="flex gap-3">
-                            <button className="px-6 py-2 border border-gray-300 rounded-lg text-gray-700 font-medium text-sm hover:bg-gray-50">
-                                Save as Draft
-                            </button>
+                            {/* Add New Dashed Button */}
                             <Button
-                                onClick={handleNext}
-                                className="px-8 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg shadow-md transition-all flex items-center gap-2"
+                                variant="ghost"
+                                fullWidth
+                                onClick={handleAddNew}
+                                className="py-6 border-2 border-dashed border-[var(--card-border)] text-[var(--text-muted)] text-sm font-bold hover:border-[var(--primary)] hover:text-[var(--primary)] hover:bg-white transition-all"
+                                leftIcon={<span>+</span>}
                             >
-                                Save & Continue <span>→</span>
+                                ADD NEW CUSTOMER
                             </Button>
                         </div>
                     </div>
+                </div>
+
+                {/* Right Form - Verify Details */}
+                <div className="flex-1 p-8 overflow-y-auto bg-[var(--bg-primary)]">
+                    <div className="max-w-4xl mx-auto">
+                        <div className="flex items-center justify-between mb-8">
+                            <div className="flex items-center gap-3">
+                                <span className="text-2xl text-[var(--primary)]">📋</span>
+                                <div>
+                                    <h2 className="text-xl font-bold text-[var(--text-primary)]">Verify Billing & Delivery Details</h2>
+                                    <p className="text-xs text-[var(--text-secondary)]">Updates made here will apply to this invoice only.</p>
+                                </div>
+                            </div>
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => onCustomerChange(EMPTY_CUSTOMER)}
+                                className="text-xs font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--card-border)] bg-white h-auto py-1.5"
+                            >
+                                RESET DEFAULTS
+                            </Button>
+                        </div>
+
+                        {!customer.isWalkin && customer.creditLimit !== undefined && customer.creditLimit > 0 && (
+                            <div className={`mb-6 p-4 rounded-xl border ${(customer.totalOutstanding || 0) > customer.creditLimit
+                                    ? 'bg-red-500/10 border-red-500/30'
+                                    : 'bg-green-500/10 border-green-500/30'
+                                }`}>
+                                <div className="flex items-center justify-between">
+                                    <div>
+                                        <h3 className={`text-sm font-bold ${(customer.totalOutstanding || 0) > customer.creditLimit ? 'text-red-700' : 'text-green-700'
+                                            }`}>Credit Status</h3>
+                                        <p className={`text-xs mt-1 ${(customer.totalOutstanding || 0) > customer.creditLimit ? 'text-red-600' : 'text-green-600'
+                                            }`}>
+                                            {(customer.totalOutstanding || 0) > customer.creditLimit
+                                                ? `Customer has exceeded their credit limit of ₹${customer.creditLimit.toLocaleString('en-IN')}. Current outstanding: ₹${(customer.totalOutstanding || 0).toLocaleString('en-IN')}.`
+                                                : `Customer has used ₹${(customer.totalOutstanding || 0).toLocaleString('en-IN')} of their ₹${customer.creditLimit.toLocaleString('en-IN')} credit limit.`
+                                            }
+                                        </p>
+                                    </div>
+                                    <div className={`px-3 py-1.5 rounded-lg text-xs font-black tracking-widest uppercase border ${(customer.totalOutstanding || 0) > customer.creditLimit
+                                            ? 'bg-red-100/50 text-red-700 border-red-200'
+                                            : 'bg-green-100/50 text-green-700 border-green-200'
+                                        }`}>
+                                        {(customer.totalOutstanding || 0) > customer.creditLimit ? 'Limit Exceeded' : 'Good Standing'}
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        <div className="space-y-4">
+                            {/* Line 1: Business Name & GST */}
+                            <div className="grid grid-cols-2 gap-8 items-start">
+                                <div>
+                                    <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider mb-2">Business Name</label>
+                                    <input
+                                        type="text"
+                                        value={customer.name}
+                                        onChange={(e) => handleFieldChange('name', e.target.value)}
+                                        className="w-full px-4 py-3 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-[var(--primary)]"
+                                    />
+                                    {errors.name && <p className="text-[10px] text-red-500 mt-1">{errors.name}</p>}
+                                </div>
+
+                                <div>
+                                    <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider mb-2">GST Number</label>
+                                    <input
+                                        type="text"
+                                        value={customer.gstin || ''}
+                                        placeholder="Optional (15 digits)"
+                                        onChange={(e) => handleFieldChange('gstin', e.target.value.toUpperCase())}
+                                        className="w-full px-4 py-3 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-[var(--primary)]"
+                                    />
+                                </div>
+                            </div>
+
+                            {/* Line 2: Billing & Delivery Addresses */}
+                            <div className="grid grid-cols-2 gap-6 items-start">
+                                <div>
+                                    <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider mb-1.5">Billing Address</label>
+                                    <textarea
+                                        value={customer.billingAddress || ''}
+                                        onChange={(e) => handleFieldChange('billingAddress', e.target.value)}
+                                        rows={2}
+                                        className="w-full px-4 py-2.5 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-[var(--primary)] resize-none text-sm"
+                                    />
+                                    {errors.billingAddress && <p className="text-[10px] text-red-500 mt-1">{errors.billingAddress}</p>}
+                                </div>
+                                <div>
+                                    <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider mb-1.5">Delivery Address</label>
+                                    <textarea
+                                        value={customer.shippingAddress || (customer.sameAsBilling ? customer.billingAddress : '') || ''}
+                                        onChange={(e) => handleFieldChange('shippingAddress', e.target.value)}
+                                        disabled={customer.sameAsBilling}
+                                        rows={2}
+                                        className="w-full px-4 py-2.5 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-[var(--primary)] resize-none disabled:opacity-50 text-sm"
+                                    />
+                                </div>
+                            </div>
+
+                            {/* Line 3: Transport & PO Details */}
+                            {/* Logistics & PO Details Line */}
+                            <div className="grid grid-cols-4 gap-4 items-start">
+                                <div>
+                                    <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider mb-1.5">Transport</label>
+                                    <select
+                                        value={customer.transportMode || 'By Road'}
+                                        onChange={(e) => handleFieldChange('transportMode', e.target.value)}
+                                        className="w-full px-3 py-2.5 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-[var(--primary)] text-xs"
+                                    >
+                                        <option>By Road</option>
+                                        <option>By Rail</option>
+                                        <option>By Air</option>
+                                        <option>By Sea</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider mb-1.5">Supply Place</label>
+                                    <select
+                                        value={customer.placeOfSupply || '33 - Tamil Nadu'}
+                                        onChange={(e) => handleFieldChange('placeOfSupply', e.target.value)}
+                                        className="w-full px-3 py-2.5 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-[var(--primary)] text-[10px]"
+                                    >
+                                        {states.map(s => <option key={s} value={s}>{s}</option>)}
+                                    </select>
+                                </div>
+                                <div>
+                                    <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider mb-1.5">PO Number</label>
+                                    <input
+                                        type="text"
+                                        value={customer.poNumber || ''}
+                                        placeholder="Optional"
+                                        onChange={(e) => handleFieldChange('poNumber', e.target.value)}
+                                        className="w-full px-3 py-2.5 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-[var(--primary)] text-xs"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider mb-1.5">PO Date</label>
+                                    <input
+                                        type="date"
+                                        value={customer.poDate || ''}
+                                        onChange={(e) => handleFieldChange('poDate', e.target.value)}
+                                        className="w-full px-3 py-2.5 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-[var(--primary)] text-xs"
+                                    />
+                                </div>
+                            </div>
+
+                            {/* Walk-in Mobile Logic - Repositioned to be less intrusive */}
+                            {customer.isWalkin && (
+                                <div className="p-3 rounded-xl bg-blue-50/30 dark:bg-blue-900/10 border border-blue-100 dark:border-blue-900/20 flex items-center gap-4">
+                                    <label className="text-[10px] font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider whitespace-nowrap">Walk-in Mobile:</label>
+                                    <input
+                                        type="tel"
+                                        value={customer.phone || ''}
+                                        onChange={(e) => {
+                                            const val = e.target.value.replace(/\D/g, '').slice(0, 10);
+                                            handleFieldChange('phone', val);
+                                        }}
+                                        placeholder="10-digit mobile number"
+                                        className="flex-1 px-3 py-2 rounded-lg border border-blue-200 dark:border-blue-800 bg-[var(--card-bg)] text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+                                    />
+                                    {errors.phone && <p className="text-[10px] text-red-500">{errors.phone}</p>}
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Toggles & Verification */}
+                        {/* Toggles & Verification - Compact Version */}
+                        <div className="mt-6 flex flex-wrap gap-4 items-center justify-between border-t border-[var(--card-border)] pt-5">
+                            <div className="flex items-center gap-3">
+                                <label className="relative inline-flex items-center cursor-pointer scale-90">
+                                    <input
+                                        type="checkbox"
+                                        checked={!customer.sameAsBilling}
+                                        onChange={(e) => handleFieldChange('sameAsBilling', !e.target.checked)}
+                                        className="sr-only peer"
+                                    />
+                                    <div className="w-10 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-gray-600 peer-checked:bg-emerald-500"></div>
+                                </label>
+                                <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400">Different Delivery Address?</span>
+                            </div>
+
+                            <label className="flex items-center gap-2 cursor-pointer group">
+                                <input
+                                    type="checkbox"
+                                    checked={isConfirmed}
+                                    onChange={(e) => setIsConfirmed(e.target.checked)}
+                                    className="w-4 h-4 rounded border-[var(--card-border)] text-[var(--primary)] focus:ring-[var(--primary)]"
+                                />
+                                <span className="text-[11px] font-bold text-[var(--text-secondary)] group-hover:text-[var(--text-primary)] transition-colors">I confirm all details are verified and correct.</span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {/* Sticky Footer */}
+            <div className="h-20 border-t border-[var(--card-border)] bg-[var(--bg-secondary)] px-6 flex items-center justify-between shadow-[0_-10px_25px_rgba(0,0,0,0.05)]">
+                <div className="flex items-center gap-3 px-4 py-2 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-full shadow-sm">
+                    <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse ring-4 ring-emerald-500/10"></div>
+                    <p className="text-xs font-bold text-[var(--text-primary)]">
+                        Customer Selected: <span className="text-[var(--primary)] font-extrabold">{customer.name || 'None'}</span>
+                    </p>
+                </div>
+
+                <div className="flex items-center gap-5">
+                    <Button
+                        variant="cosmos"
+                        onClick={handleNext}
+                        className="px-10 h-12 shadow-xl shadow-emerald-500/10 hover:shadow-emerald-500/20 transform active:scale-95 transition-all font-black text-sm tracking-widest"
+                        rightIcon={<ArrowRight size={18} className="ml-1" />}
+                    >
+                        CONFIRM & CONTINUE
+                    </Button>
                 </div>
             </div>
         </div>
     );
 }
+
+const EMPTY_CUSTOMER: Customer = {
+    name: '',
+    phone: '',
+    email: '',
+    billingAddress: '',
+    gstin: '',
+    sameAsBilling: true,
+    transportMode: 'Road',
+    placeOfSupply: '33 - Tamil Nadu'
+};

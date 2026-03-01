@@ -2,27 +2,126 @@
 import { GlassCard } from '@/components/ui/GlassCard';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import QRCode from 'qrcode';
 import AddressForm from '@/components/forms/AddressForm';
 
 interface OnboardingWizardProps {
-    salesId: string;
+    salesId?: string | null;
+    mode?: 'sales' | 'admin' | 'self';
+    onSuccessRedirect?: string;
 }
 
-export default function OnboardingWizard({ salesId }: OnboardingWizardProps) {
+type TenantUserRole = 'TENANT_ADMIN' | 'TENANT_USER';
+
+type BranchDraft = {
+    id: string;
+    name: string;
+    code: string;
+    address: string;
+    phone: string;
+    email: string;
+    gstin: string;
+};
+
+type UserDraft = {
+    id: string;
+    email: string;
+    password: string;
+    phone: string;
+    role: TenantUserRole;
+    branchTarget: string;
+};
+
+type PaymentFlowMode = 'GATEWAY' | 'CASH';
+
+declare global {
+    interface Window {
+        Razorpay?: any;
+    }
+}
+
+const MAIN_BRANCH_CODE = 'MAIN';
+
+const createDraftId = () =>
+    `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
+const sanitizeBranchCode = (value: string) =>
+    String(value || '')
+        .trim()
+        .toUpperCase()
+        .replace(/[^A-Z0-9]/g, '')
+        .slice(0, 12);
+
+const normalizePhone = (value: string) => {
+    const cleaned = String(value || '').replace(/[^\d]/g, '');
+    if (!cleaned) return '';
+    if (cleaned.length === 12 && cleaned.startsWith('91')) {
+        return cleaned.slice(2);
+    }
+    return cleaned;
+};
+
+const branchCodeBaseFromName = (name: string) => {
+    const cleaned = sanitizeBranchCode(name);
+    if (cleaned.length >= 3) return cleaned.slice(0, 6);
+    return (cleaned || 'BRANCH').slice(0, 6);
+};
+
+const resolveUniqueBranchCode = (
+    preferredCode: string,
+    branchName: string,
+    usedCodes: Set<string>,
+) => {
+    let base = sanitizeBranchCode(preferredCode);
+    if (!base) {
+        base = branchCodeBaseFromName(branchName);
+    }
+    if (!base) {
+        base = 'BRANCH';
+    }
+
+    if (!usedCodes.has(base)) {
+        return base;
+    }
+
+    for (let i = 2; i <= 999; i += 1) {
+        const suffix = String(i);
+        const head = base.slice(0, Math.max(1, 12 - suffix.length));
+        const candidate = `${head}${suffix}`;
+        if (!usedCodes.has(candidate)) {
+            return candidate;
+        }
+    }
+
+    return '';
+};
+
+export default function OnboardingWizard({ salesId, mode, onSuccessRedirect }: OnboardingWizardProps) {
     const router = useRouter();
+    const isSelfRegistration = mode ? mode === 'self' : !salesId;
     const [currentStep, setCurrentStep] = useState(1);
     const [plans, setPlans] = useState<any[]>([]);
     const [addOns, setAddOns] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
     const [quotation, setQuotation] = useState<any>(null);
     const [paymentRequest, setPaymentRequest] = useState<any>(null);
-    const [qrCodeUrl, setQrCodeUrl] = useState<string>('');
-    const canvasRef = useRef<HTMLCanvasElement>(null);
+    const [paymentMode, setPaymentMode] = useState<PaymentFlowMode>('GATEWAY');
+    const [gatewayBusy, setGatewayBusy] = useState(false);
+    const [onboardingStatusMessage, setOnboardingStatusMessage] = useState<string>('');
+    const [stepError, setStepError] = useState('');
+    const [actorRole, setActorRole] = useState<string>('');
+    const [initialBranches, setInitialBranches] = useState<BranchDraft[]>([]);
+    const [initialUsers, setInitialUsers] = useState<UserDraft[]>([]);
 
     const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+    const getAuthHeaders = (withJson = false) => {
+        const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+        return {
+            ...(withJson ? { 'Content-Type': 'application/json' } : {}),
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        };
+    };
 
     // Form Data
     const [formData, setFormData] = useState({
@@ -37,11 +136,12 @@ export default function OnboardingWizard({ salesId }: OnboardingWizardProps) {
         state: '',
         stateCode: '',
         pincode: '',
+        locality: '',
         gstin: '',
         businessType: 'RETAIL',
 
         // Step 2: Plan Selection
-        planId: '',
+        planId: 'trial-plan-id',
         region: 'RURAL' as 'RURAL' | 'SEMI_URBAN' | 'URBAN',
         hasGST: false,
         gstInclusive: false, // New field for GST pricing mode
@@ -57,11 +157,47 @@ export default function OnboardingWizard({ salesId }: OnboardingWizardProps) {
     const [gstError, setGstError] = useState<string>('');
 
     useEffect(() => {
+        const storedUser = typeof window !== 'undefined' ? localStorage.getItem('user') : null;
+        if (storedUser) {
+            try {
+                const parsed = JSON.parse(storedUser);
+                if (parsed?.role) {
+                    setActorRole(String(parsed.role));
+                }
+            } catch {
+                setActorRole('');
+            }
+        }
+
+        fetch(`${API_URL}/auth/onboarding-flags`)
+            .then(async (res) => {
+                if (!res.ok) return null;
+                return res.json();
+            })
+            .then((flags) => {
+                if (!flags) return;
+                if (isSelfRegistration && flags.allowTenantSignup === false) {
+                    setOnboardingStatusMessage('Tenant signup is currently disabled by admin. Please contact support.');
+                    return;
+                }
+                if (!isSelfRegistration && flags.allowSalesOnboarding === false) {
+                    setOnboardingStatusMessage('Sales onboarding is currently disabled by admin. Please contact super admin.');
+                }
+            })
+            .catch(() => {
+                setOnboardingStatusMessage('');
+            });
+
         // Fetch Plans
         fetch(`${API_URL}/plans`)
             .then(res => res.json())
             .then(data => {
-                // Inject Trial Plan
+                if (!Array.isArray(data)) {
+                    console.error('Expected array for plans, got:', data);
+                    return;
+                }
+
+                // Inject fallback Trial plan only if backend does not provide one.
                 const trialPlan = {
                     id: 'trial-plan-id',
                     name: 'Trial',
@@ -73,25 +209,45 @@ export default function OnboardingWizard({ salesId }: OnboardingWizardProps) {
                     }
                 };
 
-                // Sort plans: Trial -> Starter -> Standard -> Premium -> Enterprise
-                const order = ['Trial', 'Starter', 'Standard', 'Premium', 'Enterprise'];
-                const sorted = [trialPlan, ...data].sort((a, b) => {
+                // Sort plans: Trial -> Starter -> Standard -> Professional -> Enterprise
+                const order = ['Trial', 'Starter', 'Standard', 'Professional', 'Enterprise'];
+
+                // Filter out unwanted plans (like 'Business')
+                const filteredData = data.filter((p: any) => order.includes(p.name));
+                const hasBackendTrial = filteredData.some((p: any) => String(p.name).toLowerCase() === 'trial');
+                const sorted = [...(hasBackendTrial ? [] : [trialPlan]), ...filteredData].sort((a, b) => {
                     return order.indexOf(a.name) - order.indexOf(b.name);
                 });
 
                 setPlans(sorted);
-                // Default to Trial
-                setFormData(prev => ({ ...prev, planId: 'trial-plan-id' }));
-            });
+                const defaultPlan =
+                    sorted.find((p: any) => String(p?.name || '').toLowerCase() === 'trial')
+                    || sorted[0];
+                if (defaultPlan?.id) {
+                    setFormData(prev => ({ ...prev, planId: defaultPlan.id }));
+                }
+            })
+            .catch(err => console.error('Failed to fetch plans:', err));
 
-        // Fetch Add-ons
-        fetch(`${API_URL}/add-ons`)
-            .then(res => res.json())
-            .then(setAddOns);
-    }, []);
+    }, [API_URL, isSelfRegistration]);
+
+    const isOnboardingBlocked = Boolean(onboardingStatusMessage);
+    const isTrialPlan = (planId: string) => {
+        if (!planId) return false;
+        if (planId === 'trial-plan-id') return true;
+        const matched = plans.find((plan) => plan.id === planId);
+        return String(matched?.name || '').toLowerCase() === 'trial';
+    };
+    const normalizePaymentStatus = (status: unknown) =>
+        String(status || '').toUpperCase();
+    const isPaymentCompletedStatus = (status: unknown) => {
+        const normalized = normalizePaymentStatus(status);
+        return normalized === 'PAID' || normalized === 'VERIFIED';
+    };
 
     const handleChange = (field: string, value: any) => {
         setFormData(prev => ({ ...prev, [field]: value }));
+        setStepError('');
 
         // Clear GST error when user changes GSTIN or state
         if (field === 'gstin' || field === 'stateCode') {
@@ -110,8 +266,41 @@ export default function OnboardingWizard({ salesId }: OnboardingWizardProps) {
         }
     }, [formData.gstin, formData.stateCode]);
 
+    const getPlanMonthlyPrice = (plan: any) => Number(plan?.monthlyPrice ?? 0);
+    const getPlanYearlyPrice = (plan: any) => Number(plan?.yearlyPrice ?? 0);
+    const getAddonMonthlyPrice = (addon: any) => Number(addon?.priceMonthly ?? addon?.monthlyPrice ?? 0);
+    const getAddonYearlyPrice = (addon: any) => Number(addon?.priceYearly ?? addon?.yearlyPrice ?? addon?.price ?? 0);
+
+    useEffect(() => {
+        if (!formData.planId || isTrialPlan(formData.planId)) {
+            setAddOns([]);
+            if (formData.addOnIds.length > 0) {
+                setFormData((prev) => ({ ...prev, addOnIds: [] }));
+            }
+            return;
+        }
+
+        fetch(`${API_URL}/add-ons/plan/${formData.planId}`)
+            .then(async (res) => {
+                if (!res.ok) return [];
+                const data = await res.json();
+                return Array.isArray(data) ? data : [];
+            })
+            .then((mappedAddOns) => {
+                setAddOns(mappedAddOns);
+                const validIds = new Set(mappedAddOns.map((a: any) => a.id));
+                setFormData((prev) => ({
+                    ...prev,
+                    addOnIds: prev.addOnIds.filter((id) => validIds.has(id)),
+                }));
+            })
+            .catch(() => {
+                setAddOns([]);
+            });
+    }, [API_URL, formData.planId, plans]);
+
     const generateQuotation = async () => {
-        if (formData.planId === 'trial-plan-id') {
+        if (isTrialPlan(formData.planId)) {
             setQuotation({
                 quotationNumber: 'TRIAL-ACTIVATION',
                 quotationDate: new Date().toISOString(),
@@ -126,10 +315,10 @@ export default function OnboardingWizard({ salesId }: OnboardingWizardProps) {
         try {
             const res = await fetch(`${API_URL}/sales/quotation/generate`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: getAuthHeaders(true),
                 body: JSON.stringify({
                     planId: formData.planId,
-                    addOnIds: formData.addOnIds,
+                    addOnIds: effectiveAddOnIds,
                     region: formData.region,
                     hasGST: formData.hasGST,
                     businessName: formData.businessName,
@@ -141,6 +330,7 @@ export default function OnboardingWizard({ salesId }: OnboardingWizardProps) {
                         city: formData.city,
                         state: formData.state,
                         stateCode: formData.stateCode,
+                        pincode: formData.pincode,
                         gstin: formData.gstin
                     }
                 })
@@ -150,7 +340,14 @@ export default function OnboardingWizard({ salesId }: OnboardingWizardProps) {
                 const data = await res.json();
                 setQuotation(data);
             } else {
-                setQuotation({ error: true, message: 'Failed to generate quotation' });
+                const raw = await res.text();
+                let err: any = {};
+                try {
+                    err = raw ? JSON.parse(raw) : {};
+                } catch {
+                    err = {};
+                }
+                setQuotation({ error: true, message: err?.message || 'Failed to generate quotation' });
             }
         } catch (e) {
             setQuotation({ error: true, message: 'Network error' });
@@ -159,45 +356,625 @@ export default function OnboardingWizard({ salesId }: OnboardingWizardProps) {
         }
     };
 
-    const createPaymentRequest = async () => {
+    const createPaymentRequest = async (): Promise<any | null> => {
+        if (!quotation?.quotationNumber || !quotation?.pricing) {
+            setStepError('Quotation is missing. Please regenerate and continue.');
+            return null;
+        }
+
+        const sameQuotationPayment =
+            paymentRequest?.quotationNumber &&
+            quotation?.quotationNumber &&
+            paymentRequest.quotationNumber === quotation.quotationNumber;
+        if (sameQuotationPayment) {
+            const existingStatus = normalizePaymentStatus(paymentRequest?.status);
+            if (
+                existingStatus === 'PENDING' ||
+                existingStatus === 'PAID' ||
+                existingStatus === 'VERIFIED'
+            ) {
+                return paymentRequest;
+            }
+        }
+
         setLoading(true);
         try {
-            setPaymentRequest({
-                id: 'PAY-' + Date.now(),
-                totalAmount: quotation?.pricing?.total || 0,
-                status: 'PENDING',
-                quotationNumber: quotation?.quotationNumber || 'REF-' + Date.now()
+            const res = await fetch(`${API_URL}/sales/payment/create`, {
+                method: 'POST',
+                headers: getAuthHeaders(true),
+                body: JSON.stringify({
+                    quotationNumber: quotation.quotationNumber,
+                    businessName: formData.businessName,
+                    contactEmail: formData.email,
+                    contactPhone: formData.phone,
+                    amount: Number(quotation.pricing.subtotal || 0),
+                    gstAmount: Number(quotation.pricing.gst || 0),
+                    totalAmount: Number(quotation.pricing.total || 0),
+                    salesId: mode === 'sales' ? salesId : null,
+                    metadata: {
+                        type: 'TENANT_ONBOARDING',
+                        planId: formData.planId,
+                        addOnIds: effectiveAddOnIds,
+                        region: formData.region,
+                        gstin: formData.gstin
+                            ? String(formData.gstin).trim().toUpperCase()
+                            : undefined,
+                    },
+                }),
             });
-            // QR Code will be generated by useEffect
+
+            if (!res.ok) {
+                const raw = await res.text();
+                let message = 'Failed to create payment request';
+                try {
+                    const parsed = raw ? JSON.parse(raw) : null;
+                    if (parsed?.message) message = Array.isArray(parsed.message) ? parsed.message.join(', ') : parsed.message;
+                } catch {
+                    if (raw) message = raw;
+                }
+                setStepError(message);
+                return null;
+            }
+
+            const created = await res.json();
+            setPaymentRequest(created);
+            return created;
         } catch (err) {
-            console.error(err)
+            setStepError('Network error while creating payment request');
+            return null;
         } finally {
             setLoading(false);
         }
     };
 
-    // Generate QR Code when entering Step 5
-    useEffect(() => {
-        if (currentStep === 5 && paymentRequest && canvasRef.current) {
-            QRCode.toCanvas(canvasRef.current, `upi://pay?pa=demo@upi&pn=VMTech&am=${paymentRequest.totalAmount}&tn=Subscription`, { width: 200, margin: 2 }, function (error) {
-                if (error) console.error(error)
-            })
+    const parseApiErrorMessage = async (res: Response, fallback: string) => {
+        const raw = await res.text();
+        if (!raw) return fallback;
+        try {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed?.message)) {
+                return parsed.message.join(', ');
+            }
+            if (typeof parsed?.message === 'string') {
+                return parsed.message;
+            }
+            if (typeof parsed?.error === 'string') {
+                return parsed.error;
+            }
+        } catch {
+            return raw || fallback;
         }
-    }, [currentStep, paymentRequest]);
+        return fallback;
+    };
+
+    const loadRazorpayScript = async () => {
+        if (typeof window === 'undefined') return false;
+        if (window.Razorpay) return true;
+
+        return new Promise<boolean>((resolve) => {
+            const script = document.createElement('script');
+            script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+            script.async = true;
+            script.onload = () => resolve(true);
+            script.onerror = () => resolve(false);
+            document.body.appendChild(script);
+        });
+    };
+
+    const markPaymentFailed = async (reason: string, code?: string) => {
+        if (!paymentRequest?.id) return;
+        try {
+            const res = await fetch(`${API_URL}/sales/payment/${paymentRequest.id}/mark-failed`, {
+                method: 'POST',
+                headers: getAuthHeaders(true),
+                body: JSON.stringify({
+                    reason,
+                    code: code || 'PAYMENT_FAILED',
+                    source: 'RAZORPAY',
+                }),
+            });
+            if (res.ok) {
+                const updated = await res.json();
+                setPaymentRequest(updated);
+            }
+        } catch {
+            // Best effort; do not block UI on failure mark.
+        }
+    };
+
+    const checkGstinOnboardingStatus = async (): Promise<string | null> => {
+        if (!formData.hasGST) return null;
+        const gstin = String(formData.gstin || '').trim().toUpperCase();
+        if (!gstin || gstin.length !== 15) return null;
+
+        try {
+            const res = await fetch(
+                `${API_URL}/sales/onboarding/gstin-status/${encodeURIComponent(gstin)}`,
+                {
+                    headers: getAuthHeaders(),
+                },
+            );
+            if (!res.ok) {
+                return null;
+            }
+            const payload = await res.json();
+            const state = String(payload?.state || '').toUpperCase();
+            if (state === 'ALREADY_ACTIVE' || state === 'ACTIVATION_PENDING') {
+                return payload?.message || 'GSTIN cannot be used for new onboarding.';
+            }
+            return null;
+        } catch {
+            return null;
+        }
+    };
+
+    const [validationErrors, setValidationErrors] = useState<any>({});
+
+    const validateEmail = (email: string) => {
+        const value = email.trim().toLowerCase();
+        if (!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(value)) return false;
+        if (value.includes('..')) return false;
+        const [local, domain] = value.split('@');
+        if (!local || !domain) return false;
+        if (local.startsWith('.') || local.endsWith('.')) return false;
+        if (domain.startsWith('.') || domain.endsWith('.')) return false;
+        if (domain.includes('..')) return false;
+        return true;
+    };
+    const validateContactPerson = (name: string) => {
+        const value = name.trim();
+        if (!value) return false;
+        if (value.includes('@')) return false;
+        // Accept common name characters and spacing; reject email-like/special formats.
+        return /^[A-Za-z][A-Za-z .'-]{1,99}$/.test(value);
+    };
+    const validatePhone = (phone: string) => /^[6-9]\d{9}$/.test(phone);
+    const validateGSTIN = (gstin: string) => /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(gstin);
+
+    // An add-on is included only when all of its feature keys are already enabled in the selected plan.
+    // No hardcoded plan-name behavior (e.g., Enterprise) so optional add-ons remain selectable.
+    function isAddOnIncluded(plan: any, addon: any) {
+        if (!plan || !addon) return false;
+        const addonFeatures = Array.isArray(addon.features) ? addon.features : [];
+        const addonFeatureKeys = addonFeatures
+            .map((f: any) => String(f?.featureKey || '').trim())
+            .filter(Boolean);
+
+        // Count/resource add-ons (no feature keys) should stay optional.
+        if (addonFeatureKeys.length === 0) return false;
+
+        const planFeatures = Array.isArray(plan.features) ? plan.features : [];
+        const enabledPlanKeys = new Set(
+            planFeatures
+                .filter((f: any) => f?.isEnabled !== false)
+                .map((f: any) => String(f?.featureKey || '').trim())
+                .filter(Boolean)
+        );
+
+        return addonFeatureKeys.every((key: string) => enabledPlanKeys.has(key));
+    }
+
+    const emailPatternInvalid = Boolean(formData.email) && !validateEmail(formData.email);
+    const contactPersonInvalid = Boolean(formData.contactPerson) && !validateContactPerson(formData.contactPerson);
+    const selectedPlan = plans.find((p) => p.id === formData.planId);
+    const isTrialPlanSelected = isTrialPlan(formData.planId);
+    const paymentStatus = normalizePaymentStatus(paymentRequest?.status);
+    const isPaymentPending = paymentStatus === 'PENDING';
+    const isPaymentCompleted = isPaymentCompletedStatus(paymentRequest?.status);
+    const isPaymentFailed = paymentStatus === 'FAILED';
+    const paymentStatusLabel = isPaymentCompleted
+        ? paymentStatus === 'VERIFIED'
+            ? '✅ Verified'
+            : '✅ Paid'
+        : paymentStatus === 'FAILED'
+            ? '❌ Failed'
+        : paymentStatus === 'PENDING'
+            ? '⏳ Pending Payment'
+            : paymentStatus
+                ? `ℹ ${paymentStatus}`
+                : '⏳ Pending Payment';
+    const paymentStatusClass = isPaymentCompleted
+        ? 'text-emerald-400'
+        : paymentStatus === 'FAILED'
+            ? 'text-rose-400'
+        : paymentStatus === 'PENDING'
+            ? 'text-yellow-400'
+            : 'text-[var(--text-secondary)]';
+    const autoIncludedAddOnIds =
+        selectedPlan
+            ? addOns
+                .filter((addon) => isAddOnIncluded(selectedPlan, addon))
+                .map((addon) => addon.id)
+            : [];
+    const effectiveAddOnIds = Array.from(new Set([...(formData.addOnIds || []), ...autoIncludedAddOnIds]));
+
+    const selectedAddOns = addOns.filter((addon) => effectiveAddOnIds.includes(addon.id));
+    const scalePackBoost = selectedAddOns.reduce((total, addon) => {
+        const isCount = String(addon?.type || '').toUpperCase() === 'COUNT';
+        const isScalePack = /scale\s*pack/i.test(String(addon?.name || ''));
+        return isCount && isScalePack ? total + 1 : total;
+    }, 0);
+    const toLimit = (value: unknown, fallback: number) => {
+        const parsed = Number(value);
+        if (Number.isFinite(parsed) && parsed > 0) return parsed;
+        return fallback;
+    };
+
+    const baseUserLimit = isTrialPlanSelected
+        ? 50
+        : toLimit(selectedPlan?.userLimit ?? selectedPlan?.config?.limits?.users, 1);
+    const baseBranchLimit = isTrialPlanSelected
+        ? 20
+        : toLimit(selectedPlan?.branchLimit ?? selectedPlan?.config?.limits?.branches, 1);
+    const totalUserLimit = baseUserLimit + scalePackBoost;
+    const totalBranchLimit = baseBranchLimit + scalePackBoost;
+    const isUserLimitUnlimited = totalUserLimit >= 999999;
+    const isBranchLimitUnlimited = totalBranchLimit >= 999999;
+    const additionalUserLimit = isUserLimitUnlimited
+        ? Number.POSITIVE_INFINITY
+        : Math.max(totalUserLimit - 1, 0);
+    const additionalBranchLimit = isBranchLimitUnlimited
+        ? Number.POSITIVE_INFINITY
+        : Math.max(totalBranchLimit - 1, 0);
+    const additionalUserLimitLabel = Number.isFinite(additionalUserLimit)
+        ? String(additionalUserLimit)
+        : 'Unlimited';
+    const additionalBranchLimitLabel = Number.isFinite(additionalBranchLimit)
+        ? String(additionalBranchLimit)
+        : 'Unlimited';
+    const userProvisionLimitReached =
+        Number.isFinite(additionalUserLimit) &&
+        initialUsers.length >= additionalUserLimit;
+    const branchProvisionLimitReached =
+        Number.isFinite(additionalBranchLimit) &&
+        initialBranches.length >= additionalBranchLimit;
+    const canUseCashPayment =
+        actorRole === 'SUPER_ADMIN' || actorRole === 'SALES_EXECUTIVE';
+    const canCreateAdditionalTenantAdmins =
+        actorRole === 'SUPER_ADMIN' || actorRole === 'SALES_EXECUTIVE';
+
+    useEffect(() => {
+        if (!canUseCashPayment && paymentMode === 'CASH') {
+            setPaymentMode('GATEWAY');
+        }
+    }, [canUseCashPayment, paymentMode]);
+
+    useEffect(() => {
+        const method = String(paymentRequest?.paymentMethod || '')
+            .trim()
+            .toUpperCase();
+        if (method === 'CASH' && canUseCashPayment) {
+            setPaymentMode('CASH');
+            return;
+        }
+        if (method) {
+            setPaymentMode('GATEWAY');
+        }
+    }, [paymentRequest?.paymentMethod, canUseCashPayment]);
+
+    const updateBranchDraft = (
+        branchId: string,
+        field: keyof Omit<BranchDraft, 'id'>,
+        value: string,
+    ) => {
+        setStepError('');
+        setInitialBranches((prev) =>
+            prev.map((branch) =>
+                branch.id === branchId
+                    ? {
+                        ...branch,
+                        [field]:
+                            field === 'code'
+                                ? sanitizeBranchCode(value)
+                                : value,
+                    }
+                    : branch,
+            ),
+        );
+    };
+
+    const addBranchDraft = () => {
+        setStepError('');
+        if (
+            Number.isFinite(additionalBranchLimit) &&
+            initialBranches.length >= additionalBranchLimit
+        ) {
+            setStepError(
+                `Selected plan allows only ${additionalBranchLimit} additional branch(es) beyond main branch.`,
+            );
+            return;
+        }
+        setInitialBranches((prev) => [
+            ...prev,
+            {
+                id: createDraftId(),
+                name: '',
+                code: '',
+                address: '',
+                phone: '',
+                email: '',
+                gstin: '',
+            },
+        ]);
+    };
+
+    const removeBranchDraft = (branchId: string) => {
+        setStepError('');
+        setInitialBranches((prev) =>
+            prev.filter((branch) => branch.id !== branchId),
+        );
+        setInitialUsers((prev) =>
+            prev.map((user) =>
+                user.branchTarget === branchId
+                    ? { ...user, branchTarget: MAIN_BRANCH_CODE }
+                    : user,
+            ),
+        );
+    };
+
+    const updateUserDraft = (
+        userId: string,
+        field: keyof Omit<UserDraft, 'id'>,
+        value: string,
+    ) => {
+        setStepError('');
+        setInitialUsers((prev) =>
+            prev.map((user) =>
+                user.id === userId
+                    ? { ...user, [field]: value }
+                    : user,
+            ),
+        );
+    };
+
+    const addUserDraft = () => {
+        setStepError('');
+        if (
+            Number.isFinite(additionalUserLimit) &&
+            initialUsers.length >= additionalUserLimit
+        ) {
+            setStepError(
+                `Selected plan allows only ${additionalUserLimit} additional user(s) beyond tenant admin.`,
+            );
+            return;
+        }
+        setInitialUsers((prev) => [
+            ...prev,
+            {
+                id: createDraftId(),
+                email: '',
+                password: '',
+                phone: '',
+                role: 'TENANT_USER',
+                branchTarget: MAIN_BRANCH_CODE,
+            },
+        ]);
+    };
+
+    const removeUserDraft = (userId: string) => {
+        setStepError('');
+        setInitialUsers((prev) => prev.filter((user) => user.id !== userId));
+    };
+
+    const branchTargetOptions = [
+        { value: MAIN_BRANCH_CODE, label: 'Main Branch (MAIN)' },
+        ...initialBranches.map((branch) => {
+            const previewCode =
+                sanitizeBranchCode(branch.code) ||
+                branchCodeBaseFromName(branch.name) ||
+                'AUTO';
+            const labelName = String(branch.name || '').trim() || 'New Branch';
+            return {
+                value: branch.id,
+                label: `${labelName} (${previewCode})`,
+            };
+        }),
+    ];
+
+    const buildProvisioningPayload = () => {
+        if (
+            Number.isFinite(additionalBranchLimit) &&
+            initialBranches.length > additionalBranchLimit
+        ) {
+            throw new Error(
+                `Additional branch limit exceeded. Allowed: ${additionalBranchLimit}.`,
+            );
+        }
+
+        if (
+            Number.isFinite(additionalUserLimit) &&
+            initialUsers.length > additionalUserLimit
+        ) {
+            throw new Error(
+                `Additional user limit exceeded. Allowed: ${additionalUserLimit}.`,
+            );
+        }
+
+        const usedCodes = new Set<string>([MAIN_BRANCH_CODE]);
+        const usedNames = new Set<string>();
+        const branchCodeById = new Map<string, string>();
+        const branchPayload: Array<{
+            name: string;
+            code?: string;
+            address?: string;
+            phone?: string;
+            email?: string;
+            gstin?: string;
+        }> = [];
+
+        for (let index = 0; index < initialBranches.length; index += 1) {
+            const branch = initialBranches[index];
+            const name = String(branch.name || '').trim().replace(/\s+/g, ' ');
+            if (!name) {
+                throw new Error(`Branch ${index + 1}: name is required.`);
+            }
+
+            const normalizedName = name.toLowerCase();
+            if (usedNames.has(normalizedName)) {
+                throw new Error(`Duplicate branch name: '${name}'.`);
+            }
+            usedNames.add(normalizedName);
+
+            const code = resolveUniqueBranchCode(branch.code, name, usedCodes);
+            if (!code) {
+                throw new Error(`Branch '${name}': unable to assign unique code.`);
+            }
+            usedCodes.add(code);
+            branchCodeById.set(branch.id, code);
+
+            const email = String(branch.email || '').trim().toLowerCase();
+            if (email && !validateEmail(email)) {
+                throw new Error(`Branch '${name}': invalid email address.`);
+            }
+
+            const normalizedPhone = normalizePhone(branch.phone);
+
+            branchPayload.push({
+                name,
+                code,
+                address: String(branch.address || '').trim() || undefined,
+                phone: normalizedPhone || undefined,
+                email: email || undefined,
+                gstin: String(branch.gstin || '').trim().toUpperCase() || undefined,
+            });
+        }
+
+        const seenEmails = new Set<string>();
+        const adminEmail = String(formData.email || '').trim().toLowerCase();
+        if (adminEmail) {
+            seenEmails.add(adminEmail);
+        }
+
+        const userPayload: Array<{
+            email: string;
+            password: string;
+            phone?: string;
+            role: TenantUserRole;
+            branchCode?: string;
+        }> = [];
+
+        for (let index = 0; index < initialUsers.length; index += 1) {
+            const user = initialUsers[index];
+            const email = String(user.email || '').trim().toLowerCase();
+            const password = String(user.password || '').trim();
+
+            if (!email) {
+                throw new Error(`Additional user ${index + 1}: email is required.`);
+            }
+            if (!validateEmail(email)) {
+                throw new Error(
+                    `Additional user ${index + 1}: invalid email address.`,
+                );
+            }
+            if (seenEmails.has(email)) {
+                throw new Error(
+                    `Duplicate user email found: '${email}'. Use unique emails.`,
+                );
+            }
+            seenEmails.add(email);
+
+            if (!password || password.length < 6) {
+                throw new Error(
+                    `Additional user ${index + 1}: password must be at least 6 characters.`,
+                );
+            }
+
+            const role: TenantUserRole =
+                user.role === 'TENANT_ADMIN' ? 'TENANT_ADMIN' : 'TENANT_USER';
+            if (role === 'TENANT_ADMIN' && !canCreateAdditionalTenantAdmins) {
+                throw new Error(
+                    `Additional user ${index + 1}: only super admin or sales executive can create tenant admins.`,
+                );
+            }
+
+            let branchCode = MAIN_BRANCH_CODE;
+            if (user.branchTarget && user.branchTarget !== MAIN_BRANCH_CODE) {
+                const mapped = branchCodeById.get(user.branchTarget);
+                if (!mapped) {
+                    throw new Error(
+                        `Additional user ${index + 1}: selected branch is invalid.`,
+                    );
+                }
+                branchCode = mapped;
+            }
+
+            userPayload.push({
+                email,
+                password,
+                phone: normalizePhone(user.phone) || undefined,
+                role,
+                branchCode,
+            });
+        }
+
+        return {
+            initialBranches: branchPayload,
+            initialUsers: userPayload,
+        };
+    };
 
     const handleNext = async () => {
+        if (isOnboardingBlocked) return;
+        setStepError('');
+
         if (currentStep === 1) {
-            if (!formData.businessName) return alert('Business Name is required');
-            if (!formData.contactPerson) return alert('Contact Person is required');
-            if (!formData.email) return alert('Email is required');
-            if (!formData.phone) return alert('Phone is required');
-            if (!formData.state) return alert('State is required');
-            if (formData.hasGST && !formData.gstin) return alert('GSTIN is required');
-            if (gstError) return alert('Please fix GSTIN validation errors');
+            const errors: any = {};
+            if (!formData.businessName) errors.businessName = 'Business Name is required';
+            if (!formData.contactPerson) errors.contactPerson = 'Contact Person is required';
+            else if (!validateContactPerson(formData.contactPerson)) errors.contactPerson = 'Enter a valid person name (not an email)';
+
+            if (!formData.email) errors.email = 'Email is required';
+            else if (!validateEmail(formData.email)) errors.email = 'Invalid email format';
+
+            if (!formData.phone) errors.phone = 'Phone is required';
+            else if (!validatePhone(formData.phone)) errors.phone = 'Invalid phone number (10 digits)';
+
+            if (!formData.state) errors.state = 'State is required';
+
+            if (formData.hasGST) {
+                if (!formData.gstin) errors.gstin = 'GSTIN is required';
+                else if (!validateGSTIN(formData.gstin)) errors.gstin = 'Invalid GSTIN format';
+            }
+            if (gstError) errors.gstin = gstError;
+
+            if (formData.hasGST && !errors.gstin) {
+                const gstStatusError = await checkGstinOnboardingStatus();
+                if (gstStatusError) errors.gstin = gstStatusError;
+            }
+
+            // Address Validation
+            if (!formData.pincode) errors.pincode = 'Pincode is required';
+            if (!formData.city) errors.city = 'City is required';
+            if (!formData.street) errors.street = 'Street is required';
+            if (!formData.locality) errors.locality = 'Locality is required';
+
+
+            if (Object.keys(errors).length > 0) {
+                setValidationErrors(errors);
+                setStepError('Please correct the highlighted fields before continuing.');
+                // Clear errors automatically after 3 seconds or handle on change
+                setTimeout(() => setValidationErrors({}), 5000);
+                return;
+            }
+
+            if (isSelfRegistration) {
+                await generateQuotation();
+                setCurrentStep(4);
+                return;
+            }
         }
 
         if (currentStep === 2) {
-            if (!formData.planId) return alert('Please select a plan');
+            if (!formData.planId) {
+                setStepError('Please select a plan to continue.');
+                return;
+            }
+            if (isTrialPlanSelected) {
+                // Free Trial flow: skip add-ons and move directly to review.
+                await generateQuotation();
+                setCurrentStep(4);
+                return;
+            }
         }
 
         if (currentStep === 3) {
@@ -205,37 +982,121 @@ export default function OnboardingWizard({ salesId }: OnboardingWizardProps) {
         }
 
         if (currentStep === 4) {
-            if (formData.planId === 'trial-plan-id') {
+            if (isTrialPlanSelected) {
                 setCurrentStep(6);
                 return;
             }
-            await createPaymentRequest();
+            const sameQuotationPayment =
+                paymentRequest?.quotationNumber &&
+                quotation?.quotationNumber &&
+                paymentRequest.quotationNumber === quotation.quotationNumber;
+
+            if (sameQuotationPayment) {
+                if (isPaymentCompletedStatus(paymentRequest?.status)) {
+                    setCurrentStep(6);
+                    return;
+                }
+                if (normalizePaymentStatus(paymentRequest?.status) === 'PENDING') {
+                    setCurrentStep(5);
+                    return;
+                }
+            }
+
+            const createdPayment = await createPaymentRequest();
+            if (!createdPayment) {
+                return;
+            }
+            if (isPaymentCompletedStatus(createdPayment?.status)) {
+                setCurrentStep(6);
+                return;
+            }
+            setCurrentStep(5);
+            return;
         }
 
         setCurrentStep(prev => prev + 1);
     };
 
     const handleBack = () => {
-        if (currentStep === 6 && formData.planId === 'trial-plan-id') {
+        if (isSelfRegistration && currentStep === 4) {
+            setCurrentStep(1);
+            return;
+        }
+        if (currentStep === 4 && isTrialPlanSelected) {
+            setCurrentStep(2);
+            return;
+        }
+        if (currentStep === 6 && isTrialPlanSelected) {
             setCurrentStep(4);
             return;
+        }
+        if (!isTrialPlanSelected && isPaymentCompleted) {
+            if (currentStep === 6) {
+                setCurrentStep(5);
+                return;
+            }
+            if (currentStep === 5) {
+                setStepError('Payment already marked as paid. Plan and pricing steps are locked.');
+                return;
+            }
         }
         setCurrentStep(prev => Math.max(1, prev - 1));
     };
 
-    const handleSubmit = async () => {
+    const handleSubmit = async (autoTriggeredByGateway = false): Promise<boolean> => {
+        if (isOnboardingBlocked) {
+            setStepError(onboardingStatusMessage);
+            return false;
+        }
+
+        if (!formData.locality) {
+            setStepError('Locality is required');
+            return false;
+        }
+
         if (!formData.password || formData.password.length < 6) {
-            return alert('Password must be at least 6 characters');
+            setStepError('Password must be at least 6 characters');
+            return false;
+        }
+
+        let provisioningPayload: {
+            initialBranches: Array<{
+                name: string;
+                code?: string;
+                address?: string;
+                phone?: string;
+                email?: string;
+                gstin?: string;
+            }>;
+            initialUsers: Array<{
+                email: string;
+                password: string;
+                phone?: string;
+                role: TenantUserRole;
+                branchCode?: string;
+            }>;
+        };
+
+        try {
+            provisioningPayload = buildProvisioningPayload();
+        } catch (error: any) {
+            setStepError(
+                error?.message || 'Please fix branch/user provisioning inputs.',
+            );
+            return false;
         }
 
         setLoading(true);
         try {
-            const isTrial = formData.planId === 'trial-plan-id';
+            const isTrial = isTrialPlanSelected;
+            const storedUser = typeof window !== 'undefined' ? localStorage.getItem('user') : null;
+            const adminId = mode === 'admin' && storedUser ? JSON.parse(storedUser).id : null;
             const res = await fetch(`${API_URL}/sales/register-tenant`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: getAuthHeaders(true),
                 body: JSON.stringify({
-                    salesId,
+                    salesId: mode === 'admin' ? null : salesId,
+                    createdById: adminId,
                     name: formData.businessName,
                     contactPerson: formData.contactPerson,
                     businessType: formData.businessType,
@@ -245,106 +1106,324 @@ export default function OnboardingWizard({ salesId }: OnboardingWizardProps) {
                     email: formData.email,
                     password: formData.password,
                     region: formData.region,
-                    addOnIds: formData.addOnIds,
+                    paymentRequestId: paymentRequest?.id || undefined,
+                    quotationNumber: paymentRequest?.quotationNumber || quotation?.quotationNumber || undefined,
+                    addOnIds: effectiveAddOnIds,
                     street: formData.street,
+                    locality: formData.locality,
                     city: formData.city,
                     state: formData.state,
                     stateCode: formData.stateCode,
-                    gstin: formData.gstin
+                    pincode: formData.pincode,
+                    gstin: formData.gstin,
+                    initialBranches: provisioningPayload.initialBranches,
+                    initialUsers: provisioningPayload.initialUsers,
                 })
             });
 
             if (res.ok) {
                 alert(isTrial ? 'Trial Activated Successfully!' : 'Tenant Onboarded Successfully!');
-                router.push('/sales/dashboard');
+                router.push(onSuccessRedirect || (isSelfRegistration ? '/auth/login' : '/sales/dashboard'));
+                return true;
             } else {
-                const err = await res.json();
-                alert('Error: ' + (err.message || 'Failed to onboard'));
+                const message = await parseApiErrorMessage(
+                    res,
+                    'Failed to onboard tenant',
+                );
+                if (autoTriggeredByGateway) {
+                    setStepError(
+                        message ||
+                            'Tenant activation failed because of the payment failure.',
+                    );
+                } else {
+                    alert('Error: ' + message);
+                }
+                return false;
             }
         } catch (error) {
-            alert('Network error');
+            if (autoTriggeredByGateway) {
+                setStepError('Tenant activation failed because of the payment failure.');
+            } else {
+                alert('Network error');
+            }
+            return false;
         } finally {
             setLoading(false);
         }
     };
 
-    // Helper to check included add-ons
-    const isAddOnIncluded = (planName: string, addonName: string) => {
-        if (!planName) return false;
-        const normalize = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
-        const p = normalize(planName);
-        const a = normalize(addonName);
-
-        // Enterprise includes everything
-        if (p.includes('enterprise')) return true;
-
-        // Premium inclusions
-        if (p.includes('premium')) {
-            const included = ['cloudbackup', 'tallyexport', 'batchexpiry', 'whatsappbusinessapi'];
-            return included.some(i => a.includes(i));
+    const handleCashMarkAsPaid = async () => {
+        if (!paymentRequest?.id) {
+            setStepError('Payment request is missing. Please regenerate quotation.');
+            return;
         }
 
-        return false;
+        setStepError('');
+        setLoading(true);
+        try {
+            const res = await fetch(`${API_URL}/sales/payment/${paymentRequest.id}/mark-paid`, {
+                method: 'POST',
+                headers: getAuthHeaders(true),
+                body: JSON.stringify({
+                    paymentMethod: 'CASH',
+                    transactionId: `CASH-${Date.now()}`,
+                }),
+            });
+
+            if (!res.ok) {
+                const message = await parseApiErrorMessage(
+                    res,
+                    'Failed to mark payment as paid',
+                );
+                setStepError(message);
+                return;
+            }
+
+            const updated = await res.json();
+            setPaymentRequest(updated);
+            setCurrentStep(6);
+        } catch {
+            setStepError('Failed to update cash payment status');
+        } finally {
+            setLoading(false);
+        }
     };
 
-    // Effect to auto-select included add-ons when plan changes or add-ons load
-    useEffect(() => {
-        if (plans.length > 0 && addOns.length > 0 && formData.planId) {
-            const selectedPlan = plans.find(p => p.id === formData.planId);
-            if (selectedPlan) {
-                const includedAddOnIds = addOns
-                    .filter(addon => isAddOnIncluded(selectedPlan.name, addon.name))
-                    .map(addon => addon.id);
-
-                // Merge included add-ons with existing selected add-ons, ensuring no duplicates
-                const newAddOnIds = Array.from(new Set([...formData.addOnIds, ...includedAddOnIds]));
-
-                // Only update if there's a change to prevent infinite loops
-                if (newAddOnIds.length !== formData.addOnIds.length || !newAddOnIds.every(id => formData.addOnIds.includes(id))) {
-                    setFormData(prev => ({ ...prev, addOnIds: newAddOnIds }));
-                }
-            }
+    const handleGatewayPayment = async () => {
+        if (!paymentRequest?.id) {
+            setStepError('Payment request is missing. Please regenerate quotation.');
+            return;
         }
-    }, [formData.planId, plans, addOns]);
+        if (!formData.password || formData.password.length < 6) {
+            setStepError(
+                'Set tenant admin password (minimum 6 characters) before online payment to activate immediately.',
+            );
+            return;
+        }
 
+        setStepError('');
+        setGatewayBusy(true);
+
+        try {
+            const hasSdk = await loadRazorpayScript();
+            if (!hasSdk || !window.Razorpay) {
+                setStepError('Payment gateway SDK failed to load.');
+                await markPaymentFailed(
+                    'Payment gateway SDK failed to load',
+                    'GATEWAY_SDK_LOAD_FAILED',
+                );
+                setGatewayBusy(false);
+                return;
+            }
+
+            const orderRes = await fetch(
+                `${API_URL}/sales/payment/${paymentRequest.id}/gateway/order`,
+                {
+                    method: 'POST',
+                    headers: getAuthHeaders(true),
+                },
+            );
+
+            if (!orderRes.ok) {
+                const message = await parseApiErrorMessage(
+                    orderRes,
+                    'Failed to initialize payment gateway',
+                );
+                setStepError(message);
+                await markPaymentFailed(message, 'GATEWAY_ORDER_FAILED');
+                setGatewayBusy(false);
+                return;
+            }
+
+            const orderPayload = await orderRes.json();
+            if (orderPayload?.alreadyCompleted) {
+                setPaymentRequest((prev: any) => ({
+                    ...(prev || {}),
+                    status: orderPayload?.status || 'VERIFIED',
+                }));
+                const activated = await handleSubmit(true);
+                if (!activated) {
+                    setStepError('Tenant activation failed because of the payment failure.');
+                }
+                setGatewayBusy(false);
+                return;
+            }
+
+            const razorpay = new window.Razorpay({
+                key: orderPayload.keyId,
+                amount: orderPayload.amount,
+                currency: orderPayload.currency || 'INR',
+                name: orderPayload.businessName || 'VMark Ledger',
+                description: orderPayload.description || 'Tenant subscription payment',
+                order_id: orderPayload.orderId,
+                prefill: {
+                    name: formData.businessName,
+                    email: formData.email,
+                    contact: formData.phone,
+                },
+                theme: { color: '#2563eb' },
+                modal: {
+                    ondismiss: async () => {
+                        await markPaymentFailed(
+                            'Payment cancelled by user',
+                            'GATEWAY_CANCELLED',
+                        );
+                        setStepError(
+                            'Tenant activation failed because of the payment failure.',
+                        );
+                        setGatewayBusy(false);
+                    },
+                },
+                handler: async (response: {
+                    razorpay_order_id: string;
+                    razorpay_payment_id: string;
+                    razorpay_signature: string;
+                }) => {
+                    try {
+                        const confirmRes = await fetch(
+                            `${API_URL}/sales/payment/${paymentRequest.id}/gateway/confirm`,
+                            {
+                                method: 'POST',
+                                headers: getAuthHeaders(true),
+                                body: JSON.stringify({
+                                    razorpayOrderId: response.razorpay_order_id,
+                                    razorpayPaymentId: response.razorpay_payment_id,
+                                    razorpaySignature: response.razorpay_signature,
+                                }),
+                            },
+                        );
+
+                        if (!confirmRes.ok) {
+                            const message = await parseApiErrorMessage(
+                                confirmRes,
+                                'Tenant activation failed because of the payment failure.',
+                            );
+                            await markPaymentFailed(message, 'GATEWAY_CONFIRM_FAILED');
+                            setStepError(
+                                'Tenant activation failed because of the payment failure.',
+                            );
+                            return;
+                        }
+
+                        const updated = await confirmRes.json();
+                        setPaymentRequest(updated);
+
+                        const activated = await handleSubmit(true);
+                        if (!activated) {
+                            setStepError(
+                                'Tenant activation failed because of the payment failure.',
+                            );
+                        }
+                    } catch {
+                        await markPaymentFailed(
+                            'Tenant activation failed because of the payment failure.',
+                            'GATEWAY_CONFIRM_EXCEPTION',
+                        );
+                        setStepError(
+                            'Tenant activation failed because of the payment failure.',
+                        );
+                    } finally {
+                        setGatewayBusy(false);
+                    }
+                },
+            });
+
+            razorpay.on('payment.failed', async () => {
+                await markPaymentFailed(
+                    'Tenant activation failed because of the payment failure.',
+                    'GATEWAY_PAYMENT_FAILED',
+                );
+                setStepError(
+                    'Tenant activation failed because of the payment failure.',
+                );
+                setGatewayBusy(false);
+            });
+
+            razorpay.open();
+        } catch {
+            await markPaymentFailed(
+                'Tenant activation failed because of the payment failure.',
+                'GATEWAY_RUNTIME_FAILED',
+            );
+            setStepError('Tenant activation failed because of the payment failure.');
+            setGatewayBusy(false);
+        }
+    };
 
     return (
         <div className="max-w-4xl mx-auto p-4 md:p-8">
             <GlassCard variant="cosmos">
+                {stepError && (
+                    <div className="mb-4 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-500">
+                        {stepError}
+                    </div>
+                )}
+                {isOnboardingBlocked && (
+                    <div className="mb-4 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-500">
+                        {onboardingStatusMessage}
+                    </div>
+                )}
                 {/* Step 1: Business Information */}
                 {currentStep === 1 && (
                     <div className="space-y-6">
                         <h2 className="text-2xl font-bold text-[var(--text-primary)] mb-4">Business Information</h2>
 
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <Input
-                                label="Business Name *"
-                                value={formData.businessName}
-                                onChange={(e) => handleChange('businessName', e.target.value)}
-                                placeholder="e.g., Krishna Stores"
-                            />
+                            <div className="min-h-[92px]">
+                                <Input
+                                    label="Business Name *"
+                                    value={formData.businessName}
+                                    onChange={(e) => handleChange('businessName', e.target.value)}
+                                    placeholder="e.g., Krishna Stores"
+                                />
+                                <div className="min-h-[16px]">
+                                    {validationErrors.businessName && <p className="text-red-500 text-xs">{validationErrors.businessName}</p>}
+                                </div>
+                            </div>
 
-                            <Input
-                                label="Contact Person *"
-                                value={formData.contactPerson}
-                                onChange={(e) => handleChange('contactPerson', e.target.value)}
-                                placeholder="Owner name"
-                            />
+                            <div className="min-h-[92px]">
+                                <Input
+                                    label="Contact Person *"
+                                    value={formData.contactPerson}
+                                    onChange={(e) => handleChange('contactPerson', e.target.value)}
+                                    placeholder="Owner name"
+                                />
+                                <div className="min-h-[16px]">
+                                    {validationErrors.contactPerson && <p className="text-red-500 text-xs">{validationErrors.contactPerson}</p>}
+                                    {!validationErrors.contactPerson && contactPersonInvalid && (
+                                        <p className="text-red-500 text-xs">Enter a valid person name (not an email)</p>
+                                    )}
+                                </div>
+                            </div>
 
-                            <Input
-                                label="Email *"
-                                type="email"
-                                value={formData.email}
-                                onChange={(e) => handleChange('email', e.target.value)}
-                                placeholder="email@example.com"
-                            />
+                            <div className="min-h-[92px]">
+                                <Input
+                                    label="Email *"
+                                    type="email"
+                                    value={formData.email}
+                                    onChange={(e) => handleChange('email', e.target.value)}
+                                    placeholder="email@example.com"
+                                />
+                                <div className="min-h-[16px] mt-1">
+                                    {validationErrors.email && <p className="text-red-500 text-xs">{validationErrors.email}</p>}
+                                    {!validationErrors.email && emailPatternInvalid && <p className="text-red-500 text-xs">Invalid email format</p>}
+                                </div>
+                            </div>
 
-                            <Input
-                                label="Phone *"
-                                value={formData.phone}
-                                onChange={(e) => handleChange('phone', e.target.value)}
-                                placeholder="+91 98765 43210"
-                            />
+                            <div className="min-h-[92px]">
+                                <Input
+                                    label="Phone *"
+                                    value={formData.phone}
+                                    onChange={(e) => {
+                                        const val = e.target.value.replace(/\D/g, '').slice(0, 10);
+                                        handleChange('phone', val);
+                                    }}
+                                    placeholder="+91 98765 43210"
+                                />
+                                <div className="min-h-[16px] mt-1">
+                                    {validationErrors.phone && <p className="text-red-500 text-xs">{validationErrors.phone}</p>}
+                                </div>
+                            </div>
 
                             <Input
                                 label="Login Password *"
@@ -358,7 +1437,7 @@ export default function OnboardingWizard({ salesId }: OnboardingWizardProps) {
 
 
                             {/* GST Availability Question - FIRST */}
-                            <div className="col-span-full bg-gradient-to-r from-emerald-900/20 to-teal-900/20 p-4 rounded-lg border border-emerald-500/30">
+                            <div className="col-span-full bg-[var(--primary)]/10 p-4 rounded-lg border border-[var(--primary)]/30">
                                 <label className="flex items-start gap-3 cursor-pointer">
                                     <input
                                         type="checkbox"
@@ -374,11 +1453,11 @@ export default function OnboardingWizard({ salesId }: OnboardingWizardProps) {
                                                 if (starterPlan) handleChange('planId', starterPlan.id);
                                             }
                                         }}
-                                        className="w-5 h-5 mt-0.5 text-emerald-600 rounded focus:ring-emerald-500"
+                                        className="w-5 h-5 mt-0.5 text-[var(--primary)] rounded focus:ring-[var(--primary)]"
                                     />
                                     <div className="flex-1">
-                                        <span className="text-white font-medium text-base">Does your business have GST registration?</span>
-                                        <p className="text-sm text-slate-300 mt-1">
+                                        <span className="text-[var(--text-primary)] font-medium text-base">Does your business have GST registration?</span>
+                                        <p className="text-sm text-[var(--text-secondary)] mt-1">
                                             {formData.hasGST
                                                 ? "✓ Great! You'll have access to all plans and features"
                                                 : "⚠️ Only Starter plan will be available for non-GST businesses"}
@@ -396,6 +1475,7 @@ export default function OnboardingWizard({ salesId }: OnboardingWizardProps) {
                                         state: formData.state,
                                         stateCode: formData.stateCode,
                                         pincode: formData.pincode || '',
+                                        locality: formData.locality,
                                         region: formData.region
                                     }}
                                     onChange={(field, value) => {
@@ -404,16 +1484,29 @@ export default function OnboardingWizard({ salesId }: OnboardingWizardProps) {
                                     showGSTIN={formData.hasGST}
                                     gstin={formData.gstin}
                                     onGSTChange={(val) => handleChange('gstin', val)}
-                                    gstError={gstError}
+                                    gstError={gstError || validationErrors.gstin}
                                 />
+                                {(validationErrors.pincode || validationErrors.locality || validationErrors.city || validationErrors.state || validationErrors.street) && (
+                                    <div className="mt-2 space-y-1">
+                                        {validationErrors.pincode && <p className="text-red-500 text-xs">{validationErrors.pincode}</p>}
+                                        {validationErrors.locality && <p className="text-red-500 text-xs">{validationErrors.locality}</p>}
+                                        {validationErrors.city && <p className="text-red-500 text-xs">{validationErrors.city}</p>}
+                                        {validationErrors.state && <p className="text-red-500 text-xs">{validationErrors.state}</p>}
+                                        {validationErrors.street && <p className="text-red-500 text-xs">{validationErrors.street}</p>}
+                                    </div>
+                                )}
+                                <div className="mt-2 space-y-1">
+                                    {!formData.locality && <p className="text-red-500 text-xs">Locality is required</p>}
+                                    {!formData.street && <p className="text-red-500 text-xs">Street is required</p>}
+                                </div>
                             </div>
 
                             <div className="space-y-2">
-                                <label className="text-sm text-slate-300">Industry Type</label>
+                                <label className="text-sm text-[var(--text-secondary)]">Industry Type</label>
                                 <select
                                     value={formData.businessType}
                                     onChange={(e) => handleChange('businessType', e.target.value)}
-                                    className="w-full bg-slate-800 border border-slate-700 rounded px-3 py-2.5 text-white focus:ring-2 focus:ring-emerald-500 outline-none"
+                                    className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2.5 text-[var(--text-primary)] focus:ring-2 focus:ring-[var(--primary)] outline-none transition-all"
                                 >
                                     <option value="RETAIL">Retail</option>
                                     <option value="RESTAURANT">Restaurant</option>
@@ -429,16 +1522,20 @@ export default function OnboardingWizard({ salesId }: OnboardingWizardProps) {
                                 variant="cosmos"
                                 onClick={handleNext}
                                 disabled={
+                                    isOnboardingBlocked ||
                                     !formData.businessName ||
+                                    !formData.contactPerson ||
+                                    contactPersonInvalid ||
                                     !formData.email ||
+                                    emailPatternInvalid ||
                                     !formData.phone ||
                                     !formData.password ||
                                     // Pincode and valid address required
-                                    (!formData.pincode || !formData.city || !formData.state || !formData.street) ||
+                                    (!formData.pincode || !formData.locality || !formData.city || !formData.state || !formData.street) ||
                                     (formData.hasGST && (!formData.gstin || !!gstError))
                                 }
                             >
-                                Next: Select Plan →
+                                {isSelfRegistration ? 'Next: Preview Activation →' : 'Next: Select Plan →'}
                             </Button>
                         </div>
                     </div>
@@ -449,15 +1546,15 @@ export default function OnboardingWizard({ salesId }: OnboardingWizardProps) {
                 {
                     currentStep === 2 && (
                         <div className="space-y-6">
-                            <h2 className="text-2xl font-bold text-white mb-4">Choose Your Plan</h2>
+                            <h2 className="text-2xl font-bold text-[var(--text-primary)] mb-4">Choose Your Plan</h2>
 
                             {/* Plan Cards */}
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 {plans.map(plan => {
-                                    const pricing = plan.pricing?.find((p: any) => p.region === formData.region);
-                                    const price = pricing ? Number(pricing.price) : 0;
+                                    const monthlyPrice = getPlanMonthlyPrice(plan);
+                                    const yearlyPrice = getPlanYearlyPrice(plan);
                                     const isStarter = plan.name.toLowerCase() === 'starter';
-                                    const isTrial = plan.id === 'trial-plan-id';
+                                    const isTrial = String(plan?.name || '').toLowerCase() === 'trial';
 
                                     // Trial is always enabled. Other non-starter plans require GST.
                                     const isDisabled = !isTrial && !isStarter && !formData.hasGST;
@@ -483,36 +1580,47 @@ export default function OnboardingWizard({ salesId }: OnboardingWizardProps) {
                                                 <div className="flex justify-between items-start mb-2">
                                                     <h3 className="text-xl font-bold text-[var(--text-primary)]">{plan.name}</h3>
                                                     {isDisabled && <span className="text-[10px] uppercase font-bold tracking-wider bg-[var(--bg-secondary)] text-[var(--text-muted)] px-2 py-1 rounded">Locked</span>}
-                                                    {isTrial && <span className="text-[10px] uppercase font-bold tracking-wider bg-emerald-500 text-white px-2 py-1 rounded">Free</span>}
+                                                    {isTrial && <span className="text-[10px] uppercase font-bold tracking-wider bg-indigo-500 text-white px-2 py-1 rounded">Free</span>}
                                                 </div>
 
-                                                <div className="text-3xl font-bold text-[var(--primary)] mb-4">
-                                                    {price === 0 ? 'Free' : `₹${price}`}
-                                                    {price > 0 && <span className="text-sm text-[var(--text-secondary)] font-normal">/mo</span>}
-                                                </div>
+                                                {isTrial ? (
+                                                    <div className="text-3xl font-bold text-[var(--primary)] mb-4">Free</div>
+                                                ) : (
+                                                    <div className="mb-4">
+                                                        <div className="text-3xl font-bold text-[var(--primary)]">
+                                                            ₹{monthlyPrice.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                            <span className="text-sm text-[var(--text-secondary)] font-normal">/mo</span>
+                                                        </div>
+                                                        <div className="text-xs text-[var(--text-muted)] mt-1">
+                                                            ₹{yearlyPrice.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / year
+                                                        </div>
+                                                    </div>
+                                                )}
 
                                                 {/* Limits Grid */}
                                                 <div className="grid grid-cols-3 gap-2 mb-4 text-xs font-semibold text-[var(--text-secondary)] bg-[var(--bg-secondary)] p-2 rounded">
                                                     <div className="text-center">
-                                                        <div className="text-[var(--text-primary)] mb-0.5">{plan.config?.limits?.users || '-'}</div>
+                                                        <div className="text-[var(--text-primary)] mb-0.5">{plan.userLimit || plan.config?.limits?.users || '-'}</div>
                                                         <div>Users</div>
                                                     </div>
                                                     <div className="text-center border-l border-[var(--border-primary)]">
-                                                        <div className="text-[var(--text-primary)] mb-0.5">{plan.config?.limits?.branches || '-'}</div>
+                                                        <div className="text-[var(--text-primary)] mb-0.5">{plan.branchLimit || plan.config?.limits?.branches || '-'}</div>
                                                         <div>Branch</div>
                                                     </div>
                                                     <div className="text-center border-l border-[var(--border-primary)]">
-                                                        <div className="text-[var(--text-primary)] mb-0.5">{plan.config?.limits?.invoices || '-'}</div>
+                                                        <div className="text-[var(--text-primary)] mb-0.5">{plan.invoiceLimit || plan.config?.limits?.invoices || '-'}</div>
                                                         <div>Inv/Mo</div>
                                                     </div>
                                                 </div>
 
                                                 <ul className="space-y-2 text-xs text-[var(--text-secondary)] mb-4 flex-1">
                                                     {(() => {
-                                                        const features = plan.config?.features || [];
-                                                        return (Array.isArray(features) ? features : []).slice(0, 5).map((f: string, i: number) => (
+                                                        // New schema: plan.features is array of { featureKey: string, isEnabled: boolean }
+                                                        // Old schema fallback: plan.config.features is array of strings
+                                                        const features = plan.features?.map((f: any) => f.featureKey) || plan.config?.features || [];
+                                                        return (Array.isArray(features) ? features : []).slice(0, 8).map((f: string, i: number) => (
                                                             <li key={i} className="flex gap-2">
-                                                                <span className="text-emerald-500">✓</span>
+                                                                <span className="text-indigo-500">✓</span>
                                                                 <span className="capitalize">{f.replace(/_/g, ' ')}</span>
                                                             </li>
                                                         ));
@@ -541,7 +1649,7 @@ export default function OnboardingWizard({ salesId }: OnboardingWizardProps) {
                                     ← Back
                                 </Button>
                                 <Button variant="cosmos" onClick={handleNext}>
-                                    Next: Add-ons →
+                                    {isTrialPlanSelected ? 'Next: Review Quotation →' : 'Next: Add-ons →'}
                                 </Button>
                             </div>
                         </div>
@@ -553,15 +1661,20 @@ export default function OnboardingWizard({ salesId }: OnboardingWizardProps) {
                     <div className="space-y-6">
                         <div className="flex justify-between items-center mb-4">
                             <h2 className="text-2xl font-bold text-[var(--text-primary)]">Select Add-ons</h2>
-                            <div className="text-sm bg-blue-900/20 text-blue-400 px-3 py-1 rounded-full border border-blue-500/30">
-                                Plan: {plans.find(p => p.id === formData.planId)?.name}
+                            <div className="text-sm bg-[var(--primary)]/20 text-[var(--primary)] px-3 py-1 rounded-full border border-[var(--primary)]/30">
+                                Plan: {selectedPlan?.name}
                             </div>
                         </div>
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        {isTrialPlanSelected && (
+                            <div className="bg-indigo-900/20 border border-indigo-500/30 p-4 rounded-lg mb-4 text-center">
+                                <p className="text-indigo-500 font-medium">✨ All features are fully unlocked for your 7-Day Trial!</p>
+                            </div>
+                        )}
+
+                        <div className={`grid grid-cols-1 md:grid-cols-2 gap-4 ${isTrialPlanSelected ? 'opacity-50 pointer-events-none grayscale' : ''}`}>
                             {addOns.map(addon => {
-                                const selectedPlan = plans.find(p => p.id === formData.planId);
-                                const isIncluded = selectedPlan ? isAddOnIncluded(selectedPlan.name, addon.name) : false;
+                                const isIncluded = selectedPlan ? isAddOnIncluded(selectedPlan, addon) : false;
                                 const isSelected = formData.addOnIds.includes(addon.id) || isIncluded;
 
                                 return (
@@ -577,14 +1690,17 @@ export default function OnboardingWizard({ salesId }: OnboardingWizardProps) {
                                                 handleChange('addOnIds', current);
                                             }
                                         }}
-                                        className={`cursor-pointer p-4 rounded-lg border-2 transition-all h-full relative ${isSelected
-                                            ? 'border-[var(--primary)] bg-[var(--primary)]/10'
-                                            : 'border-[var(--border-primary)] bg-[var(--card-bg)] hover:border-[var(--primary)]/50'
-                                            } ${isIncluded ? 'opacity-90 cursor-default' : ''}`}
+                                        className={`cursor-pointer p-4 rounded-lg border-2 transition-all h-full relative 
+                                            ${isIncluded
+                                                ? 'border-indigo-500 bg-indigo-500/10 opacity-90 cursor-default shadow-[0_0_10px_rgba(99,102,241,0.1)]'
+                                                : formData.addOnIds.includes(addon.id)
+                                                    ? 'border-[var(--primary)] bg-transparent shadow-sm'
+                                                    : 'border-[var(--border-primary)] bg-[var(--card-bg)] hover:border-[var(--primary)]/50'
+                                            }`}
                                     >
                                         {isIncluded && (
                                             <div className="absolute top-2 right-2 flex gap-2">
-                                                <span className="bg-emerald-500 text-white text-[10px] uppercase font-bold px-2 py-0.5 rounded">Included</span>
+                                                <span className="bg-indigo-500 text-white text-[10px] uppercase font-bold px-2 py-0.5 rounded">Included</span>
                                             </div>
                                         )}
                                         <div className="flex justify-between items-start h-full">
@@ -594,11 +1710,16 @@ export default function OnboardingWizard({ salesId }: OnboardingWizardProps) {
                                             </div>
                                             <div className="text-right shrink-0 ml-2 mt-6">
                                                 {isIncluded ? (
-                                                    <div className="text-lg font-bold text-emerald-500">Free</div>
+                                                    <div className="text-lg font-bold text-indigo-500">Free</div>
                                                 ) : (
                                                     <>
-                                                        <div className="text-lg font-bold text-[var(--primary)]">₹{addon.price}</div>
+                                                        <div className="text-lg font-bold text-[var(--primary)]">
+                                                            ₹{getAddonYearlyPrice(addon).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                        </div>
                                                         <div className="text-xs text-[var(--text-muted)]">/year</div>
+                                                        <div className="text-[10px] text-[var(--text-muted)] mt-1">
+                                                            ₹{getAddonMonthlyPrice(addon).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / month
+                                                        </div>
                                                     </>
                                                 )}
                                             </div>
@@ -607,6 +1728,11 @@ export default function OnboardingWizard({ salesId }: OnboardingWizardProps) {
                                 );
                             })}
                         </div>
+                        {!addOns.length && !isTrialPlanSelected && (
+                            <div className="rounded border border-[var(--card-border)] bg-[var(--bg-secondary)] p-3 text-sm text-[var(--text-muted)]">
+                                No add-ons mapped for this selected plan.
+                            </div>
+                        )}
 
                         <div className="flex justify-between pt-4">
                             <Button variant="secondary" onClick={handleBack}>
@@ -625,8 +1751,8 @@ export default function OnboardingWizard({ salesId }: OnboardingWizardProps) {
                         <div className="space-y-6">
                             {!quotation ? (
                                 <div className="text-center py-12">
-                                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-emerald-500 mx-auto mb-4"></div>
-                                    <p className="text-slate-400">Generating quotation...</p>
+                                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[var(--primary)] mx-auto mb-4"></div>
+                                    <p className="text-[var(--text-muted)]">Generating quotation...</p>
                                 </div>
                             ) : quotation.error ? (
                                 <div className="text-center py-12">
@@ -724,81 +1850,146 @@ export default function OnboardingWizard({ salesId }: OnboardingWizardProps) {
                         <div className="space-y-6">
                             {!paymentRequest ? (
                                 <div className="text-center py-12">
-                                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-emerald-500 mx-auto mb-4"></div>
-                                    <p className="text-slate-400">Creating payment request...</p>
+                                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[var(--primary)] mx-auto mb-4"></div>
+                                    <p className="text-[var(--text-muted)]">Creating payment request...</p>
                                 </div>
                             ) : (
                                 <>
                                     <div className="text-center mb-6">
                                         <h2 className="text-3xl font-bold text-[var(--text-primary)] mb-2">Payment Required</h2>
-                                        <p className="text-[var(--text-secondary)]">Complete payment to proceed with activation</p>
+                                        <p className="text-[var(--text-secondary)]">
+                                            Complete payment to continue tenant activation
+                                        </p>
                                     </div>
 
-                                    {/* Payment Amount */}
                                     <div className="bg-[var(--primary)]/10 p-6 rounded-lg border border-[var(--primary)]/30 text-center">
                                         <p className="text-[var(--text-secondary)] text-sm mb-2">Total Amount</p>
                                         <p className="text-5xl font-bold text-[var(--primary)]">₹{Number(paymentRequest.totalAmount).toFixed(2)}</p>
                                         <p className="text-[var(--text-muted)] text-sm mt-2">Quotation #{paymentRequest.quotationNumber}</p>
+                                        <p className={`text-sm mt-3 ${paymentStatusClass}`}>
+                                            Status: {paymentStatusLabel}
+                                        </p>
                                     </div>
 
-                                    {/* QR Code */}
-                                    <div className="bg-[var(--card-bg)] p-8 rounded-lg text-center border border-[var(--border-primary)]">
-                                        <h3 className="font-semibold text-[var(--text-primary)] mb-4">Scan to Pay via UPI</h3>
-                                        <div className="inline-block bg-white p-4 rounded-lg">
-                                            <canvas ref={canvasRef} className="mx-auto"></canvas>
-                                        </div>
-                                        <p className="text-[var(--text-secondary)] text-sm mt-4">Scan this QR code with any UPI app</p>
+                                    <div className="bg-[var(--card-bg)] border border-[var(--border-primary)] p-4 rounded-lg">
+                                        <h3 className="font-semibold text-[var(--text-primary)] mb-3">
+                                            Tenant Admin Password
+                                        </h3>
+                                        <Input
+                                            label="Password *"
+                                            type="password"
+                                            value={formData.password}
+                                            onChange={(e) => handleChange('password', e.target.value)}
+                                            placeholder="Minimum 6 characters"
+                                        />
+                                        <p className="text-xs text-[var(--text-muted)] mt-2">
+                                            Required for immediate tenant activation after successful online payment.
+                                        </p>
                                     </div>
 
-                                    {/* Payment Instructions */}
-                                    <div className="bg-[var(--card-bg)] border border-[var(--border-primary)] p-6 rounded-lg">
-                                        <h3 className="font-semibold text-[var(--text-primary)] mb-3">Payment Instructions</h3>
-                                        <ol className="list-decimal list-inside space-y-2 text-[var(--text-secondary)] text-sm">
-                                            <li>Open any UPI app (Google Pay, PhonePe, Paytm, etc.)</li>
-                                            <li>Scan the QR code above</li>
-                                            <li>Verify the amount: ₹{Number(paymentRequest.totalAmount).toFixed(2)}</li>
-                                            <li>Complete the payment</li>
-                                            <li>Click "Mark as Paid" below after successful payment</li>
-                                        </ol>
-                                    </div>
-
-                                    {/* Payment Status */}
-                                    <div className="bg-[var(--card-bg)] border border-[var(--border-primary)] p-4 rounded-lg flex items-center justify-between">
-                                        <div>
-                                            <p className="text-sm text-[var(--text-secondary)]">Payment Status</p>
-                                            <p className="text-lg font-semibold text-yellow-400">⏳ Pending Payment</p>
-                                        </div>
-                                        {paymentRequest.status === 'PENDING' && (
-                                            <Button
-                                                onClick={async () => {
-                                                    try {
-                                                        const res = await fetch(`${API_URL}/sales/payment/${paymentRequest.id}/mark-paid`, {
-                                                            method: 'POST',
-                                                            headers: { 'Content-Type': 'application/json' },
-                                                            body: JSON.stringify({})
-                                                        });
-                                                        if (res.ok) {
-                                                            const updated = await res.json();
-                                                            setPaymentRequest(updated);
-                                                            alert('Payment marked as paid! Proceeding to activation...');
-                                                            setCurrentStep(6);
-                                                        }
-                                                    } catch (error) {
-                                                        console.error('Failed to mark payment:', error);
-                                                        alert('Failed to update payment status');
-                                                    }
-                                                }}
-                                                className="bg-emerald-600 hover:bg-emerald-700"
+                                    <div className="bg-[var(--card-bg)] border border-[var(--border-primary)] p-4 rounded-lg">
+                                        <h3 className="font-semibold text-[var(--text-primary)] mb-3">
+                                            Choose Payment Method
+                                        </h3>
+                                        <div
+                                            className={`grid gap-3 ${canUseCashPayment ? 'md:grid-cols-2' : 'grid-cols-1'}`}
+                                        >
+                                            <button
+                                                type="button"
+                                                onClick={() => setPaymentMode('GATEWAY')}
+                                                className={`rounded-lg border px-4 py-3 text-left transition ${paymentMode === 'GATEWAY'
+                                                    ? 'border-[var(--primary)] bg-[var(--primary)]/10'
+                                                    : 'border-[var(--border-primary)] bg-[var(--bg-secondary)]'
+                                                    }`}
                                             >
-                                                ✓ Mark as Paid
-                                            </Button>
+                                                <p className="font-semibold text-[var(--text-primary)]">Online Gateway</p>
+                                                <p className="text-xs text-[var(--text-secondary)] mt-1">
+                                                    Razorpay checkout. On success, tenant activates immediately.
+                                                </p>
+                                            </button>
+                                            {canUseCashPayment && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setPaymentMode('CASH')}
+                                                    className={`rounded-lg border px-4 py-3 text-left transition ${paymentMode === 'CASH'
+                                                        ? 'border-[var(--primary)] bg-[var(--primary)]/10'
+                                                        : 'border-[var(--border-primary)] bg-[var(--bg-secondary)]'
+                                                        }`}
+                                                >
+                                                    <p className="font-semibold text-[var(--text-primary)]">Cash</p>
+                                                    <p className="text-xs text-[var(--text-secondary)] mt-1">
+                                                        Available only for admin/sales. Manual mark-as-paid is required.
+                                                    </p>
+                                                </button>
+                                            )}
+                                        </div>
+                                        {!canUseCashPayment && (
+                                            <p className="text-xs text-[var(--text-muted)] mt-3">
+                                                Cash option is available only for admin and sales users.
+                                            </p>
                                         )}
                                     </div>
 
-                                    <div className="flex justify-between pt-4">
-                                        <Button variant="secondary" onClick={handleBack}>
-                                            ← Back
-                                        </Button>
+                                    <div className="bg-[var(--card-bg)] border border-[var(--border-primary)] p-4 rounded-lg">
+                                        <p className="text-sm text-[var(--text-secondary)]">
+                                            {isPaymentCompleted
+                                                ? 'Payment captured. Continue activation.'
+                                                : paymentMode === 'CASH'
+                                                    ? 'Collect cash payment, then click "Mark as Paid (Cash)".'
+                                                    : 'Use online payment to activate tenant immediately after successful transaction.'}
+                                        </p>
+                                        {isPaymentFailed && (
+                                            <p className="text-sm text-rose-400 mt-2">
+                                                Tenant activation failed because of the payment failure.
+                                            </p>
+                                        )}
+                                    </div>
+
+                                    <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                                        {!isPaymentCompleted ? (
+                                            <Button
+                                                variant="secondary"
+                                                onClick={handleBack}
+                                                disabled={loading || gatewayBusy}
+                                            >
+                                                ← Back
+                                            </Button>
+                                        ) : (
+                                            <p className="text-sm text-[var(--text-muted)]">
+                                                Plan selection is locked after payment.
+                                            </p>
+                                        )}
+
+                                        <div className="flex items-center gap-2">
+                                            {isPaymentCompleted && (
+                                                <Button
+                                                    onClick={() => {
+                                                        setStepError('');
+                                                        setCurrentStep(6);
+                                                    }}
+                                                >
+                                                    Proceed to Activation →
+                                                </Button>
+                                            )}
+                                            {!isPaymentCompleted && paymentMode === 'CASH' && (
+                                                <Button
+                                                    onClick={handleCashMarkAsPaid}
+                                                    disabled={!canUseCashPayment || loading || gatewayBusy}
+                                                    className="bg-[var(--primary)] hover:opacity-90 transition-opacity"
+                                                >
+                                                    {loading ? 'Marking as Paid...' : '✓ Mark as Paid (Cash)'}
+                                                </Button>
+                                            )}
+                                            {!isPaymentCompleted && paymentMode === 'GATEWAY' && (
+                                                <Button
+                                                    onClick={handleGatewayPayment}
+                                                    disabled={loading || gatewayBusy}
+                                                    className="bg-[var(--primary)] hover:opacity-90 transition-opacity"
+                                                >
+                                                    {gatewayBusy ? 'Opening Gateway...' : 'Pay & Activate Now'}
+                                                </Button>
+                                            )}
+                                        </div>
                                     </div>
                                 </>
                             )}
@@ -811,7 +2002,9 @@ export default function OnboardingWizard({ salesId }: OnboardingWizardProps) {
                     currentStep === 6 && (
                         <div className="space-y-6">
                             <h2 className="text-2xl font-bold text-[var(--text-primary)] mb-4">Final Step: Account Setup</h2>
-                            <p className="text-[var(--text-secondary)]">Set a password for the tenant's admin account</p>
+                            <p className="text-[var(--text-secondary)]">
+                                Set tenant admin credentials and optionally pre-create branches and users from selected plan limits.
+                            </p>
 
                             <div className="space-y-4">
                                 <Input
@@ -830,25 +2023,297 @@ export default function OnboardingWizard({ salesId }: OnboardingWizardProps) {
                                 />
                             </div>
 
-                            <div className="bg-emerald-900/20 border border-emerald-500/30 rounded-lg p-4">
-                                <h4 className="font-semibold text-emerald-400 mb-2">✓ Ready to Activate</h4>
-                                <ul className="text-sm text-slate-300 space-y-1">
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                <div className="rounded-lg border border-[var(--border-primary)] bg-[var(--bg-secondary)] p-3">
+                                    <p className="text-xs text-[var(--text-secondary)]">Additional Branch Slots</p>
+                                    <p className="text-lg font-semibold text-[var(--text-primary)]">
+                                        {initialBranches.length} / {additionalBranchLimitLabel}
+                                    </p>
+                                    <p className="text-[11px] text-[var(--text-muted)] mt-1">
+                                        Main branch is auto-created separately.
+                                    </p>
+                                </div>
+                                <div className="rounded-lg border border-[var(--border-primary)] bg-[var(--bg-secondary)] p-3">
+                                    <p className="text-xs text-[var(--text-secondary)]">Additional User Slots</p>
+                                    <p className="text-lg font-semibold text-[var(--text-primary)]">
+                                        {initialUsers.length} / {additionalUserLimitLabel}
+                                    </p>
+                                    <p className="text-[11px] text-[var(--text-muted)] mt-1">
+                                        Tenant admin account uses one primary user slot.
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div className="rounded-lg border border-[var(--border-primary)] bg-[var(--card-bg)] p-4 space-y-3">
+                                <div className="flex items-center justify-between gap-3">
+                                    <div>
+                                        <h4 className="font-semibold text-[var(--text-primary)]">Additional Branches</h4>
+                                        <p className="text-xs text-[var(--text-secondary)]">
+                                            Use this to pre-create billing branches at onboarding time.
+                                        </p>
+                                    </div>
+                                    <Button
+                                        type="button"
+                                        variant="secondary"
+                                        onClick={addBranchDraft}
+                                        disabled={branchProvisionLimitReached}
+                                    >
+                                        + Add Branch
+                                    </Button>
+                                </div>
+
+                                {Number.isFinite(additionalBranchLimit) && additionalBranchLimit === 0 && (
+                                    <p className="text-xs text-amber-500">
+                                        This plan does not include extra branches. Add a branch add-on or choose a higher plan.
+                                    </p>
+                                )}
+
+                                {initialBranches.map((branch, index) => (
+                                    <div
+                                        key={branch.id}
+                                        className="rounded border border-[var(--border-primary)] bg-[var(--bg-secondary)] p-3 space-y-2"
+                                    >
+                                        <div className="flex items-center justify-between">
+                                            <p className="text-xs font-semibold text-[var(--text-secondary)]">
+                                                Branch #{index + 1}
+                                            </p>
+                                            <button
+                                                type="button"
+                                                onClick={() => removeBranchDraft(branch.id)}
+                                                className="text-xs text-red-500 hover:text-red-400"
+                                            >
+                                                Remove
+                                            </button>
+                                        </div>
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                                            <input
+                                                value={branch.name}
+                                                onChange={(e) =>
+                                                    updateBranchDraft(
+                                                        branch.id,
+                                                        'name',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                placeholder="Branch name *"
+                                                className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 text-sm text-[var(--text-primary)]"
+                                            />
+                                            <input
+                                                value={branch.code}
+                                                onChange={(e) =>
+                                                    updateBranchDraft(
+                                                        branch.id,
+                                                        'code',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                placeholder="Branch code (optional)"
+                                                className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 text-sm text-[var(--text-primary)]"
+                                            />
+                                            <input
+                                                value={branch.address}
+                                                onChange={(e) =>
+                                                    updateBranchDraft(
+                                                        branch.id,
+                                                        'address',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                placeholder="Address (optional)"
+                                                className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 text-sm text-[var(--text-primary)]"
+                                            />
+                                            <input
+                                                value={branch.phone}
+                                                onChange={(e) =>
+                                                    updateBranchDraft(
+                                                        branch.id,
+                                                        'phone',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                placeholder="Phone (optional)"
+                                                className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 text-sm text-[var(--text-primary)]"
+                                            />
+                                            <input
+                                                value={branch.email}
+                                                onChange={(e) =>
+                                                    updateBranchDraft(
+                                                        branch.id,
+                                                        'email',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                placeholder="Email (optional)"
+                                                className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 text-sm text-[var(--text-primary)]"
+                                            />
+                                            <input
+                                                value={branch.gstin}
+                                                onChange={(e) =>
+                                                    updateBranchDraft(
+                                                        branch.id,
+                                                        'gstin',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                placeholder="GSTIN (optional)"
+                                                className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 text-sm text-[var(--text-primary)]"
+                                            />
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+
+                            <div className="rounded-lg border border-[var(--border-primary)] bg-[var(--card-bg)] p-4 space-y-3">
+                                <div className="flex items-center justify-between gap-3">
+                                    <div>
+                                        <h4 className="font-semibold text-[var(--text-primary)]">Additional Tenant Users</h4>
+                                        <p className="text-xs text-[var(--text-secondary)]">
+                                            Create tenant users/admins now and map them to branch-level billing access.
+                                        </p>
+                                        {!canCreateAdditionalTenantAdmins && (
+                                            <p className="text-[11px] text-amber-500 mt-1">
+                                                Tenant admin creation is restricted to super admin or sales executive accounts.
+                                            </p>
+                                        )}
+                                    </div>
+                                    <Button
+                                        type="button"
+                                        variant="secondary"
+                                        onClick={addUserDraft}
+                                        disabled={userProvisionLimitReached}
+                                    >
+                                        + Add User
+                                    </Button>
+                                </div>
+
+                                {Number.isFinite(additionalUserLimit) && additionalUserLimit === 0 && (
+                                    <p className="text-xs text-amber-500">
+                                        This plan has no extra user slots beyond tenant admin.
+                                    </p>
+                                )}
+
+                                {initialUsers.map((user, index) => (
+                                    <div
+                                        key={user.id}
+                                        className="rounded border border-[var(--border-primary)] bg-[var(--bg-secondary)] p-3 space-y-2"
+                                    >
+                                        <div className="flex items-center justify-between">
+                                            <p className="text-xs font-semibold text-[var(--text-secondary)]">
+                                                User #{index + 1}
+                                            </p>
+                                            <button
+                                                type="button"
+                                                onClick={() => removeUserDraft(user.id)}
+                                                className="text-xs text-red-500 hover:text-red-400"
+                                            >
+                                                Remove
+                                            </button>
+                                        </div>
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                                            <input
+                                                value={user.email}
+                                                onChange={(e) =>
+                                                    updateUserDraft(
+                                                        user.id,
+                                                        'email',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                placeholder="User email *"
+                                                className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 text-sm text-[var(--text-primary)]"
+                                            />
+                                            <input
+                                                value={user.password}
+                                                onChange={(e) =>
+                                                    updateUserDraft(
+                                                        user.id,
+                                                        'password',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                placeholder="Password (min 6) *"
+                                                className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 text-sm text-[var(--text-primary)]"
+                                            />
+                                            <input
+                                                value={user.phone}
+                                                onChange={(e) =>
+                                                    updateUserDraft(
+                                                        user.id,
+                                                        'phone',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                placeholder="Phone (optional)"
+                                                className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 text-sm text-[var(--text-primary)]"
+                                            />
+                                            <select
+                                                value={user.role}
+                                                onChange={(e) =>
+                                                    updateUserDraft(
+                                                        user.id,
+                                                        'role',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 text-sm text-[var(--text-primary)]"
+                                            >
+                                                <option value="TENANT_USER">
+                                                    Tenant User
+                                                </option>
+                                                {canCreateAdditionalTenantAdmins && (
+                                                    <option value="TENANT_ADMIN">
+                                                        Tenant Admin
+                                                    </option>
+                                                )}
+                                            </select>
+                                            <select
+                                                value={user.branchTarget}
+                                                onChange={(e) =>
+                                                    updateUserDraft(
+                                                        user.id,
+                                                        'branchTarget',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 text-sm text-[var(--text-primary)] md:col-span-2"
+                                            >
+                                                {branchTargetOptions.map((option) => (
+                                                    <option
+                                                        key={option.value}
+                                                        value={option.value}
+                                                    >
+                                                        {option.label}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+
+                            <div className="bg-indigo-900/20 border border-indigo-500/30 rounded-lg p-4">
+                                <h4 className="font-semibold text-indigo-400 mb-2">✓ Ready to Activate</h4>
+                                <ul className="text-sm text-[var(--text-secondary)] space-y-1">
                                     <li>• Business: {formData.businessName}</li>
-                                    <li>• Plan: {plans.find(p => p.id === formData.planId)?.name}</li>
-                                    <li>• Add-ons: {formData.addOnIds.length} selected</li>
-                                    <li>• Total: ₹{quotation?.pricing.total.toFixed(2)}/year</li>
+                                    <li>• Plan: {selectedPlan?.name}</li>
+                                    <li>• Add-ons: {effectiveAddOnIds.length} selected</li>
+                                    <li>• Additional branches: {initialBranches.length}</li>
+                                    <li>• Additional users: {initialUsers.length}</li>
+                                    <li>• Total: ₹{Number(quotation?.pricing?.total || 0).toFixed(2)}/year</li>
                                 </ul>
                             </div>
 
                             <div className="flex justify-between pt-4">
-                                <Button variant="cosmos" onClick={handleBack} className="bg-slate-700">
+                                <Button variant="secondary" onClick={handleBack}>
                                     ← Back
                                 </Button>
                                 <Button
                                     variant="cosmos"
-                                    onClick={handleSubmit}
+                                    onClick={() => {
+                                        void handleSubmit();
+                                    }}
                                     disabled={loading || !formData.password}
-                                    className="bg-gradient-to-r from-emerald-600 to-teal-600"
+                                    className="w-full sm:w-auto"
                                 >
                                     {loading ? 'Activating...' : 'Activate Tenant 🚀'}
                                 </Button>

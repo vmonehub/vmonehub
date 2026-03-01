@@ -3,8 +3,9 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 model State {
@@ -31,66 +32,69 @@ model City {
 }
 
 model User {
-  id             String          @id @default(uuid())
-  email          String          @unique
-  passwordHash   String?
-  phone          String?         @unique
-  role           UserRole
-  isVerified     Boolean         @default(false)
-  lastLogin      DateTime?
-  createdAt      DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
-  tenantId       String?
-  createdById    String?
-  auditLogs      AuditLog[]
-  salesProfile   SalesExecutive?
-  createdTenants Tenant[]        @relation("TenantCreator")
-  createdBy      User?           @relation("UserCreator", fields: [createdById], references: [id])
-  createdUsers   User[]          @relation("UserCreator")
-  tenant         Tenant?         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  id                    String            @id @default(uuid())
+  email                 String            @unique
+  passwordHash          String?
+  phone                 String?           @unique
+  role                  UserRole
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+  tenantId              String?
+  createdById           String?
+  isVerified            Boolean           @default(false)
+  lastLogin             DateTime?
+  branchId              String?
+  auditLogs             AuditLog[]
+  updatedSettings       PlatformSetting[]
+  salesProfile          SalesExecutive?
+  createdTenants        Tenant[]          @relation("TenantCreator")
+  branch                Branch?           @relation(fields: [branchId], references: [id])
+  createdBy             User?             @relation("UserCreator", fields: [createdById], references: [id])
+  createdUsers          User[]            @relation("UserCreator")
+  tenant                Tenant?           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  appNotifications      AppNotification[]
+  createdJournalEntries JournalEntry[]
+  cancelledInvoices     Invoice[]         @relation("CancelledInvoices")
+  createdCreditNotes    CreditNote[]      @relation("CreditNoteCreator")
+  approvedCreditNotes   CreditNote[]      @relation("CreditNoteApprover")
+  createdDebitNotes     DebitNote[]       @relation("DebitNoteCreator")
+  approvedDebitNotes    DebitNote[]       @relation("DebitNoteApprover")
 }
 
 model SalesExecutive {
-  id              String            @id @default(uuid())
-  userId          String            @unique
-  name            String
-  
-  // Synced from User for easier access/compliance with doc
-  email           String?           // Should match User.email
-  phone           String?           // Should match User.phone
-  
-  totalEarnings   Decimal           @default(0.0)
-  pendingPayout   Decimal           @default(0.0)
-  createdAt       DateTime          @default(now())
-  updatedAt       DateTime          @updatedAt
-  status          SalesStatus       @default(ACTIVE)
-  location        String?
-  profileImage    String?
-  state           String?
-  street          String?
-  pincode         String?
-  
-  // New Fields from Documentation
-  employeeId       String?          @unique
-  department       String?
-  designation      String?
-  totalTenantsOnboarded Int           @default(0)
-  activeTenantsCount    Int           @default(0)
-  canOnboardTenants     Boolean       @default(true)
-  forcePassChange       Boolean       @default(false)
-
-  inactivatedAt   DateTime?
-  inactivatedBy   String?
-  inactiveReason  String?
-
-  commissions     Commission[]
-  paymentRequests PaymentRequest[]
-  payouts         Payout[]
-  activations     SalesActivation[]
-  user            User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id                    String                @id @default(uuid())
+  userId                String                @unique
+  name                  String
+  totalEarnings         Decimal               @default(0.0) @db.Decimal(14, 2)
+  pendingPayout         Decimal               @default(0.0) @db.Decimal(14, 2)
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+  inactivatedAt         DateTime?
+  inactivatedBy         String?
+  inactiveReason        String?
+  status                SalesStatus           @default(ACTIVE)
+  location              String?
+  profileImage          String?
+  state                 String?
+  street                String?
+  pincode               String?
+  activeTenantsCount    Int                   @default(0)
+  canOnboardTenants     Boolean               @default(true)
+  department            String?
+  designation           String?
+  employeeId            String?               @unique
+  forcePassChange       Boolean               @default(false)
+  totalTenantsOnboarded Int                   @default(0)
+  email                 String?
+  phone                 String?
+  locality              String?
+  commissions           Commission[]
+  paymentRequests       PaymentRequest[]
+  payouts               Payout[]
+  activations           SalesActivation[]
+  commissionRules       SalesCommissionRule[]
+  user                  User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
-
-// ... other models ...
 
 model RemovedSalesExecutive {
   id               String   @id @default(uuid())
@@ -99,14 +103,10 @@ model RemovedSalesExecutive {
   name             String
   email            String
   phone            String?
-  
-  // Auth Backup
-  passwordHash     String?
-  
-  totalEarnings    Decimal
-  pendingPayout    Decimal
+  totalEarnings    Decimal  @db.Decimal(14, 2)
+  pendingPayout    Decimal  @db.Decimal(14, 2)
   totalActivations Int
-  totalCommissions Decimal
+  totalCommissions Decimal  @db.Decimal(14, 2)
   removedAt        DateTime @default(now())
   removedBy        String
   removalReason    String?
@@ -114,139 +114,215 @@ model RemovedSalesExecutive {
   commissionsData  Json?
   payoutsData      Json?
   createdAt        DateTime @default(now())
+  passwordHash     String?
 }
 
-
 model PaymentRequest {
-  id              String         @id @default(uuid())
-  quotationNumber String         @unique
+  id              String          @id @default(uuid())
+  quotationNumber String          @unique
   businessName    String
   contactEmail    String
   contactPhone    String
-  amount          Decimal
+  amount          Decimal         @db.Decimal(14, 2)
   gstAmount       Decimal?
-  totalAmount     Decimal
+  totalAmount     Decimal         @db.Decimal(14, 2)
   paymentMethod   String?
   paymentLink     String?
   qrCodeData      String?
   transactionId   String?
-  status          PaymentStatus  @default(PENDING)
+  status          PaymentStatus   @default(PENDING)
   paidAt          DateTime?
   verifiedAt      DateTime?
   verifiedBy      String?
-  salesId         String
+  salesId         String?
   metadata        Json?
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
   linkExpiresAt   DateTime?
   linkSentAt      DateTime?
-  linkToken       String?        @unique
-  sentViaEmail    Boolean        @default(false)
-  sentViaSMS      Boolean        @default(false)
-  salesExecutive  SalesExecutive @relation(fields: [salesId], references: [id], onDelete: Cascade)
+  linkToken       String?         @unique
+  sentViaEmail    Boolean         @default(false)
+  sentViaSMS      Boolean         @default(false)
+  salesExecutive  SalesExecutive? @relation(fields: [salesId], references: [id], onDelete: Cascade)
 }
 
 model Plan {
-  id            String         @id @default(uuid())
+  id            String             @id @default(uuid())
   name          String
   description   String?
   config        Json?
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  branchLimit   Int                @default(1)
+  invoiceLimit  Int                @default(500)
+  isActive      Boolean            @default(true)
+  monthlyPrice  Decimal            @default(0) @db.Decimal(14, 2)
+  trialDays     Int                @default(14)
+  userLimit     Int                @default(1)
+  yearlyPrice   Decimal            @default(0) @db.Decimal(14, 2)
+  addonMappings AddonPlanMapping[]
+  features      PlanFeature[]
   pricing       PlanPricing[]
   subscriptions Subscription[]
+}
+
+model PlanFeature {
+  id         String  @id @default(uuid())
+  planId     String
+  featureKey String
+  isEnabled  Boolean @default(true)
+  plan       Plan    @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@unique([planId, featureKey])
 }
 
 model PlanPricing {
   id       String     @id @default(uuid())
   planId   String
   region   RegionType
-  price    Decimal
+  price    Decimal    @db.Decimal(14, 2)
   interval String     @default("YEARLY")
   plan     Plan       @relation(fields: [planId], references: [id])
 
   @@unique([planId, region, interval])
 }
 
-model AddOn {
-  id            String              @id @default(uuid())
-  name          String
-  type          AddOnType           @unique
-  description   String?
-  price         Decimal
-  subscriptions SubscriptionAddOn[]
+model Tenant {
+  id                String                 @id @default(uuid())
+  name              String
+  businessType      String?
+  address           String?
+  gstin             String?
+  phone             String?
+  businessConfig    Json?
+  createdAt         DateTime               @default(now())
+  updatedAt         DateTime               @updatedAt
+  city              String?
+  state             String?
+  stateCode         String?
+  street            String?
+  createdById       String?
+  email             String?
+  status            TenantStatus           @default(ACTIVE)
+  canCreateInvoice  Boolean                @default(true)
+  isTrial           Boolean                @default(true)
+  onboardedAt       DateTime               @default(now())
+  onboardedBy       OnboardedBy            @default(TENANT)
+  onboardedById     String?
+  onboardingChoice  OnboardingChoice       @default(TRIAL)
+  trialEndDate      DateTime?
+  trialExpired      Boolean                @default(false)
+  trialStartDate    DateTime?
+  locality          String?
+  branches          Branch[]
+  customers         Customer[]
+  customerLedger    CustomerLedger[]
+  expenses          Expense[]
+  expenseMasterList TenantExpenseMaster[]
+  featureUsage      FeatureUsageLog[]
+  invoices          Invoice[]
+  invoiceSeries     InvoiceSeries[]
+  items             Item[]
+  purchases         Purchase[]
+  stockLayers       StockLayer[]
+  activation        SalesActivation?
+  stockAdjustments  StockAdjustment[]
+  subscription      Subscription?
+  subscriptionLogs  SubscriptionAuditLog[]
+  suppliers         Supplier[]
+  createdBy         User?                  @relation("TenantCreator", fields: [createdById], references: [id])
+  tenantAddons      TenantAddOn[]
+  overrides         TenantOverride?
+  users             User[]
+  pincode           String?
+  messagingConfig   TenantMessagingConfig?
+  invoiceShareLogs  InvoiceShareLog[]
+  accounts          Account[]
+  journalEntries    JournalEntry[]
+  bankStatements    BankStatementEntry[]
+  creditNotes       CreditNote[]
+  debitNotes        DebitNote[]
+  customerCredits   CustomerCredit[]
+  supplierCredits   SupplierCredit[]
 }
 
-model Tenant {
-  id             String           @id @default(uuid())
-  name           String
-  businessType   String?
-  address        String?
-  gstin          String?
-  phone          String?
-  email          String?
-  status         TenantStatus     @default(ACTIVE)
-  
-  // Trial & Subscription
-  onboardingChoice OnboardingChoice @default(TRIAL)
-  isTrial          Boolean          @default(true)
-  trialStartDate   DateTime?
-  trialEndDate     DateTime?
-  trialExpired     Boolean          @default(false)
-  canCreateInvoice Boolean          @default(true)
-  
-  // Onboarding
-  onboardedBy      OnboardedBy      @default(TENANT)
-  onboardedById    String?
-  onboardedAt      DateTime         @default(now())
-  
-  businessConfig Json?
-  createdAt      DateTime         @default(now())
-  updatedAt      DateTime         @updatedAt
-  city           String?
-  state          String?
-  stateCode      String?
-  street         String?
-  createdById    String?
-  customers      Customer[]
-  invoices       Invoice[]
-  items          Item[]
-  customerLedger CustomerLedger[]
-  activation     SalesActivation?
-  subscription   Subscription?
-  createdBy      User?            @relation("TenantCreator", fields: [createdById], references: [id])
-  users          User[]
+model TenantOverride {
+  id               String   @id @default(uuid())
+  tenantId         String   @unique
+  userLimit        Int?
+  branchLimit      Int?
+  invoiceLimit     Int?
+  overrideFeatures Json?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  tenant           Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+}
+
+model SubscriptionAuditLog {
+  id             String   @id @default(uuid())
+  tenantId       String
+  actionType     String
+  previousPlanId String?
+  newPlanId      String?
+  performedBy    String?
+  timestamp      DateTime @default(now())
+  metadata       Json?
+  tenant         Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+}
+
+model FeatureUsageLog {
+  id         String   @id @default(uuid())
+  tenantId   String
+  featureKey String
+  usageCount Int      @default(0)
+  month      Int
+  year       Int
+  updatedAt  DateTime @updatedAt
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, featureKey, month, year])
+}
+
+model Coupon {
+  id         String     @id @default(uuid())
+  code       String     @unique
+  type       CouponType
+  value      Decimal    @db.Decimal(14, 2)
+  expiryDate DateTime?
+  usageLimit Int?
+  usedCount  Int        @default(0)
+  isActive   Boolean    @default(true)
+  createdAt  DateTime   @default(now())
 }
 
 model Subscription {
-  id           String              @id @default(uuid())
-  tenantId     String              @unique
-  planId       String
-  status       SubscriptionStatus  @default(ACTIVE)
-  startDate    DateTime            @default(now())
-  endDate      DateTime
-  
-  // Payment Details
-  paymentStatus    PaymentStatus       @default(PENDING)
-  paymentMethod    String?
-  transactionId    String?
-  amountPaid       Decimal?
-  autoRenew        Boolean             @default(false)
-  
-  createdAt    DateTime            @default(now())
-  updatedAt    DateTime            @updatedAt
-  region       RegionType          @default(RURAL)
-  gstInclusive Boolean             @default(false)
-  plan         Plan                @relation(fields: [planId], references: [id])
-  tenant       Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  addOns       SubscriptionAddOn[]
+  id                     String              @id @default(uuid())
+  tenantId               String              @unique
+  planId                 String
+  status                 SubscriptionStatus  @default(ACTIVE)
+  startDate              DateTime            @default(now())
+  endDate                DateTime
+  createdAt              DateTime            @default(now())
+  updatedAt              DateTime            @updatedAt
+  region                 RegionType          @default(RURAL)
+  gstInclusive           Boolean             @default(false)
+  amountPaid             Decimal?            @db.Decimal(14, 2)
+  autoRenew              Boolean             @default(false)
+  paymentMethod          String?
+  paymentStatus          PaymentStatus       @default(PENDING)
+  transactionId          String?
+  billingCycle           String?
+  razorpaySubscriptionId String?
+  plan                   Plan                @relation(fields: [planId], references: [id])
+  tenant                 Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  addOns                 SubscriptionAddOn[]
 }
 
 model SubscriptionAddOn {
   id                  String       @id @default(uuid())
   subscriptionId      String
   addOnId             String
-  priceAtSubscription Decimal
+  priceAtSubscription Decimal      @db.Decimal(14, 2)
   addOn               AddOn        @relation(fields: [addOnId], references: [id])
   subscription        Subscription @relation(fields: [subscriptionId], references: [id])
 }
@@ -255,9 +331,24 @@ model CommissionRule {
   id     String     @id @default(uuid())
   region RegionType
   action String
-  amount Decimal
+  amount Decimal    @db.Decimal(14, 2)
 
   @@unique([region, action])
+}
+
+model SalesCommissionRule {
+  id             String             @id @default(uuid())
+  salesId        String
+  action         CommissionType
+  amount         Decimal            @db.Decimal(14, 2)
+  isActive       Boolean            @default(true)
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  calcType       CommissionCalcType @default(FIXED)
+  salesExecutive SalesExecutive     @relation(fields: [salesId], references: [id], onDelete: Cascade)
+
+  @@unique([salesId, action])
+  @@index([salesId])
 }
 
 model SalesActivation {
@@ -274,7 +365,7 @@ model Commission {
   id             String           @id @default(uuid())
   salesId        String
   tenantId       String?
-  amount         Decimal
+  amount         Decimal          @db.Decimal(14, 2)
   type           CommissionType
   status         CommissionStatus @default(PENDING)
   description    String?
@@ -287,7 +378,7 @@ model Commission {
 model Payout {
   id             String         @id @default(uuid())
   salesId        String
-  amount         Decimal
+  amount         Decimal        @db.Decimal(14, 2)
   status         PayoutStatus   @default(REQUESTED)
   transactionRef String?
   requestedAt    DateTime       @default(now())
@@ -296,52 +387,127 @@ model Payout {
 }
 
 model Customer {
-  id        String    @id @default(uuid())
-  tenantId  String
-  name      String
-  phone     String?
-  gstin     String?
-  email     String?
-  address   String?
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
-  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  invoices  Invoice[]
-  ledgerEntries CustomerLedger[]
+  id                       String           @id @default(uuid())
+  tenantId                 String
+  name                     String
+  phone                    String?
+  gstin                    String?
+  email                    String?
+  createdAt                DateTime         @default(now())
+  updatedAt                DateTime         @updatedAt
+  billing                  String?
+  delivery                 String?
+  customerCode             String?
+  pan                      String?
+  stateCode                String?
+  stateName                String?
+  creditLimit              Decimal?         @db.Decimal(14, 2)
+  paymentDays              Int?
+  defaultBillDiscountType  String           @default("NONE")
+  defaultBillDiscountValue Decimal          @default(0) @db.Decimal(14, 2)
+  isActive                 Boolean          @default(true)
+  accountNumber            String?
+  bankName                 String?
+  contactPerson            String?
+  ifscCode                 String?
+  tenant                   Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  ledgerEntries            CustomerLedger[]
+  invoices                 Invoice[]
+  creditNotes              CreditNote[]
+  debitNotes               DebitNote[]
+  creditBalances           CustomerCredit[]
+}
+
+model AddOn {
+  id            String              @id @default(uuid())
+  name          String
+  type          AddOnType           @default(BUNDLE)
+  description   String?
+  price         Decimal             @default(0) @db.Decimal(14, 2)
+  createdAt     DateTime            @default(now())
+  isActive      Boolean             @default(true)
+  priceMonthly  Decimal             @default(0) @db.Decimal(14, 2)
+  priceYearly   Decimal             @default(0) @db.Decimal(14, 2)
+  updatedAt     DateTime            @updatedAt
+  features      AddonFeature[]
+  planMappings  AddonPlanMapping[]
+  subscriptions SubscriptionAddOn[]
+  tenantAddons  TenantAddOn[]
+}
+
+model AddonFeature {
+  id         String @id @default(uuid())
+  addonId    String
+  featureKey String
+  addon      AddOn  @relation(fields: [addonId], references: [id], onDelete: Cascade)
+
+  @@index([addonId])
+}
+
+model AddonPlanMapping {
+  id          String  @id @default(uuid())
+  addonId     String
+  planId      String
+  isAvailable Boolean @default(true)
+  addon       AddOn   @relation(fields: [addonId], references: [id], onDelete: Cascade)
+  plan        Plan    @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@unique([addonId, planId])
+  @@index([planId])
+}
+
+model TenantAddOn {
+  id         String   @id @default(uuid())
+  tenantId   String
+  addonId    String
+  quantity   Int      @default(1)
+  startDate  DateTime @default(now())
+  expiryDate DateTime
+  status     String   @default("ACTIVE")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  addon      AddOn    @relation(fields: [addonId], references: [id], onDelete: Cascade)
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([addonId])
 }
 
 model Item {
-  id               String        @id @default(uuid())
-  tenantId         String
-  tenant           Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-
-  name             String
-  sku              String?
-  hsnCode          String? // Linked to HSNMaster.code or SACMaster.code (loose coupling)
-  price            Decimal
-  taxRate          Decimal       @default(0.0) // GST %
-
-  // Unit Conversion
-  unit             String? // Default / Sales Unit
-  purchaseUnit     String? // Unit in which item is bought (e.g., kg)
-  salesUnit        String? // Unit in which item is sold (e.g., g) - usually same as 'unit'
-  conversionFactor Decimal       @default(1.0) // 1 Purchase Unit = X Sales Units (e.g., 1 kg = 1000 g)
-
-  stock            Decimal       @default(0) // Changed from Int to Decimal to support fractional stock (e.g., 1.5 kg)
-  lowStockThreshold Decimal? // Threshold for low stock alert
-  isActive         Boolean       @default(true)
-
-  invoiceItems     InvoiceItem[]
-
-  createdAt        DateTime      @default(now())
-  updatedAt        DateTime      @updatedAt
+  id                   String            @id @default(uuid())
+  tenantId             String
+  name                 String
+  sku                  String?
+  hsnCode              String?
+  price                Decimal           @db.Decimal(14, 2)
+  averageCost          Decimal?          @db.Decimal(14, 2)
+  standardCost         Decimal?          @db.Decimal(14, 2)
+  taxRate              Decimal           @default(0.0) @db.Decimal(14, 2)
+  unit                 String?
+  stock                Decimal           @default(0) @db.Decimal(14, 2)
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+  conversionFactor     Decimal           @default(1.0) @db.Decimal(14, 2)
+  isActive             Boolean           @default(true)
+  lowStockThreshold    Decimal?          @db.Decimal(14, 2)
+  defaultDiscountType  String            @default("NONE")
+  defaultDiscountValue Decimal           @default(0) @db.Decimal(14, 2)
+  purchaseUnit         String?
+  salesUnit            String?
+  invoiceItems         InvoiceItem[]
+  tenant               Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  purchaseItems        PurchaseItem[]
+  stockLayers          StockLayer[]
+  stockAdjustments     StockAdjustment[]
+  creditNoteItems      CreditNoteItem[]
+  debitNoteItems       DebitNoteItem[]
 }
 
 model HSNMaster {
   id          String   @id @default(uuid())
   code        String   @unique
   description String
-  gstRate     Decimal
+  gstRate     Decimal  @db.Decimal(14, 2)
   type        String
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -351,7 +517,7 @@ model SACMaster {
   id          String   @id @default(uuid())
   code        String   @unique
   description String
-  gstRate     Decimal
+  gstRate     Decimal  @db.Decimal(14, 2)
   type        String
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -366,8 +532,6 @@ model UQCMaster {
   updatedAt   DateTime @updatedAt
 }
 
-
-
 model PincodeMaster {
   id             String   @id @default(uuid())
   pincode        String
@@ -379,8 +543,8 @@ model PincodeMaster {
   deliveryStatus String?
   district       String?
   stateName      String?
-  gstStateCode   String?  // GST State Code (e.g. 33 for TN)
-  latitude       String?  // Keeping as string to avoid parsing issues initially, or can be Float if source guarantees it
+  gstStateCode   String?
+  latitude       String?
   longitude      String?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
@@ -391,60 +555,474 @@ model PincodeMaster {
 }
 
 model Invoice {
-  id            String        @id @default(uuid())
-  tenantId      String
-  customerId    String?
-  number        String
-  date          DateTime      @default(now())
-  dueDate       DateTime?
-  poNumber      String?
-  poDate        DateTime?
-  deliveryNote  String?
-  deliveryDate  DateTime?
-  ewayBillNo    String?
-  vehicleNumber String?
-  transportMode String?
-  placeOfSupply String?
-  paymentTerms  String?
-  subtotal      Decimal
-  taxTotal      Decimal
-  grandTotal    Decimal
-  paymentMode   String        @default("Cash") // Cash, UPI, Card, Partial, Due
-  amountPaid    Decimal       @default(0) // Amount paid (for partial payments)
-  balanceDue    Decimal       @default(0) // Balance remaining (for partial/due payments)
-  status        String        @default("DRAFT")
-  paymentStatus String        @default("UNPAID")
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
-  customer      Customer?     @relation(fields: [customerId], references: [id])
-  tenant        Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  items         InvoiceItem[]
-  payments      Payment[]
+  id                        String             @id @default(uuid())
+  tenantId                  String
+  customerId                String?
+  number                    String
+  date                      DateTime           @default(now())
+  dueDate                   DateTime?
+  poNumber                  String?
+  poDate                    DateTime?
+  deliveryNote              String?
+  deliveryDate              DateTime?
+  ewayBillNo                String?
+  vehicleNumber             String?
+  transportMode             String?
+  placeOfSupply             String?
+  paymentTerms              String?
+  subtotal                  Decimal            @db.Decimal(14, 2)
+  taxTotal                  Decimal            @db.Decimal(14, 2)
+  grandTotal                Decimal            @db.Decimal(14, 2)
+  status                    String             @default("DRAFT")
+  paymentStatus             String             @default("UNPAID")
+  createdAt                 DateTime           @default(now())
+  updatedAt                 DateTime           @updatedAt
+  amountPaid                Decimal            @default(0) @db.Decimal(14, 2)
+  balanceDue                Decimal            @default(0) @db.Decimal(14, 2)
+  paymentMode               String             @default("Cash")
+  paymentRef                String?
+  ackNo                     String?
+  branchId                  String?
+  cgstTotal                 Decimal            @default(0) @db.Decimal(14, 2)
+  documentType              String?            @default("INV")
+  financialYear             String?
+  igstTotal                 Decimal            @default(0) @db.Decimal(14, 2)
+  irn                       String?
+  placeOfDelivery           String?
+  sgstTotal                 Decimal            @default(0) @db.Decimal(14, 2)
+  branch                    Branch?            @relation(fields: [branchId], references: [id])
+  customer                  Customer?          @relation(fields: [customerId], references: [id])
+  tenant                    Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  items                     InvoiceItem[]
+  payments                  Payment[]
+  discountPercent           Decimal            @default(0) @db.Decimal(14, 2)
+  discountAmount            Decimal            @default(0) @db.Decimal(14, 2)
+  costTotal                 Decimal            @default(0) @db.Decimal(14, 2)
+  profitAmount              Decimal            @default(0) @db.Decimal(14, 2)
+  profitMarginPercent       Decimal            @default(0) @db.Decimal(14, 2)
+  profitCostCoveragePercent Decimal            @default(0) @db.Decimal(14, 2)
+  profitIsEstimated         Boolean            @default(true)
+  cancelledAt               DateTime?
+  cancelReason              String?
+  cancelledById             String?
+  cancelledBy               User?              @relation("CancelledInvoices", fields: [cancelledById], references: [id])
+  shareLogs                 InvoiceShareLog[]
+  gstr1Filed                Boolean            @default(false)
+  gstr1FiledAt              DateTime?
+  creditNotes               CreditNote[]
+  debitNotes                DebitNote[]
+  creditAdjustments         CreditAdjustment[]
+  debitAdjustments          DebitAdjustment[]
 }
 
 model InvoiceItem {
-  id          String  @id @default(uuid())
-  invoiceId   String
-  itemId      String?
-  description String
-  hsnCode     String?
-  quantity    Decimal
-  unit        String?
-  unitPrice   Decimal
-  taxRate     Decimal
-  total       Decimal
-  invoice     Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
-  item        Item?   @relation(fields: [itemId], references: [id])
+  id              String           @id @default(uuid())
+  invoiceId       String
+  itemId          String?
+  description     String
+  hsnCode         String?
+  quantity        Decimal          @db.Decimal(14, 2)
+  unit            String?
+  unitPrice       Decimal          @db.Decimal(14, 2)
+  taxRate         Decimal          @db.Decimal(14, 2)
+  discountType    String           @default("NONE")
+  discountValue   Decimal          @default(0) @db.Decimal(14, 2)
+  discountAmount  Decimal          @default(0) @db.Decimal(14, 2)
+  costUnitPrice   Decimal          @default(0) @db.Decimal(14, 2)
+  costTotal       Decimal          @default(0) @db.Decimal(14, 2)
+  profitAmount    Decimal          @default(0) @db.Decimal(14, 2)
+  total           Decimal          @db.Decimal(14, 2)
+  cgst            Decimal          @default(0) @db.Decimal(14, 2)
+  igst            Decimal          @default(0) @db.Decimal(14, 2)
+  sgst            Decimal          @default(0) @db.Decimal(14, 2)
+  invoice         Invoice          @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  item            Item?            @relation(fields: [itemId], references: [id])
+  creditNoteItems CreditNoteItem[]
+  debitNoteItems  DebitNoteItem[]
 }
 
 model Payment {
   id        String   @id @default(uuid())
   invoiceId String
-  amount    Decimal
+  amount    Decimal  @db.Decimal(14, 2)
   method    String
   reference String?
   paidAt    DateTime @default(now())
   invoice   Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+}
+
+model Account {
+  id                 String               @id @default(uuid())
+  tenantId           String
+  code               String
+  name               String
+  type               AccountType
+  category           String?
+  description        String?
+  openingBalance     Decimal              @default(0) @db.Decimal(14, 2)
+  openingBalanceType String               @default("DEBIT")
+  isBankAccount      Boolean              @default(false)
+  isCashAccount      Boolean              @default(false)
+  isSystem           Boolean              @default(false)
+  isActive           Boolean              @default(true)
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+  tenant             Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  journalLines       JournalLine[]
+  bankStatements     BankStatementEntry[]
+
+  @@unique([tenantId, code])
+  @@unique([tenantId, name])
+  @@index([tenantId, type])
+}
+
+model JournalEntry {
+  id                String            @id @default(uuid())
+  tenantId          String
+  voucherNo         String
+  date              DateTime          @default(now())
+  sourceType        JournalSourceType @default(MANUAL)
+  sourceId          String?
+  narration         String?
+  status            JournalStatus     @default(POSTED)
+  reversedAt        DateTime?
+  reversedByEntryId String?
+  createdById       String?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  tenant            Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdBy         User?             @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  reversedByEntry   JournalEntry?     @relation("JournalReverse", fields: [reversedByEntryId], references: [id], onDelete: SetNull)
+  reverseOfEntries  JournalEntry[]    @relation("JournalReverse")
+  lines             JournalLine[]
+
+  @@unique([tenantId, voucherNo])
+  @@index([tenantId, date])
+  @@index([tenantId, sourceType, sourceId])
+}
+
+model JournalLine {
+  id               String               @id @default(uuid())
+  journalEntryId   String
+  accountId        String
+  debit            Decimal              @default(0) @db.Decimal(14, 2)
+  credit           Decimal              @default(0) @db.Decimal(14, 2)
+  description      String?
+  createdAt        DateTime             @default(now())
+  journalEntry     JournalEntry         @relation(fields: [journalEntryId], references: [id], onDelete: Cascade)
+  account          Account              @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  statementMatches BankStatementEntry[]
+
+  @@index([journalEntryId])
+  @@index([accountId, createdAt])
+}
+
+model BankStatementEntry {
+  id                   String                 @id @default(uuid())
+  tenantId             String
+  accountId            String
+  txnDate              DateTime
+  direction            BankStatementDirection
+  amount               Decimal                @db.Decimal(14, 2)
+  reference            String?
+  narration            String?
+  matchedJournalLineId String?
+  reconciledAt         DateTime?
+  createdAt            DateTime               @default(now())
+  updatedAt            DateTime               @updatedAt
+  tenant               Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  account              Account                @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  matchedJournalLine   JournalLine?           @relation(fields: [matchedJournalLineId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, accountId, txnDate])
+  @@index([matchedJournalLineId])
+}
+
+model Purchase {
+  id               String            @id @default(uuid())
+  tenantId         String
+  supplierId       String
+  supplierGstinSnapshot String?
+  invoiceNo        String
+  date             DateTime
+  dueDate          DateTime?
+  status           PurchaseStatus    @default(UNPAID)
+  paymentMode      String?
+  paymentRef       String?
+  subtotal         Decimal           @db.Decimal(14, 2)
+  taxAmount        Decimal           @db.Decimal(14, 2)
+  cgst             Decimal           @default(0) @db.Decimal(14, 2)
+  sgst             Decimal           @default(0) @db.Decimal(14, 2)
+  igst             Decimal           @default(0) @db.Decimal(14, 2)
+  rounding         Decimal           @default(0) @db.Decimal(14, 2)
+  totalAmount      Decimal           @db.Decimal(14, 2)
+  paidAmount       Decimal           @default(0) @db.Decimal(14, 2)
+  balanceDue       Decimal           @default(0) @db.Decimal(14, 2)
+  notes            String?
+  attachmentUrl    String?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  supplier         Supplier          @relation(fields: [supplierId], references: [id])
+  tenant           Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  items            PurchaseItem[]
+  stockLayers      StockLayer[]
+  payments         PurchasePayment[]
+  debitNotes       DebitNote[]
+  debitAdjustments DebitAdjustment[]
+
+  @@index([tenantId])
+  @@index([supplierId])
+}
+
+model StockLayer {
+  id           String    @id @default(uuid())
+  tenantId     String
+  itemId       String
+  purchaseId   String
+  batchNo      String?
+  lotNo        String?
+  expiryDate   DateTime?
+  receivedAt   DateTime
+  initialQty   Decimal   @db.Decimal(14, 2)
+  remainingQty Decimal   @db.Decimal(14, 2)
+  unitCost     Decimal   @db.Decimal(14, 2)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  item         Item      @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  purchase     Purchase  @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  tenant       Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, itemId])
+  @@index([tenantId, itemId, remainingQty])
+  @@index([tenantId, itemId, receivedAt])
+  @@index([tenantId, itemId, expiryDate])
+}
+
+model PurchasePayment {
+  id         String   @id @default(uuid())
+  purchaseId String
+  amount     Decimal  @db.Decimal(14, 2)
+  date       DateTime @default(now())
+  mode       String
+  reference  String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  purchase   Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+}
+
+model PurchaseItem {
+  id             String          @id @default(uuid())
+  purchaseId     String
+  itemId         String?
+  name           String
+  hsnCode        String?
+  qty            Decimal         @db.Decimal(14, 2)
+  unitPrice      Decimal         @db.Decimal(14, 2)
+  taxRate        Decimal         @db.Decimal(14, 2)
+  taxAmount      Decimal         @db.Decimal(14, 2)
+  total          Decimal         @db.Decimal(14, 2)
+  item           Item?           @relation(fields: [itemId], references: [id])
+  purchase       Purchase        @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  debitNoteItems DebitNoteItem[]
+}
+
+model CreditNote {
+  id             String                    @id @default(uuid())
+  tenantId       String
+  invoiceId      String
+  customerId     String
+  date           DateTime                  @default(now())
+  reason         String
+  subtotal       Decimal                   @default(0) @db.Decimal(14, 2)
+  totalAmount    Decimal                   @db.Decimal(14, 2)
+  gstAmount      Decimal                   @default(0) @db.Decimal(14, 2)
+  settlementType CreditNoteSettlementType?
+  status         CreditNoteStatus          @default(ISSUED)
+  metadata       Json?
+  createdById    String?
+  approvedById   String?
+  settledAt      DateTime?
+  createdAt      DateTime                  @default(now())
+  updatedAt      DateTime                  @updatedAt
+  tenant         Tenant                    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  invoice        Invoice                   @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  customer       Customer                  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  createdBy      User?                     @relation("CreditNoteCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  approvedBy     User?                     @relation("CreditNoteApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  items          CreditNoteItem[]
+  adjustments    CreditAdjustment[]
+  refunds        Refund[]
+  customerCredit CustomerCredit?
+
+  @@index([tenantId, date])
+  @@index([invoiceId])
+  @@index([customerId, status])
+}
+
+model DebitNote {
+  id             String                   @id @default(uuid())
+  tenantId       String
+  sourceType     DebitNoteSourceType      @default(SALES)
+  invoiceId      String?
+  purchaseId     String?
+  customerId     String?
+  supplierId     String?
+  date           DateTime                 @default(now())
+  reason         String
+  subtotal       Decimal                  @default(0) @db.Decimal(14, 2)
+  totalAmount    Decimal                  @db.Decimal(14, 2)
+  gstAmount      Decimal                  @default(0) @db.Decimal(14, 2)
+  settlementType DebitNoteSettlementType?
+  status         DebitNoteStatus          @default(ISSUED)
+  metadata       Json?
+  createdById    String?
+  approvedById   String?
+  settledAt      DateTime?
+  createdAt      DateTime                 @default(now())
+  updatedAt      DateTime                 @updatedAt
+  tenant         Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  invoice        Invoice?                 @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  purchase       Purchase?                @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  customer       Customer?                @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  supplier       Supplier?                @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  createdBy      User?                    @relation("DebitNoteCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  approvedBy     User?                    @relation("DebitNoteApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  items          DebitNoteItem[]
+  adjustments    DebitAdjustment[]
+  refunds        Refund[]
+  supplierCredit SupplierCredit?
+
+  @@index([tenantId, date])
+  @@index([invoiceId])
+  @@index([purchaseId])
+  @@index([customerId, status])
+  @@index([supplierId, status])
+}
+
+model CreditNoteItem {
+  id            String       @id @default(uuid())
+  creditNoteId  String
+  invoiceItemId String?
+  productId     String?
+  description   String?
+  qty           Decimal      @db.Decimal(14, 2)
+  rate          Decimal      @db.Decimal(14, 2)
+  gstRate       Decimal      @db.Decimal(14, 2)
+  taxableAmount Decimal      @default(0) @db.Decimal(14, 2)
+  gstAmount     Decimal      @default(0) @db.Decimal(14, 2)
+  amount        Decimal      @db.Decimal(14, 2)
+  meta          Json?
+  createdAt     DateTime     @default(now())
+  creditNote    CreditNote   @relation(fields: [creditNoteId], references: [id], onDelete: Cascade)
+  invoiceItem   InvoiceItem? @relation(fields: [invoiceItemId], references: [id], onDelete: SetNull)
+  product       Item?        @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@index([creditNoteId])
+  @@index([invoiceItemId])
+  @@index([productId])
+}
+
+model DebitNoteItem {
+  id             String        @id @default(uuid())
+  debitNoteId    String
+  invoiceItemId  String?
+  purchaseItemId String?
+  productId      String?
+  description    String?
+  qty            Decimal       @db.Decimal(14, 2)
+  rate           Decimal       @db.Decimal(14, 2)
+  gstRate        Decimal       @db.Decimal(14, 2)
+  taxableAmount  Decimal       @default(0) @db.Decimal(14, 2)
+  gstAmount      Decimal       @default(0) @db.Decimal(14, 2)
+  amount         Decimal       @db.Decimal(14, 2)
+  meta           Json?
+  createdAt      DateTime      @default(now())
+  debitNote      DebitNote     @relation(fields: [debitNoteId], references: [id], onDelete: Cascade)
+  invoiceItem    InvoiceItem?  @relation(fields: [invoiceItemId], references: [id], onDelete: SetNull)
+  purchaseItem   PurchaseItem? @relation(fields: [purchaseItemId], references: [id], onDelete: SetNull)
+  product        Item?         @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@index([debitNoteId])
+  @@index([invoiceItemId])
+  @@index([purchaseItemId])
+  @@index([productId])
+}
+
+model CreditAdjustment {
+  id           String     @id @default(uuid())
+  creditNoteId String
+  invoiceId    String
+  amount       Decimal    @db.Decimal(14, 2)
+  createdAt    DateTime   @default(now())
+  creditNote   CreditNote @relation(fields: [creditNoteId], references: [id], onDelete: Cascade)
+  invoice      Invoice    @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([creditNoteId])
+  @@index([invoiceId])
+}
+
+model DebitAdjustment {
+  id          String    @id @default(uuid())
+  debitNoteId String
+  invoiceId   String?
+  purchaseId  String?
+  amount      Decimal   @db.Decimal(14, 2)
+  createdAt   DateTime  @default(now())
+  debitNote   DebitNote @relation(fields: [debitNoteId], references: [id], onDelete: Cascade)
+  invoice     Invoice?  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  purchase    Purchase? @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+
+  @@index([debitNoteId])
+  @@index([invoiceId])
+  @@index([purchaseId])
+}
+
+model Refund {
+  id           String      @id @default(uuid())
+  creditNoteId String?
+  debitNoteId  String?
+  amount       Decimal     @db.Decimal(14, 2)
+  mode         String
+  reference    String?
+  date         DateTime    @default(now())
+  createdAt    DateTime    @default(now())
+  
+  creditNote   CreditNote? @relation(fields: [creditNoteId], references: [id], onDelete: Cascade)
+  debitNote    DebitNote?  @relation(fields: [debitNoteId], references: [id], onDelete: Cascade)
+
+  @@index([creditNoteId])
+  @@index([debitNoteId])
+  @@index([date])
+}
+
+model CustomerCredit {
+  id            String     @id @default(uuid())
+  tenantId      String
+  customerId    String
+  creditNoteId  String     @unique
+  balanceAmount Decimal    @db.Decimal(14, 2)
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+  tenant        Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  customer      Customer   @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  creditNote    CreditNote @relation(fields: [creditNoteId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, customerId])
+}
+
+model SupplierCredit {
+  id            String    @id @default(uuid())
+  tenantId      String
+  supplierId    String
+  debitNoteId   String    @unique
+  balanceAmount Decimal   @db.Decimal(14, 2)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  tenant        Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  supplier      Supplier  @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  debitNote     DebitNote @relation(fields: [debitNoteId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, supplierId])
 }
 
 model AuditLog {
@@ -463,21 +1041,187 @@ model CustomerLedger {
   tenantId    String
   customerId  String
   date        DateTime @default(now())
-  type        String   // "DEBIT" or "CREDIT"
-  refType     String   // "INVOICE", "PAYMENT", "ADVANCE", "ADJUSTMENT"
-  refId       String?  // Linked Invoice ID or Payment ID
-  amount      Decimal
+  type        String
+  refType     String
+  refId       String?
+  amount      Decimal  @db.Decimal(14, 2)
   description String?
-  
+  createdAt   DateTime @default(now())
   customer    Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
   tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  createdAt   DateTime @default(now())
 
   @@index([customerId])
   @@index([tenantId])
 }
 
+model Supplier {
+  id             String           @id @default(uuid())
+  tenantId       String
+  name           String
+  phone          String?
+  email          String?
+  gstin          String?
+  address        String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  accountNumber  String?
+  bankName       String?
+  contactPerson  String?
+  ifscCode       String?
+  isActive       Boolean          @default(true)
+  pan            String?
+  paymentDays    Int?
+  stateCode      String?
+  stateName      String?
+  expenses       Expense[]
+  purchases      Purchase[]
+  tenant         Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  debitNotes     DebitNote[]
+  creditBalances SupplierCredit[]
 
+  @@index([tenantId])
+}
+
+model Expense {
+  id            String      @id @default(uuid())
+  tenantId      String
+  type          ExpenseType @default(GENERAL)
+  category      String
+  supplierId    String?
+  amount        Decimal     @db.Decimal(14, 2)
+  gstAmount     Decimal?    @default(0)
+  date          DateTime    @default(now())
+  paymentMode   String
+  referenceNo   String?
+  description   String?
+  attachmentUrl String?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  supplier      Supplier?   @relation(fields: [supplierId], references: [id])
+  tenant        Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([supplierId])
+  @@index([category])
+}
+
+model PlatformSetting {
+  id          String       @id @default(uuid())
+  scope       SettingScope
+  section     String
+  data        Json
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  updatedById String?
+  updatedBy   User?        @relation(fields: [updatedById], references: [id])
+
+  @@unique([scope, section])
+  @@index([scope])
+}
+
+model StockAdjustment {
+  id          String         @id @default(uuid())
+  tenantId    String
+  itemId      String
+  type        AdjustmentType
+  quantity    Decimal        @db.Decimal(14, 2)
+  reason      String?
+  referenceNo String?
+  adjustedAt  DateTime       @default(now())
+  createdAt   DateTime       @default(now())
+  item        Item           @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  tenant      Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([itemId])
+}
+
+model Branch {
+  id            String          @id @default(uuid())
+  tenantId      String
+  name          String
+  code          String
+  isMain        Boolean         @default(false)
+  gstin         String?
+  address       String?
+  phone         String?
+  email         String?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  tenant        Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  invoices      Invoice[]
+  invoiceSeries InvoiceSeries[]
+  users         User[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId])
+}
+
+model InvoiceSeries {
+  id            String   @id @default(uuid())
+  tenantId      String
+  branchId      String
+  documentType  String
+  financialYear String
+  prefix        String
+  nextNumber    Int      @default(1)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  branch        Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, branchId, documentType, financialYear])
+  @@index([tenantId, branchId])
+}
+
+model GstStateMaster {
+  stateCode String   @id @map("state_code") @db.VarChar(2)
+  stateName String   @map("state_name") @db.VarChar(100)
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+}
+
+model ExpenseMaster {
+  id          String                @id @default(uuid())
+  category    String                @unique
+  description String?
+  createdAt   DateTime              @default(now())
+  updatedAt   DateTime              @updatedAt
+  tenantLinks TenantExpenseMaster[]
+}
+
+model TenantExpenseMaster {
+  id              String         @id @default(uuid())
+  tenantId        String
+  expenseMasterId String?
+  category        String
+  description     String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  tenant          Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  expenseMaster   ExpenseMaster? @relation(fields: [expenseMasterId], references: [id], onDelete: SetNull)
+
+  @@unique([tenantId, category])
+  @@index([tenantId])
+  @@index([expenseMasterId])
+}
+
+enum CouponType {
+  PERCENTAGE
+  FLAT
+}
+
+enum ExpenseType {
+  GENERAL
+  SUPPLIER
+}
+
+enum SettingScope {
+  ADMIN
+  TENANT
+  SALES_EXECUTIVE
+}
 
 enum UserRole {
   SUPER_ADMIN
@@ -490,6 +1234,11 @@ enum CommissionType {
   ACTIVATION
   CONVERSION
   RENEWAL
+}
+
+enum CommissionCalcType {
+  FIXED
+  PERCENTAGE
 }
 
 enum CommissionStatus {
@@ -524,6 +1273,15 @@ enum PaymentStatus {
   REFUNDED
 }
 
+enum PurchaseStatus {
+  DRAFT
+  PENDING
+  PAID
+  PARTIAL
+  UNPAID
+  OVERDUE
+}
+
 enum SalesStatus {
   ACTIVE
   INACTIVE
@@ -543,18 +1301,8 @@ enum RegionType {
 }
 
 enum AddOnType {
-  WHATSAPP_SHARING
-  POS_MODE
-  INVENTORY_ADVANCED
-  MULTI_BRANCH
-  BATCH_EXPIRY
-  E_INVOICE
-  WHATSAPP_REMINDERS
-  EXTRA_USER
-  CLOUD_BACKUP
-  TALLY_EXPORT
-  INVOICE_PACK_1000
-  INVOICE_PACK_5000
+  BUNDLE
+  COUNT
 }
 
 enum OnboardingChoice {
@@ -566,4 +1314,168 @@ enum OnboardedBy {
   TENANT
   ADMIN
   SALES
+}
+
+enum AdjustmentType {
+  ADDITION
+  SUBTRACTION
+  SET_ABSOLUTE
+  DAMAGE
+  RETURN
+}
+
+enum AccountType {
+  ASSET
+  LIABILITY
+  EQUITY
+  INCOME
+  EXPENSE
+}
+
+enum JournalSourceType {
+  MANUAL
+  INVOICE
+  PAYMENT
+  PURCHASE
+  EXPENSE
+  CREDIT_NOTE
+  DEBIT_NOTE
+  OPENING_BALANCE
+  ADJUSTMENT
+}
+
+enum CreditNoteStatus {
+  ISSUED
+  SETTLED
+  CANCELLED
+}
+
+enum DebitNoteStatus {
+  ISSUED
+  SETTLED
+  CANCELLED
+}
+
+enum CreditNoteSettlementType {
+  REFUND
+  ADJUST
+  CREDIT
+  PARTIAL
+}
+
+enum DebitNoteSettlementType {
+  ADD_TO_DUE
+  NEXT_INVOICE
+  PARTIAL
+  REDUCE_PAYABLE
+  SUPPLIER_CREDIT
+}
+
+enum DebitNoteSourceType {
+  SALES
+  PURCHASE
+}
+
+enum JournalStatus {
+  POSTED
+  REVERSED
+}
+
+enum BankStatementDirection {
+  DEBIT
+  CREDIT
+}
+
+enum NotificationKind {
+  TENANT_CREATED
+  PAYMENT_PENDING
+  PAYMENT_RECEIVED
+}
+
+enum TenantEmailMode {
+  NONE
+  RESEND
+  WEBHOOK
+}
+
+enum TenantWhatsappMode {
+  NONE
+  META
+  WEBHOOK
+}
+
+enum MessagingChannel {
+  EMAIL
+  WHATSAPP
+}
+
+enum DeliveryStatus {
+  SUCCESS
+  FAILED
+}
+
+model AppNotification {
+  id              String           @id @default(uuid())
+  recipientUserId String
+  recipientRole   UserRole
+  kind            NotificationKind
+  title           String
+  message         String
+  entityType      String?
+  entityId        String?
+  metadata        Json?
+  isRead          Boolean          @default(false)
+  readAt          DateTime?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  user User @relation(fields: [recipientUserId], references: [id], onDelete: Cascade)
+
+  @@index([recipientUserId, isRead, createdAt])
+  @@index([kind, createdAt])
+}
+
+model TenantMessagingConfig {
+  id                         String             @id @default(uuid())
+  tenantId                   String             @unique
+  emailEnabled               Boolean            @default(false)
+  emailMode                  TenantEmailMode    @default(NONE)
+  emailFromName              String?
+  emailFromAddress           String?
+  emailReplyTo               String?
+  emailSubjectPrefix         String?
+  emailWebhookUrl            String?
+  emailApiKeyEnc             String?
+  whatsappEnabled            Boolean            @default(false)
+  whatsappMode               TenantWhatsappMode @default(NONE)
+  whatsappBusinessPhone      String?
+  whatsappPhoneNumberId      String?
+  whatsappWebhookUrl         String?
+  whatsappDefaultCountryCode String             @default("91")
+  whatsappTokenEnc           String?
+  updatedById                String?
+  createdAt                  DateTime           @default(now())
+  updatedAt                  DateTime           @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, updatedAt])
+}
+
+model InvoiceShareLog {
+  id           String           @id @default(uuid())
+  tenantId     String
+  invoiceId    String
+  channel      MessagingChannel
+  provider     String
+  recipient    String
+  status       DeliveryStatus
+  errorMessage String?
+  metadata     Json?
+  createdAt    DateTime         @default(now())
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, invoiceId, createdAt])
 }

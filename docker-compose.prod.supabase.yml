@@ -1,0 +1,124 @@
+services:
+  gateway:
+    image: nginx:1.27-alpine
+    container_name: vmark_gateway_tls
+    depends_on:
+      web:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    environment:
+      DOMAIN: ${DOMAIN:?DOMAIN is required}
+      APP_MAX_BODY_SIZE: ${APP_MAX_BODY_SIZE:-50m}
+    command:
+      - /bin/sh
+      - -c
+      - |
+        envsubst '$$DOMAIN $$APP_MAX_BODY_SIZE' \
+          < /etc/nginx/conf-templates/${NGINX_TEMPLATE:-bootstrap.conf.template} \
+          > /etc/nginx/conf.d/default.conf
+        exec nginx -g 'daemon off;'
+    volumes:
+      - ./infra/nginx/templates:/etc/nginx/conf-templates:ro
+      - certbot_www:/var/www/certbot
+      - letsencrypt:/etc/letsencrypt
+    restart: unless-stopped
+    networks:
+      - edge
+      - app
+
+  web:
+    container_name: vmark_web_tls
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-/api}
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+    expose:
+      - "3000"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 15s
+    restart: unless-stopped
+    networks:
+      - app
+
+  api:
+    container_name: vmark_api_tls
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      RUN_DB_MIGRATIONS: ${RUN_DB_MIGRATIONS:-true}
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      DIRECT_URL: ${DIRECT_URL:?DIRECT_URL is required}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      MONITORING_PROVIDER: ${MONITORING_PROVIDER:-none}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
+      SENTRY_RELEASE: ${SENTRY_RELEASE:-}
+      SENTRY_TRACES_SAMPLE_RATE: ${SENTRY_TRACES_SAMPLE_RATE:-0}
+      UPI_ID: ${UPI_ID:-merchant@upi}
+      MERCHANT_NAME: ${MERCHANT_NAME:-VMark Ledger}
+      DEBUG_HTTP_LOGS: ${DEBUG_HTTP_LOGS:-false}
+      DEBUG_AUTH_LOGS: ${DEBUG_AUTH_LOGS:-false}
+    expose:
+      - "4000"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:4000/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 20s
+    volumes:
+      - api_uploads:/app/uploads
+    restart: unless-stopped
+    networks:
+      - app
+
+  certbot:
+    image: certbot/certbot:latest
+    container_name: vmark_certbot
+    profiles:
+      - certbot
+    environment:
+      DOMAIN: ${DOMAIN:?DOMAIN is required}
+      LETSENCRYPT_EMAIL: ${LETSENCRYPT_EMAIL:?LETSENCRYPT_EMAIL is required}
+    volumes:
+      - certbot_www:/var/www/certbot
+      - letsencrypt:/etc/letsencrypt
+    networks:
+      - app
+
+volumes:
+  certbot_www:
+  letsencrypt:
+  api_uploads:
+
+networks:
+  edge:
+  app:
+    internal: true

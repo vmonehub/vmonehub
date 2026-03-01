@@ -1,0 +1,72 @@
+{
+  "docType": "tax_invoice",
+
+  "supplier": {
+    "name": "",
+    "gstin": "",
+    "address": "",
+    "state": "",
+    "stateCode": "",
+    "pan": ""
+  },
+
+  "recipient": {
+    "name": "",
+    "gstin": "",
+    "address": "",
+    "state": "",
+    "stateCode": "",
+    "placeOfSupply": ""
+  },
+
+  "invoice": {
+    "number": "",
+    "date": "",
+    "dueDate": "",
+    "poNumber": "",
+    "orderDate": "",
+    "ewayBillNo": "",
+    "vehicleNo": "",
+    "reverseCharge": "N"
+  },
+
+  "items": [
+    {
+      "description": "",
+      "hsn": "",
+      "qty": 0,
+      "unit": "",
+      "rate": 0,
+      "discount": 0,
+      "taxable": 0,
+      "cgst": 0,
+      "sgst": 0,
+      "igst": 0,
+      "total": 0
+    }
+  ],
+
+  "summary": {
+    "taxable": 0,
+    "cgst": 0,
+    "sgst": 0,
+    "igst": 0,
+    "roundOff": 0,
+    "grandTotal": 0,
+    "amountInWords": ""
+  },
+
+  "bankDetails": {
+    "accountNumber": "",
+    "ifsc": "",
+    "bankName": "",
+    "branch": ""
+  },
+
+  "confidence": {
+    "overall": 0.0,
+    "fields": {}
+  },
+
+  "warnings": []
+}

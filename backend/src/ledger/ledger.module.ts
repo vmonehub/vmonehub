@@ -9,4 +9,4 @@ import { PrismaModule } from '../prisma/prisma.module';
   controllers: [LedgerController],
   exports: [LedgerService],
 })
-export class LedgerModule { }
+export class LedgerModule {}

@@ -1,7 +1,7 @@
 import React from 'react';
 
 export interface Column<T> {
-    header: string;
+    header: React.ReactNode;
     accessorKey?: keyof T;
     render?: (row: T) => React.ReactNode;
     className?: string;
@@ -12,13 +12,43 @@ interface GlassTableProps<T> {
     data: T[];
     variant?: 'fresh' | 'cosmos';
     responsive?: boolean; // Enable mobile card view
+    isLoading?: boolean;
+    emptyMessage?: string;
 }
 
-export function GlassTable<T extends object>({ columns, data, variant = 'fresh', responsive = false }: GlassTableProps<T>) {
-    const isCosmos = variant === 'cosmos';
-    const headerClass = isCosmos ? 'border-slate-700' : 'border-gray-200';
-    const rowBorder = isCosmos ? 'border-slate-800' : 'border-gray-100';
-    const rowHover = isCosmos ? 'hover:bg-white/5' : 'hover:bg-gray-50/50';
+export function GlassTable<T extends object>({
+    columns,
+    data,
+    variant = 'fresh',
+    responsive = false,
+    isLoading = false,
+    emptyMessage = 'No data found'
+}: GlassTableProps<T>) {
+    const headerClass = 'border-b';
+    const rowBorder = 'border-b';
+    const rowHover = 'hover:bg-[var(--hover-overlay)]';
+
+    if (isLoading) {
+        return (
+            <div className="space-y-3">
+                {[...Array(5)].map((_, idx) => (
+                    <div
+                        key={idx}
+                        className="h-12 w-full rounded-md animate-pulse"
+                        style={{ backgroundColor: 'var(--hover-overlay)' }}
+                    />
+                ))}
+            </div>
+        );
+    }
+
+    if (data.length === 0) {
+        return (
+            <div className="py-10 text-center text-sm" style={{ color: 'var(--text-muted)' }}>
+                {emptyMessage}
+            </div>
+        );
+    }
 
     if (responsive) {
         return (
@@ -62,7 +92,7 @@ export function GlassTable<T extends object>({ columns, data, variant = 'fresh',
                 <div className="hidden md:block overflow-x-auto rounded-lg">
                     <table className="w-full text-left border-collapse">
                         <thead>
-                            <tr className={`text-xs uppercase tracking-wider font-semibold border-b ${headerClass}`} style={{ color: 'var(--text-muted)' }}>
+                            <tr className={`text-xs uppercase tracking-wider font-semibold ${headerClass}`} style={{ color: 'var(--text-muted)', borderColor: 'var(--card-border)' }}>
                                 {columns.map((col, idx) => (
                                     <th key={idx} className={`pb-3 px-4 ${col.className || ''}`}>{col.header}</th>
                                 ))}
@@ -90,7 +120,7 @@ export function GlassTable<T extends object>({ columns, data, variant = 'fresh',
         <div className="overflow-x-auto rounded-lg">
             <table className="w-full text-left border-collapse min-w-[640px]">
                 <thead>
-                    <tr className={`text-xs uppercase tracking-wider font-semibold border-b ${headerClass}`} style={{ color: 'var(--text-muted)' }}>
+                    <tr className={`text-xs uppercase tracking-wider font-semibold ${headerClass}`} style={{ color: 'var(--text-muted)', borderColor: 'var(--card-border)' }}>
                         {columns.map((col, idx) => (
                             <th key={idx} className={`pb-3 px-4 ${col.className || ''}`}>{col.header}</th>
                         ))}

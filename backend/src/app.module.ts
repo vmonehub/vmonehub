@@ -15,6 +15,16 @@ import { ItemsModule } from './items/items.module';
 import { MasterDataModule } from './master-data/master-data.module';
 import { LedgerModule } from './ledger/ledger.module';
 import { ReportsModule } from './reports/reports.module';
+import { SuppliersModule } from './suppliers/suppliers.module';
+import { ExpensesModule } from './expenses/expenses.module';
+import { StockAdjustmentModule } from './stock-adjustment/stock-adjustment.module';
+import { PurchasesModule } from './purchases/purchases.module';
+import { SubscriptionsModule } from './subscriptions/subscriptions.module';
+import { SettingsModule } from './settings/settings.module';
+import { TenantAccountsModule } from './tenant-accounts/tenant-accounts.module';
+import { NotificationsModule } from './notifications/notifications.module';
+import { AccountingModule } from './accounting/accounting.module';
+import { NotesModule } from './notes/notes.module';
 
 @Module({
   imports: [
@@ -31,9 +41,19 @@ import { ReportsModule } from './reports/reports.module';
     ItemsModule,
     MasterDataModule,
     LedgerModule,
-    ReportsModule
+    ReportsModule,
+    SuppliersModule,
+    ExpensesModule,
+    StockAdjustmentModule,
+    PurchasesModule,
+    SubscriptionsModule,
+    SettingsModule,
+    TenantAccountsModule,
+    NotificationsModule,
+    AccountingModule,
+    NotesModule,
   ],
   controllers: [AppController],
   providers: [AppService],
 })
-export class AppModule { }
+export class AppModule {}

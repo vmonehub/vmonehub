@@ -36,7 +36,7 @@ export default function Home() {
               </Button>
             </Link>
             <Link href="#features">
-              <Button className="text-lg px-8 py-4 h-auto bg-white text-gray-700 hover:bg-gray-50 border border-gray-200" variant="fresh">
+              <Button className="text-lg px-8 py-4 h-auto" variant="outline">
                 Learn More
               </Button>
             </Link>
@@ -96,8 +96,20 @@ export default function Home() {
 
       </main>
 
-      <footer className="py-12 text-center text-gray-400 text-sm bg-slate-50 border-t border-slate-100">
-        &copy; {new Date().getFullYear()} VM BillX. Built for Bharat.
+      <footer className="py-12 px-6 bg-slate-50 border-t border-slate-100">
+        <div className="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-6">
+          <div className="text-gray-400 text-sm">
+            &copy; {new Date().getFullYear()} VM BillX. Built for Bharat.
+          </div>
+          <div className="flex gap-8 text-sm">
+            <Link href="/sales/login" className="text-gray-500 hover:text-blue-600 font-medium transition-colors">
+              Partner Portal
+            </Link>
+            <Link href="/admin/login" className="text-gray-500 hover:text-indigo-600 font-medium transition-colors">
+              Admin Console
+            </Link>
+          </div>
+        </div>
       </footer>
     </div>
   );

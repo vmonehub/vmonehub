@@ -3,6 +3,10 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import "./theme-forms.css";
 import { ThemeProvider } from "@/context/ThemeContext";
+import { GlobalApiLoading } from "@/components/common/GlobalApiLoading";
+import { MonitoringProvider } from "@/components/common/MonitoringProvider";
+import { AppDialogProvider } from "@/components/common/AppDialogProvider";
+import { SystemStateProvider } from "@/context/SystemStateContext";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -31,7 +35,13 @@ export default function RootLayout({
         suppressHydrationWarning
       >
         <ThemeProvider>
-          {children}
+          <SystemStateProvider>
+            <MonitoringProvider>
+              <AppDialogProvider>
+                <GlobalApiLoading>{children}</GlobalApiLoading>
+              </AppDialogProvider>
+            </MonitoringProvider>
+          </SystemStateProvider>
         </ThemeProvider>
       </body>
     </html>

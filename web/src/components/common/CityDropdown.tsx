@@ -28,7 +28,10 @@ export function CityDropdown({ stateCode, value, onChange, className = '', requi
         }
 
         setLoading(true);
-        fetch(`${API_URL}/sales/cities/${stateCode}`)
+        const token = localStorage.getItem('token');
+        const headers: HeadersInit = token ? { 'Authorization': `Bearer ${token}` } : {};
+
+        fetch(`${API_URL}/sales-public/cities/${stateCode}`, { headers })
             .then(res => res.json())
             .then((data: { cities: City[] }) => {
                 setCities(data.cities || []);

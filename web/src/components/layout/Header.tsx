@@ -12,80 +12,136 @@ interface HeaderProps {
         avatar?: string;
     };
     profileLink?: string;
+    notificationCount?: number;
+    notificationLink?: string;
 }
 
 export const Header: React.FC<HeaderProps> = ({
     title,
     onMenuToggle,
     user,
-    profileLink
+    profileLink,
+    notificationCount = 0,
+    notificationLink,
 }) => {
     const { theme, toggleTheme } = useTheme();
+    const isDark = theme === 'dark';
 
     return (
-        <header className="sticky top-0 z-[40] h-16 bg-[var(--bg-primary)]/80 backdrop-blur-md border-b border-[var(--border-primary)] px-4 md:px-6 flex items-center justify-between transition-all duration-200">
-
-            {/* Left Section: Mobile Menu & Title */}
+        <header
+            className="sticky top-0 z-[40] flex h-16 items-center justify-between border-b px-6 transition-colors duration-150 print:hidden"
+            style={{
+                background: isDark ? 'var(--header-bg-dark, #1A1D22)' : 'var(--header-bg-light, #FFFFFF)',
+                borderColor: isDark ? 'var(--header-border-dark, #2A2E35)' : 'var(--header-border-light, #E3E8EF)',
+                boxShadow: isDark
+                    ? 'var(--header-shadow-dark, none)'
+                    : 'var(--header-shadow-light, 0 4px 10px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.03))',
+            }}
+        >
+            {/* Left: Mobile menu button */}
             <div className="flex items-center gap-4">
                 <button
                     onClick={onMenuToggle}
-                    className="md:hidden p-2 -ml-2 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--hover-overlay)]"
+                    className={`-ml-2 rounded-[12px] p-2 transition-all duration-150 md:hidden ${isDark ? 'text-[var(--header-text-muted-dark)] hover:bg-[var(--header-hover-dark)] hover:text-[var(--header-text-dark)]' : 'text-[var(--header-text-muted-light)] hover:bg-[var(--header-hover-light)] hover:text-[var(--header-text-light)]'}`}
                 >
-                    <Menu size={24} />
+                    <Menu size={22} />
                 </button>
-
-                <div className="hidden md:flex items-center text-[var(--text-tertiary)] md:w-64">
-                    {/* Placeholder for breadcrumbs or page title */}
-                    {title && <h2 className="heading-3">{title}</h2>}
-                </div>
+                {title && (
+                    <h2 className={`hidden text-sm font-semibold md:block ${isDark ? 'text-[var(--header-text-muted-dark)]' : 'text-[var(--header-text-muted-light)]'}`}>{title}</h2>
+                )}
             </div>
 
-            {/* Center Section: Search Bar (Desktop) */}
-            <div className="flex-1 max-w-xl px-4 hidden md:block">
+            {/* Center: Search */}
+            <div className="flex-1 max-w-sm px-4 hidden md:block">
                 <div className="relative group">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)] group-focus-within:text-[var(--primary)] transition-colors" size={18} />
+                    <Search
+                        className={`absolute left-3 top-1/2 -translate-y-1/2 transition-colors group-focus-within:text-[var(--dashboard-accent)] ${isDark ? 'text-[var(--header-text-muted-dark)]' : 'text-[var(--header-text-muted-light)]'}`}
+                        size={15}
+                    />
                     <input
                         type="text"
                         placeholder="Search..."
-                        className="w-full h-10 pl-10 pr-4 rounded-lg bg-[var(--bg-secondary)] border border-transparent focus:bg-[var(--bg-primary)] focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--primary)]/20 outline-none transition-all duration-200 text-sm"
+                        className={`h-10 w-full rounded-[12px] border pl-12 pr-4 text-sm outline-none transition-all duration-150 ${isDark ? 'text-[var(--header-text-dark)] placeholder:text-[var(--header-text-muted-dark)]' : 'text-[var(--header-text-light)] placeholder:text-[var(--header-text-muted-light)]'}`}
+                        style={{
+                            background: isDark ? 'var(--header-input-bg-dark, #23272E)' : 'var(--header-input-bg-light, #FFFFFF)',
+                            borderColor: isDark ? 'var(--header-input-border-dark, #2A2E35)' : 'var(--header-input-border-light, #E3E8EF)',
+                        }}
+                        onFocus={e => {
+                            (e.target as HTMLInputElement).style.borderColor = 'var(--dashboard-accent-border)';
+                            (e.target as HTMLInputElement).style.boxShadow = '0 0 0 3px var(--dashboard-accent-soft)';
+                        }}
+                        onBlur={e => {
+                            (e.target as HTMLInputElement).style.borderColor = isDark ? 'var(--header-input-border-dark, #2A2E35)' : 'var(--header-input-border-light, #E3E8EF)';
+                            (e.target as HTMLInputElement).style.boxShadow = 'none';
+                        }}
                     />
                 </div>
             </div>
 
-            {/* Right Section: Actions & Profile */}
-            <div className="flex items-center gap-2 md:gap-4">
+            {/* Right: Actions */}
+            <div className="flex items-center gap-1.5 md:gap-2">
                 {/* Theme Toggle */}
                 <button
                     onClick={toggleTheme}
-                    className="p-2 rounded-full text-[var(--text-secondary)] hover:bg-[var(--hover-overlay)] hover:text-[var(--accent)] transition-colors"
-                    title="Toggle Theme"
+                    className={`flex items-center justify-center rounded-[12px] p-2 transition-all duration-150 ${isDark ? 'text-[var(--header-text-muted-dark)] hover:bg-[var(--header-hover-dark)] hover:text-[var(--header-text-dark)]' : 'text-[var(--header-text-muted-light)] hover:bg-[var(--header-hover-light)] hover:text-[var(--header-text-light)]'}`}
+                    title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
                 >
-                    <Sun className="hidden dark:block" size={20} />
-                    <Moon className="block dark:hidden" size={20} />
+                    {isDark ? <Sun size={17} /> : <Moon size={17} />}
                 </button>
 
                 {/* Notifications */}
-                <button className="p-2 rounded-full text-[var(--text-secondary)] hover:bg-[var(--hover-overlay)] hover:text-[var(--primary)] transition-colors relative">
-                    <Bell size={20} />
-                    <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-[var(--danger)] rounded-full border-2 border-[var(--bg-primary)]"></span>
+                {notificationLink ? (
+                    <Link
+                        href={notificationLink}
+                        className={`relative flex items-center justify-center rounded-[12px] p-2 transition-all duration-150 ${isDark ? 'text-[var(--header-text-muted-dark)] hover:bg-[var(--header-hover-dark)] hover:text-[var(--header-text-dark)]' : 'text-[var(--header-text-muted-light)] hover:bg-[var(--header-hover-light)] hover:text-[var(--header-text-light)]'}`}
+                        title="Notifications"
+                    >
+                        <Bell size={17} />
+                        {notificationCount > 0 && (
+                            <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full text-[9px] font-bold flex items-center justify-center text-white"
+                                style={{ background: 'var(--color-danger)' }}
+                            >
+                                {notificationCount > 99 ? '99+' : notificationCount}
+                            </span>
+                        )}
+                    </Link>
+                ) : (
+                    <button className={`relative flex items-center justify-center rounded-[12px] p-2 transition-all duration-150 ${isDark ? 'text-[var(--header-text-muted-dark)] hover:bg-[var(--header-hover-dark)] hover:text-[var(--header-text-dark)]' : 'text-[var(--header-text-muted-light)] hover:bg-[var(--header-hover-light)] hover:text-[var(--header-text-light)]'}`}>
+                        <Bell size={17} />
+                        {notificationCount > 0 && (
+                            <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full text-[9px] font-bold flex items-center justify-center text-white"
+                                style={{ background: 'var(--color-danger)' }}
+                            >
+                                {notificationCount > 99 ? '99+' : notificationCount}
+                            </span>
+                        )}
+                    </button>
+                )}
+
+                {/* Mobile Search */}
+                <button className={`flex items-center justify-center rounded-[12px] p-2 transition-all duration-150 md:hidden ${isDark ? 'text-[var(--header-text-muted-dark)] hover:bg-[var(--header-hover-dark)] hover:text-[var(--header-text-dark)]' : 'text-[var(--header-text-muted-light)] hover:bg-[var(--header-hover-light)] hover:text-[var(--header-text-light)]'}`}>
+                    <Search size={17} />
                 </button>
 
-                {/* Mobile Search Toggle */}
-                <button className="md:hidden p-2 rounded-full text-[var(--text-secondary)] hover:bg-[var(--hover-overlay)]">
-                    <Search size={20} />
-                </button>
+                {/* Divider */}
+                <div className="mx-1 hidden h-6 w-px md:block" style={{ background: isDark ? 'var(--header-border-dark, #2A2E35)' : 'var(--header-border-light, #E3E8EF)' }} />
 
-                {/* User Profile Dropdown */}
+                {/* User Profile */}
                 <Link
                     href={profileLink || '#'}
-                    className={`flex items-center gap-3 pl-2 md:pl-4 md:border-l border-[var(--border-primary)] ${profileLink ? 'cursor-pointer hover:opacity-80' : ''}`}
+                    className={`group flex items-center gap-2.5 rounded-[12px] py-1.5 pl-1 pr-2 transition-all duration-150 ${isDark ? 'hover:bg-[var(--header-hover-dark)]' : 'hover:bg-[var(--header-hover-light)]'}`}
                 >
                     <div className="hidden md:block text-right">
-                        <p className="text-sm font-medium text-[var(--text-primary)]">{user?.name || 'User'}</p>
-                        <p className="text-xs text-[var(--text-secondary)]">{user?.role || 'Admin'}</p>
+                        <p className={`text-xs font-semibold leading-none ${isDark ? 'text-[var(--header-text-dark)]' : 'text-[var(--header-text-light)]'}`}>{user?.name || 'Admin'}</p>
+                        <p className={`mt-0.5 text-[10px] leading-none ${isDark ? 'text-[var(--header-text-muted-dark)]' : 'text-[var(--header-text-muted-light)]'}`}>{user?.role || 'Administrator'}</p>
                     </div>
-                    <div className="h-9 w-9 rounded-full bg-[var(--primary)]/10 text-[var(--primary)] flex items-center justify-center border border-[var(--primary)]/20 hover:ring-2 hover:ring-[var(--primary)]/20 transition-all">
-                        <User size={18} />
+                    <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-[10px]"
+                        style={{
+                            background: isDark ? 'rgba(30,200,158,0.14)' : 'rgba(11,169,127,0.12)',
+                            border: isDark ? '1px solid rgba(30,200,158,0.28)' : '1px solid rgba(11,169,127,0.22)',
+                        }}
+                    >
+                        <User size={15} className="text-[var(--dashboard-accent)]" />
                     </div>
                 </Link>
             </div>

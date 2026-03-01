@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 
 interface ComboboxProps {
-    options: { value: string; label: string }[];
-    value: string;
+    options: { value: string | number; label: string }[];
+    value: string | number | undefined;
     onChange: (value: string) => void;
     placeholder?: string;
     className?: string;
@@ -12,18 +13,26 @@ interface ComboboxProps {
 export const Combobox: React.FC<ComboboxProps> = ({ options, value, onChange, placeholder = 'Select...', className, displayValue = false }) => {
     const [isOpen, setIsOpen] = useState(false);
     const [search, setSearch] = useState('');
+    const [dropdownPos, setDropdownPos] = useState<{ top: number; left: number; width: number } | null>(null);
     const wrapperRef = useRef<HTMLDivElement>(null);
+    const dropdownRef = useRef<HTMLDivElement>(null);
+    const optionsListRef = useRef<HTMLDivElement>(null);
 
-    const filteredOptions = options.filter(opt =>
-        opt.label.toLowerCase().includes(search.toLowerCase()) ||
-        opt.value.toLowerCase().includes(search.toLowerCase())
-    );
+    const searchText = search.toLowerCase();
+    const filteredOptions = options.filter(opt => {
+        const label = String(opt.label ?? '').toLowerCase();
+        const optionValue = String(opt.value ?? '').toLowerCase();
+        return label.includes(searchText) || optionValue.includes(searchText);
+    });
 
-    const selectedOption = options.find(opt => opt.value === value);
+    const selectedOption = options.find(opt => String(opt.value) === String(value ?? ''));
 
     useEffect(() => {
         function handleClickOutside(event: MouseEvent) {
-            if (wrapperRef.current && !wrapperRef.current.contains(event.target as Node)) {
+            const target = event.target as Node;
+            const clickedInsideTrigger = wrapperRef.current?.contains(target);
+            const clickedInsideDropdown = dropdownRef.current?.contains(target);
+            if (!clickedInsideTrigger && !clickedInsideDropdown) {
                 setIsOpen(false);
             }
         }
@@ -31,8 +40,30 @@ export const Combobox: React.FC<ComboboxProps> = ({ options, value, onChange, pl
         return () => document.removeEventListener("mousedown", handleClickOutside);
     }, []);
 
+    useEffect(() => {
+        const updatePosition = () => {
+            if (!wrapperRef.current) return;
+            const rect = wrapperRef.current.getBoundingClientRect();
+            setDropdownPos({
+                top: rect.bottom + 4,
+                left: rect.left,
+                width: rect.width
+            });
+        };
+
+        if (isOpen) {
+            updatePosition();
+            window.addEventListener('resize', updatePosition);
+            window.addEventListener('scroll', updatePosition, true);
+            return () => {
+                window.removeEventListener('resize', updatePosition);
+                window.removeEventListener('scroll', updatePosition, true);
+            };
+        }
+    }, [isOpen]);
+
     return (
-        <div className={`relative ${className}`} ref={wrapperRef}>
+        <div className={`relative ${className} ${isOpen ? 'z-[2500]' : ''}`} ref={wrapperRef}>
             {/* Trigger Button - Larger tap target on mobile */}
             <div
                 className="w-full px-3 md:px-3 py-2.5 md:py-2 border rounded cursor-pointer flex justify-between items-center transition-colors tap-target"
@@ -53,13 +84,33 @@ export const Combobox: React.FC<ComboboxProps> = ({ options, value, onChange, pl
             </div>
 
             {/* Dropdown - Full width on mobile, better positioning */}
-            {isOpen && (
+            {isOpen && dropdownPos && createPortal((
                 <div
-                    className="absolute z-50 w-full mt-1 border rounded-lg shadow-xl max-h-[60vh] md:max-h-60 overflow-auto backdrop-blur-md"
-                    style={{ backgroundColor: 'var(--card-bg)', borderColor: 'var(--glass-border)' }}
+                    ref={dropdownRef}
+                    className="fixed z-[100000] border rounded-lg shadow-2xl overflow-hidden backdrop-blur-md"
+                    style={{
+                        top: dropdownPos.top,
+                        left: dropdownPos.left,
+                        width: dropdownPos.width,
+                        backgroundColor: 'var(--card-bg)',
+                        borderColor: 'var(--glass-border)',
+                        maxHeight: '300px'
+                    }}
+                    onWheelCapture={(e) => e.stopPropagation()}
+                    onTouchMove={(e) => e.stopPropagation()}
                 >
                     {/* Search Input */}
-                    <div className="p-2 md:p-2 sticky top-0 border-b" style={{ backgroundColor: 'var(--card-bg)', borderColor: 'var(--glass-border)' }}>
+                    <div
+                        className="p-2 md:p-2 sticky top-0 border-b z-10"
+                        style={{ backgroundColor: 'var(--card-bg)', borderColor: 'var(--glass-border)' }}
+                        onWheel={(e) => {
+                            if (optionsListRef.current) {
+                                optionsListRef.current.scrollTop += e.deltaY;
+                            }
+                            e.preventDefault();
+                            e.stopPropagation();
+                        }}
+                    >
                         <input
                             autoFocus
                             className="w-full px-3 py-2 md:px-2 md:py-1 text-sm border rounded outline-none focus:ring-2 focus:ring-emerald-500"
@@ -71,7 +122,7 @@ export const Combobox: React.FC<ComboboxProps> = ({ options, value, onChange, pl
                                 if (e.key === 'Enter') {
                                     e.preventDefault();
                                     if (filteredOptions.length > 0) {
-                                        onChange(filteredOptions[0].value);
+                                        onChange(String(filteredOptions[0].value));
                                         setIsOpen(false);
                                         setSearch('');
                                     }
@@ -80,37 +131,49 @@ export const Combobox: React.FC<ComboboxProps> = ({ options, value, onChange, pl
                         />
                     </div>
 
-                    {/* Options List */}
-                    {filteredOptions.length === 0 ? (
-                        <div className="p-4 text-sm text-center" style={{ color: 'var(--text-muted)' }}>No results found</div>
-                    ) : (
-                        filteredOptions.map(opt => (
-                            <div
-                                key={opt.value}
-                                className={`px-4 md:px-3 py-3 md:py-2 text-sm cursor-pointer truncate transition-colors tap-target ${value === opt.value ? 'font-medium' : ''}`}
-                                style={{
-                                    backgroundColor: value === opt.value ? 'var(--primary-light)' : 'transparent',
-                                    color: value === opt.value ? 'var(--primary)' : 'var(--text-primary)'
-                                }}
-                                onMouseEnter={(e) => {
-                                    if (value !== opt.value) e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.05)';
-                                }}
-                                onMouseLeave={(e) => {
-                                    if (value !== opt.value) e.currentTarget.style.backgroundColor = 'transparent';
-                                }}
-                                title={opt.label}
-                                onClick={() => {
-                                    onChange(opt.value);
-                                    setIsOpen(false);
-                                    setSearch('');
-                                }}
-                            >
-                                {opt.label}
-                            </div>
-                        ))
-                    )}
+                    {/* Options List - Scrollable */}
+                    <div
+                        ref={optionsListRef}
+                        className="overflow-y-auto overscroll-contain"
+                        style={{ maxHeight: '240px', WebkitOverflowScrolling: 'touch', touchAction: 'pan-y' }}
+                        onWheel={(e) => {
+                            const list = e.currentTarget;
+                            list.scrollTop += e.deltaY;
+                            e.preventDefault();
+                            e.stopPropagation();
+                        }}
+                    >
+                        {filteredOptions.length === 0 ? (
+                            <div className="p-4 text-sm text-center" style={{ color: 'var(--text-muted)' }}>No results found</div>
+                        ) : (
+                            filteredOptions.map(opt => (
+                                <div
+                                    key={String(opt.value)}
+                                    className={`px-4 md:px-3 py-3 md:py-2 text-sm cursor-pointer truncate transition-colors tap-target ${String(value ?? '') === String(opt.value) ? 'font-medium' : ''}`}
+                                    style={{
+                                        backgroundColor: String(value ?? '') === String(opt.value) ? 'var(--primary-light)' : 'transparent',
+                                        color: String(value ?? '') === String(opt.value) ? 'var(--primary)' : 'var(--text-primary)'
+                                    }}
+                                    onMouseEnter={(e) => {
+                                        if (String(value ?? '') !== String(opt.value)) e.currentTarget.style.backgroundColor = 'var(--hover-overlay)';
+                                    }}
+                                    onMouseLeave={(e) => {
+                                        if (String(value ?? '') !== String(opt.value)) e.currentTarget.style.backgroundColor = 'transparent';
+                                    }}
+                                    title={opt.label}
+                                    onClick={() => {
+                                        onChange(String(opt.value));
+                                        setIsOpen(false);
+                                        setSearch('');
+                                    }}
+                                >
+                                    {opt.label}
+                                </div>
+                            ))
+                        )}
+                    </div>
                 </div>
-            )}
+            ), document.body)}
         </div>
     );
 };

@@ -2,13 +2,30 @@
 import { GlassCard } from '@/components/ui/GlassCard';
 import { Button } from '@/components/ui/Button';
 import { GlassTable } from '@/components/ui/GlassTable';
-import { Combobox } from '@/components/ui/Combobox';
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, Suspense } from 'react';
 import { PortalModal } from '@/components/ui/PortalModal';
 import { useShop } from '@/context/ShopContext';
+import { Plus, Upload, Download, Search, Trash2, Edit, Package, Box, CheckCircle, X, ChevronDown, FileText, History, Lock } from 'lucide-react';
 import * as XLSX from 'xlsx';
+import { useSystemState } from '@/context/SystemStateContext';
+import { ErrorState } from '@/components/system-states/ErrorState';
+import { EmptyState } from '@/components/system-states/EmptyState';
+import { ModuleLockedState } from '@/components/system-states/ModuleLockedState';
+import StockAdjustmentsTab from '@/components/portal/inventory/StockAdjustmentsTab';
+import InventoryFlowTab from '@/components/portal/inventory/InventoryFlowTab';
+import { useSearchParams } from 'next/navigation';
+import { useTenantCapabilities } from '@/context/TenantCapabilitiesContext';
+import {
+    buildGstRateOptions,
+    normalizeGstRate,
+    normalizeGstRates,
+    resolveDefaultGstRate
+} from '@/utils/gstRates';
+import { appConfirm } from '@/lib/appDialog';
 
-export default function InventoryPage() {
+function InventoryPageContent() {
+    const searchParams = useSearchParams();
+    const [activeTab, setActiveTab] = useState(searchParams.get('tab') || 'products');
     const [showAdd, setShowAdd] = useState(false);
     const [showImport, setShowImport] = useState(false);
     const [importType, setImportType] = useState<'csv' | 'xml'>('csv');
@@ -16,8 +33,29 @@ export default function InventoryPage() {
     const [showImportMenu, setShowImportMenu] = useState(false);
     const [showExportMenu, setShowExportMenu] = useState(false);
     const [previewData, setPreviewData] = useState<any[] | null>(null);
-    const [search, setSearch] = useState('');
+    const [isImporting, setIsImporting] = useState(false);
+    const importExportMenuRef = useRef<HTMLDivElement>(null);
     const { shopDetails } = useShop();
+    const gstRates = normalizeGstRates(shopDetails.gstRates);
+    const defaultGstRate = resolveDefaultGstRate(gstRates, shopDetails.defaultGstRate);
+    const { hasCapability, loadingCapabilities, getCapabilitySource } = useTenantCapabilities();
+    const canUseInventory = hasCapability('inventory_basic');
+    const canBulkImport = hasCapability('inventory_bulk_import');
+    const { state, showServerError, resetState } = useSystemState();
+    const [search, setSearch] = useState('');
+    const sanitizeDecimalInput = (raw: string) => {
+        const cleaned = raw.replace(/[^\d.]/g, '');
+        const firstDot = cleaned.indexOf('.');
+        const normalized = firstDot === -1
+            ? cleaned
+            : `${cleaned.slice(0, firstDot + 1)}${cleaned.slice(firstDot + 1).replace(/\./g, '')}`;
+        const [intPart, decPart] = normalized.split('.');
+
+        if (decPart !== undefined) {
+            return `${intPart}.${decPart.slice(0, 2)}`;
+        }
+        return intPart;
+    };
 
     const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
@@ -61,69 +99,111 @@ export default function InventoryPage() {
                 rows = parseCSV(data as string);
             }
 
-            const headers = rows[0]?.map((h: any) => h?.toString().toLowerCase().trim()) || [];
+            const normalizeHeader = (value: any) =>
+                String(value || '')
+                    .toLowerCase()
+                    .trim()
+                    .replace(/[^a-z0-9]/g, '');
 
-            const getColumnIndex = (possibleNames: string[]) => {
-                return headers.findIndex((h: string | undefined) => possibleNames.some(p => h && h.includes(p)));
-            };
-
-            // More specific column detection to avoid conflicts
-            const nameIdx = getColumnIndex(['name', 'item', 'product']);
-
-            // Material Code / SKU - must NOT contain 'hsn' or 'sac'
-            const skuIdx = headers.findIndex((h: string | undefined) => {
-                if (!h) return false;
-                const lower = h.toLowerCase();
-
-                // Exclude if it contains 'hsn' or 'sac'
-                if (lower.includes('hsn') || lower.includes('sac')) return false;
-
-                // Match 'material code' or 'material'
-                if (lower.includes('material')) return true;
-
-                // Match 'sku' but not if combined with hsn/sac
-                if (lower === 'sku') return true;
-
-                // Match standalone 'code' only if no other code columns exist
-                if (lower === 'code') {
-                    const hasHsnCode = headers.some((h2: string | undefined) => h2 && (h2.includes('hsn') || h2.includes('sac')));
-                    return !hasHsnCode; // Only match if there's no HSN code column
+            const headerRowsToCheck = Math.min(rows.length, 8);
+            let headerRowIndex = -1;
+            for (let r = 0; r < headerRowsToCheck; r++) {
+                const candidateHeaders = (rows[r] || []).map((h: any) =>
+                    normalizeHeader(h),
+                );
+                const hasName = candidateHeaders.some(
+                    (h: string) =>
+                        h.includes('name') || h.includes('item') || h.includes('product'),
+                );
+                const hasPrice = candidateHeaders.some(
+                    (h: string) =>
+                        h.includes('price') || h.includes('rate') || h.includes('selling'),
+                );
+                if (hasName && hasPrice) {
+                    headerRowIndex = r;
+                    break;
                 }
+            }
 
-                return false;
-            });
+            const headersRaw =
+                headerRowIndex !== -1 ? rows[headerRowIndex] || [] : rows[0] || [];
+            const headers = headersRaw.map((h: any) => normalizeHeader(h));
 
-            // HSN/SAC Code - must contain 'hsn' or 'sac'
-            const hsnIdx = headers.findIndex((h: string | undefined) => {
-                if (!h) return false;
-                const lower = h.toLowerCase();
-                return lower.includes('hsn') || lower.includes('sac');
-            });
+            const findHeaderIndex = (matcher: (h: string) => boolean) =>
+                headers.findIndex((h: string) => matcher(h));
 
-            const priceIdx = getColumnIndex(['price', 'rate', 'selling']);
-            const stockIdx = getColumnIndex(['stock', 'qty', 'quantity', 'balance']);
-            const unitIdx = getColumnIndex(['unit', 'uom', 'measure']);
+            const nameIdx = findHeaderIndex(
+                (h) =>
+                    (h.includes('name') || h.includes('item') || h.includes('product')) &&
+                    !h.includes('code') && !h.includes('sku') && !h.includes('id') && !h.includes('num'),
+            );
+            const skuIdx = findHeaderIndex(
+                (h) =>
+                    !h.includes('hsn') &&
+                    !h.includes('sac') &&
+                    !h.includes('name') &&
+                    (h === 'sku' ||
+                        h.includes('material') ||
+                        h.includes('itemcode') ||
+                        h.includes('productcode') ||
+                        h.includes('skucode') ||
+                        h.includes('skuno') ||
+                        h.includes('skunumber') ||
+                        h === 'code'),
+            );
+            const hsnIdx = findHeaderIndex(
+                (h) =>
+                    h.includes('hsn') ||
+                    h.includes('sac') ||
+                    h.includes('hsncode') ||
+                    h.includes('hsnsac') ||
+                    h.includes('hsnno') ||
+                    h.includes('saccode'),
+            );
+            const priceIdx = findHeaderIndex(
+                (h) =>
+                    h.includes('price') ||
+                    h.includes('rate') ||
+                    h.includes('selling') ||
+                    h.includes('mrp'),
+            );
+            const stockIdx = findHeaderIndex(
+                (h) =>
+                    h.includes('stock') ||
+                    h.includes('qty') ||
+                    h.includes('quantity') ||
+                    h.includes('balance'),
+            );
+            const unitIdx = findHeaderIndex(
+                (h) => h.includes('unit') || h.includes('uom') || h.includes('measure'),
+            );
 
-            // Debug: Log detected columns
-            console.log('📋 Column Detection:');
-            console.log('Headers:', headers);
-            console.log('Name Index:', nameIdx, headers[nameIdx]);
-            console.log('SKU/Material Index:', skuIdx, headers[skuIdx]);
-            console.log('HSN Index:', hsnIdx, headers[hsnIdx]);
-            console.log('Price Index:', priceIdx, headers[priceIdx]);
-            console.log('Stock Index:', stockIdx, headers[stockIdx]);
-            console.log('Unit Index:', unitIdx, headers[unitIdx]);
-
-            const isHeaderMissing = nameIdx === -1 || priceIdx === -1;
-            const startIdx = isHeaderMissing ? 0 : 1;
+            const isHeaderMissing = headerRowIndex === -1 || nameIdx === -1 || priceIdx === -1;
+            const startIdx = isHeaderMissing ? 0 : headerRowIndex + 1;
 
             const parsedData = rows.slice(startIdx).map((row: any) => {
+                const hasSixColumnsLayout = isHeaderMissing && row.length >= 6;
                 const name = nameIdx !== -1 ? row[nameIdx] : row[0];
-                const sku = skuIdx !== -1 ? row[skuIdx] : (isHeaderMissing ? '' : '');
-                const hsn = hsnIdx !== -1 ? row[hsnIdx] : '';
-                const priceRaw = priceIdx !== -1 ? row[priceIdx] : (isHeaderMissing ? row[2] : '');
-                const stockRaw = stockIdx !== -1 ? row[stockIdx] : (isHeaderMissing ? row[3] : '0');
-                const unit = unitIdx !== -1 ? row[unitIdx] : (isHeaderMissing ? row[4] : 'PCS');
+                const sku = skuIdx !== -1 ? row[skuIdx] : (hasSixColumnsLayout ? row[1] : '');
+                const hsn = hsnIdx !== -1 ? row[hsnIdx] : (hasSixColumnsLayout ? row[2] : '');
+                const priceRaw =
+                    priceIdx !== -1
+                        ? row[priceIdx]
+                        : hasSixColumnsLayout
+                            ? row[3]
+                            : row[2];
+                const stockRaw =
+                    stockIdx !== -1
+                        ? row[stockIdx]
+                        : hasSixColumnsLayout
+                            ? row[4]
+                            : row[3];
+                const unit =
+                    unitIdx !== -1
+                        ? row[unitIdx]
+                        : hasSixColumnsLayout
+                            ? row[5]
+                            : row[4] || 'PCS';
 
                 let cleanName = name ? name.toString().trim() : '';
 
@@ -222,6 +302,7 @@ export default function InventoryPage() {
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
     const [loading, setLoading] = useState(true);
     const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+    const didInitialFetchRef = useRef(false);
 
     const getToken = () => localStorage.getItem('token');
 
@@ -257,14 +338,30 @@ export default function InventoryPage() {
             }
         } catch (e) {
             console.error("Failed to fetch items", e);
+            showServerError();
         } finally {
             setLoading(false);
         }
     };
 
     useEffect(() => {
+        // Prevent duplicate initial API calls in React StrictMode dev double-mount.
+        if (didInitialFetchRef.current) return;
+        didInitialFetchRef.current = true;
         fetchItems();
         fetchUQC();
+    }, []);
+
+    useEffect(() => {
+        const handleClickOutside = (event: MouseEvent) => {
+            if (!importExportMenuRef.current) return;
+            if (!importExportMenuRef.current.contains(event.target as Node)) {
+                setShowImportMenu(false);
+                setShowExportMenu(false);
+            }
+        };
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
     }, []);
 
     const fetchUQC = async () => {
@@ -306,7 +403,12 @@ export default function InventoryPage() {
     };
 
     const handleDelete = async (id: string) => {
-        if (!confirm("Delete this item?")) return;
+        const confirmed = await appConfirm('Delete this item?', {
+            title: 'Delete Item',
+            confirmLabel: 'Delete',
+            intent: 'danger',
+        });
+        if (!confirmed) return;
 
         const token = getToken();
         try {
@@ -317,11 +419,11 @@ export default function InventoryPage() {
             if (res.ok) {
                 setProducts(prev => prev.filter(p => p.id !== id));
             } else {
-                alert("Failed to delete item");
+                showServerError("Failed to delete item.");
             }
         } catch (e) {
             console.error(e);
-            alert("Error deleting item");
+            showServerError();
         }
     };
 
@@ -342,7 +444,9 @@ export default function InventoryPage() {
         conversionFactor: '1',
         price: '',
         stock: '',
-        taxRate: '0',
+        taxRate: String(defaultGstRate),
+        defaultDiscountType: 'NONE' as 'NONE' | 'PERCENT' | 'AMOUNT',
+        defaultDiscountValue: '',
         lowStockThreshold: '', // Item specific threshold
         itemType: 'GOOD' as 'GOOD' | 'SERVICE',
         isActive: true
@@ -374,10 +478,11 @@ export default function InventoryPage() {
     };
 
     const selectHSN = (hsn: any) => {
+        const parsedRate = normalizeGstRate(hsn?.gstRate);
         setNewItem(prev => ({
             ...prev,
             hsnCode: hsn.code,
-            taxRate: hsn.gstRate ? String(hsn.gstRate) : '0', // Auto-fill GST
+            taxRate: String(parsedRate ?? defaultGstRate), // Auto-fill GST
         }));
         setShowHsnDropdown(false);
     };
@@ -385,6 +490,33 @@ export default function InventoryPage() {
     const handleSaveItem = async () => {
         if (!newItem.name || !newItem.price) {
             alert("Name and Price are required");
+            return;
+        }
+
+        const parsedPrice = parseFloat(newItem.price);
+        const parsedStock = newItem.stock ? parseFloat(newItem.stock) : 0;
+        const parsedThreshold = newItem.lowStockThreshold ? parseFloat(newItem.lowStockThreshold) : null;
+        const normalizedDefaultDiscountType = String(newItem.defaultDiscountType || 'NONE').toUpperCase() as 'NONE' | 'PERCENT' | 'AMOUNT';
+        const parsedDefaultDiscountValue = newItem.defaultDiscountValue ? parseFloat(newItem.defaultDiscountValue) : 0;
+
+        if (isNaN(parsedPrice) || parsedPrice < 0) {
+            alert("Price cannot be negative");
+            return;
+        }
+        if (isNaN(parsedStock) || parsedStock < 0) {
+            alert("Opening stock cannot be negative");
+            return;
+        }
+        if (parsedThreshold !== null && (isNaN(parsedThreshold) || parsedThreshold < 0)) {
+            alert("Low stock threshold cannot be negative");
+            return;
+        }
+        if (isNaN(parsedDefaultDiscountValue) || parsedDefaultDiscountValue < 0) {
+            alert("Default discount cannot be negative");
+            return;
+        }
+        if (normalizedDefaultDiscountType === 'PERCENT' && parsedDefaultDiscountValue > 100) {
+            alert("Default discount percentage cannot exceed 100");
             return;
         }
 
@@ -406,10 +538,12 @@ export default function InventoryPage() {
                     unit: newItem.unit || 'PCS',
                     purchaseUnit: newItem.purchaseUnit || newItem.unit || 'PCS',
                     conversionFactor: parseFloat(newItem.conversionFactor) || 1,
-                    price: parseFloat(newItem.price),
+                    price: parsedPrice,
                     taxRate: parseFloat(newItem.taxRate) || 0,
-                    stock: parseFloat(newItem.stock) || 0,
-                    lowStockThreshold: newItem.lowStockThreshold ? parseFloat(newItem.lowStockThreshold) : null,
+                    stock: parsedStock,
+                    defaultDiscountType: parsedDefaultDiscountValue > 0 ? normalizedDefaultDiscountType : 'NONE',
+                    defaultDiscountValue: parsedDefaultDiscountValue > 0 ? parsedDefaultDiscountValue : 0,
+                    lowStockThreshold: parsedThreshold,
                     isActive: newItem.isActive
                 })
             });
@@ -426,7 +560,9 @@ export default function InventoryPage() {
                     conversionFactor: '1',
                     price: '',
                     stock: '',
-                    taxRate: '0',
+                    taxRate: String(defaultGstRate),
+                    defaultDiscountType: 'NONE',
+                    defaultDiscountValue: '',
                     lowStockThreshold: '',
                     itemType: 'GOOD',
                     isActive: true
@@ -446,41 +582,55 @@ export default function InventoryPage() {
         if (!previewData || previewData.length === 0) return;
 
         const token = getToken();
+        if (!token) return;
+        setIsImporting(true);
         try {
-            // Fetch GST rates for items with HSN codes
-            const itemsToImport = await Promise.all(previewData.map(async (item) => {
-                let taxRate = 0;
+            // Resolve GST rates once per unique HSN to avoid N API calls for N rows.
+            const uniqueHsnCodes = Array.from(
+                new Set(
+                    previewData
+                        .map((item) => (item.hsn ? String(item.hsn).trim() : ''))
+                        .filter(Boolean),
+                ),
+            );
 
-                // If HSN code exists, fetch GST rate from master
-                if (item.hsn && item.hsn.toString().trim()) {
-                    try {
-                        const hsnCode = item.hsn.toString().trim();
-                        const hsnRes = await fetch(`${API_URL}/master/hsn/${hsnCode}?type=GOOD`, {
-                            headers: { 'Authorization': `Bearer ${token}` }
-                        });
-
-                        if (hsnRes.ok) {
+            const hsnRateMap = new Map<string, number>();
+            if (uniqueHsnCodes.length > 0) {
+                await Promise.all(
+                    uniqueHsnCodes.map(async (hsnCode) => {
+                        try {
+                            const hsnRes = await fetch(`${API_URL}/master/hsn/${hsnCode}?type=GOOD`, {
+                                headers: { 'Authorization': `Bearer ${token}` }
+                            });
+                            if (!hsnRes.ok) return;
                             const hsnData = await hsnRes.json();
-                            if (hsnData && hsnData.gstRate) {
-                                taxRate = parseFloat(hsnData.gstRate);
-                                console.log(`✅ Found GST rate ${taxRate}% for HSN ${hsnCode}`);
+                            const rate = Number.parseFloat(String(hsnData?.gstRate ?? 0));
+                            if (Number.isFinite(rate)) {
+                                hsnRateMap.set(hsnCode, rate);
                             }
+                        } catch (err) {
+                            console.warn(`Failed to fetch GST rate for HSN ${hsnCode}:`, err);
                         }
-                    } catch (err) {
-                        console.warn(`Failed to fetch GST rate for HSN ${item.hsn}:`, err);
-                    }
-                }
+                    }),
+                );
+            }
+
+            const itemsToImport = previewData.map((item) => {
+                const hsnCode = item.hsn ? String(item.hsn).trim() : '';
+                const taxRate = hsnCode
+                    ? Number(hsnRateMap.get(hsnCode) || defaultGstRate)
+                    : defaultGstRate;
 
                 return {
                     name: item.name,
                     sku: item.sku ? String(item.sku) : null,
-                    hsnCode: item.hsn ? String(item.hsn) : null,
+                    hsnCode: hsnCode || null,
                     price: parseFloat(item.price),
                     stock: parseFloat(item.stock),
                     unit: item.unit || 'PCS',
-                    taxRate: taxRate // Auto-filled from HSN master
+                    taxRate // Auto-filled from HSN master
                 };
-            }));
+            });
 
             // Use different endpoint based on import mode
             const endpoint = importMode === 'update' ? `${API_URL}/items/bulk-update` : `${API_URL}/items/bulk`;
@@ -525,12 +675,22 @@ export default function InventoryPage() {
         } catch (e) {
             console.error(e);
             alert("Error importing items");
+        } finally {
+            setIsImporting(false);
         }
     };
 
     const handleBulkDelete = async () => {
         if (selectedIds.length === 0) return;
-        if (!confirm(`Are you sure you want to delete ${selectedIds.length} items?`)) return;
+        const confirmed = await appConfirm(
+            `Are you sure you want to delete ${selectedIds.length} items?`,
+            {
+                title: 'Bulk Delete Items',
+                confirmLabel: 'Delete',
+                intent: 'danger',
+            },
+        );
+        if (!confirmed) return;
 
         const token = getToken();
         if (!token) return;
@@ -565,7 +725,17 @@ export default function InventoryPage() {
     };
 
     const handleExport = (dataset = products) => {
-        const headers = ["Name", "Material Code", "HSN", "Price", "Stock", "Unit", "Status"];
+        const headers = [
+            "Name",
+            "Material Code",
+            "HSN",
+            "Price",
+            "Stock",
+            "Unit",
+            "Default Discount Type",
+            "Default Discount Value",
+            "Status",
+        ];
 
         // Helper to escape CSV fields
         const escapeCsv = (str: any) => {
@@ -584,6 +754,8 @@ export default function InventoryPage() {
             p.price,
             p.stock,
             escapeCsv(p.unit),
+            escapeCsv(p.defaultDiscountType || 'NONE'),
+            Number(p.defaultDiscountValue || 0),
             p.isActive === false ? "Inactive" : "Active"
         ]);
         const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map(e => e.join(","))].join("\n");
@@ -628,10 +800,46 @@ export default function InventoryPage() {
         window.URL.revokeObjectURL(url);
     };
 
-    // Columns
+
+    if (state === 'ERROR') {
+        return (
+            <div className="flex items-center justify-center h-full min-h-[400px]">
+                <ErrorState onRetry={() => { resetState(); fetchItems(); }} />
+            </div>
+        );
+    }
+
+    if (!loadingCapabilities && !canUseInventory) {
+        return (
+            <ModuleLockedState
+                moduleName="Inventory"
+                reason="Your current plan does not include inventory access. Upgrade to continue."
+            />
+        );
+    }
+
+    const filteredProducts = products.filter(p =>
+        p.name.toLowerCase().includes(search.toLowerCase()) ||
+        (p.sku && p.sku.toLowerCase().includes(search.toLowerCase())) ||
+        (p.hsn && p.hsn.toLowerCase().includes(search.toLowerCase()))
+    );
+
     const columns = [
         {
-            header: "",
+            header: (
+                <input
+                    type="checkbox"
+                    checked={filteredProducts.length > 0 && selectedIds.length === filteredProducts.length}
+                    onChange={(e) => {
+                        if (e.target.checked) {
+                            setSelectedIds(filteredProducts.map(p => p.id));
+                        } else {
+                            setSelectedIds([]);
+                        }
+                    }}
+                    className="w-4 h-4 accent-emerald-600 rounded cursor-pointer"
+                />
+            ),
             accessorKey: "id" as const,
             className: "w-10",
             render: (row: any) => (
@@ -649,20 +857,35 @@ export default function InventoryPage() {
                 />
             )
         },
-        { header: "Item Name", accessorKey: "name" as const, render: (row: any) => <div className="font-medium" style={{ color: 'var(--text-primary)' }}>{row.name}</div> },
-        { header: "Material Code", accessorKey: "sku" as const, render: (row: any) => <span className="text-xs font-mono text-gray-500">{row.sku || '-'}</span> },
-        { header: "HSN Code", accessorKey: "hsn" as const, render: (row: any) => <span className="font-mono text-xs px-2 py-1 rounded" style={{ backgroundColor: 'var(--glass-border)', color: 'var(--text-secondary)' }}>{row.hsn || '-'}</span> },
+        { header: "Item Name", accessorKey: "name" as const, render: (row: any) => <div className="font-bold text-[var(--text-primary)]">{row.name}</div> },
+        { header: "Material Code", accessorKey: "sku" as const, render: (row: any) => <span className="text-xs font-mono text-[var(--text-secondary)]">{row.sku || '-'}</span> },
+        { header: "HSN Code", accessorKey: "hsn" as const, render: (row: any) => <span className="font-mono text-xs px-2 py-1 rounded bg-[var(--glass-border)] text-[var(--text-secondary)]">{row.hsn || '-'}</span> },
         { header: "Price", accessorKey: "price" as const, render: (row: any) => `₹ ${row.price}` },
+        {
+            header: "Default Discount",
+            render: (row: any) => {
+                const type = String(row.defaultDiscountType || 'NONE').toUpperCase();
+                const value = Number(row.defaultDiscountValue || 0);
+                if (!value || type === 'NONE') return '-';
+                return type === 'PERCENT'
+                    ? `${value.toFixed(2)}%`
+                    : `₹ ${value.toFixed(2)}`;
+            }
+        },
         { header: "Current Stock", accessorKey: "stock" as const, render: (row: any) => <span>{row.stock} {row.unit}</span> },
         {
             header: "Status",
             render: (row: any) => (
                 <div className="flex flex-col gap-1">
-                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase w-fit ${row.isActive === false ? 'bg-gray-100 text-gray-500' : 'bg-emerald-100 text-emerald-700'}`}>
+                    <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase w-fit"
+                        style={{
+                            backgroundColor: row.isActive === false ? 'var(--hover-overlay)' : 'rgba(16, 185, 129, 0.1)',
+                            color: row.isActive === false ? 'var(--text-muted)' : '#10B981'
+                        }}>
                         {row.isActive === false ? 'Inactive' : 'Active'}
                     </span>
                     {row.isLowStock && (
-                        <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-amber-100 text-amber-700 w-fit">
+                        <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-amber-500/10 text-amber-600 w-fit">
                             Low Stock
                         </span>
                     )}
@@ -672,552 +895,433 @@ export default function InventoryPage() {
         {
             header: "Action",
             render: (row: any) => (
-                <div className="flex gap-3">
-                    <button onClick={() => {
-                        setEditingId(row.id);
-                        setNewItem({
-                            name: row.name,
-                            sku: row.sku || '',
-                            hsnCode: row.hsnCode || row.hsn || '',
-                            unit: row.unit,
-                            purchaseUnit: row.purchaseUnit || '',
-                            conversionFactor: String(row.conversionFactor || 1),
-                            price: String(row.price),
-                            stock: String(row.stock),
-                            taxRate: String(row.taxRate || row.gstRate || 0),
-                            lowStockThreshold: row.lowStockThreshold !== null ? String(row.lowStockThreshold) : '',
-                            itemType: row.hsnCode ? 'GOOD' : 'SERVICE', // Heuristic
-                            isActive: row.isActive ?? true
-                        });
-                        setShowAdd(true);
-                    }} className="text-emerald-600 hover:text-emerald-800 text-sm font-medium">Edit</button>
-                    <button onClick={() => handleDelete(row.id)} className="text-gray-400 hover:text-red-600 text-sm">🗑</button>
+                <div className="flex gap-2">
+                    <button
+                        onClick={() => {
+                            setEditingId(row.id);
+                            setNewItem({
+                                name: row.name,
+                                sku: row.sku || '',
+                                hsnCode: row.hsnCode || row.hsn || '',
+                                unit: row.unit,
+                                purchaseUnit: row.purchaseUnit || '',
+                                conversionFactor: String(row.conversionFactor || 1),
+                                price: sanitizeDecimalInput(String(Math.max(0, Number(row.price) || 0))),
+                                stock: sanitizeDecimalInput(String(Math.max(0, Number(row.stock) || 0))),
+                                taxRate: String(row.taxRate || row.gstRate || defaultGstRate),
+                                defaultDiscountType: String(row.defaultDiscountType || 'NONE').toUpperCase() as 'NONE' | 'PERCENT' | 'AMOUNT',
+                                defaultDiscountValue: sanitizeDecimalInput(String(Math.max(0, Number(row.defaultDiscountValue) || 0))),
+                                lowStockThreshold: row.lowStockThreshold !== null
+                                    ? sanitizeDecimalInput(String(Math.max(0, Number(row.lowStockThreshold) || 0)))
+                                    : '',
+                                itemType: row.hsnCode ? 'GOOD' : 'SERVICE', // Heuristic
+                                isActive: row.isActive ?? true
+                            });
+                            setShowAdd(true);
+                        }}
+                        className="p-1.5 hover:bg-gray-100 rounded text-blue-600 transition-colors"
+                        title="Edit Item"
+                    >
+                        <Edit size={16} />
+                    </button>
+                    <button
+                        onClick={() => handleDelete(row.id)}
+                        className="p-1.5 hover:bg-red-50 rounded text-red-500 transition-colors"
+                        title="Delete Item"
+                    >
+                        <Trash2 size={16} />
+                    </button>
                 </div>
             )
         }
     ];
+    const lowStockCount = products.filter((p) => p.isLowStock).length;
+    const inventoryBulkImportSource = getCapabilitySource('inventory_bulk_import');
+    const inventoryImportBlockedReason = loadingCapabilities
+        ? 'Checking your plan permissions for import...'
+        : inventoryBulkImportSource === 'override'
+            ? 'Inventory import is blocked by admin override for your tenant.'
+            : hasCapability('inventory_advanced')
+                ? 'Inventory import is blocked because your plan has advanced inventory but not bulk-import entitlement.'
+                : 'Inventory import requires Inventory Pro Pack or a plan that includes Inventory Bulk Import.';
 
     return (
         <div className="relative">
             {/* Bulk Import Modal handled by PortalModal */}
-            <PortalModal isOpen={showImport} onClose={() => { setShowImport(false); setPreviewData(null); }}>
+            <PortalModal isOpen={showImport} onClose={() => { if (!isImporting) { setShowImport(false); setPreviewData(null); } }}>
                 <div className="relative w-full md:w-screen md:max-w-lg my-auto">
-                    <GlassCard variant="fresh" className="shadow-2xl border-none overflow-hidden bg-white dark:bg-slate-900 !opacity-100 flex flex-col max-h-[95vh] md:max-h-[80vh] rounded-t-2xl md:rounded-2xl">
-                        <div className="p-4 md:p-5 border-b border-gray-100 dark:border-slate-800 flex justify-between items-center bg-gray-50/50 dark:bg-slate-900/50">
-                            <h3 className="font-bold text-gray-900 dark:text-white">
+                    <GlassCard variant="fresh" className="shadow-2xl border-none overflow-hidden flex flex-col max-h-[90vh]">
+                        <div className="px-6 py-4 border-b border-[var(--border-primary)] flex justify-between items-center bg-[var(--bg-secondary)]">
+                            <h2 className="font-bold text-lg text-gray-800">
                                 Import {importType === 'csv' ? 'Excel / CSV' : 'Tally XML'}
-                            </h3>
+                            </h2>
                             <button
-                                onClick={() => { setShowImport(false); setPreviewData(null); }}
-                                className="text-gray-400 hover:text-red-500 transition-colors p-1"
+                                disabled={isImporting}
+                                onClick={() => { if (!isImporting) { setShowImport(false); setPreviewData(null); } }}
+                                className="text-gray-400 hover:text-red-500 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                             >
-                                <span className="text-xl">✕</span>
+                                <X size={20} />
                             </button>
                         </div>
 
-                        <div className="overflow-y-auto p-4 md:p-6 custom-scrollbar flex-1">
+                        <div className="p-6 overflow-y-auto custom-scrollbar flex-1">
                             {!previewData ? (
-                                <div className="text-center py-4">
-                                    <div className="w-16 h-16 bg-indigo-50 dark:bg-indigo-900/20 rounded-full flex items-center justify-center mx-auto mb-4 text-3xl">
-                                        📂
+                                <div className="text-center space-y-6">
+                                    <div className="w-20 h-20 bg-emerald-50 rounded-full flex items-center justify-center mx-auto text-emerald-600">
+                                        <Download size={40} />
                                     </div>
-                                    <h4 className="text-lg font-bold text-gray-900 dark:text-white mb-1">
-                                        Step 1: Upload File
-                                    </h4>
-                                    <p className="text-xs text-gray-500 mb-6">
-                                        Select {importType === 'csv' ? 'Inventory CSV/Excel' : 'Tally XML'} from your device
-                                    </p>
+
+                                    <div className="space-y-2">
+                                        <h4 className="text-lg font-bold text-gray-800">Step 1: Upload File</h4>
+                                        <p className="text-sm text-gray-500">
+                                            Select {importType === 'csv' ? 'Inventory CSV/Excel' : 'Tally XML'} from your device
+                                        </p>
+                                    </div>
 
                                     {/* Important Message */}
-                                    <div className="mb-6 p-4 bg-amber-50 dark:bg-amber-900/10 border border-amber-200 dark:border-amber-900/30 rounded-xl text-left max-w-sm mx-auto shadow-sm">
-                                        <div className="flex items-center gap-2 mb-1.5">
-                                            <span className="text-amber-600 font-bold text-xs uppercase tracking-wider">⚠️ Important Tip</span>
+                                    <div className="bg-amber-50 border border-amber-100 p-4 rounded-xl text-left">
+                                        <div className="flex items-center gap-2 mb-2">
+                                            <span className="text-amber-600 font-bold text-[10px] uppercase tracking-wider">⚠️ Important Tip</span>
                                         </div>
-                                        <p className="text-[11px] text-amber-800 dark:text-amber-200 leading-relaxed font-medium">
-                                            For seamless matching, ensure your file includes columns named <span className="underline decoration-amber-500/50">"Name"</span> and <span className="underline decoration-amber-500/50">"Price"</span>.
+                                        <p className="text-xs text-amber-800 leading-relaxed">
+                                            For seamless matching, ensure your file includes columns named <span className="font-bold decoration-amber-500/30 underline">&quot;Name&quot;</span> and <span className="font-bold decoration-amber-500/30 underline">&quot;Price&quot;</span>.
                                         </p>
                                     </div>
 
                                     {/* Import Mode Selection */}
-                                    <div className="mb-6 max-w-sm mx-auto">
-                                        <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">Import Mode</label>
+                                    <div className="space-y-3">
+                                        <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block text-left">Import Mode</label>
                                         <div className="grid grid-cols-2 gap-3">
                                             <button
                                                 type="button"
                                                 onClick={() => setImportMode('create')}
-                                                className={`py-3 px-4 rounded-lg border-2 transition-all text-left ${importMode === 'create' ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-900/20' : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800'}`}
+                                                className={`p-4 rounded-xl border-2 text-left transition-all ${importMode === 'create' ? 'border-emerald-500 bg-emerald-50' : 'border-gray-100 hover:border-emerald-100 hover:bg-gray-50'}`}
                                             >
-                                                <div className="font-bold text-sm text-gray-900 dark:text-white">➕ Create New</div>
-                                                <div className="text-xs text-gray-500 dark:text-gray-400 mt-1">Add as new items</div>
+                                                <div className={`font-bold text-sm ${importMode === 'create' ? 'text-emerald-700' : 'text-gray-700'}`}>Create New</div>
+                                                <div className="text-[10px] text-gray-500 mt-0.5">Add as new items</div>
                                             </button>
                                             <button
                                                 type="button"
                                                 onClick={() => setImportMode('update')}
-                                                className={`py-3 px-4 rounded-lg border-2 transition-all text-left ${importMode === 'update' ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20' : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800'}`}
+                                                className={`p-4 rounded-xl border-2 text-left transition-all ${importMode === 'update' ? 'border-blue-500 bg-blue-50' : 'border-gray-100 hover:border-blue-100 hover:bg-gray-50'}`}
                                             >
-                                                <div className="font-bold text-sm text-gray-900 dark:text-white">🔄 Update Existing</div>
-                                                <div className="text-xs text-gray-500 dark:text-gray-400 mt-1">Match by name</div>
+                                                <div className={`font-bold text-sm ${importMode === 'update' ? 'text-blue-700' : 'text-gray-700'}`}>Update Existing</div>
+                                                <div className="text-[10px] text-gray-500 mt-0.5">Match by name</div>
                                             </button>
                                         </div>
-                                        <p className="text-xs text-gray-500 dark:text-gray-400 mt-2">
-                                            {importMode === 'create' ? '✓ New items will be added to inventory' : '✓ Existing items will be updated (matched by name)'}
-                                        </p>
                                     </div>
-                                    <p className="text-xs text-gray-500 mb-6">
-                                        Other fields like SKU and HSN will be detected automatically.
-                                    </p>
 
-                                    <input
-                                        type="file"
-                                        accept={importType === 'csv' ? ".csv,.xlsx,.xls" : ".xml"}
-                                        onChange={handleFileUpload}
-                                        className="hidden"
-                                        id="import-input-primary"
-                                    />
-                                    <label
-                                        htmlFor="import-input-primary"
-                                        className="inline-block bg-indigo-600 hover:bg-indigo-700 text-white px-10 py-3 rounded-xl font-bold cursor-pointer transition-all active:scale-95 shadow-lg shadow-indigo-200 dark:shadow-none"
-                                    >
-                                        <span className="text-white">Select File</span>
-                                    </label>
+                                    <div className="pt-4">
+                                        <input
+                                            type="file"
+                                            accept={importType === 'csv' ? ".csv,.xlsx,.xls" : ".xml"}
+                                            onChange={handleFileUpload}
+                                            className="hidden"
+                                            id="import-input-primary"
+                                        />
+                                        <label
+                                            htmlFor="import-input-primary"
+                                            className="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-8 py-3 rounded-xl font-bold cursor-pointer transition-all active:scale-95 shadow-lg shadow-emerald-200"
+                                        >
+                                            <FileText size={18} />
+                                            Select File
+                                        </label>
+                                    </div>
                                 </div>
                             ) : (
                                 <div className="space-y-4">
-                                    <div className="p-3 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-100 dark:border-emerald-900/30 rounded-lg flex items-center gap-3">
-                                        <span className="text-emerald-600 font-bold">✓</span>
-                                        <p className="text-xs font-bold text-emerald-900 dark:text-emerald-100">{previewData.length} items found in file</p>
+                                    {isImporting && (
+                                        <div className="p-3 bg-blue-50 border border-blue-100 rounded-lg flex items-center gap-3">
+                                            <div className="w-5 h-5 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
+                                            <p className="text-xs font-bold text-blue-700">Importing items. Please wait...</p>
+                                        </div>
+                                    )}
+                                    <div className="p-3 bg-emerald-50 border border-emerald-100 rounded-lg flex items-center gap-3">
+                                        <div className="w-6 h-6 bg-emerald-500 text-white rounded-full flex items-center justify-center">
+                                            <CheckCircle size={14} />
+                                        </div>
+                                        <p className="text-xs font-bold text-emerald-700">{previewData.length} items found in file</p>
                                     </div>
 
-                                    <div className="border border-gray-200 dark:border-slate-700 rounded-lg overflow-hidden">
-                                        <div className="max-h-56 overflow-y-auto custom-scrollbar">
-                                            <table className="w-full text-left text-xs">
-                                                <thead className="sticky top-0 bg-gray-50 dark:bg-slate-900 border-b border-gray-200 dark:border-slate-700">
+                                    <div className="border border-gray-100 rounded-xl overflow-hidden shadow-inner bg-white">
+                                        <div className="max-h-64 overflow-y-auto custom-scrollbar">
+                                            <table className="w-full text-left text-[11px]">
+                                                <thead className="sticky top-0 bg-gray-50 border-b border-gray-100">
                                                     <tr>
-                                                        <th className="px-3 py-2 text-gray-500 font-bold uppercase tracking-wider">Item Name</th>
-                                                        <th className="px-3 py-2 text-gray-500 font-bold uppercase tracking-wider text-center">Code</th>
-                                                        <th className="px-3 py-2 text-gray-500 font-bold uppercase tracking-wider text-right">Price</th>
+                                                        <th className="px-4 py-2.5 text-gray-500 font-bold uppercase tracking-wider">Item Name</th>
+                                                        <th className="px-4 py-2.5 text-gray-500 font-bold uppercase tracking-wider text-center">SKU</th>
+                                                        <th className="px-4 py-2.5 text-gray-500 font-bold uppercase tracking-wider text-center">HSN</th>
+                                                        <th className="px-4 py-2.5 text-gray-500 font-bold uppercase tracking-wider text-right">Price</th>
                                                     </tr>
                                                 </thead>
-                                                <tbody className="divide-y divide-gray-100 dark:divide-slate-700">
+                                                <tbody className="divide-y divide-gray-50">
                                                     {previewData.slice(0, 100).map((item, i) => (
-                                                        <tr key={i} className="hover:bg-gray-50 dark:hover:bg-slate-900/50 transition-colors">
-                                                            <td className="px-3 py-2 text-gray-900 dark:text-white truncate max-w-[200px] font-medium">{item.name}</td>
-                                                            <td className="px-3 py-2 text-gray-500 dark:text-gray-400 text-center font-mono text-[10px]">{item.sku || '-'}</td>
-                                                            <td className="px-3 py-2 text-gray-600 dark:text-gray-400 text-right font-mono">₹{item.price}</td>
+                                                        <tr key={i} className="hover:bg-gray-50/50 transition-colors">
+                                                            <td className="px-4 py-2 text-gray-800 font-medium truncate max-w-[200px]">{item.name}</td>
+                                                            <td className="px-4 py-2 text-gray-500 text-center font-mono text-[10px]">{item.sku || '-'}</td>
+                                                            <td className="px-4 py-2 text-gray-500 text-center font-mono text-[10px]">{item.hsn || '-'}</td>
+                                                            <td className="px-4 py-2 text-emerald-600 text-right font-bold">₹{item.price}</td>
                                                         </tr>
                                                     ))}
                                                 </tbody>
                                             </table>
                                         </div>
                                     </div>
+                                    {previewData.length > 100 && (
+                                        <p className="text-[10px] text-gray-400 text-center italic">Showing first 100 of {previewData.length} items</p>
+                                    )}
                                 </div>
                             )}
                         </div>
 
-                        {previewData && (
-                            <div className="p-5 border-t border-gray-100 dark:border-slate-800 flex justify-end gap-3 bg-gray-50/50 dark:bg-slate-900/50">
-                                <button
-                                    onClick={() => { setShowImport(false); setPreviewData(null); }}
-                                    className="px-4 py-2 text-sm font-medium text-gray-500 hover:text-gray-700 dark:text-gray-400"
-                                >
-                                    Cancel
-                                </button>
-                                <Button variant="fresh" onClick={handleBulkImport}>
-                                    Import Now
+                        <div className="px-6 py-4 bg-gray-50 border-t border-gray-100 flex justify-end gap-3">
+                            <button
+                                disabled={isImporting}
+                                onClick={() => { setShowImport(false); setPreviewData(null); }}
+                                className="px-4 py-2 text-sm font-bold text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                                Cancel
+                            </button>
+                            {previewData && (
+                                <Button variant="cosmos" onClick={handleBulkImport} leftIcon={<CheckCircle size={16} />} disabled={isImporting}>
+                                    {isImporting ? 'Importing...' : 'Import Now'}
                                 </Button>
-                            </div>
-                        )}
+                            )}
+                        </div>
                     </GlassCard>
                 </div>
-            </PortalModal >
-
-            <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-4 md:mb-6 gap-3 md:gap-0 pt-14 pl-16 md:pt-0 md:pl-0">
-                <div>
-                    <h1 className="text-responsive-2xl font-bold" style={{ color: 'var(--primary)' }}>Inventory Management</h1>
-                    <p className="text-responsive-sm" style={{ color: 'var(--text-secondary)' }}>Track stock levels and prices.</p>
-                </div>
-                <div className="flex gap-2 md:gap-3 items-center w-full md:w-auto">
-                    {selectedIds.length > 0 ? (
-                        <div className="flex bg-emerald-600 text-white px-4 py-2 rounded-xl shadow-lg items-center gap-4 animate-fade-in">
-                            <div className="flex flex-col">
-                                <span className="font-bold text-xs leading-none">{selectedIds.length} Items</span>
-                                <button onClick={() => setSelectedIds([])} className="text-[10px] opacity-80 hover:opacity-100 hover:underline text-left">Clear</button>
-                            </div>
-                            <div className="h-6 w-px bg-white/20" />
-                            <div className="flex gap-2">
-                                <button
-                                    onClick={handleBulkExport}
-                                    className="bg-white/10 hover:bg-white/20 text-white px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5"
-                                >
-                                    📊 Export
-                                </button>
-                                <button
-                                    onClick={handleBulkDelete}
-                                    className="bg-red-500 hover:bg-red-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm"
-                                >
-                                    🗑 Delete
-                                </button>
-                            </div>
-                        </div>
-                    ) : (
-                        <div className="flex flex-col md:flex-row gap-2 md:gap-3 relative w-full md:w-auto">
-
-                            {/* Export Dropdown */}
-                            <div className="relative w-full md:w-auto">
-                                <Button
-                                    variant="fresh"
-                                    className="bg-emerald-600 hover:bg-emerald-700 border-transparent text-white flex items-center justify-center gap-2 text-sm md:text-base px-3 md:px-4 w-full md:w-auto tap-target"
-                                    onClick={(e) => {
-                                        e.stopPropagation();
-                                        setShowExportMenu(!showExportMenu);
-                                        setShowImportMenu(false);
-                                    }}
-                                >
-                                    <span>📊 Export</span>
-                                    <span className="text-xs">▼</span>
-                                </Button>
-
-                                {showExportMenu && (
-                                    <div className="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-xl border border-gray-100 z-[100] overflow-hidden animate-fade-in shadow-emerald-900/10">
-                                        <button
-                                            className="w-full text-left px-4 py-3 hover:bg-emerald-50 text-gray-700 text-sm flex items-center gap-2 transition-colors border-b border-gray-50"
-                                            onClick={() => {
-                                                handleExport();
-                                                setShowExportMenu(false);
-                                            }}
-                                        >
-                                            <span className="text-lg">📊</span>
-                                            <span>CSV / Excel</span>
-                                        </button>
-                                        <button
-                                            className="w-full text-left px-4 py-3 hover:bg-emerald-50 text-gray-700 text-sm flex items-center gap-2 transition-colors"
-                                            onClick={() => {
-                                                handleExportTally();
-                                                setShowExportMenu(false);
-                                            }}
-                                        >
-                                            <span className="text-lg">★</span>
-                                            <span>Tally XML</span>
-                                        </button>
-                                    </div>
-                                )}
-                            </div>
-
-                            {/* Import Dropdown */}
-                            <div className="relative w-full md:w-auto">
-                                <Button
-                                    variant="fresh"
-                                    className="bg-blue-600 hover:bg-blue-700 border-transparent text-white flex items-center justify-center gap-2 text-sm md:text-base px-3 md:px-4 w-full md:w-auto tap-target"
-                                    onClick={(e) => {
-                                        e.stopPropagation();
-                                        setShowImportMenu(!showImportMenu);
-                                        setShowExportMenu(false);
-                                    }}
-                                >
-                                    <span>📥 Import</span>
-                                    <span className="text-xs">▼</span>
-                                </Button>
-
-                                {showImportMenu && (
-                                    <div className="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-xl border border-gray-100 z-[110] overflow-hidden animate-fade-in shadow-indigo-900/10">
-                                        <button
-                                            className="w-full text-left px-4 py-3 hover:bg-indigo-50 text-gray-700 text-sm flex items-center gap-2 transition-colors border-b border-gray-50"
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                setImportType('csv');
-                                                setShowImport(true);
-                                                setShowImportMenu(false);
-                                            }}
-                                        >
-                                            <span className="text-lg">📊</span>
-                                            <span>CSV / Excel</span>
-                                        </button>
-                                        <button
-                                            className="w-full text-left px-4 py-3 hover:bg-indigo-50 text-gray-700 text-sm flex items-center gap-2 transition-colors"
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                setImportType('xml');
-                                                setShowImport(true);
-                                                setShowImportMenu(false);
-                                            }}
-                                        >
-                                            <span className="text-lg">📜</span>
-                                            <span>Tally XML</span>
-                                        </button>
-                                    </div>
-                                )}
-                            </div>
-
-                            <Button variant="fresh" onClick={() => {
-                                setEditingId(null);
-                                setNewItem({
-                                    name: '',
-                                    sku: '',
-                                    hsnCode: '',
-                                    unit: '',
-                                    purchaseUnit: '',
-                                    conversionFactor: '1',
-                                    price: '',
-                                    stock: '',
-                                    taxRate: '0',
-                                    lowStockThreshold: '',
-                                    itemType: 'GOOD',
-                                    isActive: true
-                                });
-                                setShowAdd(true);
-                            }} className="w-full md:w-auto tap-target justify-center">➕ Add New Item</Button>
-                        </div>
-                    )}
-                </div>
-            </div>
-
-            {/* Add Item Modal */}
-            <PortalModal isOpen={showAdd} onClose={() => { setShowAdd(false); setEditingId(null); }}>
-                <GlassCard variant="fresh" className="w-screen max-w-2xl shadow-2xl flex flex-col max-h-[90vh]">
-                    <h3 className="text-lg font-bold mb-4" style={{ color: 'var(--text-primary)' }}>
-                        {editingId ? 'Edit Product' : 'Add New Product'}
-                    </h3>
-                    <div className="overflow-y-auto p-1 custom-scrollbar flex-1">
-                        <div className="space-y-4">
-                            <div className="flex justify-between items-center mb-2">
-                                <div className="flex gap-4">
-                                    <label className="flex items-center gap-2 cursor-pointer">
-                                        <input
-                                            type="radio"
-                                            name="itemType"
-                                            checked={newItem.itemType === 'GOOD'}
-                                            onChange={() => setNewItem({ ...newItem, itemType: 'GOOD', hsnCode: '' })}
-                                            className="accent-emerald-600"
-                                        />
-                                        <span className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>Goods</span>
-                                    </label>
-                                    <label className="flex items-center gap-2 cursor-pointer">
-                                        <input
-                                            type="radio"
-                                            name="itemType"
-                                            checked={newItem.itemType === 'SERVICE'}
-                                            onChange={() => setNewItem({ ...newItem, itemType: 'SERVICE', hsnCode: '' })}
-                                            className="accent-emerald-600"
-                                        />
-                                        <span className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>Service</span>
-                                    </label>
-                                </div>
-
-                                <label className="flex items-center gap-2 cursor-pointer bg-gray-100 dark:bg-slate-700 px-3 py-1 rounded-full border border-gray-200 dark:border-slate-600">
-                                    <span className={`text-xs font-bold uppercase ${newItem.isActive ? 'text-emerald-600' : 'text-gray-500'}`}>
-                                        {newItem.isActive ? 'Active' : 'Inactive'}
-                                    </span>
-                                    <div className={`w-8 h-4 rounded-full relative transition-colors ${newItem.isActive ? 'bg-emerald-500' : 'bg-gray-300'}`}>
-                                        <input
-                                            type="checkbox"
-                                            className="hidden"
-                                            checked={newItem.isActive}
-                                            onChange={e => setNewItem({ ...newItem, isActive: e.target.checked })}
-                                        />
-                                        <div className={`absolute top-0.5 w-3 h-3 bg-white rounded-full transition-transform ${newItem.isActive ? 'left-4.5' : 'left-0.5'}`} style={{ left: newItem.isActive ? '18px' : '2px' }} />
-                                    </div>
-                                </label>
-                            </div>
-
-                            <div className="grid grid-cols-2 gap-4">
-                                <div className="col-span-2">
-                                    <label className="text-xs font-bold uppercase" style={{ color: 'var(--text-muted)' }}>Product Name *</label>
-                                    <input
-                                        className="w-full mt-1 border rounded px-3 py-2 outline-none focus:ring-2 focus:ring-emerald-500"
-                                        style={{ backgroundColor: 'var(--glass-bg)', borderColor: 'var(--glass-border)', color: 'var(--text-primary)' }}
-                                        placeholder="Ex: Maggi Noodles"
-                                        value={newItem.name}
-                                        onChange={e => setNewItem({ ...newItem, name: e.target.value })}
-                                        autoFocus
-                                    />
-                                </div>
-                                <div className="col-span-1">
-                                    <label className="text-xs font-bold uppercase" style={{ color: 'var(--text-muted)' }}>Material Code (SKU)</label>
-                                    <input
-                                        className="w-full mt-1 border rounded px-3 py-2 outline-none focus:ring-2 focus:ring-emerald-500"
-                                        style={{ backgroundColor: 'var(--glass-bg)', borderColor: 'var(--glass-border)', color: 'var(--text-primary)' }}
-                                        placeholder="Ex: ITEM-001"
-                                        value={newItem.sku}
-                                        onChange={e => setNewItem({ ...newItem, sku: e.target.value })}
-                                    />
-                                </div>
-                                <div className="col-span-1 relative">
-                                    <label className="text-xs font-bold uppercase" style={{ color: 'var(--text-muted)' }}>{newItem.itemType === 'GOOD' ? 'HSN Code' : 'SAC Code'}</label>
-                                    <input
-                                        className="w-full mt-1 border rounded px-3 py-2 outline-none focus:ring-2 focus:ring-emerald-500"
-                                        style={{ backgroundColor: 'var(--glass-bg)', borderColor: 'var(--glass-border)', color: 'var(--text-primary)' }}
-                                        placeholder={newItem.itemType === 'GOOD' ? "Search HSN..." : "Search SAC..."}
-                                        value={newItem.hsnCode}
-                                        onChange={e => handleHsnSearch(e.target.value)}
-                                        onFocus={() => newItem.hsnCode && handleHsnSearch(newItem.hsnCode)}
-                                    />
-                                    {showHsnDropdown && hsnSuggestions.length > 0 && (
-                                        <div className="absolute top-full left-0 w-full mt-1 bg-white border rounded shadow-xl max-h-48 overflow-y-auto z-50 animate-fade-in">
-                                            {hsnSuggestions.map((hsn) => (
-                                                <div
-                                                    key={hsn.code}
-                                                    className="px-3 py-2 hover:bg-emerald-50 cursor-pointer text-xs border-b border-gray-50 last:border-0"
-                                                    onClick={() => selectHSN(hsn)}
-                                                >
-                                                    <div className="font-bold text-gray-800">{hsn.code}</div>
-                                                    <div className="text-gray-500 truncate" title={hsn.description}>{hsn.description}</div>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    )}
-                                </div>
-                                <div className="col-span-1">
-                                    <label className="text-xs font-bold uppercase" style={{ color: 'var(--text-muted)' }}>Price (₹) *</label>
-                                    <input
-                                        type="number"
-                                        step="0.01"
-                                        className="w-full mt-1 border rounded px-3 py-2 outline-none"
-                                        style={{ backgroundColor: 'var(--glass-bg)', borderColor: 'var(--glass-border)', color: 'var(--text-primary)' }}
-                                        placeholder="0.00"
-                                        value={newItem.price}
-                                        onChange={e => setNewItem({ ...newItem, price: e.target.value })}
-                                    />
-                                </div>
-                                <div className="col-span-1">
-                                    <label className="text-xs font-bold uppercase" style={{ color: 'var(--text-muted)' }}>GST/Tax (%)</label>
-                                    <input
-                                        type="number"
-                                        step="0.01"
-                                        className="w-full mt-1 border rounded px-3 py-2 outline-none"
-                                        style={{ backgroundColor: 'var(--glass-bg)', borderColor: 'var(--glass-border)', color: 'var(--text-primary)' }}
-                                        placeholder="0"
-                                        value={newItem.taxRate}
-                                        onChange={e => setNewItem({ ...newItem, taxRate: e.target.value })}
-                                    />
-                                </div>
-                                <div className="col-span-1">
-                                    <label className="text-xs font-bold uppercase" style={{ color: 'var(--text-muted)' }}>Opening Stock</label>
-                                    <div className="flex gap-2 relative">
-                                        <input
-                                            type="number"
-                                            step="any"
-                                            className="w-2/3 mt-1 border rounded px-3 py-2 outline-none focus:ring-2 focus:ring-emerald-500"
-                                            style={{ backgroundColor: 'var(--glass-bg)', borderColor: 'var(--glass-border)', color: 'var(--text-primary)' }}
-                                            placeholder="0"
-                                            value={newItem.stock}
-                                            onChange={e => setNewItem({ ...newItem, stock: e.target.value })}
-                                        />
-                                        <div className="w-1/3 mt-1">
-                                            <Combobox
-                                                options={uqcList.map(u => ({ value: u.code, label: `${u.code} - ${u.description}` }))}
-                                                value={newItem.unit}
-                                                onChange={val => setNewItem({ ...newItem, unit: val })}
-                                                placeholder="Unit"
-                                                className="w-full"
-                                                displayValue={true}
-                                            />
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <div className="col-span-1">
-                                    <label className="text-xs font-bold uppercase" style={{ color: 'var(--text-muted)' }}>Low Stock Alert Threshold</label>
-                                    <div className="flex gap-2">
-                                        <input
-                                            type="number"
-                                            className="w-full mt-1 border rounded px-3 py-2 outline-none focus:ring-2 focus:ring-emerald-500"
-                                            style={{ backgroundColor: 'var(--glass-bg)', borderColor: 'var(--glass-border)', color: 'var(--text-primary)' }}
-                                            placeholder={`Global: ${shopDetails.lowStockThreshold}`}
-                                            value={newItem.lowStockThreshold}
-                                            onChange={e => setNewItem({ ...newItem, lowStockThreshold: e.target.value })}
-                                        />
-                                    </div>
-                                </div>
-
-                                <div className="col-span-2 border-t pt-4 mt-2" style={{ borderColor: 'var(--glass-border)' }}>
-                                    <div className="p-4 rounded-xl border border-dashed transition-colors" style={{ borderColor: 'var(--glass-border)', backgroundColor: 'rgba(0, 0, 0, 0.1)' }}>
-                                        <div className="flex justify-between items-center mb-3">
-                                            <label className="text-xs font-bold uppercase" style={{ color: 'var(--text-muted)' }}>Unit Conversion Configuration</label>
-                                            <div className="text-[10px] px-2 py-0.5 rounded-full font-medium border" style={{ color: 'var(--text-secondary)', borderColor: 'var(--glass-border)' }}>
-                                                Optional
-                                            </div>
-                                        </div>
-
-                                        <div className="flex flex-col sm:flex-row items-end gap-3 p-3 rounded-lg border text-sm shadow-inner" style={{ borderColor: 'var(--glass-border)', backgroundColor: 'rgba(0, 0, 0, 0.2)' }}>
-                                            <div className="flex-1 w-full space-y-1">
-                                                <label className="text-[10px] font-bold uppercase" style={{ color: 'var(--text-muted)' }}>Purchase Unit (Alt)</label>
-                                                <Combobox
-                                                    options={uqcList.map(u => ({ value: u.code, label: `${u.code} - ${u.description}` }))}
-                                                    value={newItem.purchaseUnit}
-                                                    onChange={val => setNewItem({ ...newItem, purchaseUnit: val })}
-                                                    placeholder="Select Unit..."
-                                                    className="w-full"
-                                                    displayValue={true}
-                                                />
-                                            </div>
-
-                                            <div className="pb-2 font-bold text-lg" style={{ color: 'var(--text-primary)' }}>=</div>
-
-                                            <div className="w-24 space-y-1">
-                                                <label className="text-center w-full block text-[10px] font-bold uppercase" style={{ color: 'var(--text-muted)' }}>Factor</label>
-                                                <input
-                                                    type="number"
-                                                    className="w-full text-center font-bold outline-none border rounded px-2 py-2 focus:ring-1 focus:ring-emerald-500 transition-all"
-                                                    style={{ backgroundColor: 'var(--glass-bg)', borderColor: 'var(--glass-border)', color: 'var(--text-primary)' }}
-                                                    placeholder="1"
-                                                    value={newItem.conversionFactor}
-                                                    onChange={e => setNewItem({ ...newItem, conversionFactor: e.target.value })}
-                                                />
-                                            </div>
-
-                                            <div className="flex-1 w-full space-y-1">
-                                                <label className="text-[10px] font-bold uppercase" style={{ color: 'var(--text-muted)' }}>Sales Unit (Base)</label>
-                                                <div className="h-[38px] flex items-center px-3 border rounded font-medium transition-all"
-                                                    style={{
-                                                        backgroundColor: 'var(--glass-bg)',
-                                                        borderColor: 'var(--glass-border)',
-                                                        color: newItem.unit ? 'var(--text-primary)' : 'var(--text-muted)'
-                                                    }}>
-                                                    {newItem.unit || 'Select Base Unit first'}
-                                                </div>
-                                            </div>
-                                        </div>
-
-                                        <div className="mt-3 flex items-center gap-2 text-xs px-3 py-2 rounded border" style={{ borderColor: 'var(--glass-border)', color: 'var(--text-secondary)' }}>
-                                            <span className="text-emerald-500 text-lg">ℹ</span>
-                                            <span>
-                                                Logic: 1 <strong>{newItem.purchaseUnit || '...'}</strong> contains <strong>{newItem.conversionFactor}</strong> <strong>{newItem.unit || '...'}</strong>
-                                            </span>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div className="flex justify-end gap-3 mt-6 pt-4 border-t border-gray-100 dark:border-slate-800">
-                        <button
-                            onClick={() => { setShowAdd(false); setEditingId(null); }}
-                            className="px-4 py-2 rounded transition-colors text-sm font-medium hover:bg-gray-100 dark:hover:bg-slate-700"
-                            style={{ color: 'var(--text-secondary)' }}
-                        >
-                            Cancel
-                        </button>
-                        <Button variant="fresh" onClick={handleSaveItem}>
-                            {editingId ? 'Update Product' : 'Save Product'}
-                        </Button>
-                    </div>
-                </GlassCard>
             </PortalModal>
 
-            <GlassCard variant="fresh" className="relative">
+            <div className="rounded-2xl border p-5 md:p-6 admin-card-hover mb-6" style={{ borderColor: 'var(--card-border)', backgroundColor: 'var(--card-bg)' }}>
+                <div className="flex items-start justify-between gap-4 mb-4">
+                    <div>
+                        <h1 className="text-2xl font-bold admin-section-title" style={{ color: 'var(--primary)' }}>Inventory</h1>
+                        <p className="text-sm admin-section-subtitle">Manage products, stock levels, and bulk import/export operations.</p>
+                    </div>
+                    <div className="hidden md:flex gap-2">
+                        <span className="rounded-lg border px-3 py-1.5 text-xs font-semibold" style={{ borderColor: 'var(--card-border)', color: 'var(--text-secondary)' }}>
+                            Items: {products.length}
+                        </span>
+                        <span className="rounded-lg border px-3 py-1.5 text-xs font-semibold border-amber-500/30 text-amber-600">
+                            Low stock: {lowStockCount}
+                        </span>
+                    </div>
+                </div>
 
-                <div className="mb-4 flex gap-4 items-center">
-                    <div className="relative flex-1 max-w-sm">
-                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">🔍</span>
+                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                    <div className="flex flex-wrap gap-2 p-1 bg-[var(--bg-secondary)] rounded-xl border border-[var(--border-primary)]">
+                        <button
+                            onClick={() => setActiveTab('products')}
+                            className={`px-4 py-2 rounded-lg text-sm font-bold transition-all flex items-center gap-2 ${activeTab === 'products' ? 'bg-emerald-600 text-white shadow-lg' : 'hover:bg-[var(--hover-overlay)] text-[var(--text-secondary)]'}`}
+                        >
+                            <Package size={18} />
+                            Products
+                        </button>
+                        <button
+                            onClick={() => setActiveTab('flow')}
+                            className={`px-4 py-2 rounded-lg text-sm font-bold transition-all flex items-center gap-2 ${activeTab === 'flow' ? 'bg-blue-600 text-white shadow-lg' : 'hover:bg-[var(--hover-overlay)] text-[var(--text-secondary)]'}`}
+                        >
+                            <History size={18} />
+                            Inventory Flow
+                        </button>
+                        <button
+                            onClick={() => setActiveTab('stock')}
+                            className={`px-4 py-2 rounded-lg text-sm font-bold transition-all flex items-center gap-2 ${activeTab === 'stock' ? 'bg-indigo-600 text-white shadow-lg' : 'hover:bg-[var(--hover-overlay)] text-[var(--text-secondary)]'}`}
+                        >
+                            <History size={18} />
+                            Stock Adjustments
+                        </button>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3">
+                        {activeTab === 'products' ? (
+                            <>
+                                <div className="flex gap-3" ref={importExportMenuRef}>
+                                    <div className="relative">
+                                        <Button
+                                            variant="ghost"
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                if (!canBulkImport) return;
+                                                setShowImportMenu(prev => !prev);
+                                                setShowExportMenu(false);
+                                            }}
+                                            className="bg-white border border-gray-200 text-gray-700 hover:bg-gray-50"
+                                            leftIcon={<Download size={16} />}
+                                            disabled={!canBulkImport}
+                                            title={!canBulkImport ? inventoryImportBlockedReason : undefined}
+                                        >
+                                            Import
+                                        </Button>
+                                        {showImportMenu && (
+                                            <div className="absolute top-full right-0 mt-2 w-48 bg-white rounded-lg shadow-xl border border-gray-100 p-2 z-[110] animate-fade-in">
+                                                <button
+                                                    className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 rounded flex items-center gap-2"
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        setImportType('csv');
+                                                        setShowImport(true);
+                                                        setShowImportMenu(false);
+                                                    }}
+                                                >
+                                                    <FileText size={16} className="text-emerald-600" />
+                                                    CSV / Excel
+                                                </button>
+                                                <button
+                                                    className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 rounded flex items-center gap-2"
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        setImportType('xml');
+                                                        setShowImport(true);
+                                                        setShowImportMenu(false);
+                                                    }}
+                                                >
+                                                    <Box size={16} className="text-blue-600" />
+                                                    Tally XML
+                                                </button>
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    <div className="relative">
+                                        <Button
+                                            variant="ghost"
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                setShowExportMenu(prev => !prev);
+                                                setShowImportMenu(false);
+                                            }}
+                                            className="bg-white border border-gray-200 text-gray-700 hover:bg-gray-50"
+                                            leftIcon={<Upload size={16} />}
+                                        >
+                                            Export
+                                        </Button>
+                                        {showExportMenu && (
+                                            <div className="absolute top-full right-0 mt-2 w-48 bg-white rounded-lg shadow-xl border border-gray-100 p-2 z-[100] animate-fade-in">
+                                                <button
+                                                    className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 rounded flex items-center gap-2"
+                                                    onClick={() => {
+                                                        handleExport();
+                                                        setShowExportMenu(false);
+                                                    }}
+                                                >
+                                                    <FileText size={16} className="text-emerald-600" />
+                                                    CSV / Excel
+                                                </button>
+                                                <button
+                                                    className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 rounded flex items-center gap-2"
+                                                    onClick={() => {
+                                                        handleExportTally();
+                                                        setShowExportMenu(false);
+                                                    }}
+                                                >
+                                                    <Box size={16} className="text-blue-600" />
+                                                    Tally XML
+                                                </button>
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                                <Button
+                                    variant="cosmos"
+                                    leftIcon={<Plus size={16} />}
+                                    onClick={() => {
+                                        setEditingId(null);
+                                        setNewItem({
+                                            name: '',
+                                            sku: '',
+                                            hsnCode: '',
+                                            unit: '',
+                                            purchaseUnit: '',
+                                            conversionFactor: '1',
+                                            price: '',
+                                            stock: '',
+                                            taxRate: String(defaultGstRate),
+                                            defaultDiscountType: 'NONE',
+                                            defaultDiscountValue: '',
+                                            lowStockThreshold: '',
+                                            itemType: 'GOOD',
+                                            isActive: true
+                                        });
+                                        setShowAdd(true);
+                                    }}
+                                >
+                                    Add New Item
+                                </Button>
+                            </>
+                        ) : (
+                            <div className="flex items-center gap-2 text-[var(--text-secondary)] bg-[var(--bg-secondary)] px-4 py-2 rounded-xl border border-[var(--border-primary)]">
+                                <History size={16} className="text-blue-600" />
+                                <span className="text-sm font-bold uppercase tracking-wider">
+                                    {activeTab === 'flow' ? 'Inventory Flow History' : 'Stock Adjustments'}
+                                </span>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            </div>
+            {activeTab === 'products' && !canBulkImport && (
+                <div className="mb-4 rounded-xl border border-amber-300/60 bg-amber-500/10 px-4 py-3 text-amber-800">
+                    <div className="flex items-start gap-2">
+                        <Lock size={16} className="mt-0.5 shrink-0" />
+                        <div>
+                            <p className="text-sm font-semibold">Import is currently blocked</p>
+                            <p className="text-xs mt-1">{inventoryImportBlockedReason}</p>
+                            {!loadingCapabilities && (
+                                <button
+                                    type="button"
+                                    onClick={() => window.location.assign('/portal/subscription')}
+                                    className="mt-2 text-xs font-semibold underline"
+                                >
+                                    View plan / add-ons
+                                </button>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Actions Bar (Products only) */}
+            {activeTab === 'products' && (
+                <div className="flex items-center justify-between mb-6 bg-[var(--card-bg)] p-3 rounded-xl border border-[var(--card-border)]">
+                    <div className="relative flex-1 max-w-md">
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
                         <input
+                            type="text"
                             placeholder="Search inventory..."
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
-                            className="border rounded-xl pl-10 pr-4 py-2 text-sm w-full outline-none focus:ring-2 focus:ring-emerald-500/50 transition-all"
-                            style={{ backgroundColor: 'var(--glass-bg)', borderColor: 'var(--glass-border)', color: 'var(--text-primary)' }}
+                            className="w-full pl-12 pr-4 py-2 bg-[var(--bg-secondary)] border-none rounded-lg text-sm focus:ring-2 focus:ring-[var(--primary)] outline-none"
                         />
                     </div>
+
+                    {selectedIds.length > 0 && (
+                        <div className="flex items-center gap-3 ml-4 animate-fade-in px-4 py-2 bg-emerald-50/50 rounded-lg border border-emerald-100">
+                            <div className="flex flex-col">
+                                <span className="text-sm font-bold text-emerald-700">{selectedIds.length} items</span>
+                                <button onClick={() => setSelectedIds([])} className="text-[10px] text-emerald-600 hover:underline text-left font-medium">Clear</button>
+                            </div>
+                            <div className="h-6 w-px bg-emerald-200 mx-1" />
+                            <Button
+                                variant="primary"
+                                size="sm"
+                                className="bg-emerald-600 hover:bg-emerald-700 text-white shadow-md font-bold h-9"
+                                onClick={handleBulkExport}
+                                leftIcon={<Upload size={14} />}
+                            >
+                                Export Selected
+                            </Button>
+                            <Button
+                                variant="danger"
+                                size="sm"
+                                className="shadow-md font-bold h-9"
+                                onClick={handleBulkDelete}
+                                leftIcon={<Trash2 size={14} />}
+                            >
+                                Delete Selected
+                            </Button>
+                        </div>
+                    )}
+
                     {products.length > 0 && (
                         <button
                             onClick={() => {
@@ -1231,23 +1335,293 @@ export default function InventoryPage() {
                                     setSelectedIds(filteredIds);
                                 }
                             }}
-                            className="text-xs font-bold text-emerald-600 hover:text-emerald-700 transition-colors"
+                            className="text-xs font-bold text-emerald-600 hover:text-emerald-700 transition-colors ml-4"
                         >
                             {selectedIds.length > 0 && selectedIds.length === products.filter(p => p.name.toLowerCase().includes(search.toLowerCase()) || (p.sku && p.sku.toLowerCase().includes(search.toLowerCase())) || (p.hsnCode && p.hsnCode.includes(search))).length ? 'DESELECT ALL' : 'SELECT ALL'}
                         </button>
                     )}
                 </div>
-                <GlassTable
-                    columns={columns}
-                    data={products.filter(p =>
-                        p.name.toLowerCase().includes(search.toLowerCase()) ||
-                        (p.sku && p.sku.toLowerCase().includes(search.toLowerCase())) ||
-                        (p.hsnCode && p.hsnCode.includes(search))
-                    )}
-                    variant="fresh"
-                    responsive={true}
-                />
-            </GlassCard>
-        </div >
+            )}
+
+            {/* Add Item Modal */}
+            <PortalModal isOpen={showAdd} onClose={() => { setShowAdd(false); setEditingId(null); }}>
+                <div className="relative w-full max-w-2xl my-auto p-4">
+                    <GlassCard variant="fresh" className="shadow-2xl border-none overflow-hidden flex flex-col max-h-[90vh]">
+                        <div className="px-6 py-4 border-b border-[var(--border-primary)] flex justify-between items-center bg-[var(--bg-secondary)]">
+                            <h2 className="font-bold text-lg text-gray-800">
+                                {editingId ? 'Edit Product' : 'Add New Product'}
+                            </h2>
+                            <button onClick={() => { setShowAdd(false); setEditingId(null); }} className="text-gray-400 hover:text-red-500 transition-colors">
+                                <X size={20} />
+                            </button>
+                        </div>
+
+                        <div className="p-6 overflow-y-auto overflow-x-hidden custom-scrollbar flex-1">
+                            <div className="space-y-5">
+                                <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
+                                    <div className="flex bg-gray-100 p-1 rounded-lg">
+                                        <button
+                                            onClick={() => setNewItem({ ...newItem, itemType: 'GOOD', hsnCode: '' })}
+                                            className={`px-4 py-1.5 text-xs font-bold rounded-md transition-all ${newItem.itemType === 'GOOD' ? 'bg-white text-emerald-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
+                                        >
+                                            Goods
+                                        </button>
+                                        <button
+                                            onClick={() => setNewItem({ ...newItem, itemType: 'SERVICE', hsnCode: '' })}
+                                            className={`px-4 py-1.5 text-xs font-bold rounded-md transition-all ${newItem.itemType === 'SERVICE' ? 'bg-white text-emerald-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
+                                        >
+                                            Service
+                                        </button>
+                                    </div>
+
+                                    <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
+                                        <span className="text-[10px] font-bold uppercase text-gray-500">Status</span>
+                                        <div className="flex bg-gray-100 p-1 rounded-lg">
+                                            <button
+                                                type="button"
+                                                onClick={() => setNewItem({ ...newItem, isActive: true })}
+                                                className={`px-3 py-1.5 text-[11px] font-bold rounded-md transition-all ${newItem.isActive ? 'bg-white text-emerald-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
+                                            >
+                                                Active
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setNewItem({ ...newItem, isActive: false })}
+                                                className={`px-3 py-1.5 text-[11px] font-bold rounded-md transition-all ${!newItem.isActive ? 'bg-white text-red-500 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
+                                            >
+                                                Inactive
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="space-y-4">
+                                    <div>
+                                        <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Product Name *</label>
+                                        <input
+                                            className="w-full mt-1.5 bg-gray-50 border border-gray-200 rounded-lg px-4 py-2.5 text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all"
+                                            placeholder="Ex: Maggi Noodles"
+                                            value={newItem.name}
+                                            onChange={e => setNewItem({ ...newItem, name: e.target.value })}
+                                            autoFocus
+                                        />
+                                    </div>
+
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
+                                        <div>
+                                            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Material Code (SKU)</label>
+                                            <input
+                                                className="w-full mt-1.5 bg-gray-50 border border-gray-200 rounded-lg px-4 py-2 text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all"
+                                                placeholder="Ex: ITEM-001"
+                                                value={newItem.sku}
+                                                onChange={e => setNewItem({ ...newItem, sku: e.target.value })}
+                                            />
+                                        </div>
+                                        <div className="relative">
+                                            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">{newItem.itemType === 'GOOD' ? 'HSN Code' : 'SAC Code'}</label>
+                                            <div className="relative">
+                                                <input
+                                                    className="w-full mt-1.5 bg-gray-50 border border-gray-200 rounded-lg px-4 py-2 text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all"
+                                                    placeholder={newItem.itemType === 'GOOD' ? "Search HSN..." : "Search SAC..."}
+                                                    value={newItem.hsnCode}
+                                                    onChange={e => handleHsnSearch(e.target.value)}
+                                                    onFocus={() => newItem.hsnCode && handleHsnSearch(newItem.hsnCode)}
+                                                />
+                                                <Search className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" size={14} />
+                                            </div>
+                                            {showHsnDropdown && hsnSuggestions.length > 0 && (
+                                                <div className="absolute top-full left-0 w-full mt-1 bg-white border border-gray-100 rounded-lg shadow-2xl max-h-48 overflow-y-auto z-50 animate-fade-in custom-scrollbar">
+                                                    {hsnSuggestions.map((hsn) => (
+                                                        <div
+                                                            key={hsn.code}
+                                                            className="px-4 py-2.5 hover:bg-emerald-50 cursor-pointer border-b border-gray-50 last:border-0 group transition-colors"
+                                                            onClick={() => selectHSN(hsn)}
+                                                        >
+                                                            <div className="font-bold text-xs text-gray-800 group-hover:text-emerald-700">{hsn.code}</div>
+                                                            <div className="text-[10px] text-gray-500 truncate" title={hsn.description}>{hsn.description}</div>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
+                                        <div>
+                                            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Price (₹) *</label>
+                                            <input
+                                                type="text"
+                                                inputMode="decimal"
+                                                step="0.01"
+                                                className="w-full mt-1.5 bg-gray-50 border border-gray-200 rounded-lg px-4 py-2 text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all"
+                                                placeholder="0.00"
+                                                value={newItem.price}
+                                                onChange={e => setNewItem({ ...newItem, price: sanitizeDecimalInput(e.target.value) })}
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">GST Rate (%)</label>
+                                            <select
+                                                className="w-full mt-1.5 bg-gray-50 border border-gray-200 rounded-lg px-4 py-2 text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all"
+                                                value={newItem.taxRate}
+                                                onChange={e => setNewItem({ ...newItem, taxRate: e.target.value })}
+                                            >
+                                                {buildGstRateOptions(gstRates, newItem.taxRate).map(rate => (
+                                                    <option key={rate} value={rate}>{rate}%</option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                    </div>
+
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
+                                        <div>
+                                            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Default Discount Type</label>
+                                            <select
+                                                className="w-full mt-1.5 bg-gray-50 border border-gray-200 rounded-lg px-4 py-2 text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all"
+                                                value={newItem.defaultDiscountType}
+                                                onChange={e => setNewItem({ ...newItem, defaultDiscountType: e.target.value as 'NONE' | 'PERCENT' | 'AMOUNT' })}
+                                            >
+                                                <option value="NONE">None</option>
+                                                <option value="PERCENT">Percentage</option>
+                                                <option value="AMOUNT">Amount</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Default Discount Value</label>
+                                            <div className="relative mt-1.5">
+                                                {newItem.defaultDiscountType === 'AMOUNT' && (
+                                                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-gray-400">₹</span>
+                                                )}
+                                                {newItem.defaultDiscountType === 'PERCENT' && (
+                                                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-gray-400">%</span>
+                                                )}
+                                                <input
+                                                    type="text"
+                                                    inputMode="decimal"
+                                                    className={`w-full bg-gray-50 border border-gray-200 rounded-lg py-2 text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all ${newItem.defaultDiscountType === 'AMOUNT' ? 'pl-7 pr-3' : 'px-4'} ${newItem.defaultDiscountType === 'PERCENT' ? 'pr-7' : ''}`}
+                                                    placeholder="0.00"
+                                                    disabled={newItem.defaultDiscountType === 'NONE'}
+                                                    value={newItem.defaultDiscountValue}
+                                                    onChange={e => setNewItem({ ...newItem, defaultDiscountValue: sanitizeDecimalInput(e.target.value) })}
+                                                />
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                        <div>
+                                            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Opening Stock</label>
+                                            <div className="grid grid-cols-[minmax(0,1fr)_80px] gap-2 mt-1.5">
+                                                <input
+                                                    type="text"
+                                                    inputMode="decimal"
+                                                    step="0.01"
+                                                    min="0"
+                                                    className="w-full min-w-0 bg-gray-50 border border-gray-200 rounded-lg px-4 py-2 text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all"
+                                                    placeholder="0"
+                                                    value={newItem.stock}
+                                                    onChange={e => setNewItem({ ...newItem, stock: sanitizeDecimalInput(e.target.value) })}
+                                                />
+                                                <select
+                                                    className="w-full bg-gray-50 border border-gray-200 rounded-lg px-2 py-2 text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all"
+                                                    value={newItem.unit || 'PCS'}
+                                                    onChange={e => setNewItem({ ...newItem, unit: e.target.value })}
+                                                >
+                                                    {(uqcList.length > 0 ? uqcList : [{ code: 'PCS' }, { code: 'KGS' }, { code: 'NOS' }]).map((u: any) => (
+                                                        <option key={u.code} value={u.code}>{u.code}</option>
+                                                    ))}
+                                                </select>
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Low Stock Threshold</label>
+                                            <div className="grid grid-cols-[minmax(0,1fr)_80px] gap-2 mt-1.5">
+                                                <input
+                                                    type="text"
+                                                    inputMode="decimal"
+                                                    step="0.01"
+                                                    min="0"
+                                                    className="w-full min-w-0 bg-gray-50 border border-gray-200 rounded-lg px-4 py-2 text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all"
+                                                    placeholder={`Global: ${shopDetails.lowStockThreshold || 0}`}
+                                                    value={newItem.lowStockThreshold}
+                                                    onChange={e => setNewItem({ ...newItem, lowStockThreshold: sanitizeDecimalInput(e.target.value) })}
+                                                />
+                                                <select
+                                                    className="w-full bg-gray-50 border border-gray-200 rounded-lg px-2 py-2 text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all"
+                                                    value={newItem.unit || 'PCS'}
+                                                    onChange={e => setNewItem({ ...newItem, unit: e.target.value })}
+                                                >
+                                                    {(uqcList.length > 0 ? uqcList : [{ code: 'PCS' }, { code: 'KGS' }, { code: 'NOS' }]).map((u: any) => (
+                                                        <option key={u.code} value={u.code}>{u.code}</option>
+                                                    ))}
+                                                </select>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <p className="text-[11px] leading-4 text-gray-500">
+                                        Leave threshold empty to use global value ({shopDetails.lowStockThreshold || 0} {newItem.unit || 'PCS'}).
+                                    </p>
+
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="sticky bottom-0 px-6 py-4 bg-gray-50 border-t border-gray-100 flex flex-wrap justify-end gap-3 z-10">
+                            <button
+                                onClick={() => { setShowAdd(false); setEditingId(null); }}
+                                className="px-4 py-2 text-sm font-bold text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
+                            >
+                                Cancel
+                            </button>
+                            <Button
+                                variant="cosmos"
+                                onClick={handleSaveItem}
+                                className="px-8 min-w-[170px] justify-center shadow-md"
+                                leftIcon={<CheckCircle size={16} />}
+                            >
+                                {editingId ? 'Update Product' : 'Save Product'}
+                            </Button>
+                        </div>
+                    </GlassCard>
+                </div>
+            </PortalModal>
+
+            {activeTab === 'products' ? (
+                loading ? (
+                    <div className="flex items-center justify-center p-20">
+                        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-emerald-600"></div>
+                    </div>
+                ) : filteredProducts.length === 0 ? (
+                    <div className="p-10">
+                        <EmptyState
+                            title={search ? "No matches found" : "Your inventory is empty"}
+                            message={search ? "Try adjusting your search filters." : "Start by adding your first product or importing from Excel."}
+                            action={!search ? <Button variant="primary" onClick={() => setShowAdd(true)}>+ Add Product</Button> : undefined}
+                        />
+                    </div>
+                ) : (
+                    <GlassCard className="overflow-hidden border-none shadow-xl">
+                        <GlassTable
+                            variant="fresh"
+                            data={filteredProducts}
+                            columns={columns}
+                        />
+                    </GlassCard>
+                )
+            ) : activeTab === 'flow' ? (
+                <InventoryFlowTab />
+            ) : (
+                <StockAdjustmentsTab />
+            )}
+        </div>
+    );
+}
+
+
+export default function InventoryPage() {
+    return (
+        <Suspense fallback={<div className="p-8 text-center text-gray-500">Loading...</div>}>
+            <InventoryPageContent />
+        </Suspense>
     );
 }

@@ -1,45 +1,125 @@
-import { Controller, Get, Post, Delete, Body, Param, UseGuards, Request } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Put,
+  Delete,
+  Body,
+  Param,
+  Query,
+  UseGuards,
+  Request,
+} from '@nestjs/common';
 import { CustomersService } from './customers.service';
-import { AuthGuard } from '@nestjs/passport';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { FeatureGuard } from '../common/guards/feature.guard';
+import { Feature } from '../common/decorators/feature.decorator';
 
 @Controller('customers')
+@UseGuards(JwtAuthGuard, FeatureGuard)
 export class CustomersController {
-    constructor(private readonly customersService: CustomersService) { }
+  constructor(private readonly customersService: CustomersService) { }
 
-    @UseGuards(AuthGuard('jwt'))
-    @Post()
-    create(@Body() body: any, @Request() req: any) {
-        const tenantId = req.user.tenantId;
-        if (!tenantId) throw new Error("User not associated with a tenant");
-        return this.customersService.create(body, tenantId);
+  @Feature('contacts_basic')
+  @Post()
+  create(@Body() body: any, @Request() req: any) {
+    const tenantId = req.user.tenantId;
+    if (!tenantId) throw new Error('User not associated with a tenant');
+    return this.customersService.create(body, tenantId);
+  }
+
+  @Feature('contacts_bulk_import')
+  @Post('bulk')
+  createBulk(@Body() bulkCustomers: any[], @Request() req: any) {
+    const tenantId = req.user.tenantId;
+    return this.customersService.createBulk(bulkCustomers, tenantId);
+  }
+
+  @Feature('contacts_advanced')
+  @Get('diagnostics/duplicate-candidates')
+  diagnoseDuplicates(@Request() req: any, @Query('name') name?: string) {
+    const tenantId = req.user.tenantId;
+    return this.customersService.diagnoseCustomerName(tenantId, name || '');
+  }
+
+  @Feature('contacts_basic')
+  @Get()
+  findAll(@Request() req: any) {
+    console.log('GET /customers HIT. User:', req.user); // DEBUG
+    try {
+      const tenantId = req.user.tenantId;
+      if (!tenantId) {
+        console.log('No tenantId found in user');
+        return [];
+      }
+      return this.customersService.findAll(tenantId);
+    } catch (error) {
+      console.error('Error in findAll:', error);
+      throw error;
+    }
+  }
+
+  @Feature('contacts_basic')
+  @Delete(':id')
+  delete(@Param('id') id: string, @Request() req: any) {
+    const tenantId = req.user.tenantId;
+    return this.customersService.delete(id, tenantId);
+  }
+
+  @Feature('contacts_basic')
+  @Put(':id')
+  update(@Param('id') id: string, @Body() body: any, @Request() req: any) {
+    const tenantId = req.user.tenantId;
+    return this.customersService.update(id, body, tenantId);
+  }
+
+  @Feature('contacts_basic')
+  @Get(':id/invoices')
+  getCustomerInvoices(@Param('id') id: string, @Request() req: any) {
+    console.log(`[DEBUG] GET /customers/${id}/invoices hit by user:`, req.user.email);
+    const tenantId = req.user.tenantId;
+    try {
+      return this.customersService.getCustomerInvoices(id, tenantId);
+    } catch (e) {
+      console.error(`[DEBUG] getCustomerInvoices error:`, e);
+      throw e;
+    }
+  }
+
+  @Feature('contacts_basic')
+  @Post('bulk-delete')
+  deleteBulk(@Body() body: { ids: string[] }, @Request() req: any) {
+    const tenantId = req.user.tenantId;
+    return this.customersService.deleteBulk(body.ids, tenantId);
+  }
+
+  @Feature('contacts_advanced')
+  @Post('merge')
+  mergeCustomers(
+    @Body() body: { sourceCustomerId: string; targetCustomerId: string },
+    @Request() req: any,
+  ) {
+    const role = req.user?.role;
+    const tenantId = req.user?.tenantId;
+    const operatorUserId = req.user?.id || req.user?.sub || null;
+    const allowedRoles = ['SUPER_ADMIN', 'TENANT_ADMIN'];
+
+    if (!allowedRoles.includes(role)) {
+      throw new Error('Forbidden: only admin users can merge customers');
     }
 
-    @UseGuards(AuthGuard('jwt'))
-    @Post('bulk')
-    createBulk(@Body() bulkCustomers: any[], @Request() req: any) {
-        const tenantId = req.user.tenantId;
-        return this.customersService.createBulk(bulkCustomers, tenantId);
-    }
+    return this.customersService.mergeCustomers({
+      tenantId,
+      sourceCustomerId: body.sourceCustomerId,
+      targetCustomerId: body.targetCustomerId,
+      operatorUserId,
+    });
+  }
 
-    @UseGuards(AuthGuard('jwt'))
-    @Get()
-    findAll(@Request() req: any) {
-        const tenantId = req.user.tenantId;
-        if (!tenantId) return [];
-        return this.customersService.findAll(tenantId);
-    }
-
-    @UseGuards(AuthGuard('jwt'))
-    @Delete(':id')
-    delete(@Param('id') id: string, @Request() req: any) {
-        const tenantId = req.user.tenantId;
-        return this.customersService.delete(id, tenantId);
-    }
-
-    @UseGuards(AuthGuard('jwt'))
-    @Post('bulk-delete')
-    deleteBulk(@Body() body: { ids: string[] }, @Request() req: any) {
-        const tenantId = req.user.tenantId;
-        return this.customersService.deleteBulk(body.ids, tenantId);
-    }
+  @Feature('contacts_basic')
+  @Get(':id/balance')
+  getBalance(@Param('id') id: string, @Request() req: any) {
+    const tenantId = req.user.tenantId;
+    return this.customersService.getBalance(id, tenantId);
+  }
 }

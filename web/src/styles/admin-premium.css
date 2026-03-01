@@ -1,0 +1,863 @@
+/* ================================================================
+   ADMIN PREMIUM CSS — Proper Navy Dark Mode
+   Clear elevation layers, NOT all-black. Uses navy-blue tones
+   with proper depth: bg → card → elevated → hero
+   ================================================================ */
+
+/* ── Core Design Tokens ─────────────────────────────────────────── */
+.admin-premium {
+  /* Accent palette */
+  --ap-blue: #3B82F6;
+  --ap-indigo: #6366F1;
+  --ap-violet: #8B5CF6;
+  --ap-emerald: #10B981;
+  --ap-amber: #F59E0B;
+  --ap-rose: #F43F5E;
+  --ap-cyan: #06B6D4;
+
+  /* Layer surfaces (Navy, NOT black) */
+  --ap-bg: #0F172A;
+  /* page bg, darkest navy */
+  --ap-layer-1: #1E293B;
+  /* sidebar, card bg */
+  --ap-layer-2: #253347;
+  /* hover, table headers */
+  --ap-layer-3: #2E3D55;
+  /* elevated cards, modals */
+
+  /* Borders */
+  --ap-border: rgba(148, 163, 184, 0.12);
+  --ap-border-strong: rgba(148, 163, 184, 0.22);
+
+  /* Text */
+  --ap-text-1: #F1F5F9;
+  /* headings */
+  --ap-text-2: #94A3B8;
+  /* body */
+  --ap-text-3: #64748B;
+  /* muted */
+
+  /* Shadows */
+  --ap-shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.35);
+  --ap-shadow-md: 0 6px 20px rgba(0, 0, 0, 0.40);
+  --ap-shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.50);
+
+  /* Glow tints */
+  --ap-glow-blue: rgba(59, 130, 246, 0.20);
+  --ap-glow-indigo: rgba(99, 102, 241, 0.18);
+}
+
+/* ── Page Background ────────────────────────────────────────────── */
+.admin-premium-bg {
+  background: var(--ap-bg);
+}
+
+/* ── Hero Banner ────────────────────────────────────────────────── */
+.admin-hero-banner {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1rem;
+  border: 1px solid rgba(99, 102, 241, 0.25);
+  background: linear-gradient(135deg,
+      #1E2A4A 0%,
+      #1A2540 35%,
+      #1E293B 65%,
+      #1B2538 100%);
+  box-shadow: var(--ap-shadow-md);
+}
+
+.admin-hero-banner::before {
+  content: "";
+  position: absolute;
+  top: -60px;
+  right: -60px;
+  width: 280px;
+  height: 280px;
+  border-radius: 9999px;
+  background: radial-gradient(circle, rgba(99, 102, 241, 0.25) 0%, transparent 70%);
+  pointer-events: none;
+}
+
+.admin-hero-banner::after {
+  content: "";
+  position: absolute;
+  bottom: -40px;
+  left: -40px;
+  width: 200px;
+  height: 200px;
+  border-radius: 9999px;
+  background: radial-gradient(circle, rgba(59, 130, 246, 0.15) 0%, transparent 70%);
+  pointer-events: none;
+}
+
+/* ── Stat Cards ─────────────────────────────────────────────────── */
+.admin-stat-card {
+  position: relative;
+  border-radius: 0.875rem;
+  border: 1px solid var(--ap-border);
+  background: var(--ap-layer-1);
+  box-shadow: var(--ap-shadow-sm);
+  overflow: hidden;
+  transition: transform 200ms ease, box-shadow 200ms ease, border-color 200ms ease;
+}
+
+.admin-stat-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--ap-shadow-md);
+  border-color: var(--ap-border-strong);
+}
+
+/* Colored left-accent bar */
+.admin-stat-card-blue {
+  border-left: 3px solid #3B82F6;
+}
+
+.admin-stat-card-emerald {
+  border-left: 3px solid #10B981;
+}
+
+.admin-stat-card-amber {
+  border-left: 3px solid #F59E0B;
+}
+
+.admin-stat-card-rose {
+  border-left: 3px solid #F43F5E;
+}
+
+.admin-stat-card-violet {
+  border-left: 3px solid #8B5CF6;
+}
+
+/* ── General Card / Panel ───────────────────────────────────────── */
+.admin-page-shell {
+  border-radius: 0.875rem;
+  border: 1px solid var(--ap-border);
+  background: var(--ap-layer-1);
+  box-shadow: var(--ap-shadow-sm);
+  padding: 1.25rem;
+}
+
+@media (min-width: 768px) {
+  .admin-page-shell {
+    padding: 1.5rem;
+  }
+}
+
+/* Card hover */
+.admin-card-hover {
+  transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
+}
+
+.admin-card-hover:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--ap-shadow-md);
+  border-color: var(--ap-border-strong);
+}
+
+/* ── Table ──────────────────────────────────────────────────────── */
+.admin-table-wrap {
+  border-radius: 0.875rem;
+  border: 1px solid var(--ap-border);
+  background: var(--ap-layer-1);
+  overflow: hidden;
+  box-shadow: var(--ap-shadow-sm);
+}
+
+.admin-table-wrap thead {
+  background: var(--ap-layer-2);
+}
+
+.admin-table-wrap thead th {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ap-text-3);
+  font-weight: 600;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--ap-border);
+}
+
+.admin-table-wrap tbody tr {
+  border-bottom: 1px solid rgba(148, 163, 184, 0.07);
+  transition: background 140ms ease;
+}
+
+.admin-table-wrap tbody tr:hover {
+  background: var(--ap-layer-2);
+}
+
+.admin-table-wrap tbody td {
+  padding: 0.875rem 1rem;
+  vertical-align: middle;
+  color: var(--ap-text-1);
+  font-size: 0.875rem;
+}
+
+/* ── Filter Bar ─────────────────────────────────────────────────── */
+.admin-filter-bar {
+  border-radius: 0.875rem;
+  border: 1px solid var(--ap-border);
+  background: var(--ap-layer-1);
+  padding: 0.875rem;
+}
+
+.admin-filter-input {
+  background: var(--ap-layer-2);
+  border: 1px solid var(--ap-border);
+  border-radius: 0.625rem;
+  color: var(--ap-text-1);
+  font-size: 0.875rem;
+  width: 100%;
+  padding: 0.5rem 0.875rem 0.5rem 3rem;
+  outline: none;
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.admin-filter-input:focus {
+  border-color: rgba(99, 102, 241, 0.5);
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
+}
+
+.admin-filter-input::placeholder {
+  color: var(--ap-text-3);
+}
+
+/* ── Status Badge Pills ─────────────────────────────────────────── */
+.admin-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem 0.65rem;
+  border-radius: 9999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.admin-badge::before {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.admin-badge-active {
+  background: rgba(16, 185, 129, 0.15);
+  color: #34D399;
+}
+
+.admin-badge-suspended {
+  background: rgba(245, 158, 11, 0.15);
+  color: #FBBF24;
+}
+
+.admin-badge-removed {
+  background: rgba(100, 116, 139, 0.15);
+  color: #94A3B8;
+}
+
+.admin-badge-pending {
+  background: rgba(245, 158, 11, 0.15);
+  color: #FBBF24;
+}
+
+.admin-badge-approved {
+  background: rgba(59, 130, 246, 0.15);
+  color: #60A5FA;
+}
+
+.admin-badge-paid {
+  background: rgba(16, 185, 129, 0.15);
+  color: #34D399;
+}
+
+.admin-badge-reversed {
+  background: rgba(244, 63, 94, 0.15);
+  color: #FB7185;
+}
+
+/* ── Action Buttons ─────────────────────────────────────────────── */
+.admin-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.75rem;
+  border-radius: 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: all 160ms ease;
+}
+
+.admin-btn-blue {
+  background: rgba(59, 130, 246, 0.15);
+  color: #60A5FA;
+  border-color: rgba(59, 130, 246, 0.25);
+}
+
+.admin-btn-blue:hover {
+  background: rgba(59, 130, 246, 0.25);
+  border-color: rgba(59, 130, 246, 0.40);
+}
+
+.admin-btn-emerald {
+  background: rgba(16, 185, 129, 0.15);
+  color: #34D399;
+  border-color: rgba(16, 185, 129, 0.25);
+}
+
+.admin-btn-emerald:hover {
+  background: rgba(16, 185, 129, 0.25);
+  border-color: rgba(16, 185, 129, 0.40);
+}
+
+.admin-btn-amber {
+  background: rgba(245, 158, 11, 0.15);
+  color: #FBBF24;
+  border-color: rgba(245, 158, 11, 0.25);
+}
+
+.admin-btn-amber:hover {
+  background: rgba(245, 158, 11, 0.25);
+  border-color: rgba(245, 158, 11, 0.40);
+}
+
+.admin-btn-rose {
+  background: rgba(244, 63, 94, 0.15);
+  color: #FB7185;
+  border-color: rgba(244, 63, 94, 0.25);
+}
+
+.admin-btn-rose:hover {
+  background: rgba(244, 63, 94, 0.25);
+  border-color: rgba(244, 63, 94, 0.40);
+}
+
+.admin-btn-danger {
+  background: #DC2626;
+  color: white;
+  border-color: #B91C1C;
+}
+
+.admin-btn-danger:hover {
+  background: #B91C1C;
+}
+
+.admin-btn-primary {
+  background: linear-gradient(135deg, #3B82F6, #6366F1);
+  color: white;
+  border-color: transparent;
+  box-shadow: 0 4px 14px rgba(99, 102, 241, 0.35);
+}
+
+.admin-btn-primary:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 20px rgba(99, 102, 241, 0.45);
+}
+
+/* ── Typography ─────────────────────────────────────────────────── */
+.admin-section-title {
+  color: var(--ap-text-1);
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.admin-section-subtitle {
+  color: var(--ap-text-2);
+  font-size: 0.875rem;
+}
+
+/* ── Sidebar Premium ─────────────────────────────────────────────── */
+.admin-sidebar-brand-text {
+  color: var(--ap-text-1);
+}
+
+/* ── Form Inputs ─────────────────────────────────────────────────── */
+:where(.admin-premium .admin-page-shell) input,
+:where(.admin-premium .admin-page-shell) textarea,
+:where(.admin-premium .admin-page-shell) select {
+  background: var(--ap-layer-2);
+  border: 1px solid var(--ap-border);
+  border-radius: 0.625rem;
+  color: var(--ap-text-1);
+  font-size: 0.875rem;
+  padding: 0.5rem 0.75rem;
+  outline: none;
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+:where(.admin-premium .admin-page-shell) input:focus,
+:where(.admin-premium .admin-page-shell) textarea:focus,
+:where(.admin-premium .admin-page-shell) select:focus {
+  border-color: rgba(99, 102, 241, 0.55);
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
+}
+
+/* ── Search/Icon Input Auto-Fix ────────────────────────────────── */
+/* Ensures that any input with an absolute left icon always has enough padding */
+.relative:has(> .absolute.left-3) input,
+.relative:has(> .absolute.left-4) input,
+.relative:has(> svg.absolute.left-3) input,
+.relative:has(> svg.absolute.left-4) input,
+.relative:has(> span.absolute.left-3) input,
+.relative:has(> span.absolute.left-4) input {
+  padding-left: 3.25rem !important;
+}
+
+/* ── Section tab bar ─────────────────────────────────────────────── */
+.admin-tab-bar {
+  display: flex;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: 0.625rem;
+  background: var(--ap-layer-2);
+  border: 1px solid var(--ap-border);
+}
+
+.admin-tab {
+  padding: 0.375rem 0.875rem;
+  border-radius: 0.375rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: all 160ms ease;
+  color: var(--ap-text-3);
+  background: transparent;
+  white-space: nowrap;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.admin-tab:hover {
+  color: var(--ap-text-1);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.admin-tab-active-blue {
+  background: rgba(59, 130, 246, 0.18);
+  color: #93C5FD;
+  border-color: rgba(59, 130, 246, 0.30);
+}
+
+.admin-tab-active-emerald {
+  background: rgba(16, 185, 129, 0.18);
+  color: #6EE7B7;
+  border-color: rgba(16, 185, 129, 0.30);
+}
+
+.admin-tab-active-amber {
+  background: rgba(245, 158, 11, 0.18);
+  color: #FDE68A;
+  border-color: rgba(245, 158, 11, 0.30);
+}
+
+.admin-tab-active-rose {
+  background: rgba(244, 63, 94, 0.18);
+  color: #FCA5A5;
+  border-color: rgba(244, 63, 94, 0.30);
+}
+
+.admin-tab-active-slate {
+  background: rgba(100, 116, 139, 0.18);
+  color: #CBD5E1;
+  border-color: rgba(100, 116, 139, 0.30);
+}
+
+/* ── Scrollbar ───────────────────────────────────────────────────── */
+.custom-scrollbar::-webkit-scrollbar {
+  width: 4px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.2);
+  border-radius: 2px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.35);
+}
+
+/* ── Animations ─────────────────────────────────────────────────── */
+@keyframes ap-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.ap-fade-in {
+  animation: ap-fade-in 0.3s ease-out both;
+}
+
+/* ── Progress bars ──────────────────────────────────────────────── */
+.admin-progress-track {
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--ap-layer-2);
+  overflow: hidden;
+}
+
+.admin-progress-fill {
+  height: 100%;
+  border-radius: 9999px;
+  transition: width 600ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* ================================================================
+   LIGHT MODE OVERRIDES
+   :root.theme-light is applied by ThemeContext to <html>
+   Sidebar uses hardcoded inline styles — these rules govern the
+   right-side content area only.
+   ================================================================ */
+
+:root.theme-light .admin-premium {
+  --ap-bg: #F1F5F9;
+  --ap-layer-1: #FFFFFF;
+  --ap-layer-2: #F8FAFC;
+  --ap-layer-3: #F1F5F9;
+  --ap-border: rgba(148, 163, 184, 0.25);
+  --ap-border-strong: rgba(148, 163, 184, 0.45);
+  --ap-text-1: #0F172A;
+  --ap-text-2: #334155;
+  --ap-text-3: #64748B;
+  --ap-shadow-sm: 0 1px 4px rgba(15, 23, 42, 0.08), 0 0 0 1px rgba(148, 163, 184, 0.10);
+  --ap-shadow-md: 0 4px 16px rgba(15, 23, 42, 0.10), 0 0 0 1px rgba(148, 163, 184, 0.10);
+  --ap-shadow-lg: 0 8px 32px rgba(15, 23, 42, 0.12);
+}
+
+/* Page background */
+:root.theme-light .admin-premium,
+:root.theme-light .admin-content-main {
+  background: #F1F5F9;
+  color: #0F172A;
+}
+
+/* ── Hero Banner — stays vivid & colorful ────────────────────────── */
+:root.theme-light .admin-hero-banner {
+  background: linear-gradient(135deg, #1E40AF 0%, #1D4ED8 35%, #2563EB 65%, #1E3A8A 100%);
+  border-color: rgba(59, 130, 246, 0.30);
+  box-shadow: 0 4px 24px rgba(29, 78, 216, 0.25);
+}
+
+/* Hero text visibility on lighter blue background */
+:root.theme-light .admin-hero-banner p[class*="text-white/"] {
+  color: rgba(255, 255, 255, 0.9) !important;
+}
+
+:root.theme-light .admin-hero-banner h1[class*="text-white"] {
+  color: #FFFFFF !important;
+}
+
+/* ── Stat Cards ──────────────────────────────────────────────────── */
+:root.theme-light .admin-stat-card {
+  background: #FFFFFF;
+  border-color: rgba(148, 163, 184, 0.20);
+  box-shadow: 0 1px 6px rgba(15, 23, 42, 0.07), 0 0 0 1px rgba(148, 163, 184, 0.08);
+}
+
+/* Ensure text in stat cards is visible on white background */
+:root.theme-light .admin-stat-card [class*="text-white"] {
+  color: #64748B !important;
+}
+
+:root.theme-light .admin-stat-card:hover {
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.10);
+  border-color: rgba(148, 163, 184, 0.35);
+}
+
+/* ── General Cards / Page Shell ──────────────────────────────────── */
+:root.theme-light .admin-page-shell {
+  background: #FFFFFF;
+  border-color: rgba(148, 163, 184, 0.20);
+  box-shadow: 0 1px 6px rgba(15, 23, 42, 0.06);
+}
+
+/* ── Table ───────────────────────────────────────────────────────── */
+:root.theme-light .admin-table-wrap {
+  background: #FFFFFF;
+  border-color: rgba(148, 163, 184, 0.20);
+  box-shadow: 0 1px 6px rgba(15, 23, 42, 0.06);
+}
+
+:root.theme-light .admin-table-wrap thead {
+  background: #F8FAFC;
+}
+
+:root.theme-light .admin-table-wrap thead th {
+  color: #475569;
+  border-bottom-color: rgba(148, 163, 184, 0.22);
+}
+
+:root.theme-light .admin-table-wrap tbody tr {
+  border-bottom-color: rgba(148, 163, 184, 0.10);
+}
+
+:root.theme-light .admin-table-wrap tbody tr:hover {
+  background: #F8FAFC;
+}
+
+:root.theme-light .admin-table-wrap tbody td {
+  color: #1E293B;
+}
+
+/* ── Filter Bar ──────────────────────────────────────────────────── */
+:root.theme-light .admin-filter-bar {
+  background: #FFFFFF;
+  border-color: rgba(148, 163, 184, 0.20);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.05);
+}
+
+:root.theme-light .admin-filter-input {
+  background: #F8FAFC;
+  border-color: rgba(148, 163, 184, 0.30);
+  color: #0F172A;
+}
+
+:root.theme-light .admin-filter-input::placeholder {
+  color: #94A3B8;
+}
+
+:root.theme-light .admin-filter-input:focus {
+  border-color: rgba(59, 130, 246, 0.55);
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.10);
+  background: #FFFFFF;
+}
+
+/* ── Tab Bar ─────────────────────────────────────────────────────── */
+:root.theme-light .admin-tab-bar {
+  background: #F1F5F9;
+  border-color: rgba(148, 163, 184, 0.25);
+}
+
+:root.theme-light .admin-tab {
+  color: #64748B;
+}
+
+:root.theme-light .admin-tab:hover {
+  color: #1E293B;
+  background: rgba(15, 23, 42, 0.05);
+}
+
+:root.theme-light .admin-tab-active-blue {
+  background: rgba(59, 130, 246, 0.12);
+  color: #1D4ED8;
+  border-color: rgba(59, 130, 246, 0.30);
+}
+
+:root.theme-light .admin-tab-active-emerald {
+  background: rgba(16, 185, 129, 0.12);
+  color: #065F46;
+  border-color: rgba(16, 185, 129, 0.30);
+}
+
+:root.theme-light .admin-tab-active-amber {
+  background: rgba(245, 158, 11, 0.12);
+  color: #92400E;
+  border-color: rgba(245, 158, 11, 0.30);
+}
+
+:root.theme-light .admin-tab-active-rose {
+  background: rgba(244, 63, 94, 0.12);
+  color: #9F1239;
+  border-color: rgba(244, 63, 94, 0.30);
+}
+
+:root.theme-light .admin-tab-active-slate {
+  background: rgba(100, 116, 139, 0.12);
+  color: #334155;
+  border-color: rgba(100, 116, 139, 0.30);
+}
+
+/* ── Badges ──────────────────────────────────────────────────────── */
+:root.theme-light .admin-badge-active {
+  background: rgba(16, 185, 129, 0.12);
+  color: #065F46;
+}
+
+:root.theme-light .admin-badge-suspended,
+:root.theme-light .admin-badge-pending {
+  background: rgba(245, 158, 11, 0.12);
+  color: #92400E;
+}
+
+:root.theme-light .admin-badge-removed {
+  background: rgba(100, 116, 139, 0.12);
+  color: #475569;
+}
+
+:root.theme-light .admin-badge-approved {
+  background: rgba(59, 130, 246, 0.12);
+  color: #1D4ED8;
+}
+
+:root.theme-light .admin-badge-paid {
+  background: rgba(16, 185, 129, 0.12);
+  color: #065F46;
+}
+
+:root.theme-light .admin-badge-reversed {
+  background: rgba(244, 63, 94, 0.12);
+  color: #9F1239;
+}
+
+/* ── Action Buttons ──────────────────────────────────────────────── */
+:root.theme-light .admin-btn-blue {
+  background: rgba(59, 130, 246, 0.10);
+  color: #1D4ED8;
+  border-color: rgba(59, 130, 246, 0.30);
+}
+
+:root.theme-light .admin-btn-blue:hover {
+  background: rgba(59, 130, 246, 0.18);
+}
+
+:root.theme-light .admin-btn-emerald {
+  background: rgba(16, 185, 129, 0.10);
+  color: #065F46;
+  border-color: rgba(16, 185, 129, 0.30);
+}
+
+:root.theme-light .admin-btn-emerald:hover {
+  background: rgba(16, 185, 129, 0.18);
+}
+
+:root.theme-light .admin-btn-rose {
+  background: rgba(244, 63, 94, 0.10);
+  color: #9F1239;
+  border-color: rgba(244, 63, 94, 0.30);
+}
+
+:root.theme-light .admin-btn-rose:hover {
+  background: rgba(244, 63, 94, 0.18);
+}
+
+:root.theme-light .admin-btn-amber {
+  background: rgba(245, 158, 11, 0.10);
+  color: #92400E;
+  border-color: rgba(245, 158, 11, 0.30);
+}
+
+:root.theme-light .admin-btn-amber:hover {
+  background: rgba(245, 158, 11, 0.18);
+}
+
+/* ── Typography ──────────────────────────────────────────────────── */
+:root.theme-light .admin-section-title {
+  color: #0F172A;
+}
+
+:root.theme-light .admin-section-subtitle {
+  color: #475569;
+}
+
+/* ── Progress Track ──────────────────────────────────────────────── */
+:root.theme-light .admin-progress-track {
+  background: #E2E8F0;
+}
+
+/* ── Form Inputs ─────────────────────────────────────────────────── */
+:root.theme-light :where(.admin-premium .admin-page-shell) input,
+:root.theme-light :where(.admin-premium .admin-page-shell) textarea,
+:root.theme-light :where(.admin-premium .admin-page-shell) select {
+  background: #F8FAFC;
+  border-color: rgba(148, 163, 184, 0.35);
+  color: #0F172A;
+}
+
+:root.theme-light :where(.admin-premium .admin-page-shell) input:focus,
+:root.theme-light :where(.admin-premium .admin-page-shell) textarea:focus,
+:root.theme-light :where(.admin-premium .admin-page-shell) select:focus {
+  border-color: rgba(59, 130, 246, 0.55);
+  background: #FFFFFF;
+}
+
+/* ================================================================
+   PORTAL THEME OVERRIDES (Dark Glossy Green)
+   Applied conditionally to the tenant portal via .portal-theme
+   ================================================================ */
+
+.portal-theme {
+  /* Teal Accent palette */
+  --ap-blue: #14B8A6;
+  /* Teal overrides blue */
+  --ap-indigo: #0D9488;
+  /* Darker teal overrides indigo */
+
+  /* Glow tints */
+  --ap-glow-blue: rgba(20, 184, 166, 0.20);
+  --ap-glow-indigo: rgba(13, 148, 136, 0.18);
+
+  /* Note: Background overrides removed so it inherits the beautiful Navy/Slate default */
+
+  /* Brand Theme Overrides (for Buttons, etc) */
+  --primary: #14B8A6;
+  --primary-hover: #0D9488;
+  --accent: #0F766E;
+  --danger: #EF4444;
+
+  /* Form Inputs Defaults */
+  --input-border: rgba(20, 184, 166, 0.35);
+}
+
+.portal-theme .admin-hero-banner {
+  background: linear-gradient(135deg,
+      #134E4A 0%,
+      #042F2E 35%,
+      #0F766E 65%,
+      #115E59 100%);
+  border-color: rgba(20, 184, 166, 0.25);
+}
+
+.portal-theme .admin-hero-banner::before {
+  background: radial-gradient(circle, rgba(20, 184, 166, 0.25) 0%, transparent 70%);
+}
+
+.portal-theme .admin-hero-banner::after {
+  background: radial-gradient(circle, rgba(13, 148, 136, 0.15) 0%, transparent 70%);
+}
+
+.portal-theme .admin-btn-primary {
+  background: linear-gradient(135deg, #14B8A6, #0D9488);
+  box-shadow: 0 4px 14px rgba(20, 184, 166, 0.35);
+}
+
+.portal-theme .admin-btn-primary:hover {
+  box-shadow: 0 6px 20px rgba(20, 184, 166, 0.45);
+}
+
+.portal-theme .admin-tab-active-blue {
+  background: rgba(20, 184, 166, 0.18);
+  color: #5EEAD4;
+  border-color: rgba(20, 184, 166, 0.30);
+}
+
+:root.theme-light .portal-theme {
+  /* Brand Theme Overrides (for Buttons, etc. - Light) */
+  --primary: #0D9488;
+  --primary-hover: #0F766E;
+  --accent: #14B8A6;
+  --danger: #DC2626;
+
+  /* Form Inputs Defaults (Light) */
+  --input-border: rgba(20, 184, 166, 0.35);
+}
+
+:root.theme-light .portal-theme .admin-hero-banner {
+  background: linear-gradient(135deg, #0D9488 0%, #14B8A6 35%, #0F766E 65%, #115E59 100%);
+  border-color: rgba(20, 184, 166, 0.30);
+  box-shadow: 0 4px 24px rgba(20, 184, 166, 0.25);
+}

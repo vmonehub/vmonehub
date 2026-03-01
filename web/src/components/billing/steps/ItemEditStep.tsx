@@ -2,6 +2,7 @@
 import React from 'react';
 import { CartItem } from '../types';
 import { Button } from '@/components/ui/Button';
+import { appConfirm } from '@/lib/appDialog';
 
 interface ItemEditStepProps {
     cart: CartItem[];
@@ -23,7 +24,7 @@ export function ItemEditStep({
     onBack
 }: ItemEditStepProps) {
     const calculateItemTotal = (item: CartItem) => {
-        return item.price * item.qty;
+        return Number(item.price) * Number(item.qty);
     };
 
     return (
@@ -45,7 +46,7 @@ export function ItemEditStep({
                                 <div className="flex gap-2 text-xs">
                                     {item.sku && <span className="text-blue-600 bg-blue-50 px-2 py-0.5 rounded">SKU: {item.sku}</span>}
                                     {item.hsn && <span className="text-purple-600 bg-purple-50 px-2 py-0.5 rounded">HSN: {item.hsn}</span>}
-                                    <span className={`px-2 py-0.5 rounded ${item.gstRate > 0 ? 'text-green-600 bg-green-50' : 'text-orange-600 bg-orange-50'}`}>
+                                    <span className={`px-2 py-0.5 rounded ${item.gstRate > 0 ? 'text-[var(--primary)] bg-[var(--bg-secondary)]' : 'text-orange-600 bg-orange-50'}`}>
                                         GST: {item.gstRate}%
                                     </span>
                                 </div>
@@ -71,7 +72,7 @@ export function ItemEditStep({
                                     <span className="text-xs text-gray-500 pr-2">{item.unit}</span>
                                     <button
                                         onClick={() => onUpdateQty(item.id, item.qty + 1)}
-                                        className="w-10 h-10 flex items-center justify-center text-emerald-600 hover:bg-gray-200 font-bold text-lg transition-colors"
+                                        className="w-10 h-10 flex items-center justify-center text-[var(--primary)] hover:bg-gray-200 font-bold text-lg transition-colors"
                                     >
                                         +
                                     </button>
@@ -97,8 +98,8 @@ export function ItemEditStep({
                             {/* Item Total */}
                             <div className="flex flex-col items-end gap-2">
                                 <label className="text-xs text-gray-500 font-bold">Total</label>
-                                <div className="text-lg font-bold text-emerald-600">
-                                    ₹{calculateItemTotal(item).toFixed(2)}
+                                <div className="text-lg font-bold text-[var(--primary)]">
+                                    ₹{Number(calculateItemTotal(item)).toFixed(2)}
                                 </div>
                                 <div className="text-[10px] text-gray-400">
                                     {gstMode === 'inclusive' ? 'Incl.' : 'Excl.'} GST
@@ -107,8 +108,13 @@ export function ItemEditStep({
 
                             {/* Delete Button */}
                             <button
-                                onClick={() => {
-                                    if (confirm(`Remove ${item.name} from cart?`)) {
+                                onClick={async () => {
+                                    const confirmed = await appConfirm(`Remove ${item.name} from cart?`, {
+                                        title: 'Remove Item',
+                                        confirmLabel: 'Remove',
+                                        intent: 'danger',
+                                    });
+                                    if (confirmed) {
                                         onRemoveItem(item.id);
                                     }
                                 }}
@@ -153,7 +159,7 @@ export function ItemEditStep({
                 <Button
                     onClick={onNext}
                     disabled={cart.length === 0}
-                    className="px-8 py-3 bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-300 disabled:cursor-not-allowed text-white font-bold rounded-lg shadow-lg transition-all"
+                    className="px-8 py-3 bg-[var(--primary)] hover:bg-[var(--primary-hover)] disabled:bg-gray-300 disabled:cursor-not-allowed text-white font-bold rounded-lg shadow-lg transition-all"
                 >
                     Next: Review Bill →
                 </Button>

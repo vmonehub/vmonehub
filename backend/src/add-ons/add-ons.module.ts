@@ -4,9 +4,9 @@ import { AddOnsController } from './add-ons.controller';
 import { PrismaModule } from '../prisma/prisma.module';
 
 @Module({
-    imports: [PrismaModule],
-    controllers: [AddOnsController],
-    providers: [AddOnsService],
-    exports: [AddOnsService],
+  imports: [PrismaModule],
+  controllers: [AddOnsController],
+  providers: [AddOnsService],
+  exports: [AddOnsService],
 })
-export class AddOnsModule { }
+export class AddOnsModule {}

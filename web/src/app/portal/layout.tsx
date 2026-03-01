@@ -1,44 +1,201 @@
 'use client';
 import { Sidebar, SidebarLink } from '@/components/layout/Sidebar';
 import { Header } from '@/components/layout/Header';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { ShopProvider } from '@/context/ShopContext';
 import { CustomerProvider } from '@/context/CustomerContext';
-import { useState } from 'react';
+import { SupplierProvider } from '@/context/SupplierContext';
+import { ExpenseProvider } from '@/context/ExpenseContext';
+import { PurchaseProvider } from '@/context/PurchaseContext';
+import { TenantCapabilitiesProvider, useTenantCapabilities } from '@/context/TenantCapabilitiesContext';
+import { useEffect, useState } from 'react';
 import {
     LayoutDashboard,
     ShoppingCart,
     Package,
     Users,
     FileText,
-    Settings
+    BookOpen,
+    Settings,
+    Wallet,
+    Truck
 } from 'lucide-react';
 
 import { useShop } from '@/context/ShopContext';
 import { TrialBanner } from '@/components/common/TrialBanner';
+import '@/styles/admin-premium.css';
 
 export default function PortalLayout({ children }: { children: React.ReactNode }) {
     return (
         <ShopProvider>
-            <CustomerProvider>
-                <PortalLayoutContent>{children}</PortalLayoutContent>
-            </CustomerProvider>
+            <TenantCapabilitiesProvider>
+                <CustomerProvider>
+                    <SupplierProvider>
+                        <PurchaseProvider>
+                            <ExpenseProvider>
+                                <PortalLayoutContent>{children}</PortalLayoutContent>
+                            </ExpenseProvider>
+                        </PurchaseProvider>
+                    </SupplierProvider>
+                </CustomerProvider>
+            </TenantCapabilitiesProvider>
         </ShopProvider>
     );
 }
 
 function PortalLayoutContent({ children }: { children: React.ReactNode }) {
     const router = useRouter();
+    const pathname = usePathname();
     const { shopDetails } = useShop();
+    const { hasCapability, loadingCapabilities } = useTenantCapabilities();
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
     const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+    const isTrialExpired = Boolean(
+        shopDetails?.isTrial &&
+        shopDetails?.trialEndDate &&
+        new Date(shopDetails.trialEndDate).getTime() < new Date().getTime()
+    );
+    const isTrialBlocked = isTrialExpired;
+    const isUpgradePage = pathname === '/portal/subscription';
+    const isLoginPage = false;
 
-    const links: SidebarLink[] = [
+    // Global 401 Interceptor for Immediate Logout
+    useEffect(() => {
+        if (isLoginPage) return;
+
+        const originalFetch = window.fetch.bind(window);
+        window.fetch = async (...args) => {
+            try {
+                const response = await originalFetch(...args);
+                if (response.status === 401) {
+                    localStorage.removeItem('token');
+                    localStorage.removeItem('user');
+                    // Use window.location for a hard redirect to clear all contexts
+                    window.location.href = '/auth/login';
+                }
+                return response;
+            } catch (error) {
+                // Convert browser network failures into a synthetic 503 response
+                // so callers can handle it via normal HTTP status checks.
+                if (error instanceof TypeError) {
+                    return new Response(
+                        JSON.stringify({
+                            message: 'NETWORK_ERROR',
+                            detail: 'Unable to reach backend server.',
+                        }),
+                        {
+                            status: 503,
+                            headers: { 'Content-Type': 'application/json' },
+                        },
+                    );
+                }
+                throw error;
+            }
+        };
+
+        return () => {
+            window.fetch = originalFetch;
+        };
+    }, [isLoginPage]);
+
+
+    useEffect(() => {
+        if (isTrialBlocked && !isUpgradePage) {
+            router.replace('/portal/subscription?expired=1');
+        }
+    }, [isTrialBlocked, isUpgradePage, router]);
+
+    const goToUpgrade = () => router.push('/portal/subscription');
+
+    const links: SidebarLink[] = isTrialBlocked ? [
+        { label: 'Upgrade Plan', href: '/portal/subscription', icon: <Truck size={20} /> },
+    ] : [
         { label: 'Dashboard', href: '/portal/dashboard', icon: <LayoutDashboard size={20} /> },
-        { label: 'New Bill (F1)', href: '/portal/billing', icon: <ShoppingCart size={20} /> },
-        { label: 'Inventory', href: '/portal/inventory', icon: <Package size={20} /> },
-        { label: 'Customers', href: '/portal/customers', icon: <Users size={20} /> },
-        { label: 'Reports', href: '/portal/reports', icon: <FileText size={20} /> },
+        {
+            label: 'Billing',
+            href: '/portal/billing',
+            icon: <ShoppingCart size={20} className="text-teal-500" />,
+            subLinks: [
+                { label: 'Create Invoice', href: '/portal/billing' },
+                { label: 'Sales Invoice List', href: '/portal/billing/list' },
+                { label: 'Credit Note Register', href: '/portal/billing/credit-notes' },
+            ]
+        },
+        {
+            label: 'Purchases',
+            href: '/portal/purchases',
+            icon: <ShoppingCart size={20} className="text-blue-500" />,
+            locked: !loadingCapabilities && !hasCapability('purchases_basic'),
+            lockReason: 'Requires Purchases module in your subscription.',
+            onLockedClick: goToUpgrade,
+            subLinks: [
+                { label: 'New Purchase Invoice', href: '/portal/purchases/new' },
+                { label: 'Purchase Invoice List', href: '/portal/purchases/list' },
+                { label: 'Supplier Ledger', href: '/portal/purchases/ledger' },
+            ]
+        },
+        {
+            label: 'Contacts',
+            href: '/portal/contacts',
+            icon: <Users size={20} />,
+            locked: !loadingCapabilities && !hasCapability('contacts_basic'),
+            lockReason: 'Requires Contacts module in your subscription.',
+            onLockedClick: goToUpgrade,
+        },
+        {
+            label: 'Inventory',
+            href: '/portal/inventory',
+            icon: <Package size={20} />,
+            locked: !loadingCapabilities && !hasCapability('inventory_basic'),
+            lockReason: 'Requires Inventory module in your subscription.',
+            onLockedClick: goToUpgrade,
+        },
+        {
+            label: 'Expenses',
+            href: '/portal/expenses',
+            icon: <Wallet size={20} />,
+            locked: !loadingCapabilities && !hasCapability('expenses_basic'),
+            lockReason: 'Requires Expenses module in your subscription.',
+            onLockedClick: goToUpgrade,
+        },
+        {
+            label: 'Accounts',
+            href: '/portal/accounts',
+            icon: <BookOpen size={20} />,
+            locked: !loadingCapabilities && !hasCapability('reports_advanced'),
+            lockReason: 'Requires Reports Pro Pack or advanced plan.',
+            onLockedClick: goToUpgrade,
+            subLinks: [
+                { label: 'Chart of Accounts', href: '/portal/accounts?tab=chart-of-accounts' },
+                { label: 'Journal Entries', href: '/portal/accounts?tab=journal-entries' },
+                { label: 'General Ledger', href: '/portal/accounts?tab=general-ledger' },
+                { label: 'Trial Balance', href: '/portal/accounts?tab=trial-balance' },
+                { label: 'Balance Sheet', href: '/portal/accounts?tab=balance-sheet' },
+                { label: 'Cash Flow', href: '/portal/accounts?tab=cash-flow' },
+                { label: 'Bank Reconciliation', href: '/portal/accounts?tab=bank-reconciliation' },
+            ]
+        },
+        {
+            label: 'Reports',
+            href: '/portal/reports',
+            icon: <FileText size={20} />,
+            locked: !loadingCapabilities && !hasCapability('reports_basic'),
+            lockReason: 'Requires Reports module in your subscription.',
+            onLockedClick: goToUpgrade,
+            subLinks: [
+                { label: 'Financial Summary', href: '/portal/reports?tab=dashboard' },
+                { label: 'Sales Invoices', href: '/portal/reports?tab=sales' },
+                { label: 'Outstanding Dues', href: '/portal/reports?tab=outstanding' },
+                { label: 'GST Report', href: '/portal/reports?tab=gst' },
+                {
+                    label: 'Profit & Loss',
+                    href: '/portal/reports?tab=profit-loss',
+                    locked: !loadingCapabilities && !hasCapability('reports_advanced'),
+                    lockReason: 'Requires Reports Pro Pack or Advanced plan.',
+                    onLockedClick: goToUpgrade,
+                },
+            ]
+        },
         { label: 'Settings', href: '/portal/settings', icon: <Settings size={20} /> },
     ];
 
@@ -47,7 +204,7 @@ function PortalLayoutContent({ children }: { children: React.ReactNode }) {
     };
 
     return (
-        <div className="min-h-screen bg-[var(--bg-secondary)] flex font-sans text-[var(--text-primary)]">
+        <div className="admin-premium portal-theme admin-premium-bg min-h-screen bg-[var(--bg-secondary)] portal-fresh flex font-sans text-[var(--text-primary)] transition-colors duration-300">
             {/* Sidebar */}
             <Sidebar
                 title="VM Billing"
@@ -61,11 +218,11 @@ function PortalLayoutContent({ children }: { children: React.ReactNode }) {
             />
 
             {/* Main Content Area */}
-            <div className={`flex-1 flex flex-col min-w-0 transition-all duration-300 ${isSidebarCollapsed ? 'md:pl-20' : 'md:pl-64'
+            <div className={`admin-premium-content flex-1 flex flex-col min-w-0 transition-all duration-300 print:pl-0 ${isSidebarCollapsed ? 'md:pl-24' : 'md:pl-64'
                 }`}>
 
                 {/* Trial Banner */}
-                {shopDetails?.isTrial && shopDetails.trialEndDate && (
+                {shopDetails?.isTrial && shopDetails.trialEndDate && !isTrialExpired && (
                     <TrialBanner
                         isTrial={shopDetails.isTrial}
                         trialEndDate={shopDetails.trialEndDate}
@@ -73,14 +230,33 @@ function PortalLayoutContent({ children }: { children: React.ReactNode }) {
                 )}
 
                 <Header
-                    title="Portal"
                     onMenuToggle={() => setIsMobileMenuOpen(true)}
                     user={{ name: shopDetails?.name || 'Shop Owner', role: 'Business Owner' }}
                 />
 
                 <main className="flex-1 p-4 md:p-6 lg:p-8 overflow-y-auto overflow-x-hidden">
-                    <div className="max-w-7xl mx-auto w-full animate-fade-in">
-                        {children}
+                    <div className="max-w-[1600px] mx-auto w-full animate-fade-in">
+                        {isTrialBlocked && !isUpgradePage ? (
+                            <div className="max-w-3xl mx-auto mt-10">
+                                <div className="rounded-xl border border-amber-400/40 bg-amber-500/10 p-6 md:p-8 text-center">
+                                    <h2 className="text-2xl md:text-3xl font-bold text-[var(--text-primary)]">Trial Expired</h2>
+                                    <p className="mt-3 text-[var(--text-secondary)]">
+                                        Your free trial has ended. Billing, purchasing, inventory, reports, import/export, and all edit/add actions are now blocked.
+                                    </p>
+                                    <p className="mt-2 text-[var(--text-secondary)]">
+                                        Please upgrade your plan to continue using VM BillX.
+                                    </p>
+                                    <button
+                                        onClick={() => router.replace('/portal/subscription?expired=1')}
+                                        className="mt-6 inline-flex items-center rounded-lg bg-[var(--primary)] px-5 py-2.5 text-white font-semibold hover:opacity-90 transition-opacity"
+                                    >
+                                        Upgrade Now
+                                    </button>
+                                </div>
+                            </div>
+                        ) : (
+                            <div className="admin-page-shell">{children}</div>
+                        )}
                     </div>
                 </main>
             </div>

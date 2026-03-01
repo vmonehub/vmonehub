@@ -12,125 +12,252 @@
   --font-mono: var(--font-geist-mono);
 
   /* Helper Colors */
-  --color-success: #10b981;
-  --color-warning: #f59e0b;
-  --color-danger: #ef4444;
+  --color-success: #12B76A;
+  --color-warning: #F7901E;
+  --color-danger: #F04438;
+  --color-info: #14B8A6;
 }
 
 /* --- Dark Theme (Default) --- */
 .theme-dark {
   /* Background */
-  --background: #0F1624;
-  --foreground: #FFFFFF;
+  --background: #0E1115;
+  --bg-primary: #0E1115;
+  --bg-secondary: #23272E;
+  --foreground: #EEF1F5;
   /* Primary Text */
-  --bg-gradient: linear-gradient(135deg, #0F1624 0%, #131B2B 100%);
+  --bg-gradient: linear-gradient(135deg, #0E1115 0%, #181C23 100%);
 
   /* Glass Effects */
-  --glass-bg: rgba(26, 35, 51, 0.7);
+  --glass-bg: rgba(26, 29, 34, 0.92);
   /* Based on new card bg */
-  --glass-border: rgba(255, 255, 255, 0.08);
+  --glass-border: #2A2E35;
 
   /* Primary Colors */
-  --primary: #3B82F6;
-  /* New Blue */
-  --primary-hover: #2563EB;
-  --accent: #60A5FA;
+  --primary: #1EC89E;
+  --primary-hover: #18B38D;
+  --accent: #1EC89E;
 
   /* Text Colors */
-  --text-primary: #FFFFFF;
-  --text-secondary: #A6B3C8;
-  --text-muted: #6E7A92;
+  --text-primary: #EEF1F5;
+  --text-secondary: #A7AFBA;
+  --text-muted: #7A828F;
 
   /* Card/Panel Colors */
-  --card-bg: #1A2333;
-  --card-border: rgba(255, 255, 255, 0.08);
-  --card-hover: #232d3f;
+  --card-bg: #1A1D22;
+  --card-border: #2A2E35;
+  --card-hover: #23272E;
   /* Slightly lighter than card-bg */
+  --card-shadow: none;
+  --chart-grid: rgba(167, 175, 186, 0.14);
 
   /* Input Colors */
-  --input-bg: #121A28;
-  --input-border: rgba(255, 255, 255, 0.08);
-  --input-focus: #4DA3FF;
+  --input-bg: #23272E;
+  --input-border: #2A2E35;
+  --input-focus: #1EC89E;
 
   /* Sidebar */
-  --sidebar-bg: #131B2B;
-  --sidebar-border: rgba(255, 255, 255, 0.08);
-  --sidebar-link-active: rgba(255, 255, 255, 0.07);
-  --sidebar-link-hover: rgba(255, 255, 255, 0.12);
-  --sidebar-icon: #8CB7FF;
+  --sidebar-bg: #10231f;
+  --sidebar-border: #2A2E35;
+  --sidebar-link-active: rgba(30, 200, 158, 0.16);
+  --sidebar-link-hover: rgba(255, 255, 255, 0.08);
+  --sidebar-icon: #A7AFBA;
 
   /* Stepper */
-  --stepper-active: #3BFF9D;
-  --stepper-inactive: #2A3242;
+  --stepper-active: #3CCF8E;
+  --stepper-inactive: #2A2E35;
   --stepper-line: rgba(255, 255, 255, 0.2);
+
+  /* Helpers */
+  --hover-overlay: rgba(255, 255, 255, 0.05);
+
+  /* Dashboard + Header defaults */
+  --dashboard-accent: #1EC89E;
+  --dashboard-accent-border: rgba(30, 200, 158, 0.38);
+  --dashboard-accent-soft: rgba(30, 200, 158, 0.12);
+  --header-bg-dark: #1A1D22;
+  --header-border-dark: #2A2E35;
+  --header-shadow-dark: none;
+  --header-input-bg-dark: #23272E;
+  --header-input-border-dark: #2A2E35;
+  --header-text-dark: #EEF1F5;
+  --header-text-muted-dark: #7A828F;
+  --header-hover-dark: #23272E;
+
+  --color-success: #3CCF8E;
+  --color-warning: #FFB340;
+  --color-danger: #FF6B63;
+  --color-info: #2DD4BF;
 }
 
 /* --- Light Theme --- */
 .theme-light {
   /* Background */
-  --background: #ffffff;
+  --background: #F6F8FA;
+  --bg-primary: #F6F8FA;
+  --bg-secondary: #F0F4F7;
   /* pure white */
-  --foreground: #0f172a;
+  --foreground: #0E1116;
   /* slate-900 */
-  --bg-gradient: linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 100%);
+  --bg-gradient: linear-gradient(135deg, #F6F8FA 0%, #FFFFFF 100%);
 
   /* Glass Effects */
   --glass-bg: rgba(255, 255, 255, 0.95);
-  --glass-border: rgba(148, 163, 184, 0.3);
+  --glass-border: #E3E8EF;
 
   /* Primary Colors */
-  --primary: #3b82f6;
-  /* blue-500 */
-  --primary-hover: #2563eb;
-  /* blue-600 */
-  --accent: #60a5fa;
-  /* blue-400 */
+  --primary: #0BA97F;
+  --primary-hover: #08916C;
+  --accent: #0BA97F;
 
   /* Text Colors */
-  --text-primary: #0f172a;
+  --text-primary: #0E1116;
   /* slate-900 - very dark for high contrast */
-  --text-secondary: #334155;
+  --text-secondary: #4B5563;
   /* slate-700 - darker for better readability */
-  --text-muted: #64748b;
+  --text-muted: #6B7280;
   /* slate-500 */
 
   /* Card/Panel Colors */
-  --card-bg: rgba(255, 255, 255, 0.95);
-  --card-border: rgba(148, 163, 184, 0.3);
-  --card-hover: rgba(248, 250, 252, 1);
+  --card-bg: #FFFFFF;
+  --card-border: #E3E8EF;
+  --card-hover: #F0F4F7;
+  --card-shadow: 0 4px 10px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.03);
+  --chart-grid: rgba(107, 114, 128, 0.18);
 
   /* Sidebar */
-  --sidebar-bg: #f8fafc;
+  --sidebar-bg: #134e4a;
   /* slate-50 - light gray */
-  --sidebar-border: #e2e8f0;
+  --sidebar-border: rgba(20, 184, 166, 0.25);
   /* slate-200 */
-  --sidebar-link-active: rgba(59, 130, 246, 0.15);
-  --sidebar-link-hover: #e2e8f0;
+  --sidebar-link-active: rgba(30, 200, 158, 0.18);
+  --sidebar-link-hover: rgba(255, 255, 255, 0.08);
+
+  /* Input Colors */
+  --input-bg: #ffffff;
+  --input-border: #E3E8EF;
+  --input-focus: #0BA97F;
+
+  /* Helpers */
+  --bg-secondary: #F0F4F7;
+  /* slate-100 */
+  --hover-overlay: rgba(0, 0, 0, 0.05);
+
+  /* Dashboard + Header defaults */
+  --dashboard-accent: #0BA97F;
+  --dashboard-accent-border: rgba(11, 169, 127, 0.34);
+  --dashboard-accent-soft: rgba(11, 169, 127, 0.12);
+  --header-bg-light: #FFFFFF;
+  --header-border-light: #E3E8EF;
+  --header-shadow-light: 0 4px 10px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.03);
+  --header-input-bg-light: #FFFFFF;
+  --header-input-border-light: #E3E8EF;
+  --header-text-light: #0E1116;
+  --header-text-muted-light: #6B7280;
+  --header-hover-light: #F0F4F7;
+
+  --color-success: #12B76A;
+  --color-warning: #F7901E;
+  --color-danger: #F04438;
+  --color-info: #14B8A6;
 }
 
-/* Portal-specific overrides for Fresh theme */
-.portal-fresh.theme-light {
-  --background: #f0fdf4;
-  /* emerald-50 */
-  --primary: #059669;
-  /* emerald-600 */
-  --primary-hover: #047857;
-  /* emerald-700 */
-  --accent: #34d399;
-  /* emerald-400 */
-  --glass-bg: rgba(255, 255, 255, 0.7);
-  --sidebar-link-active: rgba(5, 150, 105, 0.1);
+/* Portal Specific: Fresh (Teal) - Tenant Portal */
+.theme-light .portal-fresh {
+  --primary: #0BA97F;
+  --primary-hover: #08916C;
+  --accent: #0BA97F;
+  --sidebar-link-active: rgba(30, 200, 158, 0.18);
+  --sidebar-link-hover: rgba(255, 255, 255, 0.08);
+
+  --dashboard-page-bg: #F6F8FA;
+  --dashboard-surface: #FFFFFF;
+  --dashboard-surface-alt: #F0F4F7;
+  --dashboard-border: #E3E8EF;
+  --dashboard-heading: #0E1116;
+  --dashboard-body: #4B5563;
+  --dashboard-muted: #6B7280;
+  --dashboard-accent: #0BA97F;
+  --dashboard-accent-border: rgba(11, 169, 127, 0.34);
+  --dashboard-accent-soft: rgba(11, 169, 127, 0.12);
+  --dashboard-hover: #EAF0F5;
+  --dashboard-input-bg: #FFFFFF;
+  --dashboard-teal: #0BA97F;
+  --dashboard-emerald: #12B76A;
+  --dashboard-card-shadow: 0 4px 10px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.03);
+  --dashboard-card-shadow-hover: 0 6px 14px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.04);
+
+  --header-bg-light: #FFFFFF;
+  --header-border-light: #E3E8EF;
+  --header-shadow-light: 0 4px 10px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.03);
+  --header-input-bg-light: #FFFFFF;
+  --header-input-border-light: #E3E8EF;
+  --header-text-light: #0E1116;
+  --header-text-muted-light: #6B7280;
+  --header-hover-light: #F0F4F7;
+
+  --portal-sidebar-bg: linear-gradient(180deg, #0f3f34 0%, #0a2f27 100%);
+  --portal-sidebar-header-bg: rgba(12, 56, 46, 0.7);
+  --portal-sidebar-border: rgba(30, 200, 158, 0.22);
+  --portal-logo-bg: linear-gradient(135deg, #1ec89e 0%, #0ba97f 100%);
+  --portal-logo-shadow: 0 3px 12px rgba(11, 169, 127, 0.35);
 }
 
-.portal-fresh.theme-dark {
-  --background: #022c22;
-  /* dark emerald */
-  --primary: #10b981;
-  /* emerald-500 */
-  --primary-hover: #059669;
-  /* emerald-600 */
-  --accent: #34d399;
-  /* emerald-400 */
+.theme-dark .portal-fresh {
+  --primary: #1EC89E;
+  --primary-hover: #18B38D;
+  --accent: #1EC89E;
+  --sidebar-link-active: rgba(30, 200, 158, 0.18);
+  --sidebar-link-hover: rgba(255, 255, 255, 0.08);
+
+  --dashboard-page-bg: #0E1115;
+  --dashboard-surface: #1A1D22;
+  --dashboard-surface-alt: #23272E;
+  --dashboard-border: #2A2E35;
+  --dashboard-heading: #EEF1F5;
+  --dashboard-body: #A7AFBA;
+  --dashboard-muted: #7A828F;
+  --dashboard-accent: #1EC89E;
+  --dashboard-accent-border: rgba(30, 200, 158, 0.4);
+  --dashboard-accent-soft: rgba(30, 200, 158, 0.14);
+  --dashboard-hover: #252a32;
+  --dashboard-input-bg: #23272E;
+  --dashboard-teal: #1EC89E;
+  --dashboard-emerald: #3CCF8E;
+  --dashboard-card-shadow: none;
+  --dashboard-card-shadow-hover: 0 0 0 1px rgba(30, 200, 158, 0.32);
+
+  --header-bg-dark: #1A1D22;
+  --header-border-dark: #2A2E35;
+  --header-shadow-dark: none;
+  --header-input-bg-dark: #23272E;
+  --header-input-border-dark: #2A2E35;
+  --header-text-dark: #EEF1F5;
+  --header-text-muted-dark: #7A828F;
+  --header-hover-dark: #23272E;
+
+  --portal-sidebar-bg: linear-gradient(180deg, #10231f 0%, #0b1816 100%);
+  --portal-sidebar-header-bg: rgba(16, 35, 31, 0.85);
+  --portal-sidebar-border: rgba(30, 200, 158, 0.2);
+  --portal-logo-bg: linear-gradient(135deg, #1ec89e 0%, #18b38d 100%);
+  --portal-logo-shadow: 0 3px 12px rgba(30, 200, 158, 0.3);
+}
+
+/* Portal Specific: Cosmos (Indigo/Blue) - Sales Portal */
+.theme-light .portal-cosmos {
+  --primary: #0BA97F;
+  --primary-hover: #08916C;
+  --accent: #0BA97F;
+  --sidebar-link-active: rgba(30, 200, 158, 0.18);
+  --sidebar-link-hover: rgba(30, 200, 158, 0.08);
+}
+
+.theme-dark .portal-cosmos {
+  --primary: #1EC89E;
+  --primary-hover: #18B38D;
+  --accent: #1EC89E;
+  --sidebar-link-active: rgba(30, 200, 158, 0.2);
+  --sidebar-link-hover: rgba(30, 200, 158, 0.1);
 }
 
 @theme inline {
@@ -141,8 +268,204 @@
 }
 
 body {
-  font-family: var(--font-sans), Arial, sans-serif;
+  font-family: "Inter", "SF Pro Text", "Roboto", var(--font-sans), Arial, sans-serif;
   @apply antialiased text-slate-800;
+}
+
+@keyframes api-loading {
+  0% {
+    transform: translateX(-30%);
+  }
+
+  50% {
+    transform: translateX(140%);
+  }
+
+  100% {
+    transform: translateX(-30%);
+  }
+}
+
+/* ============================================
+   DARK MODE COMPATIBILITY LAYER
+   Maps legacy hardcoded Tailwind gray/slate/white utilities
+   to theme tokens for consistent readability.
+   ============================================ */
+.theme-dark .bg-white,
+.theme-dark .bg-gray-50,
+.theme-dark .bg-gray-100,
+.theme-dark .bg-slate-50,
+.theme-dark .bg-slate-100 {
+  background-color: var(--card-bg) !important;
+}
+
+.theme-dark .bg-gray-50\/50,
+.theme-dark .bg-gray-50\/30,
+.theme-dark .bg-slate-50\/50,
+.theme-dark .bg-slate-50\/30 {
+  background-color: color-mix(in srgb, var(--bg-secondary) 65%, transparent) !important;
+}
+
+.theme-dark .text-gray-900,
+.theme-dark .text-gray-800,
+.theme-dark .text-slate-900,
+.theme-dark .text-slate-800,
+.theme-dark .text-slate-700 {
+  color: var(--text-primary) !important;
+}
+
+.theme-dark .text-gray-700,
+.theme-dark .text-gray-600,
+.theme-dark .text-gray-500,
+.theme-dark .text-slate-600,
+.theme-dark .text-slate-500,
+.theme-dark .text-slate-400 {
+  color: var(--text-secondary) !important;
+}
+
+.theme-dark .text-gray-400,
+.theme-dark .text-gray-300,
+.theme-dark .text-slate-300 {
+  color: var(--text-muted) !important;
+}
+
+.theme-dark .border-gray-50,
+.theme-dark .border-gray-100,
+.theme-dark .border-gray-200,
+.theme-dark .border-gray-300,
+.theme-dark .border-slate-100,
+.theme-dark .border-slate-200,
+.theme-dark .border-slate-300,
+.theme-dark .border-slate-600,
+.theme-dark .border-slate-700 {
+  border-color: var(--card-border) !important;
+}
+
+.theme-dark .divide-gray-50> :not([hidden])~ :not([hidden]),
+.theme-dark .divide-gray-100> :not([hidden])~ :not([hidden]),
+.theme-dark .divide-slate-50> :not([hidden])~ :not([hidden]),
+.theme-dark .divide-slate-100> :not([hidden])~ :not([hidden]) {
+  border-color: var(--card-border) !important;
+}
+
+.theme-dark .hover\:bg-gray-50:hover,
+.theme-dark .hover\:bg-gray-100:hover,
+.theme-dark .hover\:bg-slate-50:hover,
+.theme-dark .hover\:bg-slate-100:hover,
+.theme-dark .hover\:bg-gray-50\/50:hover,
+.theme-dark .hover\:bg-slate-50\/50:hover {
+  background-color: var(--bg-secondary) !important;
+}
+
+.theme-dark .hover\:text-gray-700:hover,
+.theme-dark .hover\:text-gray-800:hover,
+.theme-dark .hover\:text-slate-700:hover,
+.theme-dark .hover\:text-slate-800:hover,
+.theme-dark .hover\:text-slate-900:hover {
+  color: var(--text-primary) !important;
+}
+
+.theme-dark .placeholder\:text-gray-400::placeholder,
+.theme-dark .placeholder\:text-gray-500::placeholder,
+.theme-dark .placeholder\:text-slate-400::placeholder {
+  color: var(--text-muted) !important;
+}
+
+/* ============================================
+   TEAL COMPATIBILITY LAYER
+   Maps legacy blue/indigo/cyan/sky utility classes
+   to the global teal brand tokens.
+   ============================================ */
+.theme-light,
+.theme-dark {
+  --teal-compat-solid: var(--primary);
+  --teal-compat-solid-hover: var(--primary-hover);
+  --teal-compat-soft: var(--dashboard-accent-soft, color-mix(in srgb, var(--primary) 14%, transparent));
+  --teal-compat-border: color-mix(in srgb, var(--primary) 34%, transparent);
+  --teal-compat-ring: color-mix(in srgb, var(--primary) 28%, transparent);
+}
+
+/* Keep text utilities untouched globally to preserve contrast in metric/tinted cards. */
+
+.bg-blue-50,
+.bg-blue-100,
+.bg-blue-200,
+.bg-blue-300,
+.bg-blue-400,
+.bg-indigo-50,
+.bg-indigo-100,
+.bg-indigo-200,
+.bg-indigo-300,
+.bg-indigo-400,
+.bg-cyan-50,
+.bg-cyan-100,
+.bg-cyan-200,
+.bg-sky-50,
+.bg-sky-100,
+.bg-sky-200,
+[class~="bg-blue-50/30"],
+[class~="bg-blue-50/50"],
+[class~="bg-blue-500/10"],
+[class~="bg-blue-500/12"],
+[class~="bg-blue-500/20"],
+[class~="bg-indigo-50/30"],
+[class~="bg-indigo-50/50"],
+[class~="bg-indigo-500/10"],
+[class~="bg-indigo-500/12"],
+[class~="bg-indigo-500/20"],
+[class~="bg-cyan-50/30"],
+[class~="bg-cyan-50/50"],
+[class~="bg-cyan-500/10"],
+[class~="bg-cyan-500/20"],
+[class~="bg-sky-50/30"],
+[class~="bg-sky-50/50"],
+[class~="bg-sky-500/10"],
+[class~="bg-sky-500/20"] {
+  background-color: var(--teal-compat-soft) !important;
+}
+
+.bg-blue-500,
+.bg-blue-600,
+.bg-blue-700,
+.bg-blue-800,
+.bg-blue-900,
+.bg-indigo-500,
+.bg-indigo-600,
+.bg-indigo-700,
+.bg-indigo-800,
+.bg-indigo-900,
+.bg-cyan-500,
+.bg-cyan-600,
+.bg-cyan-700,
+.bg-sky-500,
+.bg-sky-600,
+.bg-sky-700 {
+  background-color: var(--teal-compat-solid) !important;
+}
+
+[class~="hover:bg-blue-50"]:hover,
+[class~="hover:bg-blue-100"]:hover,
+[class~="hover:bg-blue-500/10"]:hover,
+[class~="hover:bg-blue-500/20"]:hover,
+[class~="hover:bg-indigo-50"]:hover,
+[class~="hover:bg-indigo-100"]:hover,
+[class~="hover:bg-indigo-500/10"]:hover,
+[class~="hover:bg-indigo-500/20"]:hover,
+[class~="hover:bg-cyan-50"]:hover,
+[class~="hover:bg-cyan-100"]:hover,
+[class~="hover:bg-cyan-500/10"]:hover,
+[class~="hover:bg-cyan-500/20"]:hover,
+[class~="hover:bg-sky-50"]:hover,
+[class~="hover:bg-sky-100"]:hover,
+[class~="hover:bg-sky-500/10"]:hover,
+[class~="hover:bg-sky-500/20"]:hover {
+  background-color: var(--teal-compat-soft) !important;
+}
+
+.theme-dark input,
+.theme-dark textarea,
+.theme-dark select {
+  color: var(--text-primary);
 }
 
 /* Utilities */
@@ -172,7 +495,7 @@ body {
 .btn-primary-cosmos {
   background-color: var(--cosmos-primary);
   color: white;
-  @apply px-4 py-2 rounded-lg font-medium transition-colors hover:bg-indigo-600 shadow-lg shadow-indigo-900/50;
+  @apply px-4 py-2 rounded-lg font-medium transition-colors hover:bg-emerald-600 shadow-lg shadow-emerald-900/40;
 }
 
 .input-fresh {
@@ -180,7 +503,7 @@ body {
 }
 
 .input-cosmos {
-  @apply w-full px-4 py-2 rounded-lg border border-slate-700 bg-slate-800/50 text-white focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all;
+  @apply w-full px-4 py-2 rounded-lg border border-slate-700 bg-slate-800/50 text-white focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none transition-all;
 }
 
 .text-gradient-fresh {
@@ -188,7 +511,7 @@ body {
 }
 
 .text-gradient-cosmos {
-  @apply bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-indigo-400;
+  @apply bg-clip-text text-transparent bg-gradient-to-r from-emerald-400 to-teal-400;
 }
 
 .animate-fade-in {
@@ -364,6 +687,23 @@ body {
   }
 }
 
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+
+  /* Hide number input spinners */
+  .no-spinner::-webkit-inner-spin-button,
+  .no-spinner::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+
+  .no-spinner {
+    -moz-appearance: textfield;
+  }
+}
+
 /* Desktop-only utilities */
 @media (min-width: 1024px) {
   .desktop-only {
@@ -389,4 +729,56 @@ body {
     width: calc(100% - 2rem);
     max-height: 95vh;
   }
+}
+
+/* System States */
+.empty-state,
+.error-state,
+.network-state {
+  text-align: center;
+  padding: 40px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.9;
+  animation: fadeIn 0.3s ease-in-out;
+}
+
+.empty-state .empty-image,
+.error-state .error-image,
+.network-state .network-image {
+  width: 120px;
+  margin-bottom: 20px;
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.05));
+}
+
+.empty-state h3,
+.error-state h3,
+.network-state h3 {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: 8px;
+}
+
+.empty-state p,
+.error-state p,
+.network-state p {
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+  max-width: 300px;
+  margin-bottom: 24px;
+}
+
+.network-state {
+  background: rgba(239, 68, 68, 0.05);
+  border-radius: 16px;
+  border: 1px dashed rgba(239, 68, 68, 0.2);
+}
+
+.error-state {
+  background: rgba(245, 158, 11, 0.05);
+  border-radius: 16px;
+  border: 1px dashed rgba(245, 158, 11, 0.2);
 }

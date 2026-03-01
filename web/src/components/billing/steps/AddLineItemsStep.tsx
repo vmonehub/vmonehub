@@ -1,32 +1,91 @@
 'use client';
-import React, { useState, useEffect } from 'react';
-import { CartItem, Product } from '../types';
+import React, { useState, useEffect, useRef } from 'react';
+import { CartItem, Product, Customer, DiscountType, DiscountSource } from '../types';
 import { Button } from '@/components/ui/Button';
+import { useShop } from '@/context/ShopContext';
+import {
+    buildGstRateOptions,
+    normalizeGstRate,
+    normalizeGstRates,
+    resolveDefaultGstRate
+} from '@/utils/gstRates';
+import {
+    Search,
+    Plus,
+    Trash2,
+    MoreHorizontal,
+    ArrowRight,
+    ArrowLeft,
+    Box,
+    FileText
+} from 'lucide-react';
+
+type CustomChargeConfig = {
+    id: string;
+    name: string;
+    amount: string;
+    gstRate: number;
+    enabled: boolean;
+};
 
 interface AddLineItemsStepProps {
+    customer: Customer;
     cart: CartItem[];
+    billDiscountType: DiscountType;
+    billDiscountValue: number;
+    billDiscountSource: DiscountSource;
+    onBillDiscountTypeChange: (value: DiscountType) => void;
+    onBillDiscountValueChange: (value: number) => void;
     onAddToCart: (product: Product, gstRate: number) => Promise<void>;
     onUpdateQty: (id: string, qty: number) => void;
     onUpdatePrice: (id: string, price: number) => void;
+    onUpdateItem?: (id: string, updates: Partial<CartItem>) => void;
     onRemoveItem: (id: string) => void;
+    onClearCart?: () => void;
     onNext: () => void;
     onBack: () => void;
 }
 
 export function AddLineItemsStep({
+    customer,
     cart,
+    billDiscountType,
+    billDiscountValue,
+    billDiscountSource,
+    onBillDiscountTypeChange,
+    onBillDiscountValueChange,
     onAddToCart,
     onUpdateQty,
     onUpdatePrice,
+    onUpdateItem,
     onRemoveItem,
+    onClearCart,
     onNext,
     onBack
 }: AddLineItemsStepProps) {
+    const { shopDetails } = useShop();
+    const configuredGstRates = normalizeGstRates(shopDetails.gstRates);
+    const defaultGstRate = resolveDefaultGstRate(
+        configuredGstRates,
+        shopDetails.defaultGstRate
+    );
     const [products, setProducts] = useState<Product[]>([]);
     const [searchQuery, setSearchQuery] = useState('');
-    const [isSearching, setIsSearching] = useState(false);
+    const [showResults, setShowResults] = useState(false);
+    const [filteredProducts, setFilteredProducts] = useState<Product[]>([]);
+    const [roundOff, setRoundOff] = useState(true);
+    const [selectedIndex, setSelectedIndex] = useState(-1);
+    const [showNoteEditor, setShowNoteEditor] = useState(false);
+    const [showQuickCustomCharges, setShowQuickCustomCharges] = useState(false);
+    const [noteText, setNoteText] = useState('');
+    const [attachedFiles, setAttachedFiles] = useState<File[]>([]);
+    const [qtyDrafts, setQtyDrafts] = useState<Record<string, string>>({});
 
-    const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+    const searchContainerRef = useRef<HTMLDivElement>(null);
+    const searchInputRef = useRef<HTMLInputElement>(null);
+    const fileInputRef = useRef<HTMLInputElement>(null);
+
+    const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
     const getToken = () => localStorage.getItem('token');
 
     // Fetch products
@@ -39,18 +98,100 @@ export function AddLineItemsStep({
                 });
                 if (res.ok) {
                     const data = await res.json();
-                    setProducts(data);
+                    const mapped = Array.isArray(data)
+                        ? data.map((item: any) => ({
+                            id: item.id,
+                            name: item.name,
+                            sku: item.sku || '',
+                            hsn: item.hsnCode || item.hsn || '',
+                            unit: item.unit || 'PCS',
+                            price: Number(item.price || 0),
+                            stock: Number(item.stock || 0),
+                            taxRate: Number(item.taxRate ?? item.gstRate ?? defaultGstRate),
+                            defaultDiscountType: (['PERCENT', 'AMOUNT'].includes(String(item.defaultDiscountType || '').toUpperCase())
+                                ? String(item.defaultDiscountType).toUpperCase()
+                                : 'NONE') as DiscountType,
+                            defaultDiscountValue: Number(item.defaultDiscountValue || 0),
+                        }))
+                        : [];
+                    setProducts(mapped);
                 }
             } catch (e) {
                 console.error('Failed to fetch products:', e);
             }
         };
         fetchProducts();
-    }, [API_URL]);
+    }, [API_URL, defaultGstRate]);
+
+    // Filter products & Reset selection
+    useEffect(() => {
+        if (!searchQuery.trim()) {
+            setFilteredProducts([]);
+            setShowResults(false);
+            setSelectedIndex(-1);
+            return;
+        }
+
+        const lowerQuery = searchQuery.toLowerCase();
+        const filtered = products.filter(p =>
+            (p.name && p.name.toLowerCase().includes(lowerQuery)) ||
+            (p.sku && p.sku.toLowerCase().includes(lowerQuery)) ||
+            (p.hsn && String(p.hsn).trim().toLowerCase().includes(lowerQuery))
+        );
+        setFilteredProducts(filtered);
+        setShowResults(true);
+        setSelectedIndex(-1);
+    }, [searchQuery, products]);
+
+    useEffect(() => {
+        setQtyDrafts((prev) => {
+            const existingIds = new Set(cart.map((line) => String(line.id)));
+            const next = Object.fromEntries(
+                Object.entries(prev).filter(([id]) => existingIds.has(id)),
+            );
+            return Object.keys(next).length === Object.keys(prev).length ? prev : next;
+        });
+    }, [cart]);
+
+    useEffect(() => {
+        if (shopDetails.allowDecimalQty) return;
+
+        let changed = false;
+        cart.forEach((line) => {
+            const qty = Number(line.qty || 0);
+            if (!Number.isFinite(qty)) return;
+            const wholeQty = Math.max(0, Math.trunc(qty));
+            if (Math.abs(qty - wholeQty) <= 0.00001) return;
+            changed = true;
+            if (onUpdateItem) {
+                onUpdateItem(String(line.id), { qty: wholeQty });
+            } else {
+                onUpdateQty(String(line.id), wholeQty);
+            }
+        });
+
+        if (changed) {
+            setQtyDrafts({});
+        }
+    }, [cart, onUpdateItem, onUpdateQty, shopDetails.allowDecimalQty]);
+
+    // Close search dropdown when clicking outside
+    useEffect(() => {
+        const handleClickOutside = (event: MouseEvent) => {
+            if (searchContainerRef.current && !searchContainerRef.current.contains(event.target as Node)) {
+                setShowResults(false);
+            }
+        };
+
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => {
+            document.removeEventListener('mousedown', handleClickOutside);
+        };
+    }, []);
 
     // Fetch GST rate from HSN Master
     const fetchGstRate = async (hsnCode: string): Promise<number> => {
-        if (!hsnCode) return 0;
+        if (!hsnCode) return defaultGstRate;
         try {
             const token = getToken();
             const res = await fetch(`${API_URL}/master/hsn/${hsnCode}`, {
@@ -58,273 +199,1176 @@ export function AddLineItemsStep({
             });
             if (res.ok) {
                 const data = await res.json();
-                return data.gstRate || 0;
+                const normalized = normalizeGstRate(data.gstRate);
+                return normalized ?? defaultGstRate;
             }
         } catch (e) {
             console.error('Failed to fetch GST rate:', e);
         }
-        return 18; // Default to 18% if not found
+        return defaultGstRate;
     };
 
-    // Add a new empty row to cart
-    const handleAddNewRow = () => {
-        const newItem: CartItem = {
-            id: `temp-${Date.now()}`,
-            name: '',
-            price: 0,
-            qty: 1,
-            gstRate: 18,
-            hsn: '',
-            unit: 'Pcs',
-            sku: '',
-            stock: 0
-        };
-        // We need to manually add this to cart - calling parent's addToCart would require a Product
-        // For now, we'll just show the UI and let users fill it in
-    };
-
-    // Search for product and add to cart
-    const handleProductSearch = async (productName: string, rowIndex: number) => {
-        setIsSearching(true);
-        const foundProduct = products.find(p =>
-            p.name.toLowerCase().includes(productName.toLowerCase())
-        );
-
-        if (foundProduct) {
-            const gstRate = await fetchGstRate(foundProduct.hsn);
-            await onAddToCart(foundProduct, gstRate);
+    const handleSelectProduct = async (product: Product) => {
+        const isInventoryItem = !String(product.id || '').toLowerCase().startsWith('custom-');
+        const availableStock = Number(product.stock || 0);
+        if (!shopDetails.allowNegativeStock && isInventoryItem && Number.isFinite(availableStock)) {
+            const existingQty = Number(
+                cart.find((line) => String(line.id) === String(product.id))?.qty || 0,
+            );
+            const nextQty = existingQty + 1;
+            if (nextQty > Math.max(0, availableStock)) {
+                alert(
+                    `Cannot add more for ${product.name}. Available stock is ${availableStock}.`,
+                );
+                return;
+            }
         }
-        setIsSearching(false);
+
+        setSearchQuery('');
+        setShowResults(false);
+        const productTaxRate = normalizeGstRate((product as any).taxRate);
+        const hsnRate = productTaxRate === null
+            ? await fetchGstRate(product.hsn)
+            : productTaxRate;
+        const gstRate = productTaxRate ?? hsnRate ?? defaultGstRate;
+        await onAddToCart(product, gstRate);
+        searchInputRef.current?.focus();
+    };
+
+    const handleKeyDown = (e: React.KeyboardEvent) => {
+        if (!showResults || filteredProducts.length === 0) return;
+
+        if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            setSelectedIndex(prev => (prev < filteredProducts.length - 1 ? prev + 1 : prev));
+        } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            setSelectedIndex(prev => (prev > 0 ? prev - 1 : -1));
+        } else if (e.key === 'Enter') {
+            e.preventDefault();
+            if (selectedIndex >= 0 && filteredProducts[selectedIndex]) {
+                handleSelectProduct(filteredProducts[selectedIndex]);
+            }
+        } else if (e.key === 'Escape') {
+            setShowResults(false);
+        }
+    };
+
+    const handleAddCustomItem = async () => {
+        const customProduct: Product = {
+            id: `custom-${Date.now()}`,
+            name: '',
+            sku: '',
+            hsn: '',
+            price: 0,
+            stock: 0,
+            unit: '',
+            initialQty: 0,
+        };
+        await onAddToCart(customProduct, defaultGstRate);
+    };
+
+    const normalizeDiscountType = (value: unknown): DiscountType => {
+        const normalized = String(value || '').trim().toUpperCase();
+        if (normalized === 'PERCENT' || normalized === 'AMOUNT') return normalized;
+        return 'NONE';
+    };
+
+    const normalizeDiscountValue = (value: unknown, type: DiscountType): number => {
+        const parsed = Number(value);
+        if (!Number.isFinite(parsed) || parsed <= 0) return 0;
+        if (type === 'PERCENT') return Math.min(100, parsed);
+        if (type === 'AMOUNT') return parsed;
+        return 0;
+    };
+
+    const resolveDiscountAmount = (
+        baseAmount: number,
+        discountType: DiscountType,
+        discountValue: number,
+    ) => {
+        if (!Number.isFinite(baseAmount) || baseAmount <= 0) return 0;
+        if (!Number.isFinite(discountValue) || discountValue <= 0) return 0;
+        if (discountType === 'PERCENT') {
+            return Math.min(baseAmount, (baseAmount * Math.min(100, discountValue)) / 100);
+        }
+        if (discountType === 'AMOUNT') {
+            return Math.min(baseAmount, discountValue);
+        }
+        return 0;
+    };
+
+    const getItemDiscountAmount = (item: CartItem) => {
+        const lineTotal = (Number(item.price) || 0) * (Number(item.qty) || 0);
+        const discountType = normalizeDiscountType(item.itemDiscountType);
+        const discountValue = normalizeDiscountValue(item.itemDiscountValue, discountType);
+        return resolveDiscountAmount(lineTotal, discountType, discountValue);
+    };
+
+    const getLineTotalAfterItemDiscount = (item: CartItem) => {
+        const lineTotal = (Number(item.price) || 0) * (Number(item.qty) || 0);
+        const discountAmount = getItemDiscountAmount(item);
+        return Math.max(0, lineTotal - discountAmount);
+    };
+
+    const getEffectiveUnitPrice = (item: CartItem) => {
+        const qty = Number(item.qty) || 0;
+        if (!Number.isFinite(qty) || qty <= 0) {
+            return Number(item.price) || 0;
+        }
+        return getLineTotalAfterItemDiscount(item) / qty;
     };
 
     // Calculate totals
     const calculateTotals = () => {
-        const subtotal = cart.reduce((sum, item) => sum + (item.price * item.qty), 0);
-        const taxAmount = cart.reduce((sum, item) => {
-            const itemTotal = item.price * item.qty;
-            return sum + (itemTotal * (item.gstRate / 100));
-        }, 0);
-        const grandTotal = subtotal + taxAmount;
-        const totalItems = cart.reduce((sum, item) => sum + item.qty, 0);
+        const gstMode = shopDetails.gstMode || 'exclusive';
+        let subtotal = 0;
+        let originalSubtotal = 0;
+        let taxAmount = 0;
+        let grandTotal = 0;
+        let cgst = 0;
+        let sgst = 0;
+        let igst = 0;
+        let taxableAmount = 0;
+        let itemDiscountAmount = 0;
+        let billDiscountAmount = 0;
 
-        return { subtotal, taxAmount, grandTotal, totalItems };
+        // Determine if inter-state transaction
+        const shopGstin = shopDetails.gstin || '';
+        const isInterState = Boolean(
+            customer?.gstin &&
+            shopGstin &&
+            customer.gstin.substring(0, 2) !== shopGstin.substring(0, 2),
+        );
+        const normalizedBillDiscountType = normalizeDiscountType(billDiscountType);
+        const normalizedBillDiscountValue = normalizeDiscountValue(
+            billDiscountValue,
+            normalizedBillDiscountType,
+        );
+
+        if (gstMode === 'exclusive') {
+            cart.forEach(item => {
+                const lineTotal = (Number(item.price) || 0) * (Number(item.qty) || 0);
+                const lineDiscountAmount = getItemDiscountAmount(item);
+                const lineSubtotal = lineTotal - lineDiscountAmount;
+                const itemTax = (lineSubtotal * (Number(item.gstRate) || 0) / 100);
+                originalSubtotal += lineTotal;
+                itemDiscountAmount += lineDiscountAmount;
+                subtotal += lineSubtotal;
+                taxAmount += itemTax;
+
+                if (isInterState) {
+                    igst += itemTax;
+                } else {
+                    cgst += itemTax / 2;
+                    sgst += itemTax / 2;
+                }
+            });
+        } else {
+            cart.forEach(item => {
+                const lineTotal = (Number(item.price) || 0) * (Number(item.qty) || 0);
+                const lineDiscountAmount = getItemDiscountAmount(item);
+                const discountedLineTotal = lineTotal - lineDiscountAmount;
+                const itemTax = (discountedLineTotal * (Number(item.gstRate) || 0)) / (100 + (Number(item.gstRate) || 0));
+                const lineSubtotal = discountedLineTotal - itemTax;
+                originalSubtotal += lineTotal;
+                itemDiscountAmount += lineDiscountAmount;
+                subtotal += lineSubtotal;
+                taxAmount += itemTax;
+
+                if (isInterState) {
+                    igst += itemTax;
+                } else {
+                    cgst += itemTax / 2;
+                    sgst += itemTax / 2;
+                }
+            });
+        }
+
+        billDiscountAmount = resolveDiscountAmount(
+            subtotal,
+            normalizedBillDiscountType,
+            normalizedBillDiscountValue,
+        );
+        const billDiscountFactor = subtotal > 0 ? (subtotal - billDiscountAmount) / subtotal : 1;
+
+        taxableAmount = subtotal - billDiscountAmount;
+        taxAmount *= billDiscountFactor;
+        cgst *= billDiscountFactor;
+        sgst *= billDiscountFactor;
+        igst *= billDiscountFactor;
+        grandTotal = taxableAmount + taxAmount;
+
+        if (roundOff) {
+            grandTotal = Math.round(grandTotal);
+        }
+
+        const totalDiscountAmount = itemDiscountAmount + billDiscountAmount;
+        const effectiveDiscountPercent = originalSubtotal > 0
+            ? (totalDiscountAmount / originalSubtotal) * 100
+            : 0;
+
+        const round = (val: number) => Math.round((val + Number.EPSILON) * 100) / 100;
+        return {
+            subtotal: round(subtotal),
+            taxableAmount: round(taxableAmount),
+            itemDiscountAmount: round(itemDiscountAmount),
+            billDiscountType: normalizedBillDiscountType,
+            billDiscountValue: round(normalizedBillDiscountValue),
+            billDiscountAmount: round(billDiscountAmount),
+            discountAmount: round(totalDiscountAmount),
+            discountPercent: round(effectiveDiscountPercent),
+            taxAmount: round(taxAmount),
+            grandTotal: round(grandTotal),
+            cgst: round(cgst),
+            sgst: round(sgst),
+            igst: round(igst),
+            isInterState,
+        };
     };
 
     const totals = calculateTotals();
+    const inventoryDefaultDiscountLines = cart.filter(
+        (item) =>
+            item.itemDiscountSource === 'inventory' &&
+            normalizeDiscountType(item.itemDiscountType) !== 'NONE' &&
+            normalizeDiscountValue(item.itemDiscountValue, normalizeDiscountType(item.itemDiscountType)) > 0,
+    ).length;
+    const configuredCustomCharges = (shopDetails.customCharges || []).filter(charge =>
+        charge.enabled && charge.name && charge.name.trim().length > 0
+    );
+    const parseChargeAmount = (value: unknown) => {
+        if (typeof value === 'number' && Number.isFinite(value)) {
+            return Math.max(0, value);
+        }
+        const normalized = String(value ?? '')
+            .replace(/,/g, '')
+            .replace(/[^\d.-]/g, '');
+        const parsed = Number(normalized);
+        return Number.isFinite(parsed) ? Math.max(0, parsed) : 0;
+    };
+    const selectedCustomChargeItems = cart.filter(item => String(item.sku || '').startsWith('CUSTOM_CHARGE:'));
+    const selectedCustomChargeCount = selectedCustomChargeItems.length;
+
+    const isCustomChargeSelected = (chargeId: string) =>
+        cart.some(item => item.sku === `CUSTOM_CHARGE:${chargeId}`);
+
+    const handleToggleCustomCharge = async (charge: CustomChargeConfig) => {
+        const skuCode = `CUSTOM_CHARGE:${charge.id}`;
+        const existing = cart.find(item => item.sku === skuCode);
+
+        if (existing) {
+            onRemoveItem(String(existing.id));
+            return;
+        }
+
+        if (selectedCustomChargeCount >= 3) return;
+
+        const amount = parseChargeAmount(charge.amount);
+        const gstRate = Number.isFinite(Number(charge.gstRate))
+            ? Number(charge.gstRate)
+            : defaultGstRate;
+        const product: Product = {
+            id: `custom-charge-${charge.id}`,
+            name: charge.name,
+            sku: skuCode,
+            hsn: '99',
+            price: Number.isFinite(amount) ? amount : 0,
+            stock: 9999,
+            unit: 'NA',
+        };
+        await onAddToCart(product, gstRate);
+    };
+
+    const getCustomChargeButtonClass = (selected: boolean, reachedLimit: boolean, compact = false) => {
+        const base = compact
+            ? 'px-3 py-2.5 text-xs'
+            : 'px-2 py-2 text-[11px]';
+        if (selected) {
+            return `${base} rounded-lg font-bold border transition-all flex items-center justify-between gap-2 border-[var(--primary)] bg-[var(--primary)] text-white shadow-sm`;
+        }
+        if (reachedLimit) {
+            return `${base} rounded-lg font-bold border transition-all flex items-center justify-between gap-2 border-[var(--card-border)] text-[var(--text-muted)] bg-[var(--bg-secondary)] cursor-not-allowed opacity-70`;
+        }
+        return `${base} rounded-lg font-bold border transition-all flex items-center justify-between gap-2 border-[var(--card-border)] text-[var(--text-secondary)] bg-[var(--card-bg)] hover:border-[var(--primary)] hover:bg-[var(--bg-secondary)]`;
+    };
+
+    const getItemGstRateOptions = (currentRate: number) =>
+        buildGstRateOptions(configuredGstRates, currentRate);
+    const quantityDecimals = shopDetails.allowDecimalQty ? 2 : 0;
+    const floorToAllowedPrecision = (value: number) => {
+        if (!Number.isFinite(value)) return 0;
+        const safeValue = Math.max(0, value);
+        const precision = Math.max(0, quantityDecimals);
+        const factor = 10 ** precision;
+        const floored = Math.floor((safeValue + Number.EPSILON) * factor) / factor;
+        return Number(floored.toFixed(precision));
+    };
+
+    const sanitizeQtyDraft = (rawValue: string) => {
+        const cleaned = String(rawValue ?? '').replace(/[^\d.]/g, '');
+        if (!cleaned) return '';
+
+        const [integerRaw, ...fractionParts] = cleaned.split('.');
+        const integerPart = (integerRaw || '0').replace(/^0+(?=\d)/, '') || '0';
+
+        if (quantityDecimals <= 0) return integerPart;
+
+        const hasDot = cleaned.includes('.');
+        const fractionRaw = fractionParts.join('');
+        const fractionPart = fractionRaw.slice(0, quantityDecimals);
+
+        if (!hasDot) return integerPart;
+        return `${integerPart}.${fractionPart}`;
+    };
+
+    const validateQtyAgainstStock = (
+        id: string | number,
+        nextQty: number,
+    ): { blocked: boolean; correctedQty: number } => {
+        const targetLine = cart.find((line) => String(line.id) === String(id));
+        const isInventoryLine =
+            targetLine && !String(targetLine.id || '').toLowerCase().startsWith('custom-');
+        const availableStock = Number(targetLine?.stock || 0);
+
+        if (
+            !shopDetails.allowNegativeStock &&
+            isInventoryLine &&
+            Number.isFinite(availableStock) &&
+            nextQty > Math.max(0, availableStock)
+        ) {
+            alert(
+                `Cannot set quantity more than available stock (${availableStock}) for ${targetLine?.name || 'this item'}.`,
+            );
+            return {
+                blocked: true,
+                correctedQty: floorToAllowedPrecision(availableStock),
+            };
+        }
+
+        return { blocked: false, correctedQty: nextQty };
+    };
+
+    // Helper to safely update field if handler exists
+    const safeUpdate = (id: string | number, field: string, value: any) => {
+        if (onUpdateItem) {
+            onUpdateItem(String(id), { [field]: value });
+        } else if (field === 'price') {
+            onUpdatePrice(String(id), value);
+        } else if (field === 'qty') {
+            onUpdateQty(String(id), value);
+        } else if (field === 'unit') {
+            // If onUpdateItem is not provided, and there's no specific onUpdateUnit,
+            // we can still use onUpdateItem if it's available for other fields.
+            // However, if onUpdateItem is not provided, this branch will only be reached
+            // if we explicitly add an onUpdateUnit prop, which is not currently in AddLineItemsStepProps.
+            // For now, if onUpdateItem is not present, 'unit' updates will not be handled by specific props.
+            // The primary way to update 'unit' is via onUpdateItem.
+            // This 'else if' is added to acknowledge the 'unit' field as per instruction,
+            // but without a specific 'onUpdateUnit' prop, it relies on onUpdateItem.
+            // If onUpdateItem is not present, this will effectively do nothing,
+            // which is consistent with how other non-price/qty fields would behave without onUpdateItem.
+        }
+    };
+
+    const sanitizeNumericInput = (
+        rawValue: string,
+        options?: { max?: number; decimals?: number },
+    ) => {
+        const decimals = Number.isFinite(options?.decimals)
+            ? Math.max(0, Number(options?.decimals))
+            : 2;
+        const cleaned = String(rawValue ?? '').replace(/[^\d.]/g, '');
+        if (!cleaned) return 0;
+
+        const [integerRaw, ...fractionParts] = cleaned.split('.');
+        const integerPart =
+            (integerRaw || '0').replace(/^0+(?=\d)/, '') || '0';
+        const fractionRaw = fractionParts.join('');
+        const fractionPart =
+            decimals > 0 ? fractionRaw.slice(0, decimals) : '';
+        const normalized = fractionParts.length > 0
+            ? `${integerPart}.${fractionPart}`
+            : integerPart;
+
+        let parsed = Number(normalized);
+        if (!Number.isFinite(parsed) || parsed < 0) parsed = 0;
+        if (Number.isFinite(options?.max)) {
+            parsed = Math.min(parsed, Number(options?.max));
+        }
+        return parsed;
+    };
+
+    const handleFocusReplace = (
+        event: React.FocusEvent<HTMLInputElement>,
+    ) => {
+        // One-click replace behavior: selecting existing value lets the next keypress overwrite it.
+        const input = event.currentTarget;
+        requestAnimationFrame(() => {
+            if (input && typeof input.select === 'function') {
+                input.select();
+            }
+        });
+    };
+
+    const handleAttachFiles = () => {
+        fileInputRef.current?.click();
+    };
+
+    const handleFilesChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const files = Array.from(e.target.files || []);
+        if (files.length === 0) return;
+        setAttachedFiles(prev => [...prev, ...files]);
+        e.currentTarget.value = '';
+    };
+
+    const removeAttachedFile = (index: number) => {
+        setAttachedFiles(prev => prev.filter((_, i) => i !== index));
+    };
+
+    const handlePriceChange = (item: CartItem, value: string) => {
+        const enteredNetUnitPrice = sanitizeNumericInput(value, { decimals: 2 });
+        const qty = Number(item.qty) || 0;
+        const discountType = normalizeDiscountType(item.itemDiscountType);
+        const discountValue = normalizeDiscountValue(item.itemDiscountValue, discountType);
+
+        let baseUnitPrice = enteredNetUnitPrice;
+        if (qty > 0 && discountType !== 'NONE' && discountValue > 0) {
+            if (discountType === 'PERCENT') {
+                const factor = 1 - Math.min(100, discountValue) / 100;
+                if (factor > 0) {
+                    baseUnitPrice = enteredNetUnitPrice / factor;
+                }
+            } else {
+                baseUnitPrice = enteredNetUnitPrice + discountValue / qty;
+            }
+        }
+
+        const roundedBasePrice =
+            Math.round((Math.max(0, baseUnitPrice) + Number.EPSILON) * 100) / 100;
+        safeUpdate(item.id, 'price', roundedBasePrice);
+    };
+
+    const handleItemDiscountChange = (item: CartItem, rawValue: string) => {
+        const discountType = normalizeDiscountType(item.itemDiscountType);
+        if (discountType === 'NONE') {
+            safeUpdate(item.id, 'itemDiscountValue', 0);
+            return;
+        }
+        const lineTotal = (Number(item.price) || 0) * (Number(item.qty) || 0);
+        const maxAllowed = discountType === 'PERCENT' ? 100 : lineTotal;
+        safeUpdate(
+            item.id,
+            'itemDiscountValue',
+            sanitizeNumericInput(rawValue, { decimals: 2, max: maxAllowed }),
+        );
+    };
+
+    const handleBillDiscountChange = (rawValue: string) => {
+        const normalizedType = normalizeDiscountType(billDiscountType);
+        if (normalizedType === 'NONE') {
+            onBillDiscountValueChange(0);
+            return;
+        }
+        const maxAllowed = normalizedType === 'PERCENT' ? 100 : totals.subtotal;
+        onBillDiscountValueChange(
+            sanitizeNumericInput(rawValue, { decimals: 2, max: maxAllowed }),
+        );
+    };
+
+    const handleQtyChange = (id: string | number, rawValue: string) => {
+        const key = String(id);
+        const draft = sanitizeQtyDraft(rawValue);
+        setQtyDrafts((prev) => ({
+            ...prev,
+            [key]: draft,
+        }));
+
+        if (!draft) {
+            safeUpdate(id, 'qty', 0);
+            return;
+        }
+
+        if (draft.endsWith('.')) {
+            return;
+        }
+
+        const nextQty = sanitizeNumericInput(draft, { decimals: quantityDecimals });
+        const stockCheck = validateQtyAgainstStock(id, nextQty);
+        if (stockCheck.blocked) {
+            setQtyDrafts((prev) => ({
+                ...prev,
+                [key]: String(stockCheck.correctedQty),
+            }));
+            safeUpdate(id, 'qty', stockCheck.correctedQty);
+            return;
+        }
+
+        safeUpdate(id, 'qty', nextQty);
+    };
+
+    const handleQtyBlur = (id: string | number) => {
+        const key = String(id);
+        const draft = qtyDrafts[key];
+        if (draft === undefined) return;
+
+        const finalized = draft.endsWith('.') ? draft.slice(0, -1) : draft;
+        const nextQty = finalized
+            ? sanitizeNumericInput(finalized, { decimals: quantityDecimals })
+            : 0;
+        const stockCheck = validateQtyAgainstStock(id, nextQty);
+        const resolvedQty = stockCheck.blocked ? stockCheck.correctedQty : nextQty;
+
+        safeUpdate(id, 'qty', resolvedQty);
+        setQtyDrafts((prev) => {
+            const next = { ...prev };
+            delete next[key];
+            return next;
+        });
+    };
+
+    const handleQtyKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+        if (shopDetails.allowDecimalQty) return;
+        if (event.key === '.' || event.key === ',') {
+            event.preventDefault();
+        }
+    };
+
+    const handleNextStep = () => {
+        if (!shopDetails.allowDecimalQty) {
+            const decimalLine = cart.find((line) => {
+                const qty = Number(line.qty || 0);
+                if (!Number.isFinite(qty)) return false;
+                return Math.abs(qty - Math.trunc(qty)) > 0.00001;
+            });
+            if (decimalLine) {
+                alert(
+                    `Decimal quantity is disabled. Use whole number for ${decimalLine.name}.`,
+                );
+                return;
+            }
+        }
+
+        if (!shopDetails.allowNegativeStock) {
+            const violatingLine = cart.find((line) => {
+                const isInventoryLine = !String(line.id || '').toLowerCase().startsWith('custom-');
+                if (!isInventoryLine) return false;
+                const availableStock = Number(line.stock || 0);
+                const qty = Number(line.qty || 0);
+                if (!Number.isFinite(availableStock) || !Number.isFinite(qty)) return false;
+                return qty > Math.max(0, availableStock);
+            });
+            if (violatingLine) {
+                alert(
+                    `Stock not sufficient for ${violatingLine.name}. Reduce quantity before continuing.`,
+                );
+                return;
+            }
+        }
+        onNext();
+    };
 
     return (
-        <div className="max-w-7xl mx-auto p-6">
-            {/* Header */}
-            <div className="mb-6">
-                <div className="flex items-center gap-2 text-sm text-gray-500 mb-2">
-                    <span>Step 2 of 4</span>
-                </div>
-                <div className="flex justify-between items-center">
-                    <div>
-                        <h2 className="text-2xl font-bold text-gray-800">Add Line Items</h2>
-                        <p className="text-sm text-gray-600 mt-1">Enter product details, HSN codes, and tax information for your items.</p>
-                    </div>
-                    <div className="flex items-center gap-3">
-                        <button
-                            onClick={onBack}
-                            className="text-sm text-gray-600 hover:text-gray-800 flex items-center gap-1"
-                        >
-                            ← Back to Step 1
-                        </button>
-                        <div className="text-sm font-bold text-blue-600">50% Completed</div>
-                    </div>
-                </div>
-            </div>
+        <div className="flex flex-col h-full bg-[var(--bg-primary)] text-[var(--text-primary)]">
+            <div className="flex-1 flex flex-col overflow-hidden min-h-0">
+                <div className="flex-1 min-h-0 p-6 max-w-full mx-auto grid grid-cols-12 gap-6 w-full">
 
-            {/* Progress Bar */}
-            <div className="mb-6">
-                <div className="h-2 bg-gray-200 rounded-full overflow-hidden">
-                    <div className="h-full bg-blue-600 transition-all" style={{ width: '50%' }}></div>
-                </div>
-            </div>
+                    {/* LEFT COLUMN: Search & Items Table */}
+                    <div className="col-span-12 lg:col-span-8 flex flex-col gap-4 h-full overflow-hidden">
 
-            {/* Table */}
-            <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden mb-6">
-                <div className="overflow-x-auto">
-                    <table className="w-full">
-                        <thead className="bg-gray-50 border-b border-gray-200">
-                            <tr>
-                                <th className="text-left py-3 px-4 text-xs font-bold text-gray-700 uppercase">Product / Service</th>
-                                <th className="text-left py-3 px-4 text-xs font-bold text-gray-700 uppercase">HSN/SAC</th>
-                                <th className="text-center py-3 px-4 text-xs font-bold text-gray-700 uppercase">QTY</th>
-                                <th className="text-left py-3 px-4 text-xs font-bold text-gray-700 uppercase">Unit</th>
-                                <th className="text-right py-3 px-4 text-xs font-bold text-gray-700 uppercase">Rate</th>
-                                <th className="text-left py-3 px-4 text-xs font-bold text-gray-700 uppercase">Tax (GST)</th>
-                                <th className="text-right py-3 px-4 text-xs font-bold text-gray-700 uppercase">Amount</th>
-                                <th className="py-3 px-4"></th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {cart.map((item, index) => (
-                                <tr key={item.id} className="border-b border-gray-100 hover:bg-gray-50">
-                                    <td className="py-3 px-4">
-                                        <input
-                                            type="text"
-                                            value={item.name}
-                                            readOnly
-                                            placeholder="Type product name..."
-                                            className="w-full px-2 py-1 text-sm border-0 bg-transparent focus:ring-0 outline-none font-medium"
-                                        />
-                                    </td>
-                                    <td className="py-3 px-4">
-                                        <input
-                                            type="text"
-                                            value={item.hsn || ''}
-                                            readOnly
-                                            placeholder="HSN/SAC"
-                                            className="w-24 px-2 py-1 text-sm border-0 bg-transparent focus:ring-0 outline-none text-gray-600"
-                                        />
-                                    </td>
-                                    <td className="py-3 px-4">
-                                        <input
-                                            type="number"
-                                            value={item.qty}
-                                            onChange={(e) => onUpdateQty(String(item.id), parseInt(e.target.value) || 1)}
-                                            min="1"
-                                            className="w-16 px-2 py-1 text-sm border border-gray-300 rounded focus:border-blue-500 outline-none text-center"
-                                        />
-                                    </td>
-                                    <td className="py-3 px-4">
-                                        <select
-                                            value={item.unit}
-                                            disabled
-                                            className="px-2 py-1 text-sm border-0 bg-transparent focus:ring-0 outline-none text-gray-600"
-                                        >
-                                            <option>Pcs</option>
-                                            <option>Kg</option>
-                                            <option>Ltr</option>
-                                            <option>Box</option>
-                                        </select>
-                                    </td>
-                                    <td className="py-3 px-4">
-                                        <input
-                                            type="number"
-                                            value={item.price}
-                                            onChange={(e) => onUpdatePrice(String(item.id), parseFloat(e.target.value) || 0)}
-                                            step="0.01"
-                                            min="0"
-                                            className="w-24 px-2 py-1 text-sm border border-gray-300 rounded focus:border-blue-500 outline-none text-right"
-                                        />
-                                    </td>
-                                    <td className="py-3 px-4">
-                                        <select
-                                            value={`${item.gstRate}%`}
-                                            disabled
-                                            className="px-2 py-1 text-sm text-blue-600 font-medium border-0 bg-transparent focus:ring-0 outline-none"
-                                        >
-                                            <option>18%</option>
-                                            <option>12%</option>
-                                            <option>5%</option>
-                                            <option>0%</option>
-                                        </select>
-                                    </td>
-                                    <td className="py-3 px-4 text-right">
-                                        <span className="font-bold text-gray-800">₹{(item.price * item.qty).toFixed(2)}</span>
-                                    </td>
-                                    <td className="py-3 px-4">
+                        {/* Header & Search */}
+                        <div className="space-y-2 relative z-20">
+                            <div className="flex justify-between items-end">
+                                <div>
+                                    <h2 className="text-lg font-bold text-[var(--text-primary)]">Add Items to Invoice</h2>
+                                    <p className="text-[var(--text-secondary)] text-xs">Select products from inventory or create custom line items.</p>
+                                    <p className="text-[10px] text-[var(--text-muted)] mt-1">
+                                        Click any input field and start typing to replace current value.
+                                    </p>
+                                </div>
+                                <div className="flex gap-2">
+                                    {onClearCart && cart.length > 0 && (
                                         <button
-                                            onClick={() => onRemoveItem(String(item.id))}
-                                            className="text-gray-400 hover:text-red-600 transition-colors"
+                                            onClick={onClearCart}
+                                            className="px-3 py-1.5 text-sm font-medium text-[var(--text-secondary)] bg-[var(--card-bg)] border border-[var(--card-border)] rounded-lg shadow-sm hover:bg-[var(--bg-secondary)] flex items-center gap-2"
                                         >
-                                            🗑️
+                                            <Trash2 size={12} /> Clear All
                                         </button>
-                                    </td>
-                                </tr>
-                            ))}
+                                    )}
+                                    <button className="p-1.5 text-[var(--text-muted)] hover:text-[var(--text-secondary)]">
+                                        <MoreHorizontal size={20} />
+                                    </button>
+                                </div>
+                            </div>
 
-                            {/* Empty state or add row button */}
-                            {cart.length === 0 && (
-                                <tr>
-                                    <td colSpan={8} className="py-12 text-center text-gray-500">
-                                        <div className="text-4xl mb-2">📦</div>
-                                        <p className="text-sm">No items added yet. Search and select products from your inventory.</p>
-                                    </td>
-                                </tr>
+                            {/* Search Bar & Dropdown */}
+                            <div className="relative" ref={searchContainerRef}>
+                                <div className="bg-[var(--card-bg)] p-1 rounded-lg shadow-sm border border-[var(--card-border)] flex items-center gap-2 focus-within:border-[var(--primary)] focus-within:shadow-md transition-all">
+                                    <Search className="text-[var(--text-muted)] ml-2" size={14} />
+                                    <input
+                                        ref={searchInputRef}
+                                        type="text"
+                                        className="flex-1 outline-none text-[var(--text-primary)] placeholder:text-[var(--text-muted)] h-7 text-xs bg-transparent"
+                                        placeholder="Search items by name, SKU, or HSN code..."
+                                        value={searchQuery}
+                                        onChange={(e) => setSearchQuery(e.target.value)}
+                                        onClick={() => searchQuery && setShowResults(true)}
+                                        onKeyDown={handleKeyDown}
+                                        autoFocus
+                                    />
+                                    <div className="hidden md:flex items-center gap-2">
+                                        <kbd className="hidden sm:inline-block px-2 py-0.5 bg-[var(--bg-secondary)] border border-[var(--card-border)] rounded text-xs text-[var(--text-secondary)] font-mono">ALT + A</kbd>
+                                        {configuredCustomCharges.length > 0 && (
+                                            <Button
+                                                variant="ghost"
+                                                size="sm"
+                                                onClick={() => {
+                                                    setShowQuickCustomCharges((prev) => !prev);
+                                                    setShowResults(false);
+                                                }}
+                                                className="h-7 text-[10px] px-2 border border-[var(--card-border)] text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)]"
+                                            >
+                                                Charges {selectedCustomChargeCount}/3
+                                            </Button>
+                                        )}
+                                        <Button
+                                            variant="cosmos"
+                                            size="sm"
+                                            onClick={handleAddCustomItem}
+                                            leftIcon={<Plus size={12} />}
+                                            className="h-7 text-[10px] px-2"
+                                        >
+                                            Add New
+                                        </Button>
+                                    </div>
+                                </div>
+
+                                {/* Search Results Dropdown */}
+                                {showResults && (
+                                    <div className="absolute top-full left-0 right-0 mt-2 bg-[var(--card-bg)] rounded-xl shadow-lg border border-[var(--card-border)] max-h-80 overflow-y-auto z-50">
+                                        {filteredProducts.length > 0 ? (
+                                            filteredProducts.map((product, idx) => (
+                                                <div
+                                                    key={product.id}
+                                                    onClick={() => handleSelectProduct(product)}
+                                                    className={`p-3 cursor-pointer border-b border-[var(--card-border)] flex justify-between items-center group ${selectedIndex === idx ? 'bg-[var(--bg-secondary)]' : 'hover:bg-[var(--bg-secondary)]/60'}`}
+                                                >
+                                                    <div>
+                                                        <div className="font-bold text-[var(--text-primary)]">{product.name}</div>
+                                                        <div className="text-xs text-[var(--text-secondary)] flex gap-2">
+                                                            <span>SKU: {product.sku || 'N/A'}</span>
+                                                            <span className="text-[var(--text-muted)]">•</span>
+                                                            <span>HSN: {product.hsn || 'N/A'}</span>
+                                                        </div>
+                                                    </div>
+                                                    <div className="text-right">
+                                                        <div className="font-bold text-[var(--primary)]">₹{Number(product.price).toFixed(2)}</div>
+                                                        <div className="text-xs text-[var(--text-muted)]">Stock: {product.stock}</div>
+                                                    </div>
+                                                </div>
+                                            ))
+                                        ) : (
+                                            <div className="p-4 text-center text-[var(--text-muted)]">
+                                                <Box size={24} className="mx-auto mb-2 opacity-50" />
+                                                <p className="text-sm">No products found matching "{searchQuery}"</p>
+                                                <button
+                                                    onClick={handleAddCustomItem}
+                                                    className="mt-2 text-[var(--primary)] text-sm font-bold hover:underline"
+                                                >
+                                                    + create as custom item
+                                                </button>
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+
+                            {showQuickCustomCharges && configuredCustomCharges.length > 0 && (
+                                <div className="rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] p-3 shadow-sm">
+                                    <div className="mb-2 flex items-center justify-between">
+                                        <p className="text-[10px] uppercase font-bold tracking-wider text-[var(--text-secondary)]">
+                                            Quick Custom Charges
+                                        </p>
+                                        <button
+                                            onClick={() => setShowQuickCustomCharges(false)}
+                                            className="text-[10px] font-bold text-[var(--text-muted)] hover:text-[var(--text-secondary)]"
+                                        >
+                                            Close
+                                        </button>
+                                    </div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2">
+                                        {configuredCustomCharges.map((charge) => {
+                                            const selected = isCustomChargeSelected(charge.id);
+                                            const reachedLimit = !selected && selectedCustomChargeCount >= 3;
+                                            return (
+                                                <button
+                                                    key={`quick-${charge.id}`}
+                                                    onClick={() => handleToggleCustomCharge(charge)}
+                                                    disabled={reachedLimit}
+                                                    className={getCustomChargeButtonClass(selected, reachedLimit, true)}
+                                                    title={reachedLimit ? 'Maximum 3 custom charges per invoice' : charge.name}
+                                                >
+                                                    <span className="truncate text-left">{charge.name}</span>
+                                                    <span>₹{parseChargeAmount(charge.amount).toFixed(2)}</span>
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
                             )}
-                        </tbody>
-                    </table>
-                </div>
+                        </div>
 
-                {/* Add New Row Button */}
-                <div className="p-4 border-t border-gray-200 bg-gray-50">
-                    <button
-                        onClick={handleAddNewRow}
-                        className="text-blue-600 hover:text-blue-700 font-medium text-sm flex items-center gap-2"
-                    >
-                        <span className="w-5 h-5 rounded-full bg-blue-100 flex items-center justify-center text-xs">+</span>
-                        Add New Row
-                    </button>
-                </div>
-            </div>
+                        {/* Items List - Scrollable */}
+                        <div className="bg-[var(--card-bg)] rounded-xl shadow-sm border border-[var(--card-border)] flex-1 flex flex-col overflow-hidden z-0">
+                            {/* Unified title */}
+                            <div className="hidden md:flex items-center justify-between p-4 border-b border-[var(--card-border)] bg-[var(--bg-secondary)] text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider">
+                                <span>Invoice Line Items</span>
+                                <span>{cart.length > 0 ? `${cart.length} item(s) added` : '0 items'}</span>
+                            </div>
 
-            {/* Quick Product Search (to add products to table) */}
-            <div className="bg-blue-50 rounded-lg border border-blue-200 p-4 mb-6">
-                <div className="flex items-center gap-3">
-                    <div className="flex-1">
-                        <input
-                            type="text"
-                            placeholder="🔍 Quick search: Type product name, SKU, or HSN to add item..."
-                            value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
-                            onKeyPress={async (e) => {
-                                if (e.key === 'Enter' && searchQuery) {
-                                    await handleProductSearch(searchQuery, cart.length);
-                                    setSearchQuery('');
-                                }
-                            }}
-                            className="w-full px-4 py-2 border border-blue-300 rounded-lg text-sm focus:border-blue-500 outline-none"
-                        />
+                            {/* Table Body (2-Line Design) */}
+                            <div className="overflow-y-auto flex-1 p-2 md:p-4 space-y-4 min-h-0 bg-[var(--bg-primary)]">
+                                {cart.length === 0 ? (
+                                    <div className="h-64 flex flex-col items-center justify-center text-[var(--text-muted)]">
+                                        <div className="w-16 h-16 bg-[var(--bg-secondary)] rounded-full flex items-center justify-center mb-3">
+                                            <Search size={24} className="opacity-50" />
+                                        </div>
+                                        <p>No items added yet</p>
+                                        <p className="text-xs mt-1">Search above to add products</p>
+                                    </div>
+                                ) : (
+                                    cart.map((item, index) => {
+                                        const lineDiscountAmount = getItemDiscountAmount(item);
+                                        const lineTotalAfterDiscount = getLineTotalAfterItemDiscount(item);
+                                        const effectiveUnitPrice = getEffectiveUnitPrice(item);
+                                        const baseUnitPrice = Number(item.price) || 0;
+                                        return (
+                                        <div key={item.id} className="relative rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] shadow-sm hover:shadow-md transition-shadow group flex flex-col">
+                                            {/* Line 1: Item & SKU */}
+                                            <div className="flex flex-col sm:flex-row gap-4 p-4 pb-2 items-start sm:items-center">
+                                                <div className="flex-shrink-0 w-8 h-8 rounded-full bg-[var(--bg-secondary)] flex items-center justify-center text-xs font-bold text-[var(--text-muted)]">
+                                                    {index + 1}
+                                                </div>
+
+                                                <div className="flex-1 w-full flex flex-col sm:flex-row sm:items-center gap-3 min-w-[200px]">
+                                                    <input
+                                                        type="text"
+                                                        value={item.name}
+                                                        onChange={(e) => safeUpdate(item.id, 'name', e.target.value)}
+                                                        onFocus={handleFocusReplace}
+                                                        className="flex-1 w-full bg-transparent px-2 py-1 text-base font-bold text-[var(--text-primary)] border-b-2 border-transparent hover:border-[var(--card-border)] focus:border-[var(--primary)] outline-none transition-colors"
+                                                        placeholder="Item Name"
+                                                    />
+                                                    <div className="flex items-center gap-2 px-2">
+                                                        <span className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider">SKU</span>
+                                                        <input
+                                                            type="text"
+                                                            value={item.sku || ''}
+                                                            onChange={(e) => safeUpdate(item.id, 'sku', e.target.value)}
+                                                            onFocus={handleFocusReplace}
+                                                            className="w-32 bg-[var(--bg-secondary)] px-2 py-1 rounded text-[11px] font-semibold text-[var(--text-secondary)] border border-transparent focus:border-[var(--primary)] outline-none"
+                                                            placeholder="Optional"
+                                                        />
+                                                    </div>
+                                                </div>
+
+                                                <button
+                                                    onClick={() => onRemoveItem(String(item.id))}
+                                                    className="h-10 w-10 ml-auto sm:ml-2 inline-flex items-center justify-center rounded-lg text-[var(--text-muted)] hover:text-red-500 hover:bg-red-500/10 transition-colors"
+                                                    title="Remove Item"
+                                                >
+                                                    <Trash2 size={16} />
+                                                </button>
+                                            </div>
+
+                                            {/* Line 2: Attributes (HSN, Price, Qty/Unit, GST) */}
+                                            <div className="flex flex-wrap gap-4 px-4 pb-4 items-end pl-16">
+                                                <div className="flex-shrink-0 w-20">
+                                                    <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest mb-1.5">HSN</label>
+                                                    <input
+                                                        type="text"
+                                                        value={item.hsn || ''}
+                                                        onChange={(e) => safeUpdate(item.id, 'hsn', e.target.value)}
+                                                        onFocus={handleFocusReplace}
+                                                        className="h-9 w-full rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] px-2 text-center text-xs font-semibold text-[var(--text-secondary)] outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)] shadow-sm"
+                                                        placeholder="-"
+                                                    />
+                                                </div>
+
+                                                <div className="flex-shrink-0 w-28">
+                                                    <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest mb-1.5">UNIT PRICE (NET)</label>
+                                                    <div className="relative">
+                                                        <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-[var(--text-muted)]">₹</span>
+                                                        <input
+                                                            type="text"
+                                                            inputMode="decimal"
+                                                            value={effectiveUnitPrice > 0 ? String(Number(effectiveUnitPrice.toFixed(2))) : ''}
+                                                            onChange={(e) => handlePriceChange(item, e.target.value)}
+                                                            onFocus={handleFocusReplace}
+                                                            className="h-9 w-full rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] pl-7 pr-2 text-right text-sm font-bold text-[var(--text-primary)] outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)] shadow-sm"
+                                                            placeholder="0.00"
+                                                        />
+                                                    </div>
+                                                    {lineDiscountAmount > 0 && (
+                                                        <p className="mt-1 text-[9px] text-[var(--text-muted)]">
+                                                            Base: ₹{baseUnitPrice.toFixed(2)}
+                                                        </p>
+                                                    )}
+                                                </div>
+
+                                                <div className="flex-shrink-0">
+                                                    <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest mb-1.5">QTY & UNIT</label>
+                                                    <div className="flex bg-[var(--card-bg)] rounded-lg p-0.5 border border-[var(--card-border)] shadow-sm h-9">
+                                                        <input
+                                                            type="text"
+                                                            inputMode={shopDetails.allowDecimalQty ? 'decimal' : 'numeric'}
+                                                            value={
+                                                                qtyDrafts[String(item.id)] ??
+                                                                (Number(item.qty) > 0 ? String(Number(item.qty)) : '')
+                                                            }
+                                                            onChange={(e) => handleQtyChange(item.id, e.target.value)}
+                                                            onBlur={() => handleQtyBlur(item.id)}
+                                                            onKeyDown={handleQtyKeyDown}
+                                                            onFocus={handleFocusReplace}
+                                                            className="w-24 bg-transparent px-2 text-center text-sm font-bold text-[var(--text-primary)] border-none outline-none focus:ring-2 focus:ring-[var(--primary)] rounded-l-md"
+                                                            placeholder="Qty"
+                                                        />
+                                                        <div className="w-px bg-[var(--card-border)] self-stretch" />
+                                                        <input
+                                                            type="text"
+                                                            value={item.unit || 'Pcs'}
+                                                            onChange={(e) => safeUpdate(item.id, 'unit', e.target.value)}
+                                                            onFocus={handleFocusReplace}
+                                                            className="w-16 bg-transparent px-2 text-center text-xs font-semibold text-[var(--text-secondary)] outline-none focus:text-[var(--primary)]"
+                                                            placeholder="Unit"
+                                                        />
+                                                    </div>
+                                                </div>
+
+                                                <div className="flex-shrink-0 w-24">
+                                                    <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest mb-1.5">GST %</label>
+                                                    <select
+                                                        value={item.gstRate}
+                                                        onChange={(e) => safeUpdate(item.id, 'gstRate', Number(e.target.value))}
+                                                        className="h-9 w-full rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] px-2 text-xs font-bold text-[var(--text-primary)] outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)] shadow-sm cursor-pointer"
+                                                    >
+                                                        {getItemGstRateOptions(Number(item.gstRate)).map(rate => (
+                                                            <option key={rate} value={rate}>{rate}%</option>
+                                                        ))}
+                                                    </select>
+                                                </div>
+                                            </div>
+
+                                            {/* Line 3: Discount & Total (Greyed Area) */}
+                                            <div className="flex flex-wrap gap-4 p-4 bg-[var(--bg-secondary)] border-t border-[var(--card-border)] rounded-b-xl items-center justify-between">
+
+                                                <div className="flex items-center gap-4 flex-1">
+                                                    <div className="flex items-center gap-2">
+                                                        <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest hidden sm:block">Item Discount:</label>
+                                                        <select
+                                                            value={item.itemDiscountType || 'NONE'}
+                                                            onChange={(e) => safeUpdate(item.id, 'itemDiscountType', e.target.value as DiscountType)}
+                                                            className="h-9 w-[100px] rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] px-2 text-xs font-bold text-[var(--text-secondary)] outline-none focus:border-[var(--primary)] shadow-sm"
+                                                        >
+                                                            <option value="NONE">No Disc</option>
+                                                            <option value="PERCENT">Percent</option>
+                                                            <option value="AMOUNT">Amount</option>
+                                                        </select>
+                                                        <div className="relative w-28">
+                                                            {item.itemDiscountType === 'AMOUNT' && (
+                                                                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[10px] font-bold text-[var(--text-muted)]">₹</span>
+                                                            )}
+                                                            {item.itemDiscountType === 'PERCENT' && (
+                                                                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[10px] font-bold text-[var(--text-muted)]">%</span>
+                                                            )}
+                                                            <input
+                                                                type="text"
+                                                                inputMode="decimal"
+                                                                value={Number(item.itemDiscountValue) > 0 ? String(Number(item.itemDiscountValue)) : ''}
+                                                                onChange={(e) => handleItemDiscountChange(item, e.target.value)}
+                                                                onFocus={handleFocusReplace}
+                                                                disabled={(item.itemDiscountType || 'NONE') === 'NONE'}
+                                                                className={`h-9 w-full rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] pr-3 text-right text-xs font-bold text-[var(--text-primary)] outline-none focus:border-[var(--primary)] shadow-sm ${item.itemDiscountType !== 'NONE' ? 'pl-6' : 'pl-3'} disabled:opacity-50`}
+                                                                placeholder="0"
+                                                            />
+                                                        </div>
+                                                    </div>
+                                                    <div className="text-[11px] font-semibold flex flex-col items-start justify-center">
+                                                        {item.itemDiscountType !== 'NONE' && (
+                                                            <span className="text-red-500 font-bold tracking-wider">-₹{lineDiscountAmount.toFixed(2)}</span>
+                                                        )}
+                                                        {item.itemDiscountSource === 'inventory' && (
+                                                            <span className="text-[9px] text-amber-600 block mt-0.5">Inventory disc applied</span>
+                                                        )}
+                                                    </div>
+                                                </div>
+
+                                                {/* Line Total Display */}
+                                                <div className="flex-shrink-0 text-right bg-[var(--card-bg)] py-1.5 px-3 rounded-lg border border-[var(--card-border)] min-w-[160px] shadow-sm">
+                                                    <p className="text-[9px] font-bold uppercase tracking-widest text-[var(--text-muted)] mb-0.5">Line Total</p>
+                                                    <p className="text-base font-black text-[var(--primary)] max-w-full overflow-hidden text-ellipsis whitespace-nowrap">
+                                                        ₹{lineTotalAfterDiscount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                    </p>
+                                                </div>
+
+                                            </div>
+                                        </div>
+                                    )})
+                                )}
+                            </div>
+                        </div>
                     </div>
-                    <button
-                        onClick={async () => {
-                            if (searchQuery) {
-                                await handleProductSearch(searchQuery, cart.length);
-                                setSearchQuery('');
-                            }
-                        }}
-                        disabled={isSearching}
-                        className="px-6 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg text-sm disabled:bg-gray-400"
-                    >
-                        {isSearching ? 'Searching...' : 'Add Item'}
-                    </button>
-                </div>
-                <p className="text-xs text-blue-600 mt-2">💡 Tip: Press Enter to quickly add items</p>
-            </div>
 
-            {/* Footer: Totals and Actions */}
-            <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-                <div className="flex justify-between items-center">
-                    <div className="flex gap-8 text-sm">
-                        <div>
-                            <span className="text-gray-500 uppercase text-xs font-bold">Total Items</span>
-                            <div className="font-bold text-lg">{totals.totalItems} Items</div>
-                        </div>
-                        <div>
-                            <span className="text-gray-500 uppercase text-xs font-bold">Sub Total</span>
-                            <div className="font-bold text-lg">₹{totals.subtotal.toFixed(2)}</div>
-                        </div>
-                        <div>
-                            <span className="text-gray-500 uppercase text-xs font-bold">Tax (GST)</span>
-                            <div className="font-bold text-lg text-blue-600">₹{totals.taxAmount.toFixed(2)}</div>
+                    {/* RIGHT COLUMN: Live Summary */}
+                    <div className="col-span-12 lg:col-span-4 flex flex-col gap-6 h-full min-h-0 overflow-hidden">
+
+                        <div className="bg-[var(--card-bg)] rounded-xl shadow-sm border border-[var(--card-border)] p-6 flex flex-col h-full min-h-0 overflow-hidden">
+                            <div className="flex justify-between items-center mb-6">
+                                <h3 className="font-bold text-lg text-[var(--text-primary)]">Live Summary</h3>
+                                <span className="text-[10px] uppercase font-bold text-[var(--primary)] bg-[var(--bg-secondary)] px-2 py-1 rounded-full border border-[var(--card-border)]">
+                                    Calculating
+                                </span>
+                            </div>
+
+                            <div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-4">
+                                <div className="flex justify-between text-sm">
+                                    <span className="text-[var(--text-secondary)]">Subtotal</span>
+                                    <span className="font-bold text-[var(--text-primary)]">₹{totals.subtotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                                </div>
+
+                                <div className="rounded-lg border border-[var(--card-border)] p-3 space-y-2 bg-[var(--bg-secondary)]/30">
+                                    <div className="space-y-2">
+                                        <label className="text-xs font-semibold text-[var(--text-secondary)]">
+                                            Bill Discount
+                                        </label>
+                                        <div className="grid grid-cols-2 gap-2">
+                                            <div className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                                                Type
+                                            </div>
+                                            <div className="text-right text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                                                Value
+                                            </div>
+                                            <select
+                                                value={billDiscountType}
+                                                onChange={(e) => onBillDiscountTypeChange(e.target.value as DiscountType)}
+                                                className="h-8 rounded-md border border-[var(--card-border)] bg-[var(--card-bg)] px-2 text-xs font-bold text-[var(--text-secondary)] outline-none focus:border-[var(--primary)]"
+                                            >
+                                                <option value="NONE">No Disc</option>
+                                                <option value="PERCENT">Percent</option>
+                                                <option value="AMOUNT">Amount</option>
+                                            </select>
+                                            <div className="relative">
+                                                {billDiscountType === 'AMOUNT' && (
+                                                    <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-[var(--text-muted)]">₹</span>
+                                                )}
+                                                {billDiscountType === 'PERCENT' && (
+                                                    <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-[var(--text-muted)]">%</span>
+                                                )}
+                                                <input
+                                                    type="text"
+                                                    inputMode="decimal"
+                                                    value={Number(billDiscountValue) > 0 ? String(Number(billDiscountValue)) : ''}
+                                                    onChange={(e) => handleBillDiscountChange(e.target.value)}
+                                                    onFocus={handleFocusReplace}
+                                                    disabled={billDiscountType === 'NONE'}
+                                                    className={`h-8 w-full rounded-md border border-[var(--card-border)] bg-[var(--card-bg)] pr-2 text-right text-xs font-bold text-[var(--text-primary)] outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)] no-spinner ${billDiscountType === 'AMOUNT' ? 'pl-5' : 'pl-2'} disabled:opacity-60`}
+                                                    placeholder="0"
+                                                />
+                                            </div>
+                                        </div>
+                                    </div>
+                                    {billDiscountSource === 'customer' && (
+                                        <p className="text-[10px] text-amber-600">
+                                            Customer default bill discount applied. You can change it.
+                                        </p>
+                                    )}
+                                    {inventoryDefaultDiscountLines > 0 && (
+                                        <p className="text-[10px] text-amber-600">
+                                            {inventoryDefaultDiscountLines} line item(s) have inventory default discounts.
+                                        </p>
+                                    )}
+                                    <div className="flex justify-between text-sm">
+                                        <span className="text-[var(--text-secondary)]">Item Discounts</span>
+                                        <span className="font-bold text-red-500">-₹{totals.itemDiscountAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                                    </div>
+                                    <div className="flex justify-between text-sm">
+                                        <span className="text-[var(--text-secondary)]">Bill Discount</span>
+                                        <span className="font-bold text-red-500">-₹{totals.billDiscountAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                                    </div>
+                                    <div className="flex justify-between text-sm">
+                                        <span className="text-[var(--text-secondary)]">Taxable Value</span>
+                                        <span className="font-bold text-[var(--text-primary)]">₹{totals.taxableAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                                    </div>
+                                </div>
+
+                                {/* Tax Breakup */}
+                                <div className="space-y-2 pt-2 pb-2">
+                                    <p className="text-xs font-bold text-[var(--text-muted)] uppercase tracking-widest">Tax Breakup</p>
+                                    {totals.isInterState ? (
+                                        <div className="flex justify-between text-sm group">
+                                            <span className="text-blue-500 font-medium transition-colors border-b border-dashed border-blue-200">IGST</span>
+                                            <span className="font-medium text-blue-600">₹{totals.igst.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                                        </div>
+                                    ) : (
+                                        <>
+                                            <div className="flex justify-between text-sm group">
+                                                <span className="text-[var(--text-secondary)] transition-colors border-b border-dashed border-[var(--card-border)]">CGST</span>
+                                                <span className="font-medium text-[var(--text-primary)]">₹{totals.cgst.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                                            </div>
+                                            <div className="flex justify-between text-sm group">
+                                                <span className="text-[var(--text-secondary)] transition-colors border-b border-dashed border-[var(--card-border)]">SGST</span>
+                                                <span className="font-medium text-[var(--text-primary)]">₹{totals.sgst.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                                            </div>
+                                        </>
+                                    )}
+                                </div>
+
+                                <div className="flex items-center justify-between py-4 border-t border-b border-[var(--card-border)]">
+                                    <div className="flex flex-col">
+                                        <span className="text-sm font-bold text-[var(--text-primary)]">Round-off Total</span>
+                                        <span className="text-[10px] text-[var(--text-secondary)]">Apply mathematical rounding</span>
+                                    </div>
+                                    <button
+                                        onClick={() => setRoundOff(!roundOff)}
+                                        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all border ${roundOff
+                                            ? 'bg-[var(--bg-secondary)] text-[var(--primary)] border-[var(--card-border)]'
+                                            : 'bg-[var(--bg-secondary)] text-[var(--text-muted)] border-[var(--card-border)]'}`}
+                                    >
+                                        {roundOff ? 'ENABLED' : 'DISABLED'}
+                                    </button>
+                                </div>
+
+                                {roundOff && Math.abs(totals.grandTotal - (totals.taxableAmount + totals.taxAmount)) > 0.01 && (
+                                    <div className="flex justify-between text-xs text-[var(--primary)] italic px-2">
+                                        <span>Round off adj.</span>
+                                        <span>{(totals.grandTotal - (totals.taxableAmount + totals.taxAmount)).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                                    </div>
+                                )}
+
+                                <div className="pt-2">
+                                    <p className="text-xs font-bold text-[var(--text-muted)] uppercase tracking-widest mb-1">Grand Total</p>
+                                    <div className="text-4xl font-bold text-[var(--text-primary)]">
+                                        <span className="text-2xl align-top mr-1">₹</span>
+                                        {totals.grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    </div>
+                                </div>
+
+                                {configuredCustomCharges.length > 0 && (
+                                    <div className="rounded-lg border border-[var(--card-border)] p-3 space-y-2 bg-[var(--bg-secondary)]/30">
+                                        <div className="flex items-center justify-between">
+                                            <p className="text-[10px] uppercase font-bold tracking-wider text-[var(--text-secondary)]">Custom Charges</p>
+                                            <p className="text-[10px] font-bold text-[var(--text-muted)]">{selectedCustomChargeCount}/3 selected</p>
+                                        </div>
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                            {configuredCustomCharges.map(charge => {
+                                                const selected = isCustomChargeSelected(charge.id);
+                                                const reachedLimit = !selected && selectedCustomChargeCount >= 3;
+                                                return (
+                                                    <button
+                                                        key={charge.id}
+                                                        onClick={() => handleToggleCustomCharge(charge)}
+                                                        disabled={reachedLimit}
+                                                        className={getCustomChargeButtonClass(selected, reachedLimit)}
+                                                        title={reachedLimit ? 'Maximum 3 custom charges per invoice' : charge.name}
+                                                    >
+                                                        <span className="truncate text-left">{charge.name}</span>
+                                                        <span>₹{parseChargeAmount(charge.amount).toFixed(2)}</span>
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+                                )}
+
+                                {configuredCustomCharges.length === 0 && (
+                                    <div className="rounded-lg border border-dashed border-[var(--card-border)] p-3 text-[11px] text-[var(--text-secondary)]">
+                                        No custom charges configured. Add them in Settings to use them during billing.
+                                    </div>
+                                )}
+
+                                <Button
+                                    variant="ghost"
+                                    fullWidth
+                                    className="h-9 border border-[var(--card-border)] text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] justify-start px-3 text-xs font-semibold"
+                                    leftIcon={<FileText size={14} />}
+                                    onClick={() => setShowNoteEditor(prev => !prev)}
+                                >
+                                    Add Note/TC
+                                </Button>
+                                <Button
+                                    variant="ghost"
+                                    fullWidth
+                                    className="h-9 border border-dashed border-[var(--card-border)] text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] justify-start px-3 text-xs font-semibold"
+                                    leftIcon={<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-paperclip"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" /></svg>}
+                                    onClick={handleAttachFiles}
+                                >
+                                    Attach Files
+                                </Button>
+                                <input
+                                    ref={fileInputRef}
+                                    type="file"
+                                    className="hidden"
+                                    multiple
+                                    onChange={handleFilesChange}
+                                />
+
+                                {showNoteEditor && (
+                                    <div className="rounded-lg border border-[var(--card-border)] p-2 bg-[var(--bg-secondary)]">
+                                        <textarea
+                                            value={noteText}
+                                            onChange={(e) => setNoteText(e.target.value)}
+                                            rows={3}
+                                            placeholder="Add invoice note / terms and conditions..."
+                                            className="w-full text-xs text-[var(--text-primary)] bg-[var(--card-bg)] border border-[var(--card-border)] rounded-md p-2 outline-none focus:ring-1 focus:ring-[var(--primary)]"
+                                        />
+                                    </div>
+                                )}
+
+                                {attachedFiles.length > 0 && (
+                                    <div className="rounded-lg border border-[var(--card-border)] p-2 bg-[var(--bg-secondary)] space-y-1">
+                                        <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                                            Attached Files ({attachedFiles.length})
+                                        </p>
+                                        {attachedFiles.map((file, idx) => (
+                                            <div key={`${file.name}-${idx}`} className="flex items-center justify-between gap-2 text-[11px] text-[var(--text-primary)] bg-[var(--card-bg)] border border-[var(--card-border)] rounded px-2 py-1">
+                                                <span className="truncate">{file.name}</span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => removeAttachedFile(idx)}
+                                                    className="text-[var(--text-muted)] hover:text-red-500"
+                                                    title="Remove file"
+                                                >
+                                                    ✕
+                                                </button>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
                         </div>
                     </div>
+                </div>
+
+                {/* Footer Navigation */}
+                <div className="h-20 shrink-0 bg-[var(--card-bg)] border-t border-[var(--card-border)] px-6 flex items-center justify-between relative z-10">
+                    <Button
+                        variant="ghost"
+                        onClick={onBack}
+                        className="h-12 text-sm font-black text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors uppercase tracking-widest"
+                        leftIcon={<ArrowLeft size={18} />}
+                    >
+                        Back to Client Details
+                    </Button>
 
                     <div className="flex items-center gap-6">
-                        <div className="text-right">
-                            <span className="text-gray-500 uppercase text-xs font-bold block">Grand Total</span>
-                            <div className="font-bold text-3xl text-blue-600">₹{totals.grandTotal.toFixed(2)}</div>
-                        </div>
                         <Button
-                            onClick={onNext}
-                            disabled={cart.length === 0}
-                            className="px-8 py-3 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 text-white font-bold rounded-lg shadow-lg transition-all flex items-center gap-2"
+                            onClick={handleNextStep}
+                            disabled={cart.length === 0 || totals.grandTotal <= 0}
+                            title={totals.grandTotal <= 0 ? 'Total must be greater than zero' : ''}
+                            className="bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white px-10 h-12 rounded-xl font-black shadow-xl disabled:opacity-50 disabled:shadow-none transition-all transform hover:-translate-y-0.5 active:scale-95 text-sm whitespace-nowrap min-w-max uppercase tracking-widest"
+                            rightIcon={<ArrowRight size={18} className="ml-1" />}
                         >
-                            Save & Continue <span>→</span>
+                            Continue to Review
                         </Button>
                     </div>
                 </div>

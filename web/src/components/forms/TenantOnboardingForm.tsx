@@ -45,6 +45,7 @@ export default function TenantOnboardingForm({ onSuccess, prefilledSalesId }: Te
         state: '',
         stateCode: '',
         pincode: '',
+        locality: '',
         gstin: ''
     });
 
@@ -52,6 +53,10 @@ export default function TenantOnboardingForm({ onSuccess, prefilledSalesId }: Te
     const businessTypes = ['RETAIL', 'RESTAURANT', 'PHARMACY', 'SERVICE', 'GROCERY'];
 
     const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+    const selectedPlan = plans.find(p => p.id === formData.planId);
+    const isSelectedPlanTrial = String(selectedPlan?.name || '').toLowerCase().includes('trial');
+    const validateEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+    const emailPatternInvalid = Boolean(formData.email) && !validateEmail(formData.email);
 
     // Initial Data Fetch
     useEffect(() => {
@@ -106,6 +111,36 @@ export default function TenantOnboardingForm({ onSuccess, prefilledSalesId }: Te
 
     // Navigation Logic
     const handleNext = async () => {
+        if (currentStep === 1 && emailPatternInvalid) {
+            alert('Please enter a valid email address');
+            return;
+        }
+
+        if (currentStep === 2 && isSelectedPlanTrial) {
+            // Free Trial flow: skip add-ons and move directly to quotation review.
+            setLoading(true);
+            try {
+                const res = await fetch(`${API_URL}/sales/quotation/preview`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        planId: formData.planId,
+                        region: formData.region,
+                        addOnIds: [],
+                        hasGST: formData.hasGST
+                    })
+                });
+                const data = await res.json();
+                setQuotation(data);
+                setCurrentStep(4);
+            } catch (err) {
+                alert('Failed to generate quotation');
+            } finally {
+                setLoading(false);
+            }
+            return;
+        }
+
         if (currentStep === 3) {
             // Generate Quotation Preview before Step 4
             setLoading(true);
@@ -137,10 +172,22 @@ export default function TenantOnboardingForm({ onSuccess, prefilledSalesId }: Te
         }
     };
 
-    const handleBack = () => setCurrentStep(prev => prev - 1);
+    const handleBack = () => {
+        if (currentStep === 4 && isSelectedPlanTrial) {
+            // Trial flow reaches review from step 2, so back should return to plan selection.
+            setCurrentStep(2);
+            return;
+        }
+        setCurrentStep(prev => prev - 1);
+    };
 
     // Final Submission
     const handleActivate = async () => {
+        if (!formData.locality) {
+            alert('Locality is required');
+            return;
+        }
+
         setLoading(true);
 
         // Get Current Admin ID (assuming stored in localStorage 'user' or 'auth')
@@ -161,11 +208,13 @@ export default function TenantOnboardingForm({ onSuccess, prefilledSalesId }: Te
                     email: formData.email,
                     password: formData.password,
                     region: formData.region,
-                    addOnIds: formData.addOnIds,
+                    addOnIds: isSelectedPlanTrial ? [] : formData.addOnIds,
                     street: formData.street,
                     city: formData.city,
+                    locality: formData.locality,
                     state: formData.state,
                     stateCode: formData.stateCode,
+                    pincode: formData.pincode,
                     gstin: formData.gstin
                 })
             });
@@ -249,6 +298,7 @@ export default function TenantOnboardingForm({ onSuccess, prefilledSalesId }: Te
                                     className="w-full border rounded px-3 py-2.5 outline-none focus:ring-2 focus:ring-emerald-500 transition-all font-medium"
                                     style={{ backgroundColor: 'var(--glass-bg)', borderColor: 'var(--glass-border)', color: 'var(--text-primary)' }}
                                 />
+                                {emailPatternInvalid && <p className="text-red-500 text-xs">Invalid email format</p>}
                             </div>
                             <div className="space-y-2">
                                 <label className="text-sm font-semibold" style={{ color: 'var(--text-secondary)' }}>Login Password *</label>
@@ -297,6 +347,7 @@ export default function TenantOnboardingForm({ onSuccess, prefilledSalesId }: Te
                                 state: formData.state,
                                 stateCode: formData.stateCode,
                                 pincode: formData.pincode || '',
+                                locality: formData.locality,
                                 region: formData.region
                             }}
                             onChange={(field, value) => {
@@ -307,13 +358,18 @@ export default function TenantOnboardingForm({ onSuccess, prefilledSalesId }: Te
                             onGSTChange={(val) => handleChange('gstin', val)}
                             gstError={gstError}
                         />
+                        <div className="mt-2 space-y-1">
+                            {!formData.locality && <p className="text-red-500 text-xs">Locality is required</p>}
+                            {!formData.street && <p className="text-red-500 text-xs">Street is required</p>}
+                        </div>
 
                         <div className="flex justify-end pt-4">
                             <Button
                                 variant="cosmos"
                                 onClick={handleNext}
                                 disabled={!formData.name || !formData.phone || !formData.email || !formData.password ||
-                                    (formData.hasGST && (!formData.gstin || !!gstError)) || !formData.pincode || !formData.city}
+                                    emailPatternInvalid ||
+                                    (formData.hasGST && (!formData.gstin || !!gstError)) || !formData.pincode || !formData.locality || !formData.city}
                             >
                                 Next Step →
                             </Button>
@@ -374,7 +430,9 @@ export default function TenantOnboardingForm({ onSuccess, prefilledSalesId }: Te
 
                         <div className="flex justify-between pt-4">
                             <Button variant="cosmos" onClick={handleBack} className="bg-gray-200 dark:bg-slate-700 !text-gray-700 dark:!text-white border-transparent">← Back</Button>
-                            <Button variant="cosmos" onClick={handleNext} disabled={!formData.planId}>Next Step →</Button>
+                            <Button variant="cosmos" onClick={handleNext} disabled={!formData.planId}>
+                                {isSelectedPlanTrial ? 'Next: Review →' : 'Next Step →'}
+                            </Button>
                         </div>
                     </div>
                 )}

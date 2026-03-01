@@ -5,44 +5,77 @@ import { GlassCard } from '@/components/ui/GlassCard';
 
 interface ProductPerformanceChartProps {
     data: any[];
+    cardClassName?: string;
+    title?: string;
 }
 
-export const ProductPerformanceChart: React.FC<ProductPerformanceChartProps> = ({ data }) => {
+interface ProductTooltipProps {
+    active?: boolean;
+    payload?: Array<{
+        value?: number;
+        payload?: {
+            name?: string;
+        };
+    }>;
+}
+
+const ProductTooltip: React.FC<ProductTooltipProps> = ({ active, payload }) => {
+    if (!active || !payload || payload.length === 0) return null;
+    const point = payload[0];
+    const qty = Number(point?.value || 0);
+    const product = String(point?.payload?.name || 'Product');
+
     return (
-        <GlassCard className="h-80 p-6 flex flex-col">
-            <h3 className="text-lg font-bold text-gray-700 mb-4">Top Products</h3>
+        <div
+            className="min-w-[170px] rounded-xl border px-3 py-2 text-xs"
+            style={{
+                background: 'var(--card-bg)',
+                borderColor: 'var(--card-border)',
+                boxShadow: 'var(--card-shadow)',
+            }}
+        >
+            <div className="font-semibold text-[var(--text-primary)] truncate" title={product}>
+                {product}
+            </div>
+            <div className="mt-1 flex items-center justify-between gap-3">
+                <span className="text-[var(--text-muted)]">Qty</span>
+                <span className="font-semibold text-[var(--text-primary)]">{qty.toLocaleString('en-IN')}</span>
+            </div>
+        </div>
+    );
+};
+
+export const ProductPerformanceChart: React.FC<ProductPerformanceChartProps> = ({
+    data,
+    cardClassName = '',
+    title = 'Top Products',
+}) => {
+    const hasData = Array.isArray(data) && data.some((item) => Number(item?.quantity || 0) > 0);
+
+    return (
+        <GlassCard className={`h-full min-h-[320px] p-6 flex flex-col backdrop-blur-0 ${cardClassName}`}>
+            <h3 className="mb-4 text-2xl font-medium leading-8" style={{ color: 'var(--text-primary)' }}>{title}</h3>
             <div className="flex-1 w-full h-full min-h-0">
-                <ResponsiveContainer width="100%" height="100%">
-                    <BarChart
-                        data={data}
-                        margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
-                    >
-                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e5e7eb" />
-                        <XAxis
-                            dataKey="name"
-                            tick={{ fontSize: 10, fill: '#6b7280' }}
-                            interval={0}
-                            axisLine={false}
-                            tickLine={false}
-                        />
-                        <YAxis
-                            tick={{ fontSize: 12, fill: '#6b7280' }}
-                            axisLine={false}
-                            tickLine={false}
-                            tickFormatter={(value) => `${value}`}
-                        />
-                        <Tooltip
-                            contentStyle={{
-                                backgroundColor: 'rgba(255, 255, 255, 0.9)',
-                                backdropFilter: 'blur(8px)',
-                                borderRadius: '8px',
-                                border: '1px solid #e5e7eb',
-                            }}
-                            formatter={(value: any) => [value, 'Qty Sold']}
-                        />
-                        <Bar dataKey="quantity" fill="#8b5cf6" radius={[4, 4, 0, 0]} barSize={30} />
-                    </BarChart>
-                </ResponsiveContainer>
+                {!hasData ? (
+                    <div className="h-full flex items-center justify-center text-sm font-medium text-[var(--text-muted)]">
+                        No data available for selected period
+                    </div>
+                ) : (
+                    <ResponsiveContainer width="100%" height="100%">
+                        <BarChart
+                            data={data}
+                            margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
+                        >
+                            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--chart-grid)" />
+                            <XAxis
+                                dataKey="name"
+                                hide
+                            />
+                            <Tooltip cursor={false} content={<ProductTooltip />} />
+                            <Bar dataKey="quantity" fill="var(--dashboard-accent)" radius={[6, 6, 0, 0]} barSize={30} />
+                        </BarChart>
+                    </ResponsiveContainer>
+                )}
             </div>
         </GlassCard>
     );

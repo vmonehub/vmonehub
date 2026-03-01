@@ -3,6 +3,7 @@ import { GlassCard } from '@/components/ui/GlassCard';
 import { Button } from '@/components/ui/Button';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { Skeleton } from '@/components/common/Skeleton';
 
 export default function TenantsListPage() {
     const [tenants, setTenants] = useState<any[]>([]);
@@ -14,13 +15,18 @@ export default function TenantsListPage() {
         const userStr = localStorage.getItem('user');
         if (!userStr) return;
         const user = JSON.parse(userStr);
+        const token = localStorage.getItem('token');
 
         // First get sales profile
-        fetch(`${API_URL}/sales/${user.id}/dashboard`)
+        fetch(`${API_URL}/sales/${user.id}/dashboard`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+        })
             .then(res => res.json())
             .then(profile => {
                 // Then get tenants list
-                return fetch(`${API_URL}/sales/${profile.id}/tenants`);
+                return fetch(`${API_URL}/sales/${profile.id}/tenants`, {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
             })
             .then(res => res.json())
             .then(data => {
@@ -39,26 +45,46 @@ export default function TenantsListPage() {
         tenant.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
         tenant.phone?.includes(searchTerm)
     );
+    const activeCount = tenants.filter((t) => t.status === 'ACTIVE').length;
+    const trialCount = tenants.filter((t) => t.isTrial).length;
+    const expiredCount = tenants.filter((t) => t.status === 'TRIAL_EXPIRED').length;
 
     if (loading) {
-        return <div className="text-center text-slate-400 py-20">Loading tenants...</div>;
+        return (
+            <div className="pt-14 pl-16 md:pt-0 md:pl-0 space-y-6">
+                <Skeleton className="h-8 w-52" />
+                <Skeleton className="h-4 w-72" />
+                <Skeleton className="h-12 w-full" />
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    <Skeleton className="h-44 w-full" />
+                    <Skeleton className="h-44 w-full" />
+                    <Skeleton className="h-44 w-full" />
+                </div>
+            </div>
+        );
     }
 
     return (
-        <div className="pt-14 pl-16 md:pt-0 md:pl-0">
-            {/* Header */}
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end mb-6 md:mb-8 gap-4">
-                <div>
-                    <h1 className="text-responsive-2xl font-bold mb-2" style={{ color: 'var(--primary)' }}>
-                        My Tenants
-                    </h1>
-                    <p className="text-responsive-sm" style={{ color: 'var(--text-secondary)' }}>Manage your onboarded businesses</p>
+        <div className="space-y-6">
+            <div className="rounded-2xl border p-5 md:p-6 admin-card-hover pt-14 pl-16 md:pt-6 md:pl-6" style={{ borderColor: 'var(--card-border)', backgroundColor: 'var(--card-bg)' }}>
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4">
+                    <div>
+                        <h1 className="text-responsive-2xl font-bold mb-2 admin-section-title" style={{ color: 'var(--primary)' }}>
+                            My Tenants
+                        </h1>
+                        <p className="text-responsive-sm admin-section-subtitle">Manage your onboarded businesses</p>
+                    </div>
+                    <Link href="/sales/onboarding" className="w-full sm:w-auto">
+                        <Button variant="cosmos" className="w-full sm:w-auto tap-target font-bold text-white shadow-lg shadow-indigo-500/20">
+                            + Onboard New Tenant
+                        </Button>
+                    </Link>
                 </div>
-                <Link href="/sales/onboarding" className="w-full sm:w-auto">
-                    <Button variant="cosmos" className="bg-gradient-to-r from-emerald-600 to-teal-600 w-full sm:w-auto tap-target">
-                        + Onboard New Tenant
-                    </Button>
-                </Link>
+                <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <GlassCard variant="cosmos"><div className="text-xs uppercase" style={{ color: 'var(--text-muted)' }}>Total</div><div className="text-xl font-bold" style={{ color: 'var(--text-primary)' }}>{tenants.length}</div></GlassCard>
+                    <GlassCard variant="cosmos"><div className="text-xs uppercase" style={{ color: 'var(--text-muted)' }}>Active</div><div className="text-xl font-bold text-emerald-600">{activeCount}</div></GlassCard>
+                    <GlassCard variant="cosmos"><div className="text-xs uppercase" style={{ color: 'var(--text-muted)' }}>Trial / Expired</div><div className="text-xl font-bold" style={{ color: 'var(--text-primary)' }}>{trialCount} / <span className="text-rose-500">{expiredCount}</span></div></GlassCard>
+                </div>
             </div>
 
             {/* Search & Filter */}
@@ -83,9 +109,13 @@ export default function TenantsListPage() {
                                     <h3 className="text-lg font-bold mb-1" style={{ color: 'var(--text-primary)' }}>{tenant.name}</h3>
                                     <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>{tenant.businessType}</p>
                                 </div>
-                                <span className={`px-2 py-1 rounded text-xs font-medium ${tenant.status === 'ACTIVE'
-                                    ? 'bg-emerald-900/30 text-emerald-400 border border-emerald-500/30'
-                                    : 'bg-slate-700/50 text-slate-400'
+                                <span className={`px-2 py-1 rounded text-xs font-semibold ${tenant.status === 'ACTIVE'
+                                    ? 'bg-emerald-500/10 text-emerald-700 border border-emerald-500/30'
+                                    : tenant.status === 'TRIAL_ACTIVE'
+                                        ? 'bg-amber-500/10 text-amber-700 border border-amber-500/30'
+                                        : tenant.status === 'TRIAL_EXPIRED'
+                                            ? 'bg-rose-500/10 text-rose-700 border border-rose-500/30'
+                                            : 'bg-[var(--hover-overlay)] text-[var(--text-secondary)] border border-[var(--card-border)]'
                                     }`}>
                                     {tenant.status}
                                 </span>
@@ -108,6 +138,14 @@ export default function TenantsListPage() {
                                     <span style={{ color: 'var(--text-secondary)' }}>Onboarded:</span>
                                     <span style={{ color: 'var(--text-primary)' }}>{new Date(tenant.onboardedAt).toLocaleDateString()}</span>
                                 </div>
+                                {tenant.isTrial && (
+                                    <div className="flex justify-between">
+                                        <span style={{ color: 'var(--text-secondary)' }}>Trial Ends:</span>
+                                        <span style={{ color: 'var(--text-primary)' }}>
+                                            {tenant.trialEndDate ? new Date(tenant.trialEndDate).toLocaleDateString() : 'N/A'}
+                                        </span>
+                                    </div>
+                                )}
                             </div>
 
                             <div className="mt-4 pt-4 border-t" style={{ borderColor: 'var(--card-border)' }}>

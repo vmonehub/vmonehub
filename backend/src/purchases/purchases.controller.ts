@@ -1,0 +1,65 @@
+import {
+  BadRequestException,
+  Controller,
+  Get,
+  Post,
+  Patch,
+  Param,
+  Body,
+  Req,
+  UseGuards,
+  UploadedFile,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { PurchasesService } from './purchases.service';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { FeatureGuard } from '../common/guards/feature.guard';
+import { Feature } from '../common/decorators/feature.decorator';
+
+@Controller('purchases')
+@UseGuards(JwtAuthGuard, FeatureGuard)
+export class PurchasesController {
+  constructor(private readonly purchasesService: PurchasesService) {}
+
+  @Post()
+  @Feature('purchases_basic')
+  create(@Body() createPurchaseDto: any, @Req() req) {
+    // Enforce tenantId from the logged-in user
+    const tenantId = req.user.tenantId;
+    return this.purchasesService.create({ ...createPurchaseDto, tenantId });
+  }
+
+  @Post('extract-invoice')
+  @Feature('purchases_basic')
+  @UseInterceptors(FileInterceptor('file'))
+  extractInvoiceDraft(@UploadedFile() file: Express.Multer.File, @Req() req) {
+    if (!file) {
+      throw new BadRequestException('Invoice file is required');
+    }
+    const tenantId = req.user.tenantId;
+    return this.purchasesService.extractInvoiceDraft(file, tenantId);
+  }
+
+  @Get()
+  @Feature('purchases_basic')
+  findAll(@Req() req) {
+    // Extract tenantId from the authenticated user
+    const tenantId = req.user.tenantId;
+    return this.purchasesService.findAll(tenantId);
+  }
+
+  @Get('advanced/insights')
+  @Feature('purchases_advanced')
+  getAdvancedInsights(@Req() req) {
+    const tenantId = req.user.tenantId;
+    return this.purchasesService.getAdvancedInsights(tenantId);
+  }
+
+  @Patch(':id')
+  @Feature('purchases_basic')
+  update(@Param('id') id: string, @Body() updatePurchaseDto: any, @Req() req) {
+    const tenantId = req.user.tenantId;
+    return this.purchasesService.update(id, { ...updatePurchaseDto, tenantId });
+  }
+}

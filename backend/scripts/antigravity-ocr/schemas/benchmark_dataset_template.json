@@ -1,0 +1,24 @@
+{
+  "samples": [
+    {
+      "file": "samples/invoice_001.pdf",
+      "expected": {
+        "invoice": {
+          "number": "INV-001",
+          "date": "01/02/2026"
+        },
+        "supplier": {
+          "name": "ABC Traders",
+          "gstin": "33ABCDE1234F1Z5"
+        },
+        "summary": {
+          "taxable": 10000.0,
+          "cgst": 900.0,
+          "sgst": 900.0,
+          "igst": 0.0,
+          "total": 11800.0
+        }
+      }
+    }
+  ]
+}

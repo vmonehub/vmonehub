@@ -22,7 +22,10 @@ export function StateDropdown({ value, onChange, className = '', required = fals
     const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
 
     useEffect(() => {
-        fetch(`${API_URL}/sales/states`)
+        const token = localStorage.getItem('token');
+        const headers: HeadersInit = token ? { 'Authorization': `Bearer ${token}` } : {};
+
+        fetch(`${API_URL}/sales-public/states`, { headers })
             .then(res => res.json())
             .then(data => {
                 // Ensure data is an array

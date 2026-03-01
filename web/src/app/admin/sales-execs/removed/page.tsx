@@ -1,8 +1,10 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/Button';
+import { GlassCard } from '@/components/ui/GlassCard';
 import { PortalModal } from '@/components/ui/PortalModal';
+import { Skeleton, TableSkeleton } from '@/components/common/Skeleton';
 
 interface RemovedExecutive {
     id: string;
@@ -27,11 +29,7 @@ export default function RemovedSalesExecutivesPage() {
 
     const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
 
-    useEffect(() => {
-        fetchRemovedExecutives();
-    }, []);
-
-    const fetchRemovedExecutives = async () => {
+    const fetchRemovedExecutives = useCallback(async () => {
         try {
             const res = await fetch(`${API_URL}/sales/executives/removed`);
             const data = await res.json();
@@ -41,7 +39,11 @@ export default function RemovedSalesExecutivesPage() {
         } finally {
             setLoading(false);
         }
-    };
+    }, [API_URL]);
+
+    useEffect(() => {
+        fetchRemovedExecutives();
+    }, [fetchRemovedExecutives]);
 
     const formatDate = (dateString: string) => {
         return new Date(dateString).toLocaleDateString('en-IN', {
@@ -53,8 +55,10 @@ export default function RemovedSalesExecutivesPage() {
 
     if (loading) {
         return (
-            <div className="flex justify-center items-center h-64">
-                <div className="text-slate-400">Loading...</div>
+            <div className="space-y-4">
+                <Skeleton className="h-9 w-80" />
+                <Skeleton className="h-4 w-96 mb-4" />
+                <TableSkeleton rows={6} />
             </div>
         );
     }
@@ -63,75 +67,75 @@ export default function RemovedSalesExecutivesPage() {
         <div className="space-y-6">
             <div className="flex justify-between items-center">
                 <div>
-                    <h1 className="text-3xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-red-400 to-orange-400">
+                    <h1 className="text-3xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-rose-500 to-orange-500">
                         Removed Sales Executives Archive
                     </h1>
-                    <p className="text-slate-400 mt-1">Historical records of removed sales team members</p>
+                    <p className="admin-section-subtitle mt-1">Historical records of removed sales team members</p>
                 </div>
                 <Button
                     variant="cosmos"
                     type="button"
                     onClick={() => router.push('/admin/sales-execs')}
-                    className="bg-slate-700 hover:bg-slate-600 z-[60]"
+                    className="z-[60]"
                 >
                     ← Back to Active
                 </Button>
             </div>
 
             {/* Removed Executives Table */}
-            <div className="bg-slate-800 border border-slate-700 rounded-lg overflow-hidden">
+            <GlassCard className="border border-[var(--card-border)] overflow-hidden p-0">
                 <table className="w-full">
-                    <thead className="bg-slate-900/50 border-b border-slate-700">
+                    <thead className="border-b border-[var(--card-border)]">
                         <tr>
-                            <th className="px-6 py-3 text-left text-xs font-semibold text-slate-400 uppercase">Name</th>
-                            <th className="px-6 py-3 text-left text-xs font-semibold text-slate-400 uppercase">Contact</th>
-                            <th className="px-6 py-3 text-right text-xs font-semibold text-slate-400 uppercase">Earnings</th>
-                            <th className="px-6 py-3 text-center text-xs font-semibold text-slate-400 uppercase">Stats</th>
-                            <th className="px-6 py-3 text-left text-xs font-semibold text-slate-400 uppercase">Removed</th>
-                            <th className="px-6 py-3 text-center text-xs font-semibold text-slate-400 uppercase">Actions</th>
+                            <th className="px-6 py-3 text-left text-xs font-semibold uppercase text-[var(--text-muted)]">Name</th>
+                            <th className="px-6 py-3 text-left text-xs font-semibold uppercase text-[var(--text-muted)]">Contact</th>
+                            <th className="px-6 py-3 text-right text-xs font-semibold uppercase text-[var(--text-muted)]">Earnings</th>
+                            <th className="px-6 py-3 text-center text-xs font-semibold uppercase text-[var(--text-muted)]">Stats</th>
+                            <th className="px-6 py-3 text-left text-xs font-semibold uppercase text-[var(--text-muted)]">Removed</th>
+                            <th className="px-6 py-3 text-center text-xs font-semibold uppercase text-[var(--text-muted)]">Actions</th>
                         </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-700">
+                    <tbody className="divide-y divide-[var(--card-border)]">
                         {executives.map((exec) => (
-                            <tr key={exec.id} className="hover:bg-slate-700/30 transition-colors">
+                            <tr key={exec.id} className="hover:bg-[var(--hover-overlay)] transition-colors">
                                 <td className="px-6 py-4">
-                                    <div className="font-semibold text-white">{exec.name}</div>
+                                    <div className="font-semibold text-[var(--text-primary)]">{exec.name}</div>
                                 </td>
                                 <td className="px-6 py-4">
-                                    <div className="text-sm text-slate-400">
+                                    <div className="text-sm text-[var(--text-secondary)]">
                                         <div>📧 {exec.email}</div>
                                         <div>📱 {exec.phone}</div>
                                     </div>
                                 </td>
                                 <td className="px-6 py-4 text-right">
                                     <div className="font-bold text-emerald-400">
-                                        ₹{Number(exec.totalEarnings).toLocaleString()}
+                                        ₹{Number(exec.totalEarnings).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                     </div>
                                     {exec.pendingPayout > 0 && (
                                         <div className="text-xs text-yellow-400">
-                                            Pending: ₹{Number(exec.pendingPayout).toLocaleString()}
+                                            Pending: ₹{Number(exec.pendingPayout).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                         </div>
                                     )}
                                 </td>
                                 <td className="px-6 py-4">
                                     <div className="flex gap-4 justify-center text-sm">
                                         <div className="text-center">
-                                            <div className="font-bold text-white">{exec.totalActivations}</div>
-                                            <div className="text-xs text-slate-500">Activations</div>
+                                            <div className="font-bold text-[var(--text-primary)]">{exec.totalActivations}</div>
+                                            <div className="text-xs text-[var(--text-muted)]">Activations</div>
                                         </div>
                                         <div className="text-center">
-                                            <div className="font-bold text-white">
-                                                ₹{Number(exec.totalCommissions).toLocaleString()}
+                                            <div className="font-bold text-[var(--text-primary)]">
+                                                ₹{Number(exec.totalCommissions).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                             </div>
-                                            <div className="text-xs text-slate-500">Commissions</div>
+                                            <div className="text-xs text-[var(--text-muted)]">Commissions</div>
                                         </div>
                                     </div>
                                 </td>
                                 <td className="px-6 py-4">
                                     <div className="text-sm">
-                                        <div className="text-slate-300">{formatDate(exec.removedAt)}</div>
+                                        <div className="text-[var(--text-secondary)]">{formatDate(exec.removedAt)}</div>
                                         {exec.removalReason && (
-                                            <div className="text-xs text-slate-500 mt-1">
+                                            <div className="text-xs text-[var(--text-muted)] mt-1">
                                                 Reason: {exec.removalReason}
                                             </div>
                                         )}
@@ -141,7 +145,7 @@ export default function RemovedSalesExecutivesPage() {
                                     <Button
                                         variant="cosmos"
                                         onClick={() => setSelectedExec(exec)}
-                                        className="text-sm bg-slate-700 hover:bg-slate-600"
+                                        className="text-sm"
                                     >
                                         View Details
                                     </Button>
@@ -152,64 +156,64 @@ export default function RemovedSalesExecutivesPage() {
                 </table>
 
                 {executives.length === 0 && (
-                    <div className="text-center py-12 text-slate-500">
+                    <div className="text-center py-12 text-[var(--text-muted)]">
                         No removed sales executives found.
                     </div>
                 )}
-            </div>
+            </GlassCard>
 
             {/* Details Modal via Portal */}
             <PortalModal isOpen={!!selectedExec} onClose={() => setSelectedExec(null)}>
-                <div className="bg-slate-800 border border-slate-700 rounded-lg p-8 max-w-2xl w-full mx-4 shadow-2xl">
-                    <h2 className="text-2xl font-bold text-white mb-6">Executive Details</h2>
+                <div className="bg-[var(--card-bg)] border border-[var(--card-border)] rounded-lg p-8 max-w-2xl w-full mx-4 shadow-2xl">
+                    <h2 className="text-2xl font-bold text-[var(--text-primary)] mb-6">Executive Details</h2>
 
                     {selectedExec && (
                         <div className="space-y-4">
                             <div className="grid grid-cols-2 gap-4">
                                 <div>
-                                    <label className="text-xs text-slate-500">Name</label>
-                                    <div className="text-white font-semibold">{selectedExec.name}</div>
+                                    <label className="text-xs text-[var(--text-muted)]">Name</label>
+                                    <div className="text-[var(--text-primary)] font-semibold">{selectedExec.name}</div>
                                 </div>
                                 <div>
-                                    <label className="text-xs text-slate-500">Email</label>
-                                    <div className="text-white">{selectedExec.email}</div>
+                                    <label className="text-xs text-[var(--text-muted)]">Email</label>
+                                    <div className="text-[var(--text-primary)]">{selectedExec.email}</div>
                                 </div>
                                 <div>
-                                    <label className="text-xs text-slate-500">Phone</label>
-                                    <div className="text-white">{selectedExec.phone}</div>
+                                    <label className="text-xs text-[var(--text-muted)]">Phone</label>
+                                    <div className="text-[var(--text-primary)]">{selectedExec.phone}</div>
                                 </div>
                                 <div>
-                                    <label className="text-xs text-slate-500">Removed Date</label>
-                                    <div className="text-white">{formatDate(selectedExec.removedAt)}</div>
+                                    <label className="text-xs text-[var(--text-muted)]">Removed Date</label>
+                                    <div className="text-[var(--text-primary)]">{formatDate(selectedExec.removedAt)}</div>
                                 </div>
                             </div>
 
-                            <div className="border-t border-slate-700 pt-4">
-                                <label className="text-xs text-slate-500">Removal Reason</label>
-                                <div className="text-white mt-1">{selectedExec.removalReason || 'No reason provided'}</div>
+                            <div className="border-t border-[var(--card-border)] pt-4">
+                                <label className="text-xs text-[var(--text-muted)]">Removal Reason</label>
+                                <div className="text-[var(--text-primary)] mt-1">{selectedExec.removalReason || 'No reason provided'}</div>
                             </div>
 
-                            <div className="border-t border-slate-700 pt-4 grid grid-cols-4 gap-4">
+                            <div className="border-t border-[var(--card-border)] pt-4 grid grid-cols-4 gap-4">
                                 <div>
-                                    <label className="text-xs text-slate-500">Total Earnings</label>
+                                    <label className="text-xs text-[var(--text-muted)]">Total Earnings</label>
                                     <div className="text-2xl font-bold text-emerald-400">
-                                        ₹{Number(selectedExec.totalEarnings).toLocaleString()}
+                                        ₹{Number(selectedExec.totalEarnings).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                     </div>
                                 </div>
                                 <div>
-                                    <label className="text-xs text-slate-500">Pending Payout</label>
+                                    <label className="text-xs text-[var(--text-muted)]">Pending Payout</label>
                                     <div className="text-2xl font-bold text-yellow-400">
-                                        ₹{Number(selectedExec.pendingPayout).toLocaleString()}
+                                        ₹{Number(selectedExec.pendingPayout).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                     </div>
                                 </div>
                                 <div>
-                                    <label className="text-xs text-slate-500">Activations</label>
-                                    <div className="text-2xl font-bold text-white">{selectedExec.totalActivations}</div>
+                                    <label className="text-xs text-[var(--text-muted)]">Activations</label>
+                                    <div className="text-2xl font-bold text-[var(--text-primary)]">{selectedExec.totalActivations}</div>
                                 </div>
                                 <div>
-                                    <label className="text-xs text-slate-500">Commissions</label>
-                                    <div className="text-2xl font-bold text-white">
-                                        ₹{Number(selectedExec.totalCommissions).toLocaleString()}
+                                    <label className="text-xs text-[var(--text-muted)]">Commissions</label>
+                                    <div className="text-2xl font-bold text-[var(--text-primary)]">
+                                        ₹{Number(selectedExec.totalCommissions).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                     </div>
                                 </div>
                             </div>

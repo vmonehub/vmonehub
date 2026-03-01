@@ -14,9 +14,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const [theme, setTheme] = useState<Theme>('dark');
     const [mounted, setMounted] = useState(false);
 
-    // Initialize theme on mount
+    // Initialize mounted state
     useEffect(() => {
         setMounted(true);
+    }, []);
+
+    // Initialize theme on mount
+    useEffect(() => {
         // Load theme from localStorage
         const savedTheme = localStorage.getItem('theme') as Theme | null;
         const initialTheme = savedTheme || 'dark';

@@ -1,87 +1,132 @@
-import { Controller, Get, Post, Put, Body, Param, Delete, UseGuards, Request } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Put,
+  Body,
+  Param,
+  Delete,
+  Query,
+  UseGuards,
+  Request,
+} from '@nestjs/common';
 import { ItemsService } from './items.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { FeatureGuard } from '../common/guards/feature.guard';
+import { Feature } from '../common/decorators/feature.decorator';
 
 @Controller('items')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, FeatureGuard)
 export class ItemsController {
-    constructor(private readonly itemsService: ItemsService) { }
+  constructor(private readonly itemsService: ItemsService) {}
 
-    @Post()
-    async create(@Body() createItemDto: any, @Request() req) {
-        try {
-            const tenantId = req.user.tenantId;
-            return await this.itemsService.create(createItemDto, tenantId);
-        } catch (error) {
-            console.error("Error creating item:", error);
-            throw error;
-        }
+  @Post()
+  @Feature('inventory_basic')
+  async create(@Body() createItemDto: any, @Request() req) {
+    try {
+      const tenantId = req.user.tenantId;
+      return await this.itemsService.create(createItemDto, tenantId);
+    } catch (error) {
+      console.error('Error creating item:', error);
+      throw error;
     }
+  }
 
-    @Post('bulk')
-    async createBulk(@Body() bulkItems: any[], @Request() req) {
-        try {
-            const tenantId = req.user?.tenantId;
+  @Post('bulk')
+  @Feature('inventory_bulk_import')
+  async createBulk(@Body() bulkItems: any[], @Request() req) {
+    try {
+      const tenantId = req.user?.tenantId;
 
-            if (!tenantId) {
-                console.error('No tenantId found in request. User:', req.user);
-                throw new Error('Authentication error: No tenant ID found. Please log in again.');
-            }
+      if (!tenantId) {
+        console.error('No tenantId found in request. User:', req.user);
+        throw new Error(
+          'Authentication error: No tenant ID found. Please log in again.',
+        );
+      }
 
-            console.log(`Creating ${bulkItems.length} items for tenant: ${tenantId}`);
-            return await this.itemsService.createBulk(bulkItems, tenantId);
-        } catch (error) {
-            console.error("Error in createBulk:", error);
-            throw error;
-        }
+      console.log(`Creating ${bulkItems.length} items for tenant: ${tenantId}`);
+      return await this.itemsService.createBulk(bulkItems, tenantId);
+    } catch (error) {
+      console.error('Error in createBulk:', error);
+      throw error;
     }
+  }
 
-    @Get()
-    findAll(@Request() req) {
-        const tenantId = req.user.tenantId;
-        if (!tenantId) return [];
-        return this.itemsService.findAll(tenantId);
+  @Get()
+  @Feature('inventory_basic')
+  findAll(@Request() req) {
+    const tenantId = req.user.tenantId;
+    if (!tenantId) return [];
+    return this.itemsService.findAll(tenantId);
+  }
+
+  @Get('stock-history')
+  @Feature('inventory_basic')
+  getStockHistory(@Query() query: any, @Request() req) {
+    const tenantId = req.user.tenantId;
+    return this.itemsService.getStockHistory(tenantId, query || {});
+  }
+
+  @Get(':id/stock-history')
+  @Feature('inventory_basic')
+  getItemStockHistory(
+    @Param('id') id: string,
+    @Query() query: any,
+    @Request() req,
+  ) {
+    const tenantId = req.user.tenantId;
+    return this.itemsService.getStockHistory(tenantId, query || {}, id);
+  }
+
+  @Put(':id')
+  @Feature('inventory_basic')
+  async update(
+    @Param('id') id: string,
+    @Body() updateItemDto: any,
+    @Request() req,
+  ) {
+    try {
+      const tenantId = req.user.tenantId;
+      return await this.itemsService.update(id, updateItemDto, tenantId);
+    } catch (error) {
+      console.error('Error updating item:', error);
+      throw error;
     }
+  }
 
+  @Delete(':id')
+  @Feature('inventory_basic')
+  remove(@Param('id') id: string, @Request() req) {
+    const tenantId = req.user.tenantId;
+    return this.itemsService.remove(id, tenantId);
+  }
 
-    @Put(':id')
-    async update(@Param('id') id: string, @Body() updateItemDto: any, @Request() req) {
-        try {
-            const tenantId = req.user.tenantId;
-            return await this.itemsService.update(id, updateItemDto, tenantId);
-        } catch (error) {
-            console.error("Error updating item:", error);
-            throw error;
-        }
+  @Post('bulk-delete')
+  @Feature('inventory_basic')
+  async removeBulk(@Body() body: { ids: string[] }, @Request() req) {
+    const tenantId = req.user.tenantId;
+    return await this.itemsService.removeBulk(body.ids, tenantId);
+  }
+
+  @Post('bulk-update')
+  @Feature('inventory_bulk_import')
+  async updateBulk(@Body() bulkItems: any[], @Request() req) {
+    try {
+      const tenantId = req.user?.tenantId;
+
+      if (!tenantId) {
+        console.error('No tenantId found in request. User:', req.user);
+        throw new Error(
+          'Authentication error: No tenant ID found. Please log in again.',
+        );
+      }
+
+      console.log(`Updating ${bulkItems.length} items for tenant: ${tenantId}`);
+      return await this.itemsService.updateBulk(bulkItems, tenantId);
+    } catch (error) {
+      console.error('Error in updateBulk:', error);
+      throw error;
     }
-
-    @Delete(':id')
-    remove(@Param('id') id: string, @Request() req) {
-        const tenantId = req.user.tenantId;
-        return this.itemsService.remove(id, tenantId);
-    }
-
-    @Post('bulk-delete')
-    async removeBulk(@Body() body: { ids: string[] }, @Request() req) {
-        const tenantId = req.user.tenantId;
-        return await this.itemsService.removeBulk(body.ids, tenantId);
-    }
-
-    @Post('bulk-update')
-    async updateBulk(@Body() bulkItems: any[], @Request() req) {
-        try {
-            const tenantId = req.user?.tenantId;
-
-            if (!tenantId) {
-                console.error('No tenantId found in request. User:', req.user);
-                throw new Error('Authentication error: No tenant ID found. Please log in again.');
-            }
-
-            console.log(`Updating ${bulkItems.length} items for tenant: ${tenantId}`);
-            return await this.itemsService.updateBulk(bulkItems, tenantId);
-        } catch (error) {
-            console.error("Error in updateBulk:", error);
-            throw error;
-        }
-    }
+  }
 }

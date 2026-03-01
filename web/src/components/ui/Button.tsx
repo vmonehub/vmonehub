@@ -1,7 +1,7 @@
 'use client';
 import React from 'react';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'fresh' | 'cosmos';
+export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'fresh' | 'cosmos' | 'outline';
 export type ButtonSize = 'sm' | 'md' | 'lg';
 
 interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -40,11 +40,10 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       font-medium rounded-lg
       transition-all duration-200
       focus:outline-none focus:ring-2 focus:ring-offset-2
-      disabled:opacity-50 disabled:cursor-not-allowed
+      disabled:opacity-70 disabled:cursor-not-allowed
       active:scale-98
       ${sizeClasses[size]}
       ${fullWidth ? 'w-full' : ''}
-      ${className}
     `;
 
         const variantClasses = {
@@ -72,23 +71,30 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         shadow-sm hover:shadow-md
       `,
             fresh: `
-        bg-white text-slate-700 border border-slate-200
-        hover:bg-slate-50 hover:text-slate-900
-        focus:ring-slate-200
+        bg-[var(--primary)] text-white
+        hover:bg-[var(--primary-hover)]
+        focus:ring-[var(--primary)]
         shadow-sm hover:shadow
       `,
             cosmos: `
-        bg-gradient-to-r from-blue-600 to-indigo-600 text-white
-        hover:from-blue-700 hover:to-indigo-700
-        focus:ring-indigo-500
+        bg-gradient-to-r from-[var(--primary)] to-[var(--accent)] text-white
+        hover:opacity-90
+        focus:ring-[var(--primary)]
         shadow-md hover:shadow-lg border-0
+      `,
+            outline: `
+        bg-white text-gray-700
+        border border-gray-200
+        hover:bg-gray-50
+        focus:ring-gray-200
+        shadow-sm
       `
         };
 
         return (
             <button
                 ref={ref}
-                className={`${baseClasses} ${variantClasses[variant]}`}
+                className={`${baseClasses} ${variantClasses[variant]} ${className}`}
                 disabled={disabled || loading}
                 {...props}
             >

@@ -1,81 +1,87 @@
-# VMark Ledger - SaaS Billing Platform
+# VMark Ledger
 
-**VMark Ledger** is an India-only SaaS billing platform designed for multi-tenant retail and service businesses. It features a config-driven architecture, a dedicated Sales Executive mobile app, and a comprehensive Admin/Customer web portal.
+VMark Ledger is a multi-tenant billing platform with three deployable layers:
 
-## 🚀 Tech Stack
+1. Web app (`web/`, Next.js)
+2. API server (`backend/`, NestJS + Prisma)
+3. Database (`PostgreSQL`)
 
-- **Backend**: NestJS (Node.js) + Prisma ORM
-- **Database**: PostgreSQL + Redis (via Docker)
-- **Frontend**: Next.js 16 (React) + TailwindCSS
-- **Mobile**: Flutter (Android/iOS)
+## Local Development
 
-## 🛠️ Prerequisites
+Prerequisites:
 
-- Node.js (v18+)
-- Docker Desktop
-- Flutter SDK (for mobile app)
+1. Node.js 20+
+2. Docker
 
-## 🏃‍♂️ Quick Start
+Start only infra (database + redis):
 
-### 1. Infrastructure Setup (Database)
-Start the PostgreSQL and Redis containers:
 ```bash
-docker-compose up -d
+npm run db:up
 ```
 
-### 2. Backend API
-The backend runs on port `3000`.
-```bash
-cd backend
-npm install
-npx prisma db push  # Sync schema with DB
-npm run start:dev
-```
-*API Base URL*: `http://localhost:3000`
+Run web + api in watch mode:
 
-### 3. Web Application
-The web app runs on port `3001` (if 3000 is taken) or `3000`.
 ```bash
-cd web
-npm install
 npm run dev
 ```
-*Web URL*: `http://localhost:3001` (or whatever port Next.js assigns)
 
-### 4. Mobile App (Sales)
-Open the `mobile` directory in VS Code or Android Studio.
+Default local endpoints:
+
+1. Web: `http://localhost:3000`
+2. API: `http://localhost:4000`
+3. API health: `http://localhost:4000/health`
+
+## Production Topology (Docker Compose)
+
+Production compose file: `docker-compose.prod.yml`
+
+Services:
+
+1. `gateway` (nginx): only public entrypoint
+2. `web` (Next.js container): internal service on `3000`
+3. `api` (NestJS container): internal service on `4000`
+4. `db` (Postgres): private internal network only
+
+`db` is not published to host ports and is reachable only from `api`.
+
+### Deploy
+
+1. Create env file:
+
 ```bash
-cd mobile
-flutter pub get
-flutter run
+cp .env.production.example .env.production
 ```
 
-## 📂 Project Structure
+2. Edit `.env.production` with secure secrets (`JWT_SECRET`, `POSTGRES_PASSWORD`, etc.).
+3. Bring up production stack:
 
-- **`/backend`**: NestJS API server.
-  - `src/auth`: JWT Authentication.
-  - `src/tenants`: Business management.
-  - `src/sales`: Commission & activation logic.
-  - `src/invoices`: Billing logic.
-- **`/web`**: Next.js App Router application.
-  - `app/admin`: Super Admin Portal (VM Control).
-  - `app/portal`: Customer Portal (VM Billing).
-- **`/mobile`**: Flutter application source.
+```bash
+npm run prod:up
+```
 
-## 🧪 Testing the Flow
+4. Check status/logs:
 
-1.  **Register a Tenant** (Simulating Sales Exec):
-    ```bash
-    curl -X POST http://localhost:3000/sales/register-tenant \
-    -H "Content-Type: application/json" \
-    -d '{"salesId": "uuid-123", "name": "My Shop", "businessType": "RETAIL", "phone": "9999999999", "planId": "basic"}'
-    ```
-2.  **Create an Invoice**:
-    ```bash
-    curl -X POST http://localhost:3000/invoices \
-    -H "Content-Type: application/json" \
-    -d '{"tenantId": "<TENANT_ID_FROM_ABOVE>", "customerName": "John Doe", "items": [{"name": "Milk", "price": 50, "quantity": 2, "taxRate": 5}]}'
-    ```
+```bash
+npm run prod:ps
+npm run prod:logs
+```
 
-## 📜 License
-Private & Confidential.
+5. Shutdown:
+
+```bash
+npm run prod:down
+```
+
+## CI
+
+Separate CI workflows are configured for:
+
+1. API: `.github/workflows/backend-ci.yml`
+2. Web: `.github/workflows/web-ci.yml`
+
+## Docs
+
+1. `docs/PRODUCTION_SETUP.md`
+2. `docs/PRODUCTION_SUPABASE_TLS.md`
+3. `docs/STAGING_SETUP.md`
+4. `docs/ERROR_MONITORING_SETUP.md`

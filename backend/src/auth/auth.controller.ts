@@ -1,28 +1,97 @@
-import { Controller, Post, Body, UnauthorizedException } from '@nestjs/common';
+import {
+  Body,
+  BadRequestException,
+  Controller,
+  ForbiddenException,
+  Get,
+  Patch,
+  Post,
+  Req,
+  UnauthorizedException,
+  UseGuards,
+} from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { UserRole } from '@prisma/client';
+import { JwtAuthGuard } from './jwt-auth.guard';
+import { SettingsService } from '../settings/settings.service';
 
 @Controller('auth')
 export class AuthController {
-    constructor(private authService: AuthService) { }
+  constructor(
+    private authService: AuthService,
+    private settingsService: SettingsService,
+  ) {}
 
-    @Post('login')
-    async login(@Body() req: any) {
-        const user = await this.authService.validateUser(req.email, req.password);
-        if (!user) {
-            throw new UnauthorizedException('Invalid credentials');
-        }
-        return this.authService.login(user);
+  @Get('onboarding-flags')
+  async onboardingFlags() {
+    const [allowTenantSignup, allowSalesOnboarding] = await Promise.all([
+      this.settingsService.isAdminFlagEnabled('allowTenantSignup'),
+      this.settingsService.isAdminFlagEnabled('allowSalesOnboarding'),
+    ]);
+
+    return {
+      allowTenantSignup,
+      allowSalesOnboarding,
+    };
+  }
+
+  @Post('login')
+  async login(@Body() req: any) {
+    const user = await this.authService.validateUser(req.email, req.password);
+    if (!user) {
+      throw new UnauthorizedException('Invalid credentials');
+    }
+    return this.authService.login(user);
+  }
+
+  @Post('register')
+  async register(@Body() body: any) {
+    const role = body.role || UserRole.TENANT_USER;
+    const isTenantRole =
+      role === UserRole.TENANT_ADMIN || role === UserRole.TENANT_USER;
+
+    if (isTenantRole) {
+      const allowSignup =
+        await this.settingsService.isAdminFlagEnabled('allowTenantSignup');
+      if (!allowSignup) {
+        throw new ForbiddenException('Tenant signup is disabled by admin');
+      }
     }
 
-    @Post('register')
-    async register(@Body() body: any) {
-        // In production, restrict who can register what role
-        return this.authService.register({
-            email: body.email,
-            password: body.password,
-            role: body.role || UserRole.TENANT_USER, // Default or specific
-            phone: body.phone,
-        });
+    const requireStrongPassword = await this.settingsService.isAdminFlagEnabled(
+      'requireStrongPassword',
+    );
+    if (requireStrongPassword && String(body.password || '').length < 8) {
+      throw new BadRequestException('Password must be at least 8 characters');
     }
+
+    // In production, restrict who can register what role
+    return this.authService.register({
+      email: body.email,
+      password: body.password,
+      role,
+      phone: body.phone,
+    });
+  }
+
+  @Patch('change-password')
+  @UseGuards(JwtAuthGuard)
+  async changePassword(
+    @Body()
+    body: {
+      currentPassword: string;
+      newPassword: string;
+    },
+    @Req() req: any,
+  ) {
+    if (req.user?.role !== UserRole.SUPER_ADMIN) {
+      throw new ForbiddenException('Only super admin can change this password');
+    }
+
+    return this.authService.changePassword(
+      req.user.id,
+      body?.currentPassword,
+      body?.newPassword,
+    );
+  }
 }

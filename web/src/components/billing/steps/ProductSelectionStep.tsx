@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { Product, CartItem } from '../types';
 import { Button } from '@/components/ui/Button';
+import { Skeleton } from '@/components/common/Skeleton';
 
 interface ProductSelectionStepProps {
     cart: CartItem[];
@@ -20,7 +21,7 @@ export function ProductSelectionStep({
     const [products, setProducts] = useState<Product[]>([]);
     const [loading, setLoading] = useState(true);
 
-    const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+    const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
     const getToken = () => localStorage.getItem('token');
 
     useEffect(() => {
@@ -121,7 +122,7 @@ export function ProductSelectionStep({
             <div className="relative">
                 <input
                     autoFocus
-                    className="w-full bg-white border border-gray-300 rounded-lg py-4 px-12 outline-none focus:ring-2 focus:ring-emerald-500 shadow-sm text-lg"
+                    className="w-full bg-white border border-gray-300 rounded-lg py-4 px-12 outline-none focus:ring-2 focus:ring-[var(--primary)] shadow-sm text-lg"
                     placeholder="Search by Product Name, SKU, or HSN Code..."
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
@@ -140,7 +141,16 @@ export function ProductSelectionStep({
             {/* Product Grid */}
             <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
                 {loading ? (
-                    <div className="text-center py-12 text-gray-400">Loading products...</div>
+                    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 max-h-[500px] overflow-y-auto pr-2">
+                        {Array.from({ length: 8 }).map((_, idx) => (
+                            <div key={idx} className="border-2 border-gray-200 p-4 rounded-xl">
+                                <Skeleton className="h-4 w-4/5 mb-2" />
+                                <Skeleton className="h-3 w-3/5 mb-4" />
+                                <Skeleton className="h-3 w-2/5 mb-1" />
+                                <Skeleton className="h-3 w-1/3" />
+                            </div>
+                        ))}
+                    </div>
                 ) : (
                     <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 max-h-[500px] overflow-y-auto pr-2">
                         {filteredProducts.map(p => (
@@ -148,11 +158,11 @@ export function ProductSelectionStep({
                                 key={p.id}
                                 onClick={() => handleAddToCart(p)}
                                 disabled={!p.isActive}
-                                className={`bg-white hover:bg-emerald-50 border-2 border-gray-200 hover:border-emerald-300 p-4 rounded-xl transition-all shadow-sm hover:shadow-md flex flex-col items-start text-left group h-32 justify-between ${!p.isActive ? 'opacity-60 grayscale cursor-not-allowed' : ''
+                                className={`bg-white hover:bg-[var(--bg-secondary)] border-2 border-gray-200 hover:border-[var(--primary)] p-4 rounded-xl transition-all shadow-sm hover:shadow-md flex flex-col items-start text-left group h-32 justify-between ${!p.isActive ? 'opacity-60 grayscale cursor-not-allowed' : ''
                                     }`}
                             >
                                 <div className="w-full">
-                                    <div className="font-bold text-gray-800 line-clamp-2 leading-tight group-hover:text-emerald-700 text-sm">
+                                    <div className="font-bold text-gray-800 line-clamp-2 leading-tight group-hover:text-[var(--primary)] text-sm">
                                         {p.name}
                                     </div>
                                     {/* SKU and HSN Code */}
@@ -163,7 +173,7 @@ export function ProductSelectionStep({
                                     {!p.isActive && <span className="text-[10px] text-red-500 block font-normal mt-1">(Inactive)</span>}
                                 </div>
                                 <div className="w-full flex justify-between items-end">
-                                    <div className="text-emerald-600 font-bold text-sm">₹{p.price} <span className="text-[10px] text-gray-400 font-normal">/ {p.unit}</span></div>
+                                    <div className="text-[var(--primary)] font-bold text-sm">₹{p.price} <span className="text-[10px] text-gray-400 font-normal">/ {p.unit}</span></div>
                                     <div className={`text-[10px] px-1.5 py-0.5 rounded ${!p.isActive ? 'bg-red-100 text-red-600' : 'bg-gray-100 text-gray-500'}`}>
                                         {!p.isActive ? 'Inactive' : `${p.stock} left`}
                                     </div>
@@ -181,15 +191,15 @@ export function ProductSelectionStep({
 
             {/* Selected Products Preview */}
             {cart.length > 0 && (
-                <div className="bg-emerald-50 border-2 border-emerald-200 rounded-xl p-4">
+                <div className="bg-[var(--bg-secondary)] border-2 border-[var(--card-border)] rounded-xl p-4">
                     <div className="flex justify-between items-center mb-2">
-                        <h3 className="font-bold text-emerald-800">Selected Products</h3>
-                        <span className="text-sm text-emerald-600">{cart.length} item(s)</span>
+                        <h3 className="font-bold text-[var(--text-primary)]">Selected Products</h3>
+                        <span className="text-sm text-[var(--primary)]">{cart.length} item(s)</span>
                     </div>
                     <div className="flex flex-wrap gap-2">
                         {cart.map(item => (
-                            <span key={item.id} className="bg-white px-3 py-1 rounded-lg text-sm text-gray-700 border border-emerald-200">
-                                {item.name} <span className="font-bold text-emerald-600">×{item.qty}</span>
+                            <span key={item.id} className="bg-white px-3 py-1 rounded-lg text-sm text-gray-700 border border-[var(--card-border)]">
+                                {item.name} <span className="font-bold text-[var(--primary)]">×{item.qty}</span>
                             </span>
                         ))}
                     </div>
@@ -207,7 +217,7 @@ export function ProductSelectionStep({
                 <Button
                     onClick={handleNext}
                     disabled={cart.length === 0}
-                    className="px-8 py-3 bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-300 disabled:cursor-not-allowed text-white font-bold rounded-lg shadow-lg transition-all"
+                    className="px-8 py-3 bg-[var(--primary)] hover:bg-[var(--primary-hover)] disabled:bg-gray-300 disabled:cursor-not-allowed text-white font-bold rounded-lg shadow-lg transition-all"
                 >
                     Next: Edit Items →
                 </Button>

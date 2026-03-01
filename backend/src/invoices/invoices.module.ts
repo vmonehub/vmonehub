@@ -1,12 +1,23 @@
 import { Module } from '@nestjs/common';
 import { InvoicesService } from './invoices.service';
 import { InvoicesController } from './invoices.controller';
+import { InvoicesPublicController } from './invoices-public.controller';
 import { PrismaModule } from '../prisma/prisma.module';
 import { LedgerModule } from '../ledger/ledger.module';
 
+import { SubscriptionsModule } from '../subscriptions/subscriptions.module';
+import { TenantAccountsModule } from '../tenant-accounts/tenant-accounts.module';
+import { AccountingModule } from '../accounting/accounting.module';
+
 @Module({
-    imports: [PrismaModule, LedgerModule],
-    controllers: [InvoicesController],
-    providers: [InvoicesService],
+  imports: [
+    PrismaModule,
+    LedgerModule,
+    SubscriptionsModule,
+    TenantAccountsModule,
+    AccountingModule,
+  ],
+  controllers: [InvoicesController, InvoicesPublicController],
+  providers: [InvoicesService],
 })
-export class InvoicesModule { }
+export class InvoicesModule {}

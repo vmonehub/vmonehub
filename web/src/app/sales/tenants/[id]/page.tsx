@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
+import { Skeleton } from '@/components/common/Skeleton';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
 
@@ -24,6 +25,12 @@ interface TenantDetails {
         status: string;
         startDate: string;
         endDate?: string;
+    };
+    isTrial?: boolean;
+    trialEndDate?: string;
+    trialExpired?: boolean;
+    businessConfig?: {
+        selectedPlanName?: string;
     };
 }
 
@@ -138,34 +145,44 @@ export default function TenantDetailsPage() {
 
     if (loading) {
         return (
-            <div className="min-h-screen bg-slate-950 flex items-center justify-center">
-                <div className="text-emerald-400">Loading...</div>
+            <div className="p-3 md:p-6 pt-16 lg:pt-6">
+                <div className="max-w-4xl mx-auto space-y-4">
+                    <Skeleton className="h-6 w-32" />
+                    <Skeleton className="h-9 w-80" />
+                    <Skeleton className="h-4 w-56 mb-4" />
+                    <Skeleton className="h-96 w-full" />
+                </div>
             </div>
         );
     }
 
     if (!tenant) {
         return (
-            <div className="min-h-screen bg-slate-950 flex items-center justify-center">
-                <div className="text-red-400">Tenant not found</div>
+            <div className="flex items-center justify-center py-20">
+                <div className="text-rose-600">Tenant not found</div>
             </div>
         );
     }
 
+    const planName = tenant?.isTrial
+        ? 'Trial'
+        : (tenant?.plan?.name || 'No plan');
+
     return (
-        <div className="min-h-screen bg-slate-950 p-3 md:p-6 pt-16 lg:pt-6">
+        <div className="p-3 md:p-6 pt-16 lg:pt-6">
             <div className="max-w-4xl mx-auto">
                 {/* Header */}
-                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-4 md:mb-6 gap-4">
+                <div className="rounded-2xl border p-5 md:p-6 admin-card-hover mb-4 md:mb-6" style={{ borderColor: 'var(--card-border)', backgroundColor: 'var(--card-bg)' }}>
+                    <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                     <div>
                         <button
                             onClick={() => router.back()}
-                            className="text-slate-400 hover:text-white mb-2 flex items-center gap-2 text-sm"
+                            className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] mb-2 flex items-center gap-2 text-sm"
                         >
                             ← Back to Tenants
                         </button>
-                        <h1 className="text-responsive-2xl font-bold text-white">{tenant.name}</h1>
-                        <p className="text-responsive-sm text-slate-400">{tenant.businessType}</p>
+                        <h1 className="text-responsive-2xl font-bold text-[var(--text-primary)]">{tenant.name}</h1>
+                        <p className="text-responsive-sm text-[var(--text-secondary)]">{tenant.businessType}</p>
                     </div>
                     <div className="flex gap-2 w-full sm:w-auto">
                         {!editing ? (
@@ -182,7 +199,7 @@ export default function TenantDetailsPage() {
                                         setEditing(false);
                                         fetchTenantDetails();
                                     }}
-                                    className="flex-1 sm:flex-none tap-target px-4 py-2 bg-slate-700 text-white rounded hover:bg-slate-600"
+                                    className="flex-1 sm:flex-none tap-target px-4 py-2 bg-[var(--hover-overlay)] text-[var(--text-primary)] rounded hover:opacity-90"
                                 >
                                     Cancel
                                 </button>
@@ -196,33 +213,34 @@ export default function TenantDetailsPage() {
                         )}
                     </div>
                 </div>
+                </div>
 
                 {/* Tenant Details */}
-                <div className="bg-slate-900 rounded-lg p-6 space-y-6">
+                <div className="bg-[var(--card-bg)] border border-[var(--card-border)] rounded-lg p-6 space-y-6">
                     {/* Business Information */}
                     <div>
-                        <h2 className="text-lg md:text-xl font-semibold text-white mb-4">Business Information</h2>
+                        <h2 className="text-lg md:text-xl font-semibold text-[var(--text-primary)] mb-4">Business Information</h2>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div>
-                                <label className="text-sm text-slate-400">Business Name</label>
+                                <label className="text-sm text-[var(--text-secondary)]">Business Name</label>
                                 {editing ? (
                                     <input
                                         type="text"
                                         value={formData.name}
                                         onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                                        className="w-full mt-1 bg-slate-800 border border-slate-700 rounded px-3 py-2 text-white"
+                                        className="w-full mt-1 bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 text-[var(--text-primary)]"
                                     />
                                 ) : (
-                                    <p className="text-white mt-1">{tenant.name}</p>
+                                    <p className="text-[var(--text-primary)] mt-1">{tenant.name}</p>
                                 )}
                             </div>
                             <div>
-                                <label className="text-sm text-slate-400">Business Type</label>
+                                <label className="text-sm text-[var(--text-secondary)]">Business Type</label>
                                 {editing ? (
                                     <select
                                         value={formData.businessType}
                                         onChange={(e) => setFormData({ ...formData, businessType: e.target.value })}
-                                        className="w-full mt-1 bg-slate-800 border border-slate-700 rounded px-3 py-2 text-white"
+                                        className="w-full mt-1 bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 text-[var(--text-primary)]"
                                     >
                                         <option value="RETAIL">Retail</option>
                                         <option value="WHOLESALE">Wholesale</option>
@@ -230,66 +248,66 @@ export default function TenantDetailsPage() {
                                         <option value="SERVICES">Services</option>
                                     </select>
                                 ) : (
-                                    <p className="text-white mt-1">{tenant.businessType}</p>
+                                    <p className="text-[var(--text-primary)] mt-1">{tenant.businessType}</p>
                                 )}
                             </div>
                             <div>
-                                <label className="text-sm text-slate-400">Phone</label>
+                                <label className="text-sm text-[var(--text-secondary)]">Phone</label>
                                 {editing ? (
                                     <input
                                         type="tel"
                                         value={formData.phone}
                                         onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                                        className="w-full mt-1 bg-slate-800 border border-slate-700 rounded px-3 py-2 text-white"
+                                        className="w-full mt-1 bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 text-[var(--text-primary)]"
                                     />
                                 ) : (
-                                    <p className="text-white mt-1">{tenant.phone}</p>
+                                    <p className="text-[var(--text-primary)] mt-1">{tenant.phone}</p>
                                 )}
                             </div>
                             <div>
-                                <label className="text-sm text-slate-400">Email</label>
+                                <label className="text-sm text-[var(--text-secondary)]">Email</label>
                                 {editing ? (
                                     <input
                                         type="email"
                                         value={formData.email}
                                         onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                                        className="w-full mt-1 bg-slate-800 border border-slate-700 rounded px-3 py-2 text-white"
+                                        className="w-full mt-1 bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 text-[var(--text-primary)]"
                                     />
                                 ) : (
-                                    <p className="text-white mt-1">{tenant.email}</p>
+                                    <p className="text-[var(--text-primary)] mt-1">{tenant.email}</p>
                                 )}
                             </div>
                             <div className="col-span-2">
-                                <label className="text-sm text-slate-400">GSTIN (Cannot be edited)</label>
-                                <p className="text-slate-500 mt-1">{tenant.gstin || 'Not provided'}</p>
+                                <label className="text-sm text-[var(--text-secondary)]">GSTIN (Cannot be edited)</label>
+                                <p className="text-[var(--text-secondary)] mt-1">{tenant.gstin || 'Not provided'}</p>
                             </div>
                         </div>
                     </div>
 
                     {/* Address */}
                     <div>
-                        <h2 className="text-lg md:text-xl font-semibold text-white mb-4">Address</h2>
+                        <h2 className="text-lg md:text-xl font-semibold text-[var(--text-primary)] mb-4">Address</h2>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div className="col-span-2">
-                                <label className="text-sm text-slate-400">Street</label>
+                                <label className="text-sm text-[var(--text-secondary)]">Street</label>
                                 {editing ? (
                                     <input
                                         type="text"
                                         value={formData.street}
                                         onChange={(e) => setFormData({ ...formData, street: e.target.value })}
-                                        className="w-full mt-1 bg-slate-800 border border-slate-700 rounded px-3 py-2 text-white"
+                                        className="w-full mt-1 bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 text-[var(--text-primary)]"
                                     />
                                 ) : (
-                                    <p className="text-white mt-1">{tenant.street || 'Not provided'}</p>
+                                    <p className="text-[var(--text-primary)] mt-1">{tenant.street || 'Not provided'}</p>
                                 )}
                             </div>
                             <div>
-                                <label className="text-sm text-slate-400">State</label>
+                                <label className="text-sm text-[var(--text-secondary)]">State</label>
                                 {editing ? (
                                     <select
                                         value={formData.stateCode}
                                         onChange={(e) => handleStateChange(e.target.value)}
-                                        className="w-full mt-1 bg-slate-800 border border-slate-700 rounded px-3 py-2 text-white"
+                                        className="w-full mt-1 bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 text-[var(--text-primary)]"
                                     >
                                         <option value="">Select State</option>
                                         {states.map((state) => (
@@ -299,17 +317,17 @@ export default function TenantDetailsPage() {
                                         ))}
                                     </select>
                                 ) : (
-                                    <p className="text-white mt-1">{tenant.state || 'Not provided'}</p>
+                                    <p className="text-[var(--text-primary)] mt-1">{tenant.state || 'Not provided'}</p>
                                 )}
                             </div>
                             <div>
-                                <label className="text-sm text-slate-400">City</label>
+                                <label className="text-sm text-[var(--text-secondary)]">City</label>
                                 {editing ? (
                                     <select
                                         value={formData.city}
                                         onChange={(e) => setFormData({ ...formData, city: e.target.value })}
                                         disabled={!formData.stateCode}
-                                        className="w-full mt-1 bg-slate-800 border border-slate-700 rounded px-3 py-2 text-white disabled:opacity-50"
+                                        className="w-full mt-1 bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 text-[var(--text-primary)] disabled:opacity-50"
                                     >
                                         <option value="">Select City</option>
                                         {cities.map((city) => (
@@ -319,7 +337,7 @@ export default function TenantDetailsPage() {
                                         ))}
                                     </select>
                                 ) : (
-                                    <p className="text-white mt-1">{tenant.city || 'Not provided'}</p>
+                                    <p className="text-[var(--text-primary)] mt-1">{tenant.city || 'Not provided'}</p>
                                 )}
                             </div>
                         </div>
@@ -327,10 +345,10 @@ export default function TenantDetailsPage() {
 
                     {/* Subscription */}
                     <div>
-                        <h2 className="text-lg md:text-xl font-semibold text-white mb-4">Subscription</h2>
+                        <h2 className="text-lg md:text-xl font-semibold text-[var(--text-primary)] mb-4">Subscription</h2>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div>
-                                <label className="text-sm text-slate-400">Plan</label>
+                                <label className="text-sm text-[var(--text-secondary)]">Plan</label>
                                 {editing ? (
                                     <>
                                         <select
@@ -347,7 +365,7 @@ export default function TenantDetailsPage() {
                                                 }
                                                 setFormData({ ...formData, planId: e.target.value });
                                             }}
-                                            className="w-full mt-1 bg-slate-800 border border-slate-700 rounded px-3 py-2 text-white"
+                                            className="w-full mt-1 bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 text-[var(--text-primary)]"
                                         >
                                             <option value="">Select Plan</option>
                                             {plans.map((plan) => {
@@ -366,27 +384,29 @@ export default function TenantDetailsPage() {
                                             })}
                                         </select>
                                         {!tenant.gstin && (
-                                            <p className="text-xs text-amber-400 mt-1">🔒 Professional and Enterprise plans require GST registration</p>
+                                            <p className="text-xs text-amber-600 mt-1">🔒 Professional and Enterprise plans require GST registration</p>
                                         )}
                                     </>
                                 ) : (
-                                    <p className="text-white mt-1">{tenant.plan?.name || 'No plan'}</p>
+                                    <p className="text-[var(--text-primary)] mt-1">{planName}</p>
                                 )}
                             </div>
                             <div>
-                                <label className="text-sm text-slate-400">Status</label>
-                                <p className="text-white mt-1">
-                                    <span className={`px-2 py-1 rounded text-xs ${tenant.subscription?.status === 'ACTIVE'
-                                        ? 'bg-emerald-900 text-emerald-300'
-                                        : 'bg-slate-700 text-slate-300'
+                                <label className="text-sm text-[var(--text-secondary)]">Status</label>
+                                <p className="text-[var(--text-primary)] mt-1">
+                                    <span className={`px-2 py-1 rounded text-xs ${tenant.isTrial
+                                        ? 'bg-amber-500/10 text-amber-700'
+                                        : tenant.subscription?.status === 'ACTIVE'
+                                            ? 'bg-emerald-500/10 text-emerald-700'
+                                            : 'bg-[var(--hover-overlay)] text-[var(--text-secondary)]'
                                         }`}>
-                                        {tenant.subscription?.status || 'INACTIVE'}
+                                        {tenant.isTrial ? (tenant.trialExpired ? 'TRIAL EXPIRED' : 'TRIAL ACTIVE') : (tenant.subscription?.status || 'INACTIVE')}
                                     </span>
                                 </p>
                             </div>
                             <div>
-                                <label className="text-sm text-slate-400">Start Date</label>
-                                <p className="text-white mt-1">
+                                <label className="text-sm text-[var(--text-secondary)]">Start Date</label>
+                                <p className="text-[var(--text-primary)] mt-1">
                                     {tenant.subscription?.startDate
                                         ? new Date(tenant.subscription.startDate).toLocaleDateString()
                                         : 'Not started'}
@@ -394,9 +414,17 @@ export default function TenantDetailsPage() {
                             </div>
                             {tenant.subscription?.endDate && (
                                 <div>
-                                    <label className="text-sm text-slate-400">End Date</label>
-                                    <p className="text-white mt-1">
+                                    <label className="text-sm text-[var(--text-secondary)]">End Date</label>
+                                    <p className="text-[var(--text-primary)] mt-1">
                                         {new Date(tenant.subscription.endDate).toLocaleDateString()}
+                                    </p>
+                                </div>
+                            )}
+                            {tenant.isTrial && tenant.trialEndDate && (
+                                <div>
+                                    <label className="text-sm text-[var(--text-secondary)]">Trial End Date</label>
+                                    <p className="text-[var(--text-primary)] mt-1">
+                                        {new Date(tenant.trialEndDate).toLocaleDateString()}
                                     </p>
                                 </div>
                             )}

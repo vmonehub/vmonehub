@@ -1,0 +1,56 @@
+{
+  "scripts": {
+    "start": "npm run dev",
+    "dev": "concurrently -k -n BACKEND,WEB -c cyan,green \"npm --prefix backend run start:dev\" \"npm --prefix web run dev\"",
+    "start:both": "npm run dev",
+    "one:click": "npm run dev",
+    "start:all": "npm run dev",
+    "start:full": "npm run dev:all",
+    "open:local": "open http://localhost:3000",
+    "health:check": "curl -fsS http://127.0.0.1:3000 >/dev/null && curl -fsS http://127.0.0.1:4000/health >/dev/null && echo \"OK: web(3000) + backend(4000) are up\"",
+    "health:wait": "sh -c 'for i in $(seq 1 30); do npm run -s health:check && exit 0; sleep 1; done; echo \"Health check failed\"; exit 1'",
+    "prisma:studio": "npm --prefix backend run prisma:studio",
+    "ocr:doctor": "npm --prefix backend run ocr:doctor",
+    "prisma:generate": "npm --prefix backend run prisma:generate",
+    "prisma:migrate:status": "npm --prefix backend run prisma:migrate:status",
+    "prisma:migrate:deploy": "npm --prefix backend run prisma:migrate:deploy",
+    "prisma:migrate:dev": "npm --prefix backend run prisma:migrate:dev",
+    "prisma:migrate:reset": "npm --prefix backend run prisma:migrate:reset",
+    "prisma:migrate:push": "npm --prefix backend run prisma:migrate:push",
+    "prisma:migrate:save": "npm --prefix backend run prisma:migrate:save",
+
+    "db:isready": "pg_isready -h localhost -p 5432",
+    
+    "db:up": "docker compose up -d postgres redis",
+    "db:down": "docker compose down",
+    "prod:up": "docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build",
+    "prod:down": "docker compose --env-file .env.production -f docker-compose.prod.yml down",
+    "prod:ps": "docker compose --env-file .env.production -f docker-compose.prod.yml ps",
+    "prod:logs": "docker compose --env-file .env.production -f docker-compose.prod.yml logs -f gateway web api db",
+    "prod:api:refresh": "docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build api",
+    "prod:supabase:http:up": "docker compose --env-file .env.supabase -f docker-compose.prod.supabase.yml up -d --build",
+    "prod:supabase:tls:up": "NGINX_TEMPLATE=tls.conf.template docker compose --env-file .env.supabase -f docker-compose.prod.supabase.yml up -d --build",
+    "prod:supabase:api:refresh": "docker compose --env-file .env.supabase -f docker-compose.prod.supabase.yml up -d --build api",
+    "prod:supabase:cert:init": "docker compose --profile certbot --env-file .env.supabase -f docker-compose.prod.supabase.yml run --rm certbot sh -c 'certbot certonly --webroot -w /var/www/certbot -d \"$DOMAIN\" --email \"$LETSENCRYPT_EMAIL\" --agree-tos --no-eff-email'",
+    "prod:supabase:cert:renew": "docker compose --profile certbot --env-file .env.supabase -f docker-compose.prod.supabase.yml run --rm certbot renew --webroot -w /var/www/certbot",
+    "prod:supabase:gateway:reload": "NGINX_TEMPLATE=tls.conf.template docker compose --env-file .env.supabase -f docker-compose.prod.supabase.yml up -d gateway",
+    "prod:supabase:ps": "docker compose --env-file .env.supabase -f docker-compose.prod.supabase.yml ps",
+    "prod:supabase:logs": "docker compose --env-file .env.supabase -f docker-compose.prod.supabase.yml logs -f gateway web api",
+    "prod:supabase:down": "docker compose --env-file .env.supabase -f docker-compose.prod.supabase.yml down",
+    "dev:restart:clean": "lsof -ti :4000 | xargs kill -9 2>/dev/null || true && lsof -ti :3000 | xargs kill -9 2>/dev/null || true && npm run dev:restart",
+    "dev:all:open": "(sleep 6 && npm run open:local) & npm run dev:all",
+    "dev:all:open:health": "(sleep 6 && npm run open:local && npm run -s health:wait) & npm run dev:all",
+    "dev:restart:open": "npm run dev:restart:clean && npm run dev:all:open",
+    "dev:restart:open:health": "npm run dev:restart:clean && npm run dev:all:open:health",
+    "dev:restart": "pkill -f \"nest start|node dist/src/main|next dev|prisma studio\" || true && npm run dev:all",
+    "dev:all": "concurrently -k -n BACKEND,WEB,PRISMA -c cyan,green,magenta \"npm --prefix backend run start:dev\" \"npm --prefix web run dev\" \"npm --prefix backend run prisma:studio\""
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.1.18",
+    "concurrently": "^9.2.1",
+    "tailwindcss": "^4.1.18"
+  },
+  "dependencies": {
+    "razorpay": "^2.9.6"
+  }
+}

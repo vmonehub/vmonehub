@@ -1,33 +1,247 @@
 'use client';
-import React, { useCallback } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { CheckCircle, FileText, Share2, Mail } from 'lucide-react';
 import { useBillingState } from '@/hooks/useBillingState';
 import { useShop } from '@/context/ShopContext';
+import { useSystemState } from '@/context/SystemStateContext';
 import { BillingProgress } from './BillingProgress';
 import { CustomerSelectionStep } from './steps/CustomerSelectionStep';
 import { AddLineItemsStep } from './steps/AddLineItemsStep';
-import { BillSummaryStep } from './steps/BillSummaryStep';
-import { InvoicePreviewStep } from './steps/InvoicePreviewStep';
-import { Product } from './types';
+import { FinalizeBillingStep } from './steps/FinalizeBillingStep';
+import { Product, DiscountType } from './types';
+import { isInterStateTransaction } from '@/utils/gstState';
+import { appNotify, appPrompt } from '@/lib/appDialog';
 
 export function BillingWizard() {
     const { shopDetails } = useShop();
     const billing = useBillingState();
+    const { showServerError } = useSystemState();
+    const [generatedInvoiceInfo, setGeneratedInvoiceInfo] = useState<{ id: string, type: string } | null>(null);
 
-    const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+    const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
     const getToken = () => localStorage.getItem('token');
+    const [isSharing, setIsSharing] = useState(false);
+    const [actorRole, setActorRole] = useState('');
+    const [stockOverrideEnabled, setStockOverrideEnabled] = useState(false);
+    const [stockOverrideReason, setStockOverrideReason] = useState('');
+
+    useEffect(() => {
+        const token = getToken();
+        if (!token) {
+            setActorRole('');
+            return;
+        }
+        try {
+            const base64Url = token.split('.')[1] || '';
+            const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+            const jsonPayload = decodeURIComponent(
+                atob(base64)
+                    .split('')
+                    .map((char) => `%${(`00${char.charCodeAt(0).toString(16)}`).slice(-2)}`)
+                    .join('')
+            );
+            const parsed = JSON.parse(jsonPayload);
+            setActorRole(String(parsed?.role || ''));
+        } catch (error) {
+            setActorRole('');
+        }
+    }, []);
+
+    const canOverrideNegativeStock = useMemo(() => {
+        if (!shopDetails.allowNegativeStock) return false;
+        return actorRole === 'TENANT_ADMIN' || actorRole === 'SUPER_ADMIN';
+    }, [shopDetails.allowNegativeStock, actorRole]);
+
+    useEffect(() => {
+        if (canOverrideNegativeStock) return;
+        setStockOverrideEnabled(false);
+        setStockOverrideReason('');
+    }, [canOverrideNegativeStock]);
+
+    const normalizeReminderPhone = (value: unknown) => {
+        const digits = String(value ?? '').replace(/\D/g, '');
+        if (!digits) return '';
+        return digits.length > 10 ? digits.slice(-10) : digits;
+    };
+
+    const formatCurrency = (value: unknown) =>
+        `₹ ${Number(value || 0).toLocaleString('en-IN', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+        })}`;
+
+    const handleShareInvoice = async (channel: 'EMAIL' | 'WHATSAPP') => {
+        if (!generatedInvoiceInfo) return;
+        const token = getToken();
+        if (!token) {
+            showServerError('Authentication required. Please log in again.');
+            return;
+        }
+
+        if (channel === 'WHATSAPP') {
+            const phone = normalizeReminderPhone(billing.customer?.phone);
+            if (!phone) {
+                appNotify('No valid customer phone number found for WhatsApp share.', 'error');
+                return;
+            }
+
+            setIsSharing(true);
+            try {
+                const totalAmount = Number(billing.totals.grandTotal || 0);
+                const paidAmount =
+                    billing.billingType === 'Quotation' || billing.paymentMethod === 'Credit'
+                        ? 0
+                        : billing.paymentMethod === 'Partial'
+                            ? Number(billing.partialAmount || 0)
+                            : totalAmount;
+                const balanceDue = Math.max(0, totalAmount - paidAmount);
+                const linkRes = await fetch(`${API_URL}/invoices/${generatedInvoiceInfo.id}/share-link`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`
+                    },
+                });
+                const linkPayload = await linkRes.json().catch(() => ({}));
+                if (!linkRes.ok) {
+                    const msg = Array.isArray(linkPayload?.message)
+                        ? linkPayload.message.join(', ')
+                        : linkPayload?.message || 'Unable to generate invoice share link';
+                    throw new Error(msg);
+                }
+                const invoiceLink =
+                    linkPayload?.publicUrl ||
+                    `${window.location.origin}${linkPayload?.publicPath || `/invoice/shared/${linkPayload?.token}`}`;
+                const message = [
+                    `Dear ${billing.customer?.name || 'Customer'},`,
+                    `Please find your sales invoice ${generatedInvoiceInfo.id}.`,
+                    `Invoice Amount: ${formatCurrency(totalAmount)}`,
+                    `Paid: ${formatCurrency(paidAmount)}`,
+                    `Balance Due: ${formatCurrency(balanceDue)}`,
+                    `Download Invoice PDF: ${invoiceLink}`,
+                    'Thank you.',
+                ].join('\n');
+                const url = `https://wa.me/91${phone}?text=${encodeURIComponent(message)}`;
+                const opened = window.open(url, '_blank', 'noopener,noreferrer');
+                if (!opened) {
+                    appNotify('Unable to open WhatsApp. Please allow pop-ups and retry.', 'error');
+                    return;
+                }
+                appNotify('Opening WhatsApp invoice share.', 'info');
+            } catch (error: any) {
+                appNotify(String(error?.message || 'Failed to create share link.'), 'error');
+            } finally {
+                setIsSharing(false);
+            }
+            return;
+        }
+
+        const defaultTarget = String(billing.customer?.email || '').trim();
+        let target = defaultTarget;
+        if (!target) {
+            const userInput = await appPrompt('Enter customer email for sharing:', '', {
+                title: 'Share Invoice',
+                placeholder: 'Enter email',
+                confirmLabel: 'Continue',
+                required: true,
+            });
+            if (userInput === null) return; // User cancelled
+            target = userInput.trim();
+        }
+
+        if (!target) {
+            appNotify('Customer email is required to share invoice.', 'error');
+            return;
+        }
+
+        setIsSharing(true);
+        try {
+            const body: any = { channels: [channel] };
+            if (channel === 'EMAIL') body.customerEmail = target;
+            else body.customerPhone = target;
+
+            const res = await fetch(`${API_URL}/invoices/${generatedInvoiceInfo.id}/share`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`
+                },
+                body: JSON.stringify(body),
+            });
+
+            const payload = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                const msg = Array.isArray(payload?.message)
+                    ? payload.message.join(', ')
+                    : payload?.message || `Failed to share via ${channel}`;
+                throw new Error(msg);
+            }
+
+            const successCount = Number(payload?.successCount || 0);
+            if (successCount > 0) {
+                alert(`✅ Successfully shared via ${channel}!`);
+            } else {
+                alert(`⚠️ Shared request processed, but delivery was skipped. Ensure ${channel} integration is configured in Settings.`);
+            }
+        } catch (error: any) {
+            alert(`❌ Error: ${error?.message || `Failed to share via ${channel}`}`);
+        } finally {
+            setIsSharing(false);
+        }
+    };
 
     // Add product to cart with GST rate
     const handleAddToCart = useCallback(async (product: Product, gstRate: number) => {
         await billing.addToCart(product, gstRate);
     }, [billing]);
 
-    // Generate Invoice
-    const handleGenerateInvoice = useCallback(async () => {
+    // Generate Invoice / Quotation
+    const handleGenerate = useCallback(async () => {
         const token = getToken();
         if (!token) {
-            alert('❌ Authentication required');
+            showServerError('Authentication required. Please log in again.');
             return;
         }
+
+        const round = (val: number) => Math.round((val + Number.EPSILON) * 100) / 100;
+        const grandTotal = billing.totals.grandTotal;
+        const resolveDiscountAmount = (
+            baseAmount: number,
+            discountType: DiscountType,
+            discountValue: number,
+        ) => {
+            if (!Number.isFinite(baseAmount) || baseAmount <= 0) return 0;
+            if (!Number.isFinite(discountValue) || discountValue <= 0) return 0;
+            if (discountType === 'PERCENT') {
+                return Math.min(baseAmount, (baseAmount * Math.min(100, discountValue)) / 100);
+            }
+            if (discountType === 'AMOUNT') {
+                return Math.min(baseAmount, discountValue);
+            }
+            return 0;
+        };
+
+        const isQuotation = billing.billingType === 'Quotation';
+        if (!isQuotation && stockOverrideEnabled && !stockOverrideReason.trim()) {
+            showServerError('Override reason is required when allowing negative stock.');
+            return;
+        }
+        let finalAmountPaid = 0;
+        const roundedCreditsUsed = round(Number(billing.creditsUsed || 0));
+        if (isQuotation || billing.paymentMethod === 'Credit') {
+            finalAmountPaid = 0;
+        } else if (billing.paymentMethod === 'Partial') {
+            finalAmountPaid = round(Number(billing.partialAmount) || 0);
+        } else {
+            finalAmountPaid = round(Math.max(0, grandTotal - roundedCreditsUsed));
+        }
+
+        const finalBalanceDue = round(grandTotal - (finalAmountPaid + roundedCreditsUsed));
+        const isInterState = isInterStateTransaction(
+            billing.customer?.gstin,
+            billing.transportDetails.placeOfSupply,
+            shopDetails,
+        );
 
         try {
             const res = await fetch(`${API_URL}/invoices`, {
@@ -43,57 +257,129 @@ export function BillingWizard() {
                     customerEmail: billing.customer.email,
                     customerAddress: billing.customer.billingAddress,
                     customerGstin: billing.customer.gstin,
-                    paymentMode: billing.paymentMode,
-                    amountPaid: billing.paymentMode === 'Partial' && billing.partialAmount
-                        ? (parseFloat(billing.partialAmount) || 0)
-                        : (billing.paymentMode === 'Due' ? 0 : billing.totals.grandTotal),
-                    balanceDue: billing.paymentMode === 'Partial' && billing.partialAmount
-                        ? (billing.totals.grandTotal - (parseFloat(billing.partialAmount) || 0))
-                        : (billing.paymentMode === 'Due' ? billing.totals.grandTotal : 0),
-                    poNumber: billing.customer.poNumber,
-                    vehicleNumber: billing.customer.vehicleNumber,
-                    transportMode: billing.customer.transportMode,
-                    placeOfSupply: billing.customer.placeOfSupply,
-                    items: billing.cart.map(item => ({
-                        id: item.id,
-                        name: item.name,
-                        price: item.price,
-                        quantity: item.qty,
-                        taxRate: item.gstRate,
-                        hsnCode: item.hsn,
-                        unit: item.unit
-                    }))
+                    paymentMode: billing.paymentMethod === 'Partial'
+                        ? billing.partialPaymentMode
+                        : billing.paymentMethod,
+                    amountPaid: finalAmountPaid,
+                    creditsUsed: roundedCreditsUsed,
+                    paymentRef: billing.paymentRef,
+                    balanceDue: finalBalanceDue,
+                    status: isQuotation ? 'QUOTATION' : 'PAID',
+                    poNumber: billing.transportDetails.poNumber,
+                    vehicleNumber: billing.transportDetails.vehicleNumber,
+                    transportMode: billing.transportDetails.transportMode,
+                    placeOfSupply: billing.transportDetails.placeOfSupply,
+                    placeOfDelivery: billing.transportDetails.placeOfDelivery,
+                    billDiscountType: billing.billDiscountType,
+                    billDiscountValue: billing.billDiscountValue,
+                    discountPercent: billing.totals.discountPercent,
+                    discountAmount: billing.totals.discountAmount,
+                    billDiscountAmount: billing.totals.billDiscountAmount,
+                    itemDiscountAmount: billing.totals.itemDiscountAmount,
+                    cgstTotal: billing.totals.cgst,
+                    sgstTotal: billing.totals.sgst,
+                    igstTotal: billing.totals.igst,
+                    stockOverride:
+                        !isQuotation && stockOverrideEnabled
+                            ? {
+                                allowNegative: true,
+                                reason: stockOverrideReason.trim(),
+                            }
+                            : undefined,
+                    items: billing.cart.map(item => {
+                        const lineTotal = (Number(item.price) || 0) * (Number(item.qty) || 0);
+                        const discountType = item.itemDiscountType || 'NONE';
+                        const discountValue = Number(item.itemDiscountValue) || 0;
+                        const lineDiscountAmount = round(
+                            resolveDiscountAmount(lineTotal, discountType, discountValue),
+                        );
+                        const lineSubtotal = round(Math.max(0, lineTotal - lineDiscountAmount));
+
+                        let itemTax = 0;
+                        if (shopDetails.gstMode === 'exclusive') {
+                            itemTax = (lineSubtotal * (Number(item.gstRate) || 0)) / 100;
+                        } else {
+                            itemTax = (lineSubtotal * (Number(item.gstRate) || 0)) / (100 + (Number(item.gstRate) || 0));
+                        }
+
+                        return {
+                            id: item.id,
+                            sku: item.sku,
+                            name: item.name,
+                            price: item.price,
+                            quantity: item.qty,
+                            taxRate: item.gstRate,
+                            discountType,
+                            discountValue: round(discountValue),
+                            discountAmount: lineDiscountAmount,
+                            cgst: isInterState ? 0 : round(itemTax / 2),
+                            sgst: isInterState ? 0 : round(itemTax / 2),
+                            igst: isInterState ? round(itemTax) : 0,
+                            hsnCode: item.hsn,
+                            unit: item.unit,
+                            total: round(lineSubtotal + itemTax)
+                        };
+                    })
                 })
             });
 
             if (res.ok) {
-                alert('✅ Invoice Generated Successfully!');
-                billing.resetBilling();
+                const data = await res.json();
+                setGeneratedInvoiceInfo({
+                    id: data.id || billing.invoiceId,
+                    type: billing.billingType
+                });
             } else {
-                const err = await res.json();
-                alert(`❌ Failed to generate invoice: ${err.message || 'Unknown error'}`);
+                const err = await res.json().catch(() => ({}));
+                const errorMessage = Array.isArray(err?.message)
+                    ? err.message.join(', ')
+                    : err?.message || 'Unknown error';
+
+                if (err?.code === 'INSUFFICIENT_STOCK' && Array.isArray(err?.shortages)) {
+                    const shortageText = err.shortages
+                        .slice(0, 3)
+                        .map((shortage: any) => {
+                            const itemName = String(shortage?.itemName || shortage?.itemId || 'Item');
+                            const requiredQty = Number(shortage?.requiredQty || 0).toFixed(2);
+                            const availableQty = Number(shortage?.availableQty || 0).toFixed(2);
+                            const unit = String(shortage?.unit || '').trim();
+                            return `${itemName} (${availableQty}/${requiredQty}${unit ? ` ${unit}` : ''})`;
+                        })
+                        .join(', ');
+                    const overrideHint =
+                        err?.canOverride && canOverrideNegativeStock
+                            ? ' Enable admin override and add a reason to continue.'
+                            : '';
+                    showServerError(
+                        `${errorMessage}${shortageText ? ` Shortage: ${shortageText}.` : ''}${overrideHint}`,
+                    );
+                } else {
+                    showServerError(`Failed to generate ${billing.billingType}: ${errorMessage}`);
+                }
             }
         } catch (e) {
             console.error(e);
-            alert('❌ Error generating invoice. Please check your connection.');
+            showServerError('Error generating document. Please check your connection.');
         }
-    }, [billing, API_URL]);
-
-    // Generate Quotation (using same backend for now, future enhancement)
-    const handleGenerateQuotation = useCallback(async () => {
-        // For now, use the same invoice endpoint
-        // In future, this can be extended to use a separate quotation endpoint
-        alert('📄 Quotation feature coming soon! For now, generating as invoice.');
-        await handleGenerateInvoice();
-    }, [handleGenerateInvoice]);
+    }, [
+        API_URL,
+        billing,
+        canOverrideNegativeStock,
+        shopDetails,
+        showServerError,
+        stockOverrideEnabled,
+        stockOverrideReason,
+    ]);
 
     return (
-        <div className="min-h-screen bg-gray-50">
+        <div className="flex flex-col h-[calc(100vh-100px)] w-full bg-[var(--bg-primary)] rounded-xl shadow-sm border border-[var(--card-border)] overflow-hidden relative print:border-none print:shadow-none print:rounded-none">
             {/* Progress Indicator */}
-            <BillingProgress currentStep={billing.currentStep} />
+            <div className="print:hidden">
+                <BillingProgress currentStep={billing.currentStep} />
+            </div>
 
             {/* Step Content */}
-            <div className="py-6">
+            <div className="flex-1 overflow-hidden print:overflow-visible">
                 {/* Step 1: Customer Intake */}
                 {billing.currentStep === 1 && (
                     <CustomerSelectionStep
@@ -103,74 +389,122 @@ export function BillingWizard() {
                     />
                 )}
 
-                {/* Step 2: Add Line Items (merged product selection + editing) */}
+                {/* Step 2: Add Line Items */}
                 {billing.currentStep === 2 && (
-                    <AddLineItemsStep
-                        cart={billing.cart}
-                        onAddToCart={handleAddToCart}
-                        onUpdateQty={billing.updateQty}
-                        onUpdatePrice={billing.updatePrice}
-                        onRemoveItem={billing.removeItem}
-                        onNext={billing.nextStep}
-                        onBack={billing.prevStep}
-                    />
+                    <div className="h-full overflow-hidden">
+                        <AddLineItemsStep
+                            customer={billing.customer}
+                            cart={billing.cart}
+                            onAddToCart={handleAddToCart}
+                            onUpdateQty={billing.updateQty}
+                            onUpdatePrice={billing.updatePrice}
+                            onUpdateItem={billing.updateItem}
+                            onRemoveItem={billing.removeItem}
+                            onClearCart={billing.clearCart}
+                            billDiscountType={billing.billDiscountType}
+                            billDiscountValue={billing.billDiscountValue}
+                            billDiscountSource={billing.billDiscountSource}
+                            onBillDiscountTypeChange={billing.setBillDiscountType}
+                            onBillDiscountValueChange={billing.setBillDiscountValue}
+                            onNext={billing.nextStep}
+                            onBack={billing.prevStep}
+                        />
+                    </div>
                 )}
 
-                {/* Step 3: Review & Tax Breakup */}
+                {/* Step 3: Finalize (Merged Review & Preview) */}
                 {billing.currentStep === 3 && (
-                    <BillSummaryStep
-                        customer={billing.customer}
-                        cart={billing.cart}
-                        paymentMode={billing.paymentMode}
-                        partialAmount={billing.partialAmount}
-                        transportDetails={{
-                            poNumber: billing.customer.poNumber || '',
-                            vehicleNumber: billing.customer.vehicleNumber || '',
-                            transportMode: billing.customer.transportMode || '',
-                            placeOfSupply: billing.customer.placeOfSupply || ''
-                        }}
-                        totals={billing.totals}
-                        gstMode={billing.gstMode}
-                        shopGstin={shopDetails.gstin}
-                        onPaymentModeChange={billing.setPaymentMode}
-                        onPartialAmountChange={billing.setPartialAmount}
-                        onTransportDetailsChange={(details) => {
-                            billing.setCustomer({
-                                ...billing.customer,
-                                poNumber: details.poNumber,
-                                vehicleNumber: details.vehicleNumber,
-                                transportMode: details.transportMode,
-                                placeOfSupply: details.placeOfSupply
-                            });
-                        }}
-                        onEditCustomer={() => billing.goToStep(1)}
-                        onNext={billing.nextStep}
-                        onBack={billing.prevStep}
-                    />
-                )}
-
-                {/* Step 4: Preview & Generate */}
-                {billing.currentStep === 4 && (
-                    <InvoicePreviewStep
-                        customer={billing.customer}
-                        cart={billing.cart}
-                        paymentMode={billing.paymentMode}
-                        partialAmount={billing.partialAmount}
-                        transportDetails={{
-                            poNumber: billing.customer.poNumber || '',
-                            vehicleNumber: billing.customer.vehicleNumber || '',
-                            transportMode: billing.customer.transportMode || '',
-                            placeOfSupply: billing.customer.placeOfSupply || ''
-                        }}
-                        totals={billing.totals}
-                        invoiceId={billing.invoiceId}
-                        gstMode={billing.gstMode}
-                        onGenerateInvoice={handleGenerateInvoice}
-                        onGenerateQuotation={handleGenerateQuotation}
-                        onBack={billing.prevStep}
-                    />
+                    <div className="h-full overflow-hidden">
+                        <FinalizeBillingStep
+                            customer={billing.customer}
+                            cart={billing.cart}
+                            paymentMethod={billing.paymentMethod}
+                            partialAmount={billing.partialAmount}
+                            partialPaymentMode={billing.partialPaymentMode}
+                            creditsUsed={billing.creditsUsed}
+                            paymentRef={billing.paymentRef}
+                            billingType={billing.billingType}
+                            tandc={billing.tandc}
+                            transportDetails={billing.transportDetails}
+                            totals={billing.totals}
+                            invoiceId={generatedInvoiceInfo?.id || billing.invoiceId}
+                            gstMode={billing.gstMode}
+                            allowNegativeStockSetting={shopDetails.allowNegativeStock}
+                            canOverrideNegativeStock={canOverrideNegativeStock}
+                            stockOverrideEnabled={stockOverrideEnabled}
+                            stockOverrideReason={stockOverrideReason}
+                            onPaymentMethodChange={billing.setPaymentMethod}
+                            onPartialAmountChange={billing.setPartialAmount}
+                            onPartialPaymentModeChange={billing.setPartialPaymentMode}
+                            onCreditsUsedChange={billing.setCreditsUsed}
+                            onPaymentRefChange={billing.setPaymentRef}
+                            onBillingTypeChange={billing.setBillingType}
+                            onTandcChange={billing.setTandc}
+                            onTransportDetailsChange={billing.setTransportDetails}
+                            onStockOverrideEnabledChange={setStockOverrideEnabled}
+                            onStockOverrideReasonChange={setStockOverrideReason}
+                            onGenerate={handleGenerate}
+                            onBack={billing.prevStep}
+                            onEditDetails={() => billing.goToStep(2)}
+                        />
+                    </div>
                 )}
             </div>
+
+            {/* Post-Generation Success Overlay */}
+            {generatedInvoiceInfo && (
+                <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm print:hidden">
+                    <div className="bg-[var(--card-bg)] rounded-3xl shadow-2xl border border-[var(--card-border)] w-full max-w-md p-8 text-center m-4 animate-in fade-in zoom-in-95">
+                        <div className="w-20 h-20 bg-[var(--bg-secondary)] text-[var(--primary)] border border-[var(--card-border)] rounded-full flex items-center justify-center mx-auto mb-6">
+                            <CheckCircle size={40} />
+                        </div>
+                        <h2 className="text-2xl font-black text-[var(--text-primary)] mb-2">
+                            {generatedInvoiceInfo.type} Generated!
+                        </h2>
+                        <p className="text-sm font-medium text-[var(--text-secondary)] mb-8">
+                            Document <span className="font-bold text-[var(--text-primary)]">#{generatedInvoiceInfo.id}</span> has been successfully saved to your system.
+                        </p>
+
+                        <div className="space-y-3">
+                            <button
+                                onClick={() => window.print()}
+                                className="w-full h-12 flex items-center justify-center gap-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white rounded-xl font-bold tracking-wider transition-colors"
+                            >
+                                <FileText size={18} />
+                                Print Document
+                            </button>
+                            <div className="grid grid-cols-2 gap-3">
+                                <button
+                                    onClick={() => handleShareInvoice('WHATSAPP')}
+                                    disabled={isSharing}
+                                    className="h-12 flex items-center justify-center gap-2 border border-[var(--card-border)] text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] hover:text-[var(--text-primary)] rounded-xl font-bold transition-colors disabled:opacity-50"
+                                >
+                                    <Share2 size={16} />
+                                    WhatsApp
+                                </button>
+                                <button
+                                    onClick={() => handleShareInvoice('EMAIL')}
+                                    disabled={isSharing}
+                                    className="h-12 flex items-center justify-center gap-2 border border-[var(--card-border)] text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] hover:text-[var(--text-primary)] rounded-xl font-bold transition-colors disabled:opacity-50"
+                                >
+                                    <Mail size={16} />
+                                    Email
+                                </button>
+                            </div>
+                        </div>
+
+                        <button
+                            onClick={() => {
+                                setGeneratedInvoiceInfo(null);
+                                billing.resetBilling();
+                            }}
+                            className="mt-8 text-sm font-bold text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors"
+                        >
+                            Start New Billing
+                        </button>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }
