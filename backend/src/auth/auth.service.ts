@@ -19,54 +19,15 @@ export class AuthService {
   ) { }
 
   async validateUser(email: string, pass: string): Promise<any> {
-    // --- DEV MODE MAGIC LOGIN ---
-    if (email === '1') {
-      const user = await this.prisma.user.findFirst({
-        where: { role: 'SALES_EXECUTIVE' },
-        include: { salesProfile: true },
-      });
+    const normalizedEmail = String(email || '').trim();
 
-      if (user) {
-        // Check sales executive status even for magic login
-        if (user.salesProfile) {
-          if (user.salesProfile.status === 'INACTIVE') {
-            throw new UnauthorizedException(
-              'Your account has been inactive. Please contact helpdesk.',
-            );
-          }
-          if (user.salesProfile.status === 'REMOVED') {
-            throw new UnauthorizedException(
-              'Your account has been removed. Please contact helpdesk.',
-            );
-          }
-        }
-        const { passwordHash, ...result } = user;
-        return result;
-      }
-    }
-    if (email === '2') {
-      const user = await this.prisma.user.findFirst({
-        where: { role: 'TENANT_ADMIN' },
-      });
-      if (user) {
-        const { passwordHash, ...result } = user;
-        return result;
-      }
-    }
-    if (email === '3') {
-      // Super Admin
-      const user = await this.prisma.user.findFirst({
-        where: { role: 'SUPER_ADMIN' },
-      });
-      if (user) {
-        const { passwordHash, ...result } = user;
-        return result;
-      }
-    }
-    // ----------------------------
-
-    const user = await this.prisma.user.findUnique({
-      where: { email },
+    const user = await this.prisma.user.findFirst({
+      where: {
+        email: {
+          equals: normalizedEmail,
+          mode: 'insensitive',
+        },
+      },
       include: { salesProfile: true },
     });
 
@@ -138,8 +99,15 @@ export class AuthService {
     role: UserRole;
     phone?: string;
   }) {
-    const existing = await this.prisma.user.findUnique({
-      where: { email: data.email },
+    const normalizedEmail = String(data.email || '').trim().toLowerCase();
+
+    const existing = await this.prisma.user.findFirst({
+      where: {
+        email: {
+          equals: normalizedEmail,
+          mode: 'insensitive',
+        },
+      },
     });
     if (existing) {
       throw new UnauthorizedException('User already exists');
@@ -147,7 +115,7 @@ export class AuthService {
     const hash = await bcrypt.hash(data.password, 10);
     const user = await this.prisma.user.create({
       data: {
-        email: data.email,
+        email: normalizedEmail,
         passwordHash: hash,
         role: data.role,
         phone: data.phone,
@@ -217,8 +185,15 @@ export class AuthService {
   }
 
   async forgotPassword(email: string) {
-    const user = await this.prisma.user.findUnique({
-      where: { email },
+    const normalizedEmail = String(email || '').trim();
+
+    const user = await this.prisma.user.findFirst({
+      where: {
+        email: {
+          equals: normalizedEmail,
+          mode: 'insensitive',
+        },
+      },
     });
 
     if (!user) {

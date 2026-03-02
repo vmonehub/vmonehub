@@ -25,6 +25,7 @@
     "prisma:generate": "prisma generate --schema prisma/schema.prisma",
     "prisma:migrate:status": "prisma migrate status --schema prisma/schema.prisma",
     "prisma:migrate:deploy": "prisma migrate deploy --schema prisma/schema.prisma",
+    "cleanup:runtime": "ts-node scripts/purge-runtime-data.ts",
     "uqc:import:file": "ts-node scripts/import-uqc-master.ts \"$FILE\"",
     "ocr:doctor": "python3 scripts/ocr_doctor.py"
   },

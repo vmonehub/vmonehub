@@ -64,26 +64,9 @@ const SECTION_SCOPE: Record<string, 'ADMIN' | 'TENANT' | 'SALES_EXECUTIVE'> = {
     'gst-master': 'ADMIN',
 };
 
-const MOCK_DATA: Record<string, any> = {
-    general: {
-        platformName: 'VM BillX',
-        supportEmail: 'admin@vmark.in',
-        timezone: 'Asia/Kolkata (IST)',
-        currency: 'INR (₹)',
-        maintenanceMode: false
-    },
-    'admin-controls': {
-        allowTenantSignup: true,
-        allowSalesOnboarding: true,
-        enforceAdmin2FA: false,
-        requireStrongPassword: true,
-        enableAuditLogging: true,
-        enableCommissionEngine: true,
-        enableReminderAutomation: false,
-        enableFeatureFlags: false,
-        allowPlanEdits: true,
-        readOnlyMode: false
-    },
+const EMPTY_SETTINGS_DATA: Record<string, any> = {
+    general: {},
+    'admin-controls': {},
     'gst-master': {
         rates: [],
         defaultPrimary: null,
@@ -112,7 +95,7 @@ interface GstMasterAuditLogItem {
 
 export default function SettingsPage() {
     const [activeSection, setActiveSection] = useState('general');
-    const [settingsData, setSettingsData] = useState<Record<string, any>>(MOCK_DATA);
+    const [settingsData, setSettingsData] = useState<Record<string, any>>(EMPTY_SETTINGS_DATA);
     const [loading, setLoading] = useState(false);
     const [savingSectionId, setSavingSectionId] = useState<string | null>(null);
     const [message, setMessage] = useState<string | null>(null);
@@ -347,7 +330,7 @@ export default function SettingsPage() {
 
     const updateGstMasterDraft = (updater: (draft: any) => any) => {
         setSettingsData((prev) => {
-            const current = normalizeGstMasterData(prev['gst-master'] || MOCK_DATA['gst-master']);
+            const current = normalizeGstMasterData(prev['gst-master'] || EMPTY_SETTINGS_DATA['gst-master']);
             const nextRaw = updater(current);
             return { ...prev, 'gst-master': normalizeGstMasterData(nextRaw) };
         });

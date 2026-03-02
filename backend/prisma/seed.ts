@@ -298,100 +298,37 @@ async function main() {
     // 5. Seed Users (Admin)
     console.log('Seeding Users...');
 
-    const defaultAdminEmail = (process.env.DEFAULT_SUPER_ADMIN_EMAIL || 'admin@vmbillx.com').trim();
-    const defaultAdminPassword = process.env.DEFAULT_SUPER_ADMIN_PASSWORD || 'admin123';
+    const defaultAdminEmail = String(process.env.DEFAULT_SUPER_ADMIN_EMAIL || '')
+        .trim()
+        .toLowerCase();
+    const defaultAdminPassword = String(process.env.DEFAULT_SUPER_ADMIN_PASSWORD || '');
 
-    if (!defaultAdminEmail) {
-        throw new Error('DEFAULT_SUPER_ADMIN_EMAIL cannot be empty');
-    }
-    if (defaultAdminPassword.length < 8) {
-        throw new Error('DEFAULT_SUPER_ADMIN_PASSWORD must be at least 8 characters');
-    }
+    if (!defaultAdminEmail || !defaultAdminPassword) {
+        console.log('⚠️ Skipping SUPER_ADMIN seed: set DEFAULT_SUPER_ADMIN_EMAIL and DEFAULT_SUPER_ADMIN_PASSWORD to create/update admin.');
+    } else {
+        if (defaultAdminPassword.length < 8) {
+            throw new Error('DEFAULT_SUPER_ADMIN_PASSWORD must be at least 8 characters');
+        }
 
-    const adminHash = await bcrypt.hash(defaultAdminPassword, 10);
+        const adminHash = await bcrypt.hash(defaultAdminPassword, 10);
 
-    await prisma.user.upsert({
-        where: { email: defaultAdminEmail },
-        update: {
-            passwordHash: adminHash,
-            role: UserRole.SUPER_ADMIN,
-        },
-        create: {
-            email: defaultAdminEmail,
-            passwordHash: adminHash,
-            role: UserRole.SUPER_ADMIN,
-        },
-    });
-
-    console.log(`✓ Super admin ready: ${defaultAdminEmail}`);
-    if (process.env.NODE_ENV !== 'production') {
-        console.log(`  default password: ${defaultAdminPassword}`);
-    }
-
-    // 6. Create Sample Tenant with Subscription
-    console.log('Creating sample tenant...');
-
-    const starterPlan = createdPlans.find(p => p.name === 'Starter');
-
-    if (starterPlan) {
-        const sampleTenant = await prisma.tenant.findFirst({
-            where: { name: 'Sample Store' }
+        await prisma.user.upsert({
+            where: { email: defaultAdminEmail },
+            update: {
+                passwordHash: adminHash,
+                role: UserRole.SUPER_ADMIN,
+            },
+            create: {
+                email: defaultAdminEmail,
+                passwordHash: adminHash,
+                role: UserRole.SUPER_ADMIN,
+            },
         });
 
-        if (!sampleTenant) {
-            const tenant = await prisma.tenant.create({
-                data: {
-                    name: 'Sample Store',
-                    email: 'sample@store.com',
-                    phone: '9876543210',
-                    gstin: '29ABCDE1234F1Z5',
-                    address: '123 Main Street',
-                    city: 'Bangalore',
-                    state: 'Karnataka',
-                    status: 'ACTIVE',
-                },
-            });
-
-            // Create subscription for the tenant
-            await prisma.subscription.create({
-                data: {
-                    tenantId: tenant.id,
-                    planId: starterPlan.id,
-                    status: 'ACTIVE',
-                    billingCycle: 'YEARLY',
-                    startDate: new Date(),
-                    endDate: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000), // 1 year from now
-                },
-            });
-
-            // Create sample items for the tenant
-            const sampleItems = [
-                { name: 'Laptop', price: 45000, taxRate: 18 },
-                { name: 'Mouse', price: 500, taxRate: 18 },
-                { name: 'Rice (1kg)', price: 60, taxRate: 5 },
-                { name: 'Notebook', price: 40, taxRate: 12 },
-                { name: 'Pen', price: 10, taxRate: 12 },
-            ];
-
-            for (const item of sampleItems) {
-                await prisma.item.create({
-                    data: {
-                        tenantId: tenant.id,
-                        name: item.name,
-                        price: item.price,
-                        taxRate: item.taxRate,
-                        hsnCode: '1234',
-                        unit: 'PCS',
-                    },
-                });
-            }
-
-            console.log(`✓ Sample tenant created: ${tenant.name}`);
-            console.log(`✓ Created ${sampleItems.length} sample items`);
-        }
+        console.log(`✓ Super admin ready: ${defaultAdminEmail}`);
     }
 
-    // 7. Seed HSN/SAC Master Data
+    // 6. Seed HSN/SAC Master Data
     console.log('Seeding HSN/SAC master data...');
 
     const hsnData = [

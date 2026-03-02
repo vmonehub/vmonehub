@@ -66,6 +66,10 @@ async function cleanupDatabase() {
         const deletedAuditLogs = await prisma.auditLog.deleteMany({});
         console.log(`✓ Deleted ${deletedAuditLogs.count} audit logs`);
 
+        // 14. Delete App Notifications
+        const deletedNotifications = await prisma.appNotification.deleteMany({});
+        console.log(`✓ Deleted ${deletedNotifications.count} app notifications`);
+
         console.log('\n✅ Database cleanup completed successfully!');
         console.log('\n📊 Remaining data:');
 

@@ -103,7 +103,7 @@ export default function AdminLoginPage() {
                         <Input
                             label="Admin Email"
                             type="text"
-                            placeholder="admin@vmark.in"
+                            placeholder="admin@example.com"
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
                             required

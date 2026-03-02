@@ -84,7 +84,10 @@ export default function AdminDashboard() {
   const totalTenants = Number(stats.tenants?.total || 0);
   const activeRatio = totalTenants > 0 ? Math.round((activeTenants / totalTenants) * 100) : 0;
   const growth = Number(stats.revenue?.growth || 0);
-  const systemHealth = Number(stats.systemHealth || 0);
+  const systemHealth =
+    typeof stats.systemHealth === 'number' && Number.isFinite(stats.systemHealth)
+      ? Number(stats.systemHealth)
+      : null;
   const pendingCommissionAmount = Number(
     stats.commissions?.pendingAmount ?? stats.commissions?.pending ?? 0,
   );
@@ -161,10 +164,12 @@ export default function AdminDashboard() {
     },
     {
       label: 'System Health',
-      value: `${systemHealth}%`,
-      highRisk: systemHealth < 90,
+      value: systemHealth === null ? 'N/A' : `${systemHealth}%`,
+      highRisk: systemHealth !== null && systemHealth < 90,
       hint:
-        systemHealth < 90
+        systemHealth === null
+          ? 'Not available'
+          : systemHealth < 90
           ? 'Investigate telemetry and infrastructure logs.'
           : 'Platform stability is strong.',
     },
@@ -275,13 +280,24 @@ export default function AdminDashboard() {
             <div className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] truncate">
               System Health
             </div>
-            <Shield size={16} className={`flex-shrink-0 ml-2 ${systemHealth < 90 ? 'text-red-500' : 'text-emerald-500'}`} />
+            <Shield
+              size={16}
+              className={`flex-shrink-0 ml-2 ${systemHealth !== null && systemHealth < 90 ? 'text-red-500' : 'text-emerald-500'
+                }`}
+            />
           </div>
-          <div className={`text-2xl xl:text-3xl font-extrabold mt-2 tracking-tight drop-shadow-sm ${systemHealth < 90 ? 'text-red-500' : 'text-emerald-500'}`}>
-            {systemHealth}%
+          <div
+            className={`text-2xl xl:text-3xl font-extrabold mt-2 tracking-tight drop-shadow-sm ${systemHealth !== null && systemHealth < 90 ? 'text-red-500' : 'text-emerald-500'
+              }`}
+          >
+            {systemHealth === null ? 'N/A' : `${systemHealth}%`}
           </div>
           <div className="text-[11px] mt-2 font-medium truncate" style={{ color: 'var(--text-muted)' }}>
-            {systemHealth < 90 ? 'Action suggested on reliability' : 'All systems operational'}
+            {systemHealth === null
+              ? 'Health metric unavailable'
+              : systemHealth < 90
+                ? 'Action suggested on reliability'
+                : 'All systems operational'}
           </div>
         </GlassCard>
       </div>

@@ -183,7 +183,7 @@ export class DashboardService {
           requestedAt: payout.requestedAt,
         })),
       },
-      systemHealth: 99.9,
+      systemHealth: null,
       recentActivity: recentTenants.map((t) => ({
         id: t.id,
         name: t.name,
@@ -270,7 +270,7 @@ export class DashboardService {
         stock: item.stock,
         unit: item.unit,
       })),
-      monthlyGoal: 65, // Mock for now, could be dynamic later
+      monthlyGoal: null,
       subscription: {
         plan: (tenant as any)?.subscription?.plan?.name || 'Standard',
         validTill: (tenant as any)?.subscription?.endDate || new Date(),

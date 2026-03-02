@@ -112,9 +112,9 @@ export default function LoginPage() {
 
                     <form onSubmit={handleLogin} className="space-y-6">
                         <Input
-                            label="Email or Tenant ID"
+                            label="Email"
                             type="text"
-                            placeholder="Enter your email or tenant ID"
+                            placeholder="Enter your email"
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
                             required
