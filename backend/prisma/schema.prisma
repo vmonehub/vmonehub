@@ -44,6 +44,8 @@ model User {
   isVerified            Boolean           @default(false)
   lastLogin             DateTime?
   branchId              String?
+  resetPasswordToken    String?
+  resetPasswordExpires  DateTime?
   auditLogs             AuditLog[]
   updatedSettings       PlatformSetting[]
   salesProfile          SalesExecutive?

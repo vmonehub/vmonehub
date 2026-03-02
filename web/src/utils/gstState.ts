@@ -11,6 +11,47 @@ export const normalizeStateCode = (value?: string | null) => {
   return digits.padStart(2, '0');
 };
 
+const normalizeStateLabel = (value?: string | null) =>
+  String(value || '')
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
+
+export const resolveStateCodeFromStateName = (stateName?: string | null) => {
+  const normalizedInput = normalizeStateLabel(stateName);
+  if (!normalizedInput) return '';
+
+  const aliases: Record<string, string> = {
+    ANDHRAPRADESH: '37',
+    CHHATISGARH: '22',
+    CHHATTISGARH: '22',
+    ORISSA: '21',
+    ODISHA: '21',
+    TAMILNADU: '33',
+  };
+  if (aliases[normalizedInput]) {
+    return aliases[normalizedInput];
+  }
+
+  for (const state of INDIAN_STATES) {
+    const [codeRaw, ...nameParts] = String(state).split(' - ');
+    const code = normalizeStateCode(codeRaw);
+    const name = nameParts.join(' - ');
+    if (!code || !name) continue;
+
+    const normalizedName = normalizeStateLabel(name);
+    if (
+      normalizedName === normalizedInput ||
+      normalizedName.includes(normalizedInput) ||
+      normalizedInput.includes(normalizedName)
+    ) {
+      return code;
+    }
+  }
+
+  return '';
+};
+
 export const extractStateCodeFromGstin = (gstin?: string | null) => {
   const normalized = String(gstin || '').trim().toUpperCase();
   if (normalized.length < 2) return '';

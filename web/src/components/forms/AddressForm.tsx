@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { resolveStateCodeFromStateName } from '@/utils/gstState';
 
 interface AddressData {
     street: string;
@@ -32,6 +33,7 @@ export default function AddressForm({ value, onChange, showGSTIN, gstin, onGSTCh
 
         if (cleanCode.length === 6) {
             setLoadingPincode(true);
+
             try {
                 const res = await fetch(`https://api.postalpincode.in/pincode/${cleanCode}`, {
                     cache: 'no-store',
@@ -47,6 +49,10 @@ export default function AddressForm({ value, onChange, showGSTIN, gstin, onGSTCh
                         const details = postOffices[0];
                         onChange('state', details.State.toUpperCase());
                         onChange('city', details.District.toUpperCase());
+                        const mappedStateCode = resolveStateCodeFromStateName(details.State);
+                        if (mappedStateCode) {
+                            onChange('stateCode', mappedStateCode);
+                        }
 
                         // Extract unique localities
                         const areas = Array.from(new Set(postOffices.map((po: any) => po.Name))).sort() as string[];
@@ -63,9 +69,9 @@ export default function AddressForm({ value, onChange, showGSTIN, gstin, onGSTCh
                     }
                 } else {
                     setPincodeError('No records found. Please enter manually.');
-                    // Optional: Clear fields or leave them for manual entry
                     onChange('state', '');
                     onChange('city', '');
+                    onChange('stateCode', '');
                     setLocalities([]);
                 }
             } catch {

@@ -4,6 +4,10 @@ import { Button } from '@/components/ui/Button';
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import AddressForm from './AddressForm';
+import {
+    normalizeStateCode,
+    resolveStateCodeFromStateName,
+} from '@/utils/gstState';
 
 
 
@@ -94,20 +98,27 @@ export default function TenantOnboardingForm({ onSuccess, prefilledSalesId }: Te
     // Helpers
     const handleChange = (field: string, value: any) => {
         setFormData(prev => ({ ...prev, [field]: value }));
-        if (field === 'gstin' || field === 'stateCode') setGstError('');
+        if (field === 'gstin' || field === 'stateCode' || field === 'state' || field === 'pincode') setGstError('');
     };
 
     // GSTIN Validation
     useEffect(() => {
-        if (formData.gstin && formData.stateCode) {
-            const gstinStateCode = formData.gstin.substring(0, 2);
-            if (gstinStateCode !== formData.stateCode) {
-                setGstError(`GSTIN state code (${gstinStateCode}) mismatch (${formData.stateCode})`);
+        const normalizedGstin = String(formData.gstin || '').trim().toUpperCase();
+        const expectedStateCode =
+            normalizeStateCode(formData.stateCode) ||
+            resolveStateCodeFromStateName(formData.state);
+
+        if (normalizedGstin.length === 15 && expectedStateCode) {
+            const gstinStateCode = normalizedGstin.substring(0, 2);
+            if (gstinStateCode !== expectedStateCode) {
+                setGstError(`GSTIN state code (${gstinStateCode}) mismatch (${expectedStateCode})`);
             } else {
                 setGstError('');
             }
+        } else {
+            setGstError('');
         }
-    }, [formData.gstin, formData.stateCode]);
+    }, [formData.gstin, formData.stateCode, formData.state]);
 
     // Navigation Logic
     const handleNext = async () => {

@@ -5,6 +5,10 @@ import { Input } from '@/components/ui/Input';
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import AddressForm from '@/components/forms/AddressForm';
+import {
+    normalizeStateCode,
+    resolveStateCodeFromStateName,
+} from '@/utils/gstState';
 
 interface OnboardingWizardProps {
     salesId?: string | null;
@@ -250,21 +254,30 @@ export default function OnboardingWizard({ salesId, mode, onSuccessRedirect }: O
         setStepError('');
 
         // Clear GST error when user changes GSTIN or state
-        if (field === 'gstin' || field === 'stateCode') {
+        if (field === 'gstin' || field === 'stateCode' || field === 'state' || field === 'pincode') {
             setGstError('');
         }
     };
     // GST Validation
     useEffect(() => {
-        if (formData.gstin && formData.gstin.length === 15) {
-            const stateCodeFromGst = formData.gstin.substring(0, 2);
-            if (formData.stateCode && stateCodeFromGst !== formData.stateCode) {
-                setGstError(`GSTIN State Code (${stateCodeFromGst}) does not match Address State Code (${formData.stateCode})`);
+        const normalizedGstin = String(formData.gstin || '').trim().toUpperCase();
+        const expectedStateCode =
+            normalizeStateCode(formData.stateCode) ||
+            resolveStateCodeFromStateName(formData.state);
+
+        if (normalizedGstin.length === 15 && expectedStateCode) {
+            const stateCodeFromGst = normalizedGstin.substring(0, 2);
+            if (stateCodeFromGst !== expectedStateCode) {
+                setGstError(
+                    `GSTIN State Code (${stateCodeFromGst}) does not match Address/Pincode State Code (${expectedStateCode})`,
+                );
             } else {
                 setGstError('');
             }
+        } else {
+            setGstError('');
         }
-    }, [formData.gstin, formData.stateCode]);
+    }, [formData.gstin, formData.stateCode, formData.state]);
 
     const getPlanMonthlyPrice = (plan: any) => Number(plan?.monthlyPrice ?? 0);
     const getPlanYearlyPrice = (plan: any) => Number(plan?.yearlyPrice ?? 0);
@@ -568,18 +581,18 @@ export default function OnboardingWizard({ salesId, mode, onSuccessRedirect }: O
             : '✅ Paid'
         : paymentStatus === 'FAILED'
             ? '❌ Failed'
-        : paymentStatus === 'PENDING'
-            ? '⏳ Pending Payment'
-            : paymentStatus
-                ? `ℹ ${paymentStatus}`
-                : '⏳ Pending Payment';
+            : paymentStatus === 'PENDING'
+                ? '⏳ Pending Payment'
+                : paymentStatus
+                    ? `ℹ ${paymentStatus}`
+                    : '⏳ Pending Payment';
     const paymentStatusClass = isPaymentCompleted
         ? 'text-emerald-400'
         : paymentStatus === 'FAILED'
             ? 'text-rose-400'
-        : paymentStatus === 'PENDING'
-            ? 'text-yellow-400'
-            : 'text-[var(--text-secondary)]';
+            : paymentStatus === 'PENDING'
+                ? 'text-yellow-400'
+                : 'text-[var(--text-secondary)]';
     const autoIncludedAddOnIds =
         selectedPlan
             ? addOns
@@ -1133,7 +1146,7 @@ export default function OnboardingWizard({ salesId, mode, onSuccessRedirect }: O
                 if (autoTriggeredByGateway) {
                     setStepError(
                         message ||
-                            'Tenant activation failed because of the payment failure.',
+                        'Tenant activation failed because of the payment failure.',
                     );
                 } else {
                     alert('Error: ' + message);
@@ -2023,273 +2036,279 @@ export default function OnboardingWizard({ salesId, mode, onSuccessRedirect }: O
                                 />
                             </div>
 
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                                <div className="rounded-lg border border-[var(--border-primary)] bg-[var(--bg-secondary)] p-3">
-                                    <p className="text-xs text-[var(--text-secondary)]">Additional Branch Slots</p>
-                                    <p className="text-lg font-semibold text-[var(--text-primary)]">
-                                        {initialBranches.length} / {additionalBranchLimitLabel}
-                                    </p>
-                                    <p className="text-[11px] text-[var(--text-muted)] mt-1">
-                                        Main branch is auto-created separately.
-                                    </p>
-                                </div>
-                                <div className="rounded-lg border border-[var(--border-primary)] bg-[var(--bg-secondary)] p-3">
-                                    <p className="text-xs text-[var(--text-secondary)]">Additional User Slots</p>
-                                    <p className="text-lg font-semibold text-[var(--text-primary)]">
-                                        {initialUsers.length} / {additionalUserLimitLabel}
-                                    </p>
-                                    <p className="text-[11px] text-[var(--text-muted)] mt-1">
-                                        Tenant admin account uses one primary user slot.
-                                    </p>
-                                </div>
-                            </div>
-
-                            <div className="rounded-lg border border-[var(--border-primary)] bg-[var(--card-bg)] p-4 space-y-3">
-                                <div className="flex items-center justify-between gap-3">
-                                    <div>
-                                        <h4 className="font-semibold text-[var(--text-primary)]">Additional Branches</h4>
-                                        <p className="text-xs text-[var(--text-secondary)]">
-                                            Use this to pre-create billing branches at onboarding time.
+                            {!isTrialPlanSelected && (
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                    <div className="rounded-lg border border-[var(--border-primary)] bg-[var(--bg-secondary)] p-3">
+                                        <p className="text-xs text-[var(--text-secondary)]">Additional Branch Slots</p>
+                                        <p className="text-lg font-semibold text-[var(--text-primary)]">
+                                            {initialBranches.length} / {additionalBranchLimitLabel}
+                                        </p>
+                                        <p className="text-[11px] text-[var(--text-muted)] mt-1">
+                                            Main branch is auto-created separately.
                                         </p>
                                     </div>
-                                    <Button
-                                        type="button"
-                                        variant="secondary"
-                                        onClick={addBranchDraft}
-                                        disabled={branchProvisionLimitReached}
-                                    >
-                                        + Add Branch
-                                    </Button>
-                                </div>
-
-                                {Number.isFinite(additionalBranchLimit) && additionalBranchLimit === 0 && (
-                                    <p className="text-xs text-amber-500">
-                                        This plan does not include extra branches. Add a branch add-on or choose a higher plan.
-                                    </p>
-                                )}
-
-                                {initialBranches.map((branch, index) => (
-                                    <div
-                                        key={branch.id}
-                                        className="rounded border border-[var(--border-primary)] bg-[var(--bg-secondary)] p-3 space-y-2"
-                                    >
-                                        <div className="flex items-center justify-between">
-                                            <p className="text-xs font-semibold text-[var(--text-secondary)]">
-                                                Branch #{index + 1}
-                                            </p>
-                                            <button
-                                                type="button"
-                                                onClick={() => removeBranchDraft(branch.id)}
-                                                className="text-xs text-red-500 hover:text-red-400"
-                                            >
-                                                Remove
-                                            </button>
-                                        </div>
-                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                                            <input
-                                                value={branch.name}
-                                                onChange={(e) =>
-                                                    updateBranchDraft(
-                                                        branch.id,
-                                                        'name',
-                                                        e.target.value,
-                                                    )
-                                                }
-                                                placeholder="Branch name *"
-                                                className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 text-sm text-[var(--text-primary)]"
-                                            />
-                                            <input
-                                                value={branch.code}
-                                                onChange={(e) =>
-                                                    updateBranchDraft(
-                                                        branch.id,
-                                                        'code',
-                                                        e.target.value,
-                                                    )
-                                                }
-                                                placeholder="Branch code (optional)"
-                                                className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 text-sm text-[var(--text-primary)]"
-                                            />
-                                            <input
-                                                value={branch.address}
-                                                onChange={(e) =>
-                                                    updateBranchDraft(
-                                                        branch.id,
-                                                        'address',
-                                                        e.target.value,
-                                                    )
-                                                }
-                                                placeholder="Address (optional)"
-                                                className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 text-sm text-[var(--text-primary)]"
-                                            />
-                                            <input
-                                                value={branch.phone}
-                                                onChange={(e) =>
-                                                    updateBranchDraft(
-                                                        branch.id,
-                                                        'phone',
-                                                        e.target.value,
-                                                    )
-                                                }
-                                                placeholder="Phone (optional)"
-                                                className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 text-sm text-[var(--text-primary)]"
-                                            />
-                                            <input
-                                                value={branch.email}
-                                                onChange={(e) =>
-                                                    updateBranchDraft(
-                                                        branch.id,
-                                                        'email',
-                                                        e.target.value,
-                                                    )
-                                                }
-                                                placeholder="Email (optional)"
-                                                className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 text-sm text-[var(--text-primary)]"
-                                            />
-                                            <input
-                                                value={branch.gstin}
-                                                onChange={(e) =>
-                                                    updateBranchDraft(
-                                                        branch.id,
-                                                        'gstin',
-                                                        e.target.value,
-                                                    )
-                                                }
-                                                placeholder="GSTIN (optional)"
-                                                className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 text-sm text-[var(--text-primary)]"
-                                            />
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
-
-                            <div className="rounded-lg border border-[var(--border-primary)] bg-[var(--card-bg)] p-4 space-y-3">
-                                <div className="flex items-center justify-between gap-3">
-                                    <div>
-                                        <h4 className="font-semibold text-[var(--text-primary)]">Additional Tenant Users</h4>
-                                        <p className="text-xs text-[var(--text-secondary)]">
-                                            Create tenant users/admins now and map them to branch-level billing access.
+                                    <div className="rounded-lg border border-[var(--border-primary)] bg-[var(--bg-secondary)] p-3">
+                                        <p className="text-xs text-[var(--text-secondary)]">Additional User Slots</p>
+                                        <p className="text-lg font-semibold text-[var(--text-primary)]">
+                                            {initialUsers.length} / {additionalUserLimitLabel}
                                         </p>
-                                        {!canCreateAdditionalTenantAdmins && (
-                                            <p className="text-[11px] text-amber-500 mt-1">
-                                                Tenant admin creation is restricted to super admin or sales executive accounts.
-                                            </p>
-                                        )}
+                                        <p className="text-[11px] text-[var(--text-muted)] mt-1">
+                                            Tenant admin account uses one primary user slot.
+                                        </p>
                                     </div>
-                                    <Button
-                                        type="button"
-                                        variant="secondary"
-                                        onClick={addUserDraft}
-                                        disabled={userProvisionLimitReached}
-                                    >
-                                        + Add User
-                                    </Button>
                                 </div>
+                            )}
 
-                                {Number.isFinite(additionalUserLimit) && additionalUserLimit === 0 && (
-                                    <p className="text-xs text-amber-500">
-                                        This plan has no extra user slots beyond tenant admin.
-                                    </p>
-                                )}
-
-                                {initialUsers.map((user, index) => (
-                                    <div
-                                        key={user.id}
-                                        className="rounded border border-[var(--border-primary)] bg-[var(--bg-secondary)] p-3 space-y-2"
-                                    >
-                                        <div className="flex items-center justify-between">
-                                            <p className="text-xs font-semibold text-[var(--text-secondary)]">
-                                                User #{index + 1}
+                            {!isTrialPlanSelected && (
+                                <div className="rounded-lg border border-[var(--border-primary)] bg-[var(--card-bg)] p-4 space-y-3">
+                                    <div className="flex items-center justify-between gap-3">
+                                        <div>
+                                            <h4 className="font-semibold text-[var(--text-primary)]">Additional Branches</h4>
+                                            <p className="text-xs text-[var(--text-secondary)]">
+                                                Use this to pre-create billing branches at onboarding time.
                                             </p>
-                                            <button
-                                                type="button"
-                                                onClick={() => removeUserDraft(user.id)}
-                                                className="text-xs text-red-500 hover:text-red-400"
-                                            >
-                                                Remove
-                                            </button>
                                         </div>
-                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                                            <input
-                                                value={user.email}
-                                                onChange={(e) =>
-                                                    updateUserDraft(
-                                                        user.id,
-                                                        'email',
-                                                        e.target.value,
-                                                    )
-                                                }
-                                                placeholder="User email *"
-                                                className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 text-sm text-[var(--text-primary)]"
-                                            />
-                                            <input
-                                                value={user.password}
-                                                onChange={(e) =>
-                                                    updateUserDraft(
-                                                        user.id,
-                                                        'password',
-                                                        e.target.value,
-                                                    )
-                                                }
-                                                placeholder="Password (min 6) *"
-                                                className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 text-sm text-[var(--text-primary)]"
-                                            />
-                                            <input
-                                                value={user.phone}
-                                                onChange={(e) =>
-                                                    updateUserDraft(
-                                                        user.id,
-                                                        'phone',
-                                                        e.target.value,
-                                                    )
-                                                }
-                                                placeholder="Phone (optional)"
-                                                className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 text-sm text-[var(--text-primary)]"
-                                            />
-                                            <select
-                                                value={user.role}
-                                                onChange={(e) =>
-                                                    updateUserDraft(
-                                                        user.id,
-                                                        'role',
-                                                        e.target.value,
-                                                    )
-                                                }
-                                                className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 text-sm text-[var(--text-primary)]"
-                                            >
-                                                <option value="TENANT_USER">
-                                                    Tenant User
-                                                </option>
-                                                {canCreateAdditionalTenantAdmins && (
-                                                    <option value="TENANT_ADMIN">
-                                                        Tenant Admin
-                                                    </option>
-                                                )}
-                                            </select>
-                                            <select
-                                                value={user.branchTarget}
-                                                onChange={(e) =>
-                                                    updateUserDraft(
-                                                        user.id,
-                                                        'branchTarget',
-                                                        e.target.value,
-                                                    )
-                                                }
-                                                className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 text-sm text-[var(--text-primary)] md:col-span-2"
-                                            >
-                                                {branchTargetOptions.map((option) => (
-                                                    <option
-                                                        key={option.value}
-                                                        value={option.value}
-                                                    >
-                                                        {option.label}
-                                                    </option>
-                                                ))}
-                                            </select>
-                                        </div>
+                                        <Button
+                                            type="button"
+                                            variant="secondary"
+                                            onClick={addBranchDraft}
+                                            disabled={branchProvisionLimitReached}
+                                        >
+                                            + Add Branch
+                                        </Button>
                                     </div>
-                                ))}
-                            </div>
+
+                                    {Number.isFinite(additionalBranchLimit) && additionalBranchLimit === 0 && (
+                                        <p className="text-xs text-amber-500">
+                                            This plan does not include extra branches. Add a branch add-on or choose a higher plan.
+                                        </p>
+                                    )}
+
+                                    {initialBranches.map((branch, index) => (
+                                        <div
+                                            key={branch.id}
+                                            className="rounded border border-[var(--border-primary)] bg-[var(--bg-secondary)] p-3 space-y-2"
+                                        >
+                                            <div className="flex items-center justify-between">
+                                                <p className="text-xs font-semibold text-[var(--text-secondary)]">
+                                                    Branch #{index + 1}
+                                                </p>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => removeBranchDraft(branch.id)}
+                                                    className="text-xs text-red-500 hover:text-red-400"
+                                                >
+                                                    Remove
+                                                </button>
+                                            </div>
+                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                                                <input
+                                                    value={branch.name}
+                                                    onChange={(e) =>
+                                                        updateBranchDraft(
+                                                            branch.id,
+                                                            'name',
+                                                            e.target.value,
+                                                        )
+                                                    }
+                                                    placeholder="Branch name *"
+                                                    className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 text-sm text-[var(--text-primary)]"
+                                                />
+                                                <input
+                                                    value={branch.code}
+                                                    onChange={(e) =>
+                                                        updateBranchDraft(
+                                                            branch.id,
+                                                            'code',
+                                                            e.target.value,
+                                                        )
+                                                    }
+                                                    placeholder="Branch code (optional)"
+                                                    className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 text-sm text-[var(--text-primary)]"
+                                                />
+                                                <input
+                                                    value={branch.address}
+                                                    onChange={(e) =>
+                                                        updateBranchDraft(
+                                                            branch.id,
+                                                            'address',
+                                                            e.target.value,
+                                                        )
+                                                    }
+                                                    placeholder="Address (optional)"
+                                                    className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 text-sm text-[var(--text-primary)]"
+                                                />
+                                                <input
+                                                    value={branch.phone}
+                                                    onChange={(e) =>
+                                                        updateBranchDraft(
+                                                            branch.id,
+                                                            'phone',
+                                                            e.target.value,
+                                                        )
+                                                    }
+                                                    placeholder="Phone (optional)"
+                                                    className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 text-sm text-[var(--text-primary)]"
+                                                />
+                                                <input
+                                                    value={branch.email}
+                                                    onChange={(e) =>
+                                                        updateBranchDraft(
+                                                            branch.id,
+                                                            'email',
+                                                            e.target.value,
+                                                        )
+                                                    }
+                                                    placeholder="Email (optional)"
+                                                    className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 text-sm text-[var(--text-primary)]"
+                                                />
+                                                <input
+                                                    value={branch.gstin}
+                                                    onChange={(e) =>
+                                                        updateBranchDraft(
+                                                            branch.id,
+                                                            'gstin',
+                                                            e.target.value,
+                                                        )
+                                                    }
+                                                    placeholder="GSTIN (optional)"
+                                                    className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 text-sm text-[var(--text-primary)]"
+                                                />
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+
+                            {!isTrialPlanSelected && (
+                                <div className="rounded-lg border border-[var(--border-primary)] bg-[var(--card-bg)] p-4 space-y-3">
+                                    <div className="flex items-center justify-between gap-3">
+                                        <div>
+                                            <h4 className="font-semibold text-[var(--text-primary)]">Additional Tenant Users</h4>
+                                            <p className="text-xs text-[var(--text-secondary)]">
+                                                Create tenant users/admins now and map them to branch-level billing access.
+                                            </p>
+                                            {!canCreateAdditionalTenantAdmins && (
+                                                <p className="text-[11px] text-amber-500 mt-1">
+                                                    Tenant admin creation is restricted to super admin or sales executive accounts.
+                                                </p>
+                                            )}
+                                        </div>
+                                        <Button
+                                            type="button"
+                                            variant="secondary"
+                                            onClick={addUserDraft}
+                                            disabled={userProvisionLimitReached}
+                                        >
+                                            + Add User
+                                        </Button>
+                                    </div>
+
+                                    {Number.isFinite(additionalUserLimit) && additionalUserLimit === 0 && (
+                                        <p className="text-xs text-amber-500">
+                                            This plan has no extra user slots beyond tenant admin.
+                                        </p>
+                                    )}
+
+                                    {initialUsers.map((user, index) => (
+                                        <div
+                                            key={user.id}
+                                            className="rounded border border-[var(--border-primary)] bg-[var(--bg-secondary)] p-3 space-y-2"
+                                        >
+                                            <div className="flex items-center justify-between">
+                                                <p className="text-xs font-semibold text-[var(--text-secondary)]">
+                                                    User #{index + 1}
+                                                </p>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => removeUserDraft(user.id)}
+                                                    className="text-xs text-red-500 hover:text-red-400"
+                                                >
+                                                    Remove
+                                                </button>
+                                            </div>
+                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                                                <input
+                                                    value={user.email}
+                                                    onChange={(e) =>
+                                                        updateUserDraft(
+                                                            user.id,
+                                                            'email',
+                                                            e.target.value,
+                                                        )
+                                                    }
+                                                    placeholder="User email *"
+                                                    className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 text-sm text-[var(--text-primary)]"
+                                                />
+                                                <input
+                                                    value={user.password}
+                                                    onChange={(e) =>
+                                                        updateUserDraft(
+                                                            user.id,
+                                                            'password',
+                                                            e.target.value,
+                                                        )
+                                                    }
+                                                    placeholder="Password (min 6) *"
+                                                    className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 text-sm text-[var(--text-primary)]"
+                                                />
+                                                <input
+                                                    value={user.phone}
+                                                    onChange={(e) =>
+                                                        updateUserDraft(
+                                                            user.id,
+                                                            'phone',
+                                                            e.target.value,
+                                                        )
+                                                    }
+                                                    placeholder="Phone (optional)"
+                                                    className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 text-sm text-[var(--text-primary)]"
+                                                />
+                                                <select
+                                                    value={user.role}
+                                                    onChange={(e) =>
+                                                        updateUserDraft(
+                                                            user.id,
+                                                            'role',
+                                                            e.target.value,
+                                                        )
+                                                    }
+                                                    className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 text-sm text-[var(--text-primary)]"
+                                                >
+                                                    <option value="TENANT_USER">
+                                                        Tenant User
+                                                    </option>
+                                                    {canCreateAdditionalTenantAdmins && (
+                                                        <option value="TENANT_ADMIN">
+                                                            Tenant Admin
+                                                        </option>
+                                                    )}
+                                                </select>
+                                                <select
+                                                    value={user.branchTarget}
+                                                    onChange={(e) =>
+                                                        updateUserDraft(
+                                                            user.id,
+                                                            'branchTarget',
+                                                            e.target.value,
+                                                        )
+                                                    }
+                                                    className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 text-sm text-[var(--text-primary)] md:col-span-2"
+                                                >
+                                                    {branchTargetOptions.map((option) => (
+                                                        <option
+                                                            key={option.value}
+                                                            value={option.value}
+                                                        >
+                                                            {option.label}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
 
                             <div className="bg-indigo-900/20 border border-indigo-500/30 rounded-lg p-4">
                                 <h4 className="font-semibold text-indigo-400 mb-2">✓ Ready to Activate</h4>
@@ -2297,8 +2316,12 @@ export default function OnboardingWizard({ salesId, mode, onSuccessRedirect }: O
                                     <li>• Business: {formData.businessName}</li>
                                     <li>• Plan: {selectedPlan?.name}</li>
                                     <li>• Add-ons: {effectiveAddOnIds.length} selected</li>
-                                    <li>• Additional branches: {initialBranches.length}</li>
-                                    <li>• Additional users: {initialUsers.length}</li>
+                                    {!isTrialPlanSelected && (
+                                        <>
+                                            <li>• Additional branches: {initialBranches.length}</li>
+                                            <li>• Additional users: {initialUsers.length}</li>
+                                        </>
+                                    )}
                                     <li>• Total: ₹{Number(quotation?.pricing?.total || 0).toFixed(2)}/year</li>
                                 </ul>
                             </div>

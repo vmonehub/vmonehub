@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { getPincodeDetailsFromPostalApi } from '../common/utils/postal-pincode.util';
 
 import * as xlsx from 'xlsx';
 
@@ -445,16 +446,7 @@ export class MasterDataService {
   }
 
   async getPincodeDetails(pincode: string) {
-    return this.prisma.pincodeMaster.findFirst({
-      where: { pincode },
-      select: {
-        district: true,
-        stateName: true,
-        gstStateCode: true,
-        officeName: true,
-        pincode: true,
-      },
-    });
+    return getPincodeDetailsFromPostalApi(pincode);
   }
 
   async importPincodeData(buffer: Buffer) {

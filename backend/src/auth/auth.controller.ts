@@ -20,7 +20,7 @@ export class AuthController {
   constructor(
     private authService: AuthService,
     private settingsService: SettingsService,
-  ) {}
+  ) { }
 
   @Get('onboarding-flags')
   async onboardingFlags() {
@@ -93,5 +93,23 @@ export class AuthController {
       body?.currentPassword,
       body?.newPassword,
     );
+  }
+
+  @Post('forgot-password')
+  async forgotPassword(@Body() body: { email: string }) {
+    if (!body.email) {
+      throw new BadRequestException('Email is required');
+    }
+    return this.authService.forgotPassword(body.email);
+  }
+
+  @Post('reset-password')
+  async resetPassword(
+    @Body() body: { token: string; newPassword: string },
+  ) {
+    if (!body.token || !body.newPassword) {
+      throw new BadRequestException('Token and new password are required');
+    }
+    return this.authService.resetPassword(body.token, body.newPassword);
   }
 }

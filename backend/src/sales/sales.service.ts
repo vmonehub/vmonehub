@@ -32,6 +32,7 @@ import {
   normalizeAdminGstMasterConfig,
   resolveTenantDefaultsFromGlobal,
 } from '../common/config/gst-master.config';
+import { getPincodeDetailsFromPostalApi } from '../common/utils/postal-pincode.util';
 
 @Injectable()
 export class SalesService {
@@ -68,6 +69,95 @@ export class SalesService {
 
   private normalizeGstin(gstin: string | null | undefined) {
     return (gstin || '').trim().toUpperCase();
+  }
+
+  private normalizeStateCode(stateCode: string | null | undefined) {
+    const normalized = String(stateCode || '').trim();
+    if (!normalized) return '';
+    return normalized.padStart(2, '0');
+  }
+
+  private normalizePincode(pincode: string | null | undefined) {
+    const digits = String(pincode || '').replace(/\D/g, '');
+    if (!digits) return '';
+    return digits.slice(0, 6);
+  }
+
+  private async enforcePincodeAndGstinConsistency(
+    data: {
+      pincode?: string;
+      stateCode?: string;
+      state?: string;
+      city?: string;
+      gstin?: string;
+    },
+  ) {
+    const normalizedPincode = this.normalizePincode(data.pincode);
+    if (data.pincode !== undefined) {
+      data.pincode = normalizedPincode || undefined;
+    }
+    if (normalizedPincode && normalizedPincode.length !== 6) {
+      throw new BadRequestException('Pincode must be 6 digits');
+    }
+
+    let resolvedStateCode = this.normalizeStateCode(data.stateCode);
+
+    if (normalizedPincode) {
+      const pincodeDetails = await getPincodeDetailsFromPostalApi(
+        normalizedPincode,
+      );
+
+      if (!pincodeDetails) {
+        throw new BadRequestException(
+          `Pincode ${normalizedPincode} was not found in Postal API`,
+        );
+      }
+
+      const pincodeStateCode = this.normalizeStateCode(
+        pincodeDetails.gstStateCode,
+      );
+      if (!pincodeStateCode) {
+        throw new BadRequestException(
+          `Pincode ${normalizedPincode} could not be mapped to a GST state code from Postal API`,
+        );
+      }
+
+      if (resolvedStateCode && resolvedStateCode !== pincodeStateCode) {
+        throw new BadRequestException(
+          `Selected state code (${resolvedStateCode}) does not match pincode state code (${pincodeStateCode})`,
+        );
+      }
+
+      resolvedStateCode = pincodeStateCode;
+      data.stateCode = pincodeStateCode;
+
+      if (!String(data.state || '').trim() && pincodeDetails.stateName) {
+        data.state = String(pincodeDetails.stateName).trim();
+      }
+      if (!String(data.city || '').trim() && pincodeDetails.district) {
+        data.city = String(pincodeDetails.district).trim();
+      }
+    } else if (resolvedStateCode) {
+      data.stateCode = resolvedStateCode;
+    }
+
+    const normalizedGstin = this.normalizeGstin(data.gstin);
+    if (!normalizedGstin) return;
+
+    if (normalizedGstin.length !== 15) {
+      throw new BadRequestException('GSTIN must be 15 characters long');
+    }
+
+    const gstinStateCode = normalizedGstin.substring(0, 2);
+    const expectedStateCode = resolvedStateCode;
+    if (expectedStateCode && gstinStateCode !== expectedStateCode) {
+      const source = normalizedPincode
+        ? `pincode state code (${expectedStateCode})`
+        : `selected state (${expectedStateCode})`;
+      throw new BadRequestException(
+        `GSTIN state code (${gstinStateCode}) doesn't match ${source}`,
+      );
+    }
   }
 
   private normalizeAddOnIds(addOnIds?: string[]) {
@@ -793,33 +883,24 @@ export class SalesService {
     if (data.gstin) {
       data.gstin = this.normalizeGstin(data.gstin);
     }
+    if (data.stateCode) {
+      data.stateCode = this.normalizeStateCode(data.stateCode);
+    }
+    if (data.pincode) {
+      data.pincode = this.normalizePincode(data.pincode);
+    }
     if (data.email) {
       data.email = this.normalizeEmail(data.email);
     }
 
-    // Validate GST state code if both GSTIN and state code are provided
-    if (data.gstin && data.stateCode) {
-      // Inline GST validation
-      const gstin = data.gstin.trim();
-
-      // GSTIN should be 15 characters
-      if (gstin.length !== 15) {
-        throw new BadRequestException('GSTIN must be 15 characters long');
-      }
-
-      // Extract first 2 digits from GSTIN
-      const gstinStateCode = gstin.substring(0, 2);
-
-      // Check if it matches the selected state's GST code
-      if (gstinStateCode !== data.stateCode) {
-        throw new BadRequestException(
-          `GSTIN state code (${gstinStateCode}) doesn't match selected state (${data.stateCode})`,
-        );
-      }
+    if (data.gstin && data.gstin.length !== 15) {
+      throw new BadRequestException('GSTIN must be 15 characters long');
     }
 
     const region = data.region || 'RURAL';
     const isTrial = data.isTrial || false;
+
+    await this.enforcePincodeAndGstinConsistency(data);
 
     const tenant = await this.prisma.$transaction(async (tx) => {
       await this.assertGstinOnboardingEligibility(tx, data.gstin);

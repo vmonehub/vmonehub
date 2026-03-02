@@ -25,11 +25,13 @@ import { TenantAccountsModule } from './tenant-accounts/tenant-accounts.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { AccountingModule } from './accounting/accounting.module';
 import { NotesModule } from './notes/notes.module';
+import { MailModule } from './mail/mail.module';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
     PrismaModule,
+    MailModule,
     AuthModule,
     TenantsModule,
     SalesModule,
@@ -56,4 +58,4 @@ import { NotesModule } from './notes/notes.module';
   controllers: [AppController],
   providers: [AppService],
 })
-export class AppModule {}
+export class AppModule { }
