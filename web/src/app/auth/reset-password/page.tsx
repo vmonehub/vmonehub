@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { Suspense, useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Button } from '@/components/ui/Button';
@@ -10,6 +10,27 @@ import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { CheckCircle } from 'lucide-react';
 
 export default function ResetPasswordPage() {
+    return (
+        <Suspense fallback={<ResetPasswordFallback />}>
+            <ResetPasswordContent />
+        </Suspense>
+    );
+}
+
+function ResetPasswordFallback() {
+    return (
+        <div className="min-h-screen flex items-center justify-center p-4 bg-[var(--bg-secondary)] portal-fresh transition-colors duration-700 relative">
+            <ThemeToggle />
+            <div className="w-full max-w-md relative z-10">
+                <GlassCard variant="fresh" className="animate-fade-in shadow-2xl">
+                    <div className="text-center py-10 text-[var(--text-secondary)]">Loading reset link...</div>
+                </GlassCard>
+            </div>
+        </div>
+    );
+}
+
+function ResetPasswordContent() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const token = searchParams.get('token');
