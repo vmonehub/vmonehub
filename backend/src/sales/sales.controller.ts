@@ -61,10 +61,10 @@ export class SalesController {
   async registerTenant(@Body() body: RegisterTenantDto, @Req() req: any) {
     await this.assertSalesOnboardingEnabled();
 
-    // If salesId is provided in body, use it (Sales App Flow)
-    // If not (Admin Flow), createdById serves as the record creator
-    // req.user should be populated if AuthGuard is used globally or here
-    const userId = req.user?.id || body.createdById;
+    const userId = req.user?.id;
+    if (!userId) {
+      throw new ForbiddenException('Invalid authentication context');
+    }
 
     return this.salesService.registerTenant(body.salesId || null, {
       ...body,

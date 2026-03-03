@@ -989,7 +989,8 @@ export class SalesService {
         selectedPlanName = 'Trial';
       }
 
-      const isAdminOnboarding = !salesId;
+      const isAdminOnboarding =
+        !salesId && data.createdByRole === UserRole.SUPER_ADMIN;
       const trialStartDate = isTrial ? new Date() : null;
       const trialEndDate = isTrial
         ? new Date(new Date().setDate(new Date().getDate() + 7))
@@ -1021,7 +1022,9 @@ export class SalesService {
             : salesId
               ? 'SALES'
               : 'TENANT',
-          onboardedById: isAdminOnboarding ? data.createdById : salesId,
+          onboardedById: isAdminOnboarding
+            ? data.createdById || null
+            : salesId || null,
           status: 'ACTIVE',
           onboardingChoice: isTrial ? 'TRIAL' : 'SUBSCRIPTION',
           isTrial: isTrial,
