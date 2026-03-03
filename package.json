@@ -1,5 +1,6 @@
 {
   "scripts": {
+    "build": "npm --prefix backend run build && npm --prefix web run build",
     "start": "npm run dev",
     "dev": "concurrently -k -n BACKEND,WEB -c cyan,green \"npm --prefix backend run start:dev\" \"npm --prefix web run dev\"",
     "start:both": "npm run dev",
@@ -18,9 +19,7 @@
     "prisma:migrate:reset": "npm --prefix backend run prisma:migrate:reset",
     "prisma:migrate:push": "npm --prefix backend run prisma:migrate:push",
     "prisma:migrate:save": "npm --prefix backend run prisma:migrate:save",
-
     "db:isready": "pg_isready -h localhost -p 5432",
-    
     "db:up": "docker compose up -d postgres redis",
     "db:down": "docker compose down",
     "prod:up": "docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build",

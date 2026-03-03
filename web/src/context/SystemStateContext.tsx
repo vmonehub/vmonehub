@@ -14,12 +14,16 @@ interface SystemStateContextType {
     hideNetworkError: () => void;
     resetState: () => void;
     errorConfig: { title?: string; message?: string };
+    sidebarExpanded: boolean;
+    toggleSidebar: () => void;
+    closeSidebar: () => void;
 }
 
 const SystemStateContext = createContext<SystemStateContextType | undefined>(undefined);
 
 export const SystemStateProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     const [state, setState] = useState<SystemState>('NORMAL');
+    const [sidebarExpanded, setSidebarExpanded] = useState(true);
     const [errorConfig, setErrorConfig] = useState({ title: '', message: '' });
     const [networkConfig, setNetworkConfig] = useState({
         title: 'No Internet Connection',
@@ -80,6 +84,8 @@ export const SystemStateProvider: React.FC<{ children: React.ReactNode }> = ({ c
     }, []);
     const hideNetworkError = useCallback(() => setState('NORMAL'), []);
     const resetState = useCallback(() => setState('NORMAL'), []);
+    const toggleSidebar = useCallback(() => setSidebarExpanded(prev => !prev), []);
+    const closeSidebar = useCallback(() => setSidebarExpanded(false), []);
 
     const contextValue = React.useMemo(() => ({
         state,
@@ -88,8 +94,11 @@ export const SystemStateProvider: React.FC<{ children: React.ReactNode }> = ({ c
         showNetworkError,
         hideNetworkError,
         resetState,
-        errorConfig
-    }), [state, showEmptyState, showServerError, showNetworkError, hideNetworkError, resetState, errorConfig]);
+        errorConfig,
+        sidebarExpanded,
+        toggleSidebar,
+        closeSidebar
+    }), [state, showEmptyState, showServerError, showNetworkError, hideNetworkError, resetState, errorConfig, sidebarExpanded, toggleSidebar, closeSidebar]);
 
     return (
         <SystemStateContext.Provider value={contextValue}>
