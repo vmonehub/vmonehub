@@ -37,10 +37,10 @@ interface AddLineItemsStepProps {
     onBillDiscountTypeChange: (value: DiscountType) => void;
     onBillDiscountValueChange: (value: number) => void;
     onAddToCart: (product: Product, gstRate: number) => Promise<void>;
-    onUpdateQty: (id: string, qty: number) => void;
-    onUpdatePrice: (id: string, price: number) => void;
-    onUpdateItem?: (id: string, updates: Partial<CartItem>) => void;
-    onRemoveItem: (id: string) => void;
+    onUpdateQty: (id: string | number, qty: number) => void;
+    onUpdatePrice: (id: string | number, price: number) => void;
+    onUpdateItem?: (id: string | number, updates: Partial<CartItem>) => void;
+    onRemoveItem: (id: string | number) => void;
     onClearCart?: () => void;
     onNext: () => void;
     onBack: () => void;

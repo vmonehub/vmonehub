@@ -447,6 +447,8 @@ export function BillingWizard() {
                             onBillDiscountValueChange={billing.setBillDiscountValue}
                             onNext={billing.nextStep}
                             onBack={billing.prevStep}
+                            roundOff={billing.roundOff}
+                            onRoundOffChange={billing.setRoundOff}
                         />
                     </div>
                 )}
