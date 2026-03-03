@@ -44,6 +44,10 @@ interface AddLineItemsStepProps {
     onClearCart?: () => void;
     onNext: () => void;
     onBack: () => void;
+    hideFooter?: boolean;
+    isEdit?: boolean;
+    roundOff: boolean;
+    onRoundOffChange: (val: boolean) => void;
 }
 
 export function AddLineItemsStep({
@@ -61,9 +65,14 @@ export function AddLineItemsStep({
     onRemoveItem,
     onClearCart,
     onNext,
-    onBack
+    onBack,
+    hideFooter = false,
+    isEdit = false,
+    roundOff,
+    onRoundOffChange
 }: AddLineItemsStepProps) {
     const { shopDetails } = useShop();
+    const isGstMode = String(shopDetails.taxMode || 'GST').toUpperCase() !== 'NON_GST';
     const configuredGstRates = normalizeGstRates(shopDetails.gstRates);
     const defaultGstRate = resolveDefaultGstRate(
         configuredGstRates,
@@ -73,7 +82,6 @@ export function AddLineItemsStep({
     const [searchQuery, setSearchQuery] = useState('');
     const [showResults, setShowResults] = useState(false);
     const [filteredProducts, setFilteredProducts] = useState<Product[]>([]);
-    const [roundOff, setRoundOff] = useState(true);
     const [selectedIndex, setSelectedIndex] = useState(-1);
     const [showNoteEditor, setShowNoteEditor] = useState(false);
     const [showQuickCustomCharges, setShowQuickCustomCharges] = useState(false);
@@ -87,6 +95,11 @@ export function AddLineItemsStep({
 
     const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
     const getToken = () => localStorage.getItem('token');
+    const normalizeCodeToken = (value: unknown) =>
+        String(value ?? '')
+            .trim()
+            .toLowerCase()
+            .replace(/[^a-z0-9]/g, '');
 
     // Fetch products
     useEffect(() => {
@@ -132,12 +145,22 @@ export function AddLineItemsStep({
             return;
         }
 
-        const lowerQuery = searchQuery.toLowerCase();
-        const filtered = products.filter(p =>
-            (p.name && p.name.toLowerCase().includes(lowerQuery)) ||
-            (p.sku && p.sku.toLowerCase().includes(lowerQuery)) ||
-            (p.hsn && String(p.hsn).trim().toLowerCase().includes(lowerQuery))
-        );
+        const lowerQuery = searchQuery.trim().toLowerCase();
+        const normalizedQuery = normalizeCodeToken(lowerQuery);
+        const filtered = products.filter((p) => {
+            const name = String(p.name || '').toLowerCase();
+            const sku = String(p.sku || '').toLowerCase();
+            const hsn = String((p as any).hsn ?? (p as any).hsnCode ?? '')
+                .trim()
+                .toLowerCase();
+            const normalizedHsn = normalizeCodeToken(hsn);
+            return (
+                name.includes(lowerQuery) ||
+                sku.includes(lowerQuery) ||
+                hsn.includes(lowerQuery) ||
+                (normalizedQuery ? normalizedHsn.includes(normalizedQuery) : false)
+            );
+        });
         setFilteredProducts(filtered);
         setShowResults(true);
         setSelectedIndex(-1);
@@ -191,6 +214,7 @@ export function AddLineItemsStep({
 
     // Fetch GST rate from HSN Master
     const fetchGstRate = async (hsnCode: string): Promise<number> => {
+        if (!isGstMode) return 0;
         if (!hsnCode) return defaultGstRate;
         try {
             const token = getToken();
@@ -230,7 +254,7 @@ export function AddLineItemsStep({
         const hsnRate = productTaxRate === null
             ? await fetchGstRate(product.hsn)
             : productTaxRate;
-        const gstRate = productTaxRate ?? hsnRate ?? defaultGstRate;
+        const gstRate = isGstMode ? (productTaxRate ?? hsnRate ?? defaultGstRate) : 0;
         await onAddToCart(product, gstRate);
         searchInputRef.current?.focus();
     };
@@ -265,7 +289,7 @@ export function AddLineItemsStep({
             unit: '',
             initialQty: 0,
         };
-        await onAddToCart(customProduct, defaultGstRate);
+        await onAddToCart(customProduct, isGstMode ? defaultGstRate : 0);
     };
 
     const normalizeDiscountType = (value: unknown): DiscountType => {
@@ -335,7 +359,7 @@ export function AddLineItemsStep({
 
         // Determine if inter-state transaction
         const shopGstin = shopDetails.gstin || '';
-        const isInterState = Boolean(
+        const isInterState = isGstMode && Boolean(
             customer?.gstin &&
             shopGstin &&
             customer.gstin.substring(0, 2) !== shopGstin.substring(0, 2),
@@ -346,7 +370,16 @@ export function AddLineItemsStep({
             normalizedBillDiscountType,
         );
 
-        if (gstMode === 'exclusive') {
+        if (!isGstMode) {
+            cart.forEach(item => {
+                const lineTotal = (Number(item.price) || 0) * (Number(item.qty) || 0);
+                const lineDiscountAmount = getItemDiscountAmount(item);
+                const lineSubtotal = lineTotal - lineDiscountAmount;
+                originalSubtotal += lineTotal;
+                itemDiscountAmount += lineDiscountAmount;
+                subtotal += lineSubtotal;
+            });
+        } else if (gstMode === 'exclusive') {
             cart.forEach(item => {
                 const lineTotal = (Number(item.price) || 0) * (Number(item.qty) || 0);
                 const lineDiscountAmount = getItemDiscountAmount(item);
@@ -465,14 +498,16 @@ export function AddLineItemsStep({
         if (selectedCustomChargeCount >= 3) return;
 
         const amount = parseChargeAmount(charge.amount);
-        const gstRate = Number.isFinite(Number(charge.gstRate))
-            ? Number(charge.gstRate)
-            : defaultGstRate;
+        const gstRate = isGstMode
+            ? (Number.isFinite(Number(charge.gstRate))
+                ? Number(charge.gstRate)
+                : defaultGstRate)
+            : 0;
         const product: Product = {
             id: `custom-charge-${charge.id}`,
             name: charge.name,
             sku: skuCode,
-            hsn: '99',
+            hsn: isGstMode ? '99' : '',
             price: Number.isFinite(amount) ? amount : 0,
             stock: 9999,
             unit: 'NA',
@@ -494,7 +529,7 @@ export function AddLineItemsStep({
     };
 
     const getItemGstRateOptions = (currentRate: number) =>
-        buildGstRateOptions(configuredGstRates, currentRate);
+        isGstMode ? buildGstRateOptions(configuredGstRates, currentRate) : [0];
     const quantityDecimals = shopDetails.allowDecimalQty ? 2 : 0;
     const floorToAllowedPrecision = (value: number) => {
         if (!Number.isFinite(value)) return 0;
@@ -787,7 +822,7 @@ export function AddLineItemsStep({
                                     </p>
                                 </div>
                                 <div className="flex gap-2">
-                                    {onClearCart && cart.length > 0 && (
+                                    {onClearCart && cart.length > 0 && !isEdit && (
                                         <button
                                             onClick={onClearCart}
                                             className="px-3 py-1.5 text-sm font-medium text-[var(--text-secondary)] bg-[var(--card-bg)] border border-[var(--card-border)] rounded-lg shadow-sm hover:bg-[var(--bg-secondary)] flex items-center gap-2"
@@ -808,17 +843,18 @@ export function AddLineItemsStep({
                                     <input
                                         ref={searchInputRef}
                                         type="text"
-                                        className="flex-1 outline-none text-[var(--text-primary)] placeholder:text-[var(--text-muted)] h-7 text-xs bg-transparent"
-                                        placeholder="Search items by name, SKU, or HSN code..."
+                                        className={`flex-1 outline-none text-[var(--text-primary)] placeholder:text-[var(--text-muted)] h-7 text-xs bg-transparent ${isEdit ? 'opacity-50 cursor-not-allowed' : ''}`}
+                                        placeholder={isEdit ? "Item addition is locked for existing invoices" : "Search items by name, SKU, or HSN code..."}
                                         value={searchQuery}
                                         onChange={(e) => setSearchQuery(e.target.value)}
-                                        onClick={() => searchQuery && setShowResults(true)}
+                                        onClick={() => !isEdit && searchQuery && setShowResults(true)}
                                         onKeyDown={handleKeyDown}
                                         autoFocus
+                                        disabled={isEdit}
                                     />
                                     <div className="hidden md:flex items-center gap-2">
                                         <kbd className="hidden sm:inline-block px-2 py-0.5 bg-[var(--bg-secondary)] border border-[var(--card-border)] rounded text-xs text-[var(--text-secondary)] font-mono">ALT + A</kbd>
-                                        {configuredCustomCharges.length > 0 && (
+                                        {configuredCustomCharges.length > 0 && !isEdit && (
                                             <Button
                                                 variant="ghost"
                                                 size="sm"
@@ -837,6 +873,7 @@ export function AddLineItemsStep({
                                             onClick={handleAddCustomItem}
                                             leftIcon={<Plus size={12} />}
                                             className="h-7 text-[10px] px-2"
+                                            disabled={isEdit}
                                         >
                                             Add New
                                         </Button>
@@ -857,8 +894,12 @@ export function AddLineItemsStep({
                                                         <div className="font-bold text-[var(--text-primary)]">{product.name}</div>
                                                         <div className="text-xs text-[var(--text-secondary)] flex gap-2">
                                                             <span>SKU: {product.sku || 'N/A'}</span>
-                                                            <span className="text-[var(--text-muted)]">•</span>
-                                                            <span>HSN: {product.hsn || 'N/A'}</span>
+                                                            {isGstMode && (
+                                                                <>
+                                                                    <span className="text-[var(--text-muted)]">•</span>
+                                                                    <span>HSN: {product.hsn || 'N/A'}</span>
+                                                                </>
+                                                            )}
                                                         </div>
                                                     </div>
                                                     <div className="text-right">
@@ -956,8 +997,9 @@ export function AddLineItemsStep({
                                                             value={item.name}
                                                             onChange={(e) => safeUpdate(item.id, 'name', e.target.value)}
                                                             onFocus={handleFocusReplace}
-                                                            className="flex-1 w-full bg-transparent px-2 py-1 text-base font-bold text-[var(--text-primary)] border-b-2 border-transparent hover:border-[var(--card-border)] focus:border-[var(--primary)] outline-none transition-colors"
+                                                            className={`flex-1 w-full bg-transparent px-2 py-1 text-base font-bold text-[var(--text-primary)] border-b-2 border-transparent hover:border-[var(--card-border)] focus:border-[var(--primary)] outline-none transition-colors ${isEdit ? 'opacity-70 cursor-not-allowed' : ''}`}
                                                             placeholder="Item Name"
+                                                            disabled={isEdit}
                                                         />
                                                         <div className="flex items-center gap-2 px-2">
                                                             <span className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider">SKU</span>
@@ -966,34 +1008,41 @@ export function AddLineItemsStep({
                                                                 value={item.sku || ''}
                                                                 onChange={(e) => safeUpdate(item.id, 'sku', e.target.value)}
                                                                 onFocus={handleFocusReplace}
-                                                                className="w-32 bg-[var(--bg-secondary)] px-2 py-1 rounded text-[11px] font-semibold text-[var(--text-secondary)] border border-transparent focus:border-[var(--primary)] outline-none"
+                                                                className={`w-32 bg-[var(--bg-secondary)] px-2 py-1 rounded text-[11px] font-semibold text-[var(--text-secondary)] border border-transparent focus:border-[var(--primary)] outline-none ${isEdit ? 'opacity-70 cursor-not-allowed' : ''}`}
                                                                 placeholder="Optional"
+                                                                disabled={isEdit}
                                                             />
                                                         </div>
                                                     </div>
 
-                                                    <button
-                                                        onClick={() => onRemoveItem(String(item.id))}
-                                                        className="h-10 w-10 ml-auto sm:ml-2 inline-flex items-center justify-center rounded-lg text-[var(--text-muted)] hover:text-red-500 hover:bg-red-500/10 transition-colors"
-                                                        title="Remove Item"
-                                                    >
-                                                        <Trash2 size={16} />
-                                                    </button>
+                                                    {!isEdit && (
+                                                        <button
+                                                            onClick={() => onRemoveItem(String(item.id))}
+                                                            className="h-10 w-10 ml-auto sm:ml-2 inline-flex items-center justify-center rounded-lg text-[var(--text-muted)] hover:text-red-500 hover:bg-red-500/10 transition-colors"
+                                                            title="Remove Item"
+                                                        >
+                                                            <Trash2 size={16} />
+                                                        </button>
+                                                    )}
                                                 </div>
 
                                                 {/* Line 2: Attributes (HSN, Price, Qty/Unit, GST) */}
                                                 <div className="flex flex-wrap gap-4 px-4 pb-4 items-end pl-16">
-                                                    <div className="flex-shrink-0 w-20">
-                                                        <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest mb-1.5">HSN</label>
-                                                        <input
-                                                            type="text"
-                                                            value={item.hsn || ''}
-                                                            onChange={(e) => safeUpdate(item.id, 'hsn', e.target.value)}
-                                                            onFocus={handleFocusReplace}
-                                                            className="h-9 w-full rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] px-2 text-center text-xs font-semibold text-[var(--text-secondary)] outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)] shadow-sm"
-                                                            placeholder="-"
-                                                        />
-                                                    </div>
+                                                    {isGstMode && (
+                                                        <div className="flex-shrink-0 w-32 translate-y-[1px]">
+                                                            <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest mb-1.5 px-1">HSN Code</label>
+                                                            <input
+                                                                type="text"
+                                                                value={item.hsn || ''}
+                                                                onChange={(e) => safeUpdate(item.id, 'hsn', e.target.value)}
+                                                                onFocus={handleFocusReplace}
+                                                                className={`h-9 w-full rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] px-2 text-center text-xs font-semibold text-[var(--text-secondary)] outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)] shadow-sm ${isEdit ? 'opacity-70 cursor-not-allowed' : ''}`}
+                                                                placeholder="––––––––"
+                                                                maxLength={8}
+                                                                disabled={isEdit}
+                                                            />
+                                                        </div>
+                                                    )}
 
                                                     <div className="flex-shrink-0 w-28">
                                                         <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest mb-1.5">UNIT PRICE (NET)</label>
@@ -1016,52 +1065,58 @@ export function AddLineItemsStep({
                                                         )}
                                                     </div>
 
-                                                    <div className="flex-shrink-0">
-                                                        <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest mb-1.5">QTY & UNIT</label>
-                                                        <div className="flex bg-[var(--card-bg)] rounded-lg border border-[var(--card-border)] shadow-sm h-9 overflow-hidden">
-                                                            <input
-                                                                type="text"
-                                                                inputMode={shopDetails.allowDecimalQty ? 'decimal' : 'numeric'}
-                                                                value={
-                                                                    qtyDrafts[String(item.id)] ??
-                                                                    (Number(item.qty) > 0 ? String(Number(item.qty)) : '')
-                                                                }
-                                                                onChange={(e) => handleQtyChange(item.id, e.target.value)}
-                                                                onBlur={() => handleQtyBlur(item.id)}
-                                                                onKeyDown={handleQtyKeyDown}
-                                                                onFocus={handleFocusReplace}
-                                                                className="w-16 sm:w-20 h-9 bg-transparent px-2 text-center text-sm font-bold text-[var(--text-primary)] border-none outline-none focus:bg-[var(--hover-overlay)] transition-colors"
-                                                                placeholder="Qty"
-                                                            />
-                                                            <div className="w-px h-full bg-[var(--card-border)]" />
-                                                            <select
-                                                                value={item.unit || shopDetails.defaultUnit || 'PCS'}
-                                                                onChange={(e) => safeUpdate(item.id, 'unit', e.target.value)}
-                                                                onFocus={handleFocusReplace}
-                                                                className="w-16 sm:w-20 h-9 bg-transparent px-1 text-center text-[11px] font-bold text-[var(--text-secondary)] outline-none focus:text-[var(--primary)] appearance-none cursor-pointer hover:bg-[var(--hover-overlay)] hover:text-[var(--text-primary)] transition-colors"
-                                                            >
-                                                                {Array.from(new Set([
-                                                                    item.unit,
-                                                                    ...(shopDetails.activeUnits || ['PCS'])
-                                                                ].filter(Boolean))).map(unit => (
-                                                                    <option key={unit} value={unit}>{unit}</option>
-                                                                ))}
-                                                            </select>
-                                                        </div>
+                                                    {/* QTY — separate column */}
+                                                    <div className="flex-shrink-0 w-20">
+                                                        <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest mb-1.5">QTY</label>
+                                                        <input
+                                                            type="text"
+                                                            inputMode={shopDetails.allowDecimalQty ? 'decimal' : 'numeric'}
+                                                            value={
+                                                                qtyDrafts[String(item.id)] ??
+                                                                (Number(item.qty) > 0 ? String(Number(item.qty)) : '')
+                                                            }
+                                                            onChange={(e) => handleQtyChange(item.id, e.target.value)}
+                                                            onBlur={() => handleQtyBlur(item.id)}
+                                                            onKeyDown={handleQtyKeyDown}
+                                                            onFocus={handleFocusReplace}
+                                                            className="h-9 w-full rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] px-2 text-center text-sm font-bold text-[var(--text-primary)] outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)] shadow-sm"
+                                                            placeholder="0"
+                                                        />
                                                     </div>
 
+                                                    {/* UNIT — separate column */}
                                                     <div className="flex-shrink-0 w-24">
-                                                        <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest mb-1.5">GST %</label>
+                                                        <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest mb-1.5">UNIT</label>
                                                         <select
-                                                            value={item.gstRate}
-                                                            onChange={(e) => safeUpdate(item.id, 'gstRate', Number(e.target.value))}
-                                                            className="h-9 w-full rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] px-2 text-xs font-bold text-[var(--text-primary)] outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)] shadow-sm cursor-pointer"
+                                                            value={item.unit || shopDetails.defaultUnit || 'PCS'}
+                                                            onChange={(e) => safeUpdate(item.id, 'unit', e.target.value)}
+                                                            onFocus={handleFocusReplace}
+                                                            disabled={isEdit}
+                                                            className={`h-9 w-full appearance-none py-0 leading-9 rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] px-2 text-center text-xs font-bold text-[var(--text-secondary)] outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)] shadow-sm cursor-pointer hover:text-[var(--text-primary)] transition-colors ${isEdit ? 'opacity-70 cursor-not-allowed' : ''}`}
                                                         >
-                                                            {getItemGstRateOptions(Number(item.gstRate)).map(rate => (
-                                                                <option key={rate} value={rate}>{rate}%</option>
+                                                            {Array.from(new Set([
+                                                                item.unit,
+                                                                ...(shopDetails.activeUnits || ['PCS'])
+                                                            ].filter(Boolean))).map(unit => (
+                                                                <option key={unit} value={unit}>{unit}</option>
                                                             ))}
                                                         </select>
                                                     </div>
+
+                                                    {isGstMode && (
+                                                        <div className="flex-shrink-0 w-24">
+                                                            <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest mb-1.5">GST %</label>
+                                                            <select
+                                                                value={item.gstRate}
+                                                                onChange={(e) => safeUpdate(item.id, 'gstRate', Number(e.target.value))}
+                                                                className="h-9 w-full appearance-none py-0 leading-9 rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] px-2 text-xs font-bold text-[var(--text-primary)] outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)] shadow-sm cursor-pointer"
+                                                            >
+                                                                {getItemGstRateOptions(Number(item.gstRate)).map(rate => (
+                                                                    <option key={rate} value={rate}>{rate}%</option>
+                                                                ))}
+                                                            </select>
+                                                        </div>
+                                                    )}
                                                 </div>
 
                                                 {/* Line 3: Discount & Total (Greyed Area) */}
@@ -1073,7 +1128,8 @@ export function AddLineItemsStep({
                                                             <select
                                                                 value={item.itemDiscountType || 'NONE'}
                                                                 onChange={(e) => safeUpdate(item.id, 'itemDiscountType', e.target.value as DiscountType)}
-                                                                className="h-9 w-[100px] rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] px-2 text-xs font-bold text-[var(--text-secondary)] outline-none focus:border-[var(--primary)] shadow-sm"
+                                                                className={`h-9 w-[100px] rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] px-2 text-xs font-bold text-[var(--text-secondary)] outline-none focus:border-[var(--primary)] shadow-sm ${isEdit ? 'opacity-70 cursor-not-allowed' : 'cursor-pointer'}`}
+                                                                disabled={isEdit}
                                                             >
                                                                 <option value="NONE">No Disc</option>
                                                                 <option value="PERCENT">Percent</option>
@@ -1092,8 +1148,8 @@ export function AddLineItemsStep({
                                                                     value={Number(item.itemDiscountValue) > 0 ? String(Number(item.itemDiscountValue)) : ''}
                                                                     onChange={(e) => handleItemDiscountChange(item, e.target.value)}
                                                                     onFocus={handleFocusReplace}
-                                                                    disabled={(item.itemDiscountType || 'NONE') === 'NONE'}
-                                                                    className={`h-9 w-full rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] pr-3 text-right text-xs font-bold text-[var(--text-primary)] outline-none focus:border-[var(--primary)] shadow-sm ${item.itemDiscountType !== 'NONE' ? 'pl-6' : 'pl-3'} disabled:opacity-50`}
+                                                                    disabled={(item.itemDiscountType || 'NONE') === 'NONE' || isEdit}
+                                                                    className={`h-9 w-full rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] pr-3 text-right text-xs font-bold text-[var(--text-primary)] outline-none focus:border-[var(--primary)] shadow-sm ${item.itemDiscountType !== 'NONE' ? 'pl-6' : 'pl-3'} ${(item.itemDiscountType === 'NONE' || isEdit) ? 'opacity-50 cursor-not-allowed' : ''}`}
                                                                     placeholder="0"
                                                                 />
                                                             </div>
@@ -1156,8 +1212,9 @@ export function AddLineItemsStep({
                                             </div>
                                             <select
                                                 value={billDiscountType}
-                                                onChange={(e) => onBillDiscountTypeChange(e.target.value as DiscountType)}
-                                                className="h-8 rounded-md border border-[var(--card-border)] bg-[var(--card-bg)] px-2 text-xs font-bold text-[var(--text-secondary)] outline-none focus:border-[var(--primary)]"
+                                                onChange={(e) => onBillDiscountTypeChange(e.target.value as any)}
+                                                className={`h-8 rounded-md border border-[var(--card-border)] bg-[var(--card-bg)] px-2 text-xs font-bold text-[var(--text-secondary)] outline-none focus:border-[var(--primary)] ${isEdit ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
+                                                disabled={isEdit}
                                             >
                                                 <option value="NONE">No Disc</option>
                                                 <option value="PERCENT">Percent</option>
@@ -1176,8 +1233,8 @@ export function AddLineItemsStep({
                                                     value={Number(billDiscountValue) > 0 ? String(Number(billDiscountValue)) : ''}
                                                     onChange={(e) => handleBillDiscountChange(e.target.value)}
                                                     onFocus={handleFocusReplace}
-                                                    disabled={billDiscountType === 'NONE'}
-                                                    className={`h-8 w-full rounded-md border border-[var(--card-border)] bg-[var(--card-bg)] pr-2 text-right text-xs font-bold text-[var(--text-primary)] outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)] no-spinner ${billDiscountType === 'AMOUNT' ? 'pl-5' : 'pl-2'} disabled:opacity-60`}
+                                                    disabled={billDiscountType === 'NONE' || isEdit}
+                                                    className={`h-8 w-full rounded-md border border-[var(--card-border)] bg-[var(--card-bg)] pr-2 text-right text-xs font-bold text-[var(--text-primary)] outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)] no-spinner ${billDiscountType === 'AMOUNT' ? 'pl-5' : 'pl-2'} ${(billDiscountType === 'NONE' || isEdit) ? 'opacity-50 cursor-not-allowed' : ''}`}
                                                     placeholder="0"
                                                 />
                                             </div>
@@ -1202,32 +1259,33 @@ export function AddLineItemsStep({
                                         <span className="font-bold text-red-500">-₹{totals.billDiscountAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                                     </div>
                                     <div className="flex justify-between text-sm">
-                                        <span className="text-[var(--text-secondary)]">Taxable Value</span>
+                                        <span className="text-[var(--text-secondary)]">{isGstMode ? 'Taxable Value' : 'Net Value'}</span>
                                         <span className="font-bold text-[var(--text-primary)]">₹{totals.taxableAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                                     </div>
                                 </div>
 
-                                {/* Tax Breakup */}
-                                <div className="space-y-2 pt-2 pb-2">
-                                    <p className="text-xs font-bold text-[var(--text-muted)] uppercase tracking-widest">Tax Breakup</p>
-                                    {totals.isInterState ? (
-                                        <div className="flex justify-between text-sm group">
-                                            <span className="text-blue-500 font-medium transition-colors border-b border-dashed border-blue-200">IGST</span>
-                                            <span className="font-medium text-blue-600">₹{totals.igst.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                                        </div>
-                                    ) : (
-                                        <>
+                                {isGstMode && (
+                                    <div className="space-y-2 pt-2 pb-2">
+                                        <p className="text-xs font-bold text-[var(--text-muted)] uppercase tracking-widest">Tax Breakup</p>
+                                        {totals.isInterState ? (
                                             <div className="flex justify-between text-sm group">
-                                                <span className="text-[var(--text-secondary)] transition-colors border-b border-dashed border-[var(--card-border)]">CGST</span>
-                                                <span className="font-medium text-[var(--text-primary)]">₹{totals.cgst.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                                                <span className="text-blue-500 font-medium transition-colors border-b border-dashed border-blue-200">IGST</span>
+                                                <span className="font-medium text-blue-600">₹{totals.igst.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                                             </div>
-                                            <div className="flex justify-between text-sm group">
-                                                <span className="text-[var(--text-secondary)] transition-colors border-b border-dashed border-[var(--card-border)]">SGST</span>
-                                                <span className="font-medium text-[var(--text-primary)]">₹{totals.sgst.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                                            </div>
-                                        </>
-                                    )}
-                                </div>
+                                        ) : (
+                                            <>
+                                                <div className="flex justify-between text-sm group">
+                                                    <span className="text-[var(--text-secondary)] transition-colors border-b border-dashed border-[var(--card-border)]">CGST</span>
+                                                    <span className="font-medium text-[var(--text-primary)]">₹{totals.cgst.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                                                </div>
+                                                <div className="flex justify-between text-sm group">
+                                                    <span className="text-[var(--text-secondary)] transition-colors border-b border-dashed border-[var(--card-border)]">SGST</span>
+                                                    <span className="font-medium text-[var(--text-primary)]">₹{totals.sgst.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                                                </div>
+                                            </>
+                                        )}
+                                    </div>
+                                )}
 
                                 <div className="flex items-center justify-between py-4 border-t border-b border-[var(--card-border)]">
                                     <div className="flex flex-col">
@@ -1235,7 +1293,7 @@ export function AddLineItemsStep({
                                         <span className="text-[10px] text-[var(--text-secondary)]">Apply mathematical rounding</span>
                                     </div>
                                     <button
-                                        onClick={() => setRoundOff(!roundOff)}
+                                        onClick={() => onRoundOffChange(!roundOff)}
                                         className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all border ${roundOff
                                             ? 'bg-[var(--bg-secondary)] text-[var(--primary)] border-[var(--card-border)]'
                                             : 'bg-[var(--bg-secondary)] text-[var(--text-muted)] border-[var(--card-border)]'}`}
@@ -1356,34 +1414,39 @@ export function AddLineItemsStep({
                 </div>
 
                 {/* Footer Navigation */}
-                <div className="h-20 shrink-0 bg-[var(--card-bg)] border-t border-[var(--card-border)] px-6 flex items-center justify-between relative z-10">
-                    <Button
-                        variant="ghost"
-                        onClick={onBack}
-                        className="h-12 text-sm font-black text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors uppercase tracking-widest"
-                        leftIcon={<ArrowLeft size={18} />}
-                    >
-                        Back to Client Details
-                    </Button>
-
-                    <div className="flex items-center gap-6">
+                {!hideFooter && (
+                    <div className="sticky bottom-0 z-10 shrink-0 bg-[var(--card-bg)] border-t border-[var(--card-border)] px-4 lg:px-6 py-3 lg:py-0 lg:h-20 flex flex-col lg:flex-row lg:items-center justify-between gap-2">
+                        {/* Mobile: error message on top */}
                         {(cart.length === 0 || totals.grandTotal <= 0 || cart.some(item => !item.name?.trim())) && (
-                            <div className="text-sm font-semibold text-red-500 bg-red-50 px-3 py-1.5 rounded-lg border border-red-100 animate-fade-in">
+                            <div className="text-xs lg:text-sm font-semibold text-red-500 bg-red-50 dark:bg-red-500/10 px-3 py-1.5 rounded-lg border border-red-100 dark:border-red-500/20 text-center lg:text-left">
                                 {cart.length === 0 ? 'Add items to proceed' :
                                     cart.some(item => !item.name?.trim()) ? 'All items must have a name' :
                                         totals.grandTotal <= 0 ? 'Total must be greater than zero' : ''}
                             </div>
                         )}
-                        <Button
-                            onClick={handleNextStep}
-                            disabled={cart.length === 0 || totals.grandTotal <= 0 || cart.some(item => !item.name?.trim())}
-                            className="bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white px-10 h-12 rounded-xl font-black shadow-xl disabled:opacity-50 disabled:shadow-none transition-all transform hover:-translate-y-0.5 active:scale-95 text-sm whitespace-nowrap min-w-max uppercase tracking-widest"
-                            rightIcon={<ArrowRight size={18} className="ml-1" />}
-                        >
-                            Continue to Review
-                        </Button>
+                        {/* Mobile: full-width buttons row */}
+                        <div className="flex items-center gap-3 w-full lg:w-auto lg:ml-auto">
+                            <Button
+                                variant="ghost"
+                                onClick={onBack}
+                                className="flex-1 lg:flex-none h-12 text-sm font-black text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors uppercase tracking-widest"
+                                leftIcon={<ArrowLeft size={18} />}
+                            >
+                                <span className="hidden sm:inline">Back to Client Details</span>
+                                <span className="sm:hidden">Back</span>
+                            </Button>
+                            <Button
+                                onClick={handleNextStep}
+                                disabled={cart.length === 0 || totals.grandTotal <= 0 || cart.some(item => !item.name?.trim())}
+                                className="flex-1 lg:flex-none bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white lg:px-10 h-12 rounded-xl font-black shadow-xl disabled:opacity-50 disabled:shadow-none transition-all transform hover:-translate-y-0.5 active:scale-[0.98] text-sm uppercase tracking-widest"
+                                rightIcon={<ArrowRight size={18} className="ml-1" />}
+                            >
+                                <span className="hidden sm:inline">Continue to Review</span>
+                                <span className="sm:hidden">Continue</span>
+                            </Button>
+                        </div>
                     </div>
-                </div>
+                )}
             </div>
         </div>
     );

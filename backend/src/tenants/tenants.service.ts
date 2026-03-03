@@ -4,13 +4,22 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { SettingScope, Tenant, UserRole } from '@prisma/client';
+import { SettingScope, TaxMode, Tenant, UserRole } from '@prisma/client';
 import { SalesService } from '../sales/sales.service';
 import {
   ADMIN_GST_MASTER_SECTION,
   normalizeAdminGstMasterConfig,
   resolveTenantDefaultsFromGlobal,
 } from '../common/config/gst-master.config';
+import {
+  normalizeTaxMode,
+  resolveTaxModeContext,
+} from '../common/config/tax-mode.config';
+import {
+  normalizeTenantPaymentConfig,
+  resolvePaymentProfile,
+  toLegacyBankDetails,
+} from '../common/config/payment-profile.config';
 
 @Injectable()
 export class TenantsService {
@@ -43,6 +52,70 @@ export class TenantsService {
           ? true
           : Boolean(config.allowDecimalQty),
     };
+  }
+
+  private toBusinessConfigRecord(
+    value: unknown,
+  ): Record<string, unknown> {
+    return value && typeof value === 'object'
+      ? (value as Record<string, unknown>)
+      : {};
+  }
+
+  private normalizeAndValidatePaymentConfig(
+    rawBusinessConfig: Record<string, unknown>,
+    fallbackPayeeName: string,
+  ) {
+    const normalizedPayment = normalizeTenantPaymentConfig(
+      rawBusinessConfig,
+      fallbackPayeeName,
+    );
+
+    return {
+      upiId: normalizedPayment.upiId,
+      upiPayeeName:
+        normalizedPayment.upiPayeeName || fallbackPayeeName || '',
+      upiQrEnabled: Boolean(normalizedPayment.upiQrEnabled),
+      bankDetails: normalizedPayment.bankDetails,
+    };
+  }
+
+  private normalizeTenantProfileImage(value: unknown): string | null {
+    const raw = String(value ?? '').trim();
+    if (!raw) return null;
+
+    if (/^https?:\/\//i.test(raw) || raw.startsWith('/uploads/')) {
+      if (raw.length > 2048) {
+        throw new BadRequestException(
+          'Business profile image URL is too long.',
+        );
+      }
+      return raw;
+    }
+
+    const dataUrlPrefix = /^data:image\/(png|jpe?g|webp|gif);base64,/i;
+    if (!dataUrlPrefix.test(raw)) {
+      throw new BadRequestException(
+        'Business profile image must be PNG, JPG, WEBP or GIF.',
+      );
+    }
+
+    const commaIndex = raw.indexOf(',');
+    const base64Payload = commaIndex >= 0 ? raw.slice(commaIndex + 1) : '';
+    if (!base64Payload || !/^[A-Za-z0-9+/=\s]+$/.test(base64Payload)) {
+      throw new BadRequestException('Business profile image data is invalid.');
+    }
+
+    const normalizedPayload = base64Payload.replace(/\s+/g, '');
+    const approximateBytes = Math.floor((normalizedPayload.length * 3) / 4);
+    const maxBytes = 2 * 1024 * 1024;
+    if (approximateBytes > maxBytes) {
+      throw new BadRequestException(
+        'Business profile image must be 2MB or smaller.',
+      );
+    }
+
+    return raw;
   }
 
   private async getGlobalGstMasterConfig() {
@@ -83,6 +156,7 @@ export class TenantsService {
     state?: string;
     stateCode?: string;
     city?: string;
+    profileImageUrl?: string | null;
     onboardingChoice?: 'TRIAL' | 'SUBSCRIPTION';
     planId?: string;
     onboardedBy?: 'TENANT' | 'ADMIN' | 'SALES';
@@ -96,6 +170,7 @@ export class TenantsService {
     );
     const onboardingChoice = data.onboardingChoice || 'TRIAL';
     const isTrial = onboardingChoice === 'TRIAL';
+    const tenantDefaultTaxMode = data.gstin ? TaxMode.GST : TaxMode.NON_GST;
 
     let trialEndDate: Date | null = null;
     if (isTrial) {
@@ -118,6 +193,8 @@ export class TenantsService {
         phone: data.phone,
         gstin: data.gstin,
         email: data.email,
+        profileImageUrl: this.normalizeTenantProfileImage(data.profileImageUrl),
+        defaultTaxMode: tenantDefaultTaxMode,
         onboardingChoice: onboardingChoice as any,
         isTrial: isTrial,
         trialStartDate: isTrial ? new Date() : null,
@@ -132,9 +209,28 @@ export class TenantsService {
           inventoryCostingMethod: 'MOVING_AVERAGE',
           allowNegativeStock: false,
           allowDecimalQty: true,
+          defaultTaxMode: tenantDefaultTaxMode,
           gstRates: globalGstMaster.rates,
           defaultGstRate: primary,
           defaultGstRateSecondary: secondary,
+          payment: {
+            upiId: '',
+            upiPayeeName: data.name,
+            upiQrEnabled: true,
+            bankDetails: {
+              bankAccountName: '',
+              bankAccountNumber: '',
+              bankIFSC: '',
+              bankName: '',
+              bankBranch: '',
+            },
+          },
+          bankDetails: {
+            bankName: '',
+            accountNumber: '',
+            ifscCode: '',
+            branchName: '',
+          },
         },
       },
     });
@@ -207,7 +303,7 @@ export class TenantsService {
     });
   }
 
-  async findOne(id: string) {
+  async findOne(id: string, branchId?: string) {
     const tenant = await this.prisma.tenant.findUnique({
       where: { id },
       include: {
@@ -256,17 +352,53 @@ export class TenantsService {
       throw new NotFoundException(`Tenant with ID ${id} not found`);
     }
 
+    const selectedBranch = branchId
+      ? await this.prisma.branch.findFirst({
+          where: { id: branchId, tenantId: id },
+          select: {
+            id: true,
+            name: true,
+            code: true,
+            taxMode: true,
+            nonGstBillingMode: true,
+            upiId: true,
+            upiPayeeName: true,
+            upiQrEnabled: true,
+            bankAccountName: true,
+            bankAccountNumber: true,
+            bankIFSC: true,
+            bankName: true,
+            bankBranch: true,
+          },
+        })
+      : null;
+
     const globalGstMaster = await this.getGlobalGstMasterConfig();
-    const tenantBusinessConfig =
-      tenant.businessConfig && typeof tenant.businessConfig === 'object'
-        ? (tenant.businessConfig as Record<string, unknown>)
-        : {};
+    const tenantBusinessConfig = this.toBusinessConfigRecord(
+      tenant.businessConfig,
+    );
     const normalizedBusinessConfig =
       this.withInventoryCostingDefaults(tenantBusinessConfig);
+    const taxModeContext = resolveTaxModeContext({
+      tenant: {
+        defaultTaxMode: tenant.defaultTaxMode,
+        businessConfig: tenantBusinessConfig,
+      },
+      branch: selectedBranch,
+    });
     const { primary, secondary } = resolveTenantDefaultsFromGlobal(
       globalGstMaster,
       tenantBusinessConfig.defaultGstRate,
       tenantBusinessConfig.defaultGstRateSecondary,
+    );
+    const resolvedPaymentProfile = resolvePaymentProfile({
+      tenantBusinessConfig,
+      branch: selectedBranch,
+      fallbackPayeeName: tenant.name,
+    });
+    const tenantPaymentConfig = this.normalizeAndValidatePaymentConfig(
+      tenantBusinessConfig,
+      tenant.name,
     );
 
     // Format response to match frontend expectations
@@ -274,9 +406,46 @@ export class TenantsService {
       ...tenant,
       businessConfig: {
         ...normalizedBusinessConfig,
+        payment: tenantPaymentConfig,
+        upiId: tenantPaymentConfig.upiId,
+        upiPayeeName: tenantPaymentConfig.upiPayeeName,
+        upiQrEnabled: tenantPaymentConfig.upiQrEnabled,
+        bankDetails: toLegacyBankDetails(tenantPaymentConfig.bankDetails),
+        defaultTaxMode: taxModeContext.tenantDefaultTaxMode,
         gstRates: globalGstMaster.rates,
         defaultGstRate: primary,
         defaultGstRateSecondary: secondary,
+      },
+      defaultTaxMode: taxModeContext.tenantDefaultTaxMode,
+      branchTaxModeOverride: taxModeContext.branchTaxModeOverride,
+      effectiveTaxMode: taxModeContext.effectiveTaxMode,
+      nonGstBillingMode: taxModeContext.nonGstBillingMode,
+      selectedBranch: selectedBranch
+        ? {
+            id: selectedBranch.id,
+            name: selectedBranch.name,
+            code: selectedBranch.code,
+            paymentOverrides: {
+              upiId: selectedBranch.upiId || '',
+              upiPayeeName: selectedBranch.upiPayeeName || '',
+              upiQrEnabled: selectedBranch.upiQrEnabled ?? null,
+              bankDetails: {
+                bankAccountName: selectedBranch.bankAccountName || '',
+                bankAccountNumber: selectedBranch.bankAccountNumber || '',
+                bankIFSC: selectedBranch.bankIFSC || '',
+                bankName: selectedBranch.bankName || '',
+                bankBranch: selectedBranch.bankBranch || '',
+              },
+            },
+          }
+        : null,
+      paymentProfile: {
+        ...resolvedPaymentProfile,
+        bankDetails: resolvedPaymentProfile.bankDetails,
+        hasActionRequired:
+          !resolvedPaymentProfile.isBankDetailsComplete ||
+          (resolvedPaymentProfile.upiQrEnabled &&
+            !resolvedPaymentProfile.isUpiComplete),
       },
       plan: tenant.subscription?.plan || null,
     };
@@ -289,11 +458,13 @@ export class TenantsService {
       businessType?: string;
       phone?: string;
       email?: string;
+      profileImageUrl?: string | null;
       street?: string;
       city?: string;
       pincode?: string;
       state?: string;
       stateCode?: string;
+      defaultTaxMode?: TaxMode | string;
       planId?: string;
       businessConfig?: any;
     },
@@ -312,11 +483,22 @@ export class TenantsService {
       }
       updateData.email = normalizedTenantEmail;
     }
+    if (data.profileImageUrl !== undefined) {
+      updateData.profileImageUrl = this.normalizeTenantProfileImage(
+        data.profileImageUrl,
+      );
+    }
     if (data.street !== undefined) updateData.street = data.street;
     if (data.city !== undefined) updateData.city = data.city;
     if (data.pincode !== undefined) updateData.pincode = data.pincode;
     if (data.state !== undefined) updateData.state = data.state;
     if (data.stateCode !== undefined) updateData.stateCode = data.stateCode;
+    if (data.defaultTaxMode !== undefined) {
+      updateData.defaultTaxMode = normalizeTaxMode(
+        data.defaultTaxMode,
+        TaxMode.GST,
+      );
+    }
 
     // Update tenant
     const currentTenant = await this.prisma.tenant.findUnique({
@@ -332,6 +514,18 @@ export class TenantsService {
       const normalizedBusinessConfig = this.withInventoryCostingDefaults(
         mergedBusinessConfig,
       );
+      const fallbackPayeeName = String(
+        updateData.name || currentTenant?.name || '',
+      ).trim();
+      const tenantPaymentConfig = this.normalizeAndValidatePaymentConfig(
+        normalizedBusinessConfig,
+        fallbackPayeeName,
+      );
+      if (tenantPaymentConfig.upiId && !tenantPaymentConfig.upiId.includes('@')) {
+        throw new BadRequestException(
+          'UPI ID must be in valid format (example@upi).',
+        );
+      }
       const { primary, secondary } = resolveTenantDefaultsFromGlobal(
         globalGstMaster,
         normalizedBusinessConfig['defaultGstRate'],
@@ -340,9 +534,25 @@ export class TenantsService {
 
       updateData.businessConfig = {
         ...normalizedBusinessConfig,
+        payment: tenantPaymentConfig,
+        upiId: tenantPaymentConfig.upiId,
+        upiPayeeName: tenantPaymentConfig.upiPayeeName,
+        upiQrEnabled: tenantPaymentConfig.upiQrEnabled,
+        bankDetails: toLegacyBankDetails(tenantPaymentConfig.bankDetails),
+        defaultTaxMode:
+          updateData.defaultTaxMode ||
+          normalizeTaxMode(
+            normalizedBusinessConfig['defaultTaxMode'],
+            currentTenant?.defaultTaxMode || TaxMode.GST,
+          ),
         gstRates: globalGstMaster.rates,
         defaultGstRate: primary,
         defaultGstRateSecondary: secondary,
+      };
+    } else if (updateData.defaultTaxMode !== undefined) {
+      updateData.businessConfig = {
+        ...((currentTenant?.businessConfig as Record<string, unknown>) || {}),
+        defaultTaxMode: updateData.defaultTaxMode,
       };
     }
 
@@ -427,6 +637,60 @@ export class TenantsService {
     });
 
     return this.findOne(id);
+  }
+
+  async getResolvedPaymentProfile(tenantId: string, branchId?: string | null) {
+    const tenant = await this.prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: {
+        id: true,
+        name: true,
+        businessConfig: true,
+      },
+    });
+    if (!tenant) {
+      throw new NotFoundException(`Tenant with ID ${tenantId} not found`);
+    }
+
+    const branch = branchId
+      ? await this.prisma.branch.findFirst({
+          where: { id: branchId, tenantId },
+          select: {
+            id: true,
+            name: true,
+            code: true,
+            upiId: true,
+            upiPayeeName: true,
+            upiQrEnabled: true,
+            bankAccountName: true,
+            bankAccountNumber: true,
+            bankIFSC: true,
+            bankName: true,
+            bankBranch: true,
+          },
+        })
+      : null;
+
+    const paymentProfile = resolvePaymentProfile({
+      tenantBusinessConfig: tenant.businessConfig,
+      branch,
+      fallbackPayeeName: tenant.name,
+    });
+
+    return {
+      ...paymentProfile,
+      hasActionRequired:
+        !paymentProfile.isBankDetailsComplete ||
+        (paymentProfile.upiQrEnabled && !paymentProfile.isUpiComplete),
+      legacyBankDetails: toLegacyBankDetails(paymentProfile.bankDetails),
+      branch: branch
+        ? {
+            id: branch.id,
+            name: branch.name,
+            code: branch.code,
+          }
+        : null,
+    };
   }
 
   async updateStatus(id: string, status: 'ACTIVE' | 'SUSPENDED' | 'REMOVED') {

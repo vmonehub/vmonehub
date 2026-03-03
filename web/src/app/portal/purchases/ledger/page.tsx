@@ -88,7 +88,7 @@ function SupplierLedgerContent() {
                 </div>
             </GlassCard>
 
-            <GlassCard className="overflow-hidden border-[var(--card-border)]">
+            <GlassCard className="overflow-auto border-[var(--card-border)]">
                 <GlassTable
                     data={ledger}
                     columns={[

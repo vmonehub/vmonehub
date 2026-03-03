@@ -23,6 +23,7 @@ import {
 
 import { useShop } from '@/context/ShopContext';
 import { TrialBanner } from '@/components/common/TrialBanner';
+import { enforceAuthOrRedirect, logoutAndRedirect } from '@/lib/auth/session';
 import '@/styles/admin-premium.css';
 
 export default function PortalLayout({ children }: { children: React.ReactNode }) {
@@ -57,21 +58,26 @@ function PortalLayoutContent({ children }: { children: React.ReactNode }) {
     );
     const isTrialBlocked = isTrialExpired;
     const isUpgradePage = pathname === '/portal/subscription';
-    const isLoginPage = false;
+    const isNonGstMode = String(shopDetails?.taxMode || 'GST')
+        .trim()
+        .toUpperCase() === 'NON_GST';
+    const hasPaymentActionRequired = Boolean(
+        shopDetails?.paymentProfile?.hasActionRequired
+        || (
+            shopDetails?.paymentProfile?.upiQrEnabled
+            && !shopDetails?.paymentProfile?.isUpiComplete
+        )
+        || !shopDetails?.paymentProfile?.isBankDetailsComplete,
+    );
 
     // Global 401 Interceptor for Immediate Logout
     useEffect(() => {
-        if (isLoginPage) return;
-
         const originalFetch = window.fetch.bind(window);
         window.fetch = async (...args) => {
             try {
                 const response = await originalFetch(...args);
                 if (response.status === 401) {
-                    localStorage.removeItem('token');
-                    localStorage.removeItem('user');
-                    // Use window.location for a hard redirect to clear all contexts
-                    window.location.href = '/auth/login';
+                    logoutAndRedirect('/auth/login');
                 }
                 return response;
             } catch (error) {
@@ -96,7 +102,20 @@ function PortalLayoutContent({ children }: { children: React.ReactNode }) {
         return () => {
             window.fetch = originalFetch;
         };
-    }, [isLoginPage]);
+    }, []);
+
+    useEffect(() => {
+        const ensureAuth = () => {
+            enforceAuthOrRedirect('/auth/login');
+        };
+
+        ensureAuth();
+        window.addEventListener('pageshow', ensureAuth);
+
+        return () => {
+            window.removeEventListener('pageshow', ensureAuth);
+        };
+    }, []);
 
 
     useEffect(() => {
@@ -186,7 +205,7 @@ function PortalLayoutContent({ children }: { children: React.ReactNode }) {
                 { label: 'Financial Summary', href: '/portal/reports?tab=dashboard' },
                 { label: 'Sales Invoices', href: '/portal/reports?tab=sales' },
                 { label: 'Outstanding Dues', href: '/portal/reports?tab=outstanding' },
-                { label: 'GST Report', href: '/portal/reports?tab=gst' },
+                ...(!isNonGstMode ? [{ label: 'GST Report', href: '/portal/reports?tab=gst' }] : []),
                 {
                     label: 'Profit & Loss',
                     href: '/portal/reports?tab=profit-loss',
@@ -196,15 +215,26 @@ function PortalLayoutContent({ children }: { children: React.ReactNode }) {
                 },
             ]
         },
-        { label: 'Settings', href: '/portal/settings', icon: <Settings size={20} /> },
+        {
+            label: 'Settings',
+            href: '/portal/settings',
+            icon: (
+                <span className="relative inline-flex">
+                    <Settings size={20} />
+                    {hasPaymentActionRequired && (
+                        <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-[var(--portal-sidebar-bg,#0f3f34)]" />
+                    )}
+                </span>
+            ),
+        },
     ];
 
     const handleLogout = () => {
-        router.push('/auth/login');
+        logoutAndRedirect('/auth/login');
     };
 
     return (
-        <div className="admin-premium portal-theme admin-premium-bg min-h-screen bg-[var(--bg-secondary)] portal-fresh flex font-sans text-[var(--text-primary)] transition-colors duration-300">
+        <div className="admin-premium portal-theme admin-premium-bg min-h-[100dvh] lg:h-[100dvh] flex flex-col flex-1 bg-[var(--bg-secondary)] portal-fresh font-sans text-[var(--text-primary)] transition-colors duration-300 lg:overflow-hidden">
             {/* Sidebar */}
             <Sidebar
                 title="VM Billing"
@@ -218,7 +248,7 @@ function PortalLayoutContent({ children }: { children: React.ReactNode }) {
             />
 
             {/* Main Content Area */}
-            <div className={`admin-premium-content flex-1 flex flex-col min-w-0 transition-all duration-300 print:pl-0 ${isSidebarCollapsed ? 'md:pl-24' : 'md:pl-64'
+            <div className={`admin-premium-content flex-1 flex flex-col min-w-0 min-h-0 transition-all duration-300 print:pl-0 ${isSidebarCollapsed ? 'md:pl-24' : 'md:pl-64'
                 }`}>
 
                 {/* Trial Banner */}
@@ -232,10 +262,12 @@ function PortalLayoutContent({ children }: { children: React.ReactNode }) {
                 <Header
                     onMenuToggle={() => setIsMobileMenuOpen(true)}
                     user={{ name: shopDetails?.name || 'Shop Owner', role: 'Business Owner' }}
+                    notificationCount={hasPaymentActionRequired ? 1 : 0}
+                    notificationLink="/portal/notifications"
                 />
 
-                <main className="flex-1 p-4 md:p-6 lg:p-8 overflow-y-auto overflow-x-hidden">
-                    <div className="max-w-[1600px] mx-auto w-full animate-fade-in">
+                <main className="flex-1 lg:flex lg:flex-col lg:min-h-0 p-4 md:p-6 lg:p-8 overflow-y-auto overflow-x-hidden">
+                    <div className="max-w-[1600px] mx-auto w-full animate-fade-in lg:flex-1 lg:flex lg:flex-col lg:min-h-0">
                         {isTrialBlocked && !isUpgradePage ? (
                             <div className="max-w-3xl mx-auto mt-10">
                                 <div className="rounded-xl border border-amber-400/40 bg-amber-500/10 p-6 md:p-8 text-center">
@@ -255,7 +287,7 @@ function PortalLayoutContent({ children }: { children: React.ReactNode }) {
                                 </div>
                             </div>
                         ) : (
-                            <div className="admin-page-shell">{children}</div>
+                            <div className="admin-page-shell lg:flex-1 lg:flex lg:flex-col lg:min-h-0">{children}</div>
                         )}
                     </div>
                 </main>

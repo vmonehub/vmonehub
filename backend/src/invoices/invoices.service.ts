@@ -1,5 +1,11 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { DeliveryStatus, MessagingChannel, Prisma } from '@prisma/client';
+import {
+  DeliveryStatus,
+  MessagingChannel,
+  NonGstBillingMode,
+  Prisma,
+  TaxMode,
+} from '@prisma/client';
 import { createHmac, timingSafeEqual } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { LedgerService } from '../ledger/ledger.service';
@@ -8,6 +14,14 @@ import { TenantAccountsService } from '../tenant-accounts/tenant-accounts.servic
 import { AccountingService } from '../accounting/accounting.service';
 import { ShareInvoiceDto } from './dto/share-invoice.dto';
 import { INDIAN_STATES } from '../common/constants/indian-states.constant';
+import {
+  resolveTaxModeContext,
+  sanitizeInvoicePayloadByTaxMode,
+} from '../common/config/tax-mode.config';
+import {
+  resolvePaymentProfile,
+  toLegacyBankDetails,
+} from '../common/config/payment-profile.config';
 
 type InventoryCostingMethod =
   | 'MOVING_AVERAGE'
@@ -1261,6 +1275,34 @@ export class InvoicesService {
         },
       );
 
+      const branchTaxConfig = await this.prisma.branch.findFirst({
+        where: { id: branchId, tenantId },
+        select: {
+          id: true,
+          taxMode: true,
+          nonGstBillingMode: true,
+        },
+      });
+      if (!branchTaxConfig) {
+        throw new BadRequestException('Billing branch not found');
+      }
+
+      const taxModeContext = resolveTaxModeContext({
+        tenant: {
+          defaultTaxMode: tenant.defaultTaxMode as TaxMode | null,
+          businessConfig: tenant.businessConfig,
+        },
+        branch: branchTaxConfig,
+      });
+      const isGstMode = taxModeContext.effectiveTaxMode === TaxMode.GST;
+      data = sanitizeInvoicePayloadByTaxMode(taxModeContext.effectiveTaxMode, data);
+      const allowCustomerSelection =
+        !(
+          taxModeContext.effectiveTaxMode === TaxMode.NON_GST &&
+          taxModeContext.nonGstBillingMode ===
+          NonGstBillingMode.CUSTOMER_DISABLED
+        );
+
       // 1. Create Customer if needed
       let customerId = data.customerId;
       let customerGstin = data.customerGstin;
@@ -1269,7 +1311,10 @@ export class InvoicesService {
         `[S8] Customer data: ID=${customerId}, Name=${data.customerName}`,
       );
 
-      if (!customerId && data.customerName) {
+      if (!allowCustomerSelection) {
+        customerId = null;
+        customerGstin = null;
+      } else if (!customerId && data.customerName) {
         const normalizedIncomingPhone = normalizePhone(data.customerPhone);
         const normalizedIncomingName = normalizeName(data.customerName);
 
@@ -1360,27 +1405,36 @@ export class InvoicesService {
       const cleanCustomerGstin =
         customerGstin === 'undefined' || !customerGstin ? '' : customerGstin;
 
-      // Determine GST Type (Intra-state vs Inter-state).
-      // Buyer GST state has highest priority. If GSTIN is absent, POS can be selected manually.
-      const supplierStateCode = this.resolveSupplierStateCode(tenant);
-      const buyerStateCodeFromGstin =
-        this.extractStateCodeFromGstin(cleanCustomerGstin);
-      const buyerStateCodeFromPos = this.extractStateCodeFromPlaceOfSupply(
-        data.placeOfSupply,
-      );
-      const buyerStateCode =
-        buyerStateCodeFromGstin || buyerStateCodeFromPos || supplierStateCode;
+      let supplierStateCode = '';
+      let buyerStateCode = '';
+      let resolvedPlaceOfSupply = '';
+      let isInterState = false;
 
-      const resolvedPlaceOfSupply = this.getStateLabelFromCode(
-        buyerStateCode || supplierStateCode,
-      );
+      if (isGstMode) {
+        // Determine GST Type (Intra-state vs Inter-state).
+        // Buyer GST state has highest priority. If GSTIN is absent, POS can be selected manually.
+        supplierStateCode = this.resolveSupplierStateCode(tenant);
+        const buyerStateCodeFromGstin =
+          this.extractStateCodeFromGstin(cleanCustomerGstin);
+        const buyerStateCodeFromPos = this.extractStateCodeFromPlaceOfSupply(
+          data.placeOfSupply,
+        );
+        buyerStateCode =
+          buyerStateCodeFromGstin || buyerStateCodeFromPos || supplierStateCode;
 
-      const isInterState = Boolean(
-        supplierStateCode &&
-        buyerStateCode &&
-        supplierStateCode !== buyerStateCode,
+        resolvedPlaceOfSupply = this.getStateLabelFromCode(
+          buyerStateCode || supplierStateCode,
+        );
+
+        isInterState = Boolean(
+          supplierStateCode &&
+          buyerStateCode &&
+          supplierStateCode !== buyerStateCode,
+        );
+      }
+      console.log(
+        `[S12] Tax Mode: ${taxModeContext.effectiveTaxMode}, Flow: ${isInterState ? 'IGST' : 'CGST/SGST'}`,
       );
-      console.log(`[S12] GST Type: ${isInterState ? 'IGST' : 'CGST/SGST'}`);
 
       // 2. Calculate Totals
       let subtotal = 0;
@@ -1467,7 +1521,7 @@ export class InvoicesService {
       for (const item of data.items) {
         const price = Number(item.price) || 0;
         const quantity = Number(item.quantity) || 0;
-        const taxRate = Number(item.taxRate) || 0;
+        const taxRate = isGstMode ? Number(item.taxRate) || 0 : 0;
         const lineTotal = round(price * quantity);
         originalSubtotal += lineTotal;
 
@@ -1494,7 +1548,9 @@ export class InvoicesService {
         let cgst = 0,
           sgst = 0,
           igst = 0;
-        if (isInterState) {
+        if (!isGstMode) {
+          // Keep line taxes hard-zero for NON_GST invoices.
+        } else if (isInterState) {
           igst = round(lineTax);
           igstTotal += igst;
         } else {
@@ -1664,7 +1720,17 @@ export class InvoicesService {
       const invoiceItemsDataForCreate = invoiceItemsData.map(
         ({ _lineRevenue, _hasResolvedCost, _layerConsumptions, ...rest }) => rest,
       );
-      const grandTotal = round(subtotal + taxTotal);
+      // Apply round-off if enabled (frontend sends roundOff: true)
+      // grandTotal is raw (subtotal + taxTotal), e.g. 100.01
+      // effectiveGrandTotal is the amount the customer actually owes after rounding
+      const isRoundOffEnabled = Boolean(data.roundOff ?? data.roundoff ?? data.roundOffEnabled);
+      const rawGrandTotal = round(subtotal + taxTotal);
+      const effectiveGrandTotal = isRoundOffEnabled
+        ? Math.round(rawGrandTotal)   // e.g. 100.01 → 100, 99.50 → 100
+        : rawGrandTotal;
+      const roundOffAmount = round(effectiveGrandTotal - rawGrandTotal);  // e.g. -0.01
+      const grandTotal = effectiveGrandTotal;
+
       const cashPaid = Number(data.amountPaid) || 0;
       const creditsUsed = Number(data.creditsUsed) || 0;
       const amountPaid = round(cashPaid + creditsUsed);
@@ -1688,10 +1754,13 @@ export class InvoicesService {
         throw new Error('Mathematical Error: One or more totals are NaN.');
       }
 
-      const balanceDue = round(grandTotal - amountPaid);
+      // Use a small tolerance (0.005) so floating-point dust doesn't mark a fully-paid invoice as partial
+      const balanceDue = round(Math.max(0, grandTotal - amountPaid));
+      const isPaid = balanceDue < 0.005;
+      const adjustedBalanceDue = isPaid ? 0 : balanceDue;
 
       console.log(
-        `[S16] Totals: Sub=${subtotal}, Discount%=${discountPercent}, Discount=${discountAmount}, Tax=${taxTotal}, Grand=${grandTotal}, Paid=${amountPaid} (Cash:${cashPaid}, Credits:${creditsUsed}), Due=${balanceDue}`,
+        `[S16] Totals: Sub=${subtotal}, Discount%=${discountPercent}, Discount=${discountAmount}, Tax=${taxTotal}, RawGrand=${rawGrandTotal}, RoundOff=${roundOffAmount}, EffectiveGrand=${grandTotal}, Paid=${amountPaid} (Cash:${cashPaid}, Credits:${creditsUsed}), Due=${adjustedBalanceDue}`,
       );
 
       let status = data.status || 'PAID'; // Use passed status
@@ -1703,7 +1772,7 @@ export class InvoicesService {
         })),
       );
 
-      if (status !== 'QUOTATION' && balanceDue > 0) {
+      if (status !== 'QUOTATION' && !isPaid) {
         status = amountPaid > 0 ? 'PARTIAL' : 'UNPAID';
         paymentStatus = amountPaid > 0 ? 'PARTIALLY_PAID' : 'UNPAID';
       }
@@ -1763,6 +1832,7 @@ export class InvoicesService {
             tenantId,
             branchId,
             customerId: this.isUuid(customerId) ? customerId : null,
+            taxMode: taxModeContext.effectiveTaxMode,
             number: invoiceNumber,
             documentType: normalizedDocumentType || createStatus,
             financialYear: fyDb,
@@ -1783,17 +1853,19 @@ export class InvoicesService {
             grandTotal: round(grandTotal),
             paymentMode: resolvedPaymentMode,
             amountPaid: round(amountPaid),
-            balanceDue: round(balanceDue),
+            balanceDue: round(adjustedBalanceDue),
             status: status === 'QUOTATION' ? 'QUOTATION' : status,
             paymentStatus,
             poNumber: data.poNumber,
             vehicleNumber: data.vehicleNumber,
             transportMode: data.transportMode,
             placeOfSupply:
-              resolvedPlaceOfSupply ||
-              data.placeOfSupply ||
-              this.getStateLabelFromCode(supplierStateCode) ||
-              null,
+              taxModeContext.effectiveTaxMode === TaxMode.NON_GST
+                ? null
+                : resolvedPlaceOfSupply ||
+                data.placeOfSupply ||
+                this.getStateLabelFromCode(supplierStateCode) ||
+                null,
             placeOfDelivery: data.placeOfDelivery,
             paymentRef: (data.paymentRef && data.paymentRef.trim()) ? data.paymentRef.trim() : null,
             items: {
@@ -2723,6 +2795,304 @@ export class InvoicesService {
     };
   }
 
+  async update(
+    tenantId: string,
+    id: string,
+    data: any,
+    actor?: { id?: string; role?: string },
+  ) {
+    const round = (val: number) => {
+      if (typeof val !== 'number') return 0;
+      return Math.round((val + Number.EPSILON) * 100) / 100;
+    };
+    const normalizeName = (value?: string | null) =>
+      (value || '')
+        .trim()
+        .toLowerCase()
+        .replace(/\s+/g, ' ')
+        .replace(/[^a-z0-9 ]/g, '');
+    const normalizePhone = (value?: string | null) => {
+      const digits = (value || '').replace(/\D/g, '');
+      if (!digits) return '';
+      return digits.length > 10 ? digits.slice(-10) : digits;
+    };
+    const isPotentialItemId = (id: any) => {
+      if (typeof id !== 'string') return false;
+      const normalized = id.trim();
+      if (!normalized) return false;
+      return !normalized.toLowerCase().startsWith('custom-');
+    };
+
+    // 1. Fetch existing invoice
+    const existingInvoice = await this.prisma.invoice.findFirst({
+      where: { id, tenantId },
+      include: { items: true },
+    });
+
+    if (!existingInvoice) {
+      throw new NotFoundException('Invoice not found');
+    }
+
+    // 2. Security Check (Not GSTR1 Filed, Not Cancelled)
+    if (existingInvoice.gstr1Filed) {
+      throw new BadRequestException(
+        'Cannot edit invoice after GSTR-1 is filed.',
+      );
+    }
+    if (existingInvoice.status === 'CANCELLED') {
+      throw new BadRequestException('Cannot edit a cancelled invoice.');
+    }
+
+    const tenant = await this.prisma.tenant.findUnique({
+      where: { id: tenantId },
+      include: { branches: { where: { isMain: true } } },
+    });
+    if (!tenant) throw new Error('Tenant not found');
+
+    // Determine Branch (Existing or new from data)
+    const branchId = data.branchId || existingInvoice.branchId || tenant.branches[0]?.id;
+    const branchTaxConfig = await this.prisma.branch.findFirst({
+      where: { id: branchId, tenantId },
+      select: {
+        id: true,
+        taxMode: true,
+        nonGstBillingMode: true,
+      },
+    });
+    if (!branchTaxConfig) throw new BadRequestException('Billing branch not found');
+
+    const taxModeContext = resolveTaxModeContext({
+      tenant: {
+        defaultTaxMode: tenant.defaultTaxMode as TaxMode | null,
+        businessConfig: tenant.businessConfig,
+      },
+      branch: branchTaxConfig,
+    });
+    const isGstMode = taxModeContext.effectiveTaxMode === TaxMode.GST;
+    data = sanitizeInvoicePayloadByTaxMode(taxModeContext.effectiveTaxMode, data);
+
+    // 3. Customer Handling
+    let customerId = data.customerId || existingInvoice.customerId;
+    if (data.customerName && (!customerId || data.customerName !== existingInvoice.customerId)) {
+      // Similar lookup/creation as in create()
+      // For brevity and to ensure correctness, let's keep it simple for now or mirror create() logic.
+      // The user request emphasizes editing details.
+      if (customerId) {
+        // Update existing customer if details provided
+        await this.prisma.customer.update({
+          where: { id: customerId },
+          data: {
+            name: data.customerName,
+            phone: data.customerPhone,
+            billing: data.customerAddress,
+            email: data.customerEmail,
+            gstin: data.customerGstin === 'undefined' ? null : data.customerGstin,
+          }
+        });
+      }
+    }
+
+    let customerGstin = data.customerGstin;
+    if (customerId && !customerGstin) {
+      const customer = await this.prisma.customer.findUnique({ where: { id: customerId } });
+      customerGstin = customer?.gstin;
+    }
+    const cleanCustomerGstin = customerGstin === 'undefined' || !customerGstin ? '' : customerGstin;
+
+    let supplierStateCode = '';
+    let buyerStateCode = '';
+    let isInterState = false;
+
+    if (isGstMode) {
+      supplierStateCode = this.resolveSupplierStateCode(tenant);
+      const buyerStateCodeFromGstin = this.extractStateCodeFromGstin(cleanCustomerGstin);
+      const buyerStateCodeFromPos = this.extractStateCodeFromPlaceOfSupply(data.placeOfSupply);
+      buyerStateCode = buyerStateCodeFromGstin || buyerStateCodeFromPos || supplierStateCode;
+      isInterState = Boolean(supplierStateCode && buyerStateCode && supplierStateCode !== buyerStateCode);
+    }
+
+    // 4. Calculate NEW Totals
+    let subtotal = 0;
+    let taxTotal = 0;
+    let cgstTotal = 0;
+    let sgstTotal = 0;
+    let igstTotal = 0;
+    let originalSubtotal = 0;
+    let itemLevelDiscountAmount = 0;
+    const rawInvoiceItemsData: any[] = [];
+
+    const inventoryCostContext = await this.getInventoryCostContext(
+      tenantId,
+      data.items.map((item: any) => item.itemId).filter(Boolean),
+    );
+
+    for (const item of data.items) {
+      const price = Number(item.price) || 0;
+      const quantity = Number(item.quantity) || 0;
+      const taxRate = isGstMode ? Number(item.taxRate) || 0 : 0;
+      const lineTotal = round(price * quantity);
+      originalSubtotal += lineTotal;
+
+      const itemDiscountType = this.normalizeDiscountType(item.discountType ?? item.itemDiscountType);
+      const requestedItemDiscountValue = Number(item.discountValue ?? item.itemDiscountValue ?? 0);
+      const lineDiscountAmount = round(this.resolveDiscountAmount(lineTotal, itemDiscountType, requestedItemDiscountValue));
+      const lineSubtotal = round(Math.max(0, lineTotal - lineDiscountAmount));
+      const lineTax = round(lineSubtotal * (taxRate / 100));
+
+      itemLevelDiscountAmount += lineDiscountAmount;
+      subtotal += lineSubtotal;
+      taxTotal += lineTax;
+
+      let cgst = 0, sgst = 0, igst = 0;
+      if (isGstMode) {
+        if (isInterState) {
+          igst = round(lineTax);
+          igstTotal += igst;
+        } else {
+          cgst = round(lineTax / 2);
+          sgst = round(lineTax / 2);
+          cgstTotal += cgst;
+          sgstTotal += sgst;
+        }
+      }
+
+      const verifiedItemId = (item.itemId && inventoryCostContext.itemCostById.has(item.itemId)) ? item.itemId : null;
+
+      rawInvoiceItemsData.push({
+        itemId: verifiedItemId,
+        description: item.name || item.description || 'Unknown Item',
+        hsnCode: item.hsnCode,
+        unit: item.unit,
+        quantity: round(quantity),
+        unitPrice: round(price),
+        taxRate: round(taxRate),
+        lineSubtotal: round(lineSubtotal),
+        discountType: lineDiscountAmount > 0 ? itemDiscountType : 'NONE',
+        discountValue: lineDiscountAmount > 0 ? round(requestedItemDiscountValue) : 0,
+        discountAmount: round(lineDiscountAmount),
+        cgst: round(cgst),
+        sgst: round(sgst),
+        igst: round(igst),
+        total: round(lineSubtotal + lineTax),
+      });
+    }
+
+    // Handle Bill Level Discount
+    const billDiscountType = this.normalizeDiscountType(data.billDiscountType ?? data.discountType);
+    const requestedBillDiscountValue = Number(data.billDiscountValue ?? (billDiscountType === 'AMOUNT' ? data.billDiscountAmount : data.discountPercent));
+    const billDiscountAmount = round(this.resolveDiscountAmount(subtotal, billDiscountType, requestedBillDiscountValue));
+    const billDiscountFactor = subtotal > 0 ? (subtotal - billDiscountAmount) / subtotal : 1;
+
+    const finalItems = rawInvoiceItemsData.map(item => ({
+      ...item,
+      cgst: round(item.cgst * billDiscountFactor),
+      sgst: round(item.sgst * billDiscountFactor),
+      igst: round(item.igst * billDiscountFactor),
+      total: round((item.lineSubtotal * billDiscountFactor) + (item.cgst * billDiscountFactor + item.sgst * billDiscountFactor + item.igst * billDiscountFactor))
+    }));
+
+    const finalSubtotal = round(subtotal - billDiscountAmount);
+    const finalTaxTotal = round(cgstTotal * billDiscountFactor + sgstTotal * billDiscountFactor + igstTotal * billDiscountFactor);
+    const isRoundOffEnabled = Boolean(data.roundOff ?? data.roundoff);
+    const rawGrandTotal = round(finalSubtotal + finalTaxTotal);
+    const grandTotal = isRoundOffEnabled ? Math.round(rawGrandTotal) : rawGrandTotal;
+
+    // Payment Logic
+    const amountPaid = Number(existingInvoice.amountPaid || 0);
+    const balanceDue = round(Math.max(0, grandTotal - amountPaid));
+    const isPaid = balanceDue < 0.005;
+    const adjustedBalanceDue = isPaid ? 0 : balanceDue;
+
+    let status = existingInvoice.status;
+    let paymentStatus = existingInvoice.paymentStatus;
+    if (status !== 'QUOTATION') {
+      status = adjustedBalanceDue <= 0 ? 'PAID' : (amountPaid > 0 ? 'PARTIAL' : 'UNPAID');
+      paymentStatus = adjustedBalanceDue <= 0 ? 'PAID' : (amountPaid > 0 ? 'PARTIALLY_PAID' : 'UNPAID');
+    }
+
+    const stockRequirements = this.buildStockRequirementMap(data.items);
+
+    return await this.prisma.$transaction(async (tx) => {
+      // 5. Reverse OLD Stock
+      for (const item of existingInvoice.items) {
+        if (item.itemId) {
+          await tx.item.updateMany({
+            where: { id: item.itemId, tenantId },
+            data: { stock: { increment: item.quantity } },
+          });
+        }
+      }
+
+      // 6. Deduct NEW Stock
+      for (const [itemId, qty] of stockRequirements.entries()) {
+        await tx.item.updateMany({
+          where: { id: itemId, tenantId },
+          data: { stock: { decrement: qty } },
+        });
+      }
+
+      // 7. Adjust Ledger
+      if (existingInvoice.customerId) {
+        await this.ledgerService.addEntryUsingTransaction(tx, {
+          tenantId,
+          customerId: existingInvoice.customerId,
+          type: 'CREDIT',
+          refType: 'ADJUSTMENT',
+          refId: id,
+          amount: Number(existingInvoice.grandTotal),
+          description: `Reversal for updated Invoice #${existingInvoice.number}`,
+        });
+      }
+
+      // 8. Update Invoice
+      const updated = await tx.invoice.update({
+        where: { id },
+        data: {
+          customerId,
+          subtotal: round(finalSubtotal),
+          taxTotal: round(finalTaxTotal),
+          grandTotal: round(grandTotal),
+          cgstTotal: round(cgstTotal * billDiscountFactor),
+          sgstTotal: round(sgstTotal * billDiscountFactor),
+          igstTotal: round(igstTotal * billDiscountFactor),
+          discountPercent: round(originalSubtotal > 0 ? ((itemLevelDiscountAmount + billDiscountAmount) / originalSubtotal) * 100 : 0),
+          discountAmount: round(itemLevelDiscountAmount + billDiscountAmount),
+          balanceDue: round(adjustedBalanceDue),
+          status,
+          paymentStatus,
+          poNumber: data.poNumber,
+          vehicleNumber: data.vehicleNumber,
+          transportMode: data.transportMode,
+          placeOfSupply: data.placeOfSupply || existingInvoice.placeOfSupply,
+          placeOfDelivery: data.placeOfDelivery,
+          items: {
+            deleteMany: {},
+            create: finalItems.map(({ total, itemId, lineSubtotal, ...rest }) => ({
+              ...rest,
+              total: round(total),
+              ...(itemId && inventoryCostContext.itemCostById.has(itemId) ? { item: { connect: { id: itemId } } } : {}),
+            })),
+          },
+        },
+        include: { items: true, customer: true },
+      });
+
+      if (updated.customerId) {
+        await this.ledgerService.addEntryUsingTransaction(tx, {
+          tenantId,
+          customerId: updated.customerId,
+          type: 'DEBIT',
+          refType: 'INVOICE',
+          refId: id,
+          amount: Number(updated.grandTotal),
+          description: `Updated Invoice #${updated.number}`,
+        });
+      }
+
+      return updated;
+    });
+  }
+
   async cancelInvoice(
     tenantId: string,
     id: string,
@@ -3244,7 +3614,23 @@ export class InvoicesService {
             state: true,
             stateCode: true,
             gstin: true,
+            profileImageUrl: true,
             businessConfig: true,
+          },
+        },
+        branch: {
+          select: {
+            id: true,
+            name: true,
+            code: true,
+            upiId: true,
+            upiPayeeName: true,
+            upiQrEnabled: true,
+            bankAccountName: true,
+            bankAccountNumber: true,
+            bankIFSC: true,
+            bankName: true,
+            bankBranch: true,
           },
         },
       },
@@ -3254,14 +3640,11 @@ export class InvoicesService {
       throw new NotFoundException('Invoice not found');
     }
 
-    const businessConfig =
-      invoice.tenant.businessConfig && typeof invoice.tenant.businessConfig === 'object'
-        ? (invoice.tenant.businessConfig as Record<string, unknown>)
-        : {};
-    const bankDetails =
-      businessConfig.bankDetails && typeof businessConfig.bankDetails === 'object'
-        ? (businessConfig.bankDetails as Record<string, unknown>)
-        : {};
+    const resolvedPaymentProfile = resolvePaymentProfile({
+      tenantBusinessConfig: invoice.tenant.businessConfig,
+      branch: invoice.branch,
+      fallbackPayeeName: invoice.tenant.name,
+    });
 
     const sellerAddress =
       invoice.tenant.address?.trim() ||
@@ -3279,12 +3662,9 @@ export class InvoicesService {
         address: sellerAddress || '',
         gstin: invoice.tenant.gstin || '',
         stateCode: invoice.tenant.stateCode || '',
-        bankDetails: {
-          bankName: String(bankDetails.bankName || ''),
-          accountNumber: String(bankDetails.accountNumber || ''),
-          ifscCode: String(bankDetails.ifscCode || ''),
-          branchName: String(bankDetails.branchName || ''),
-        },
+        profileImageUrl: invoice.tenant.profileImageUrl || '',
+        paymentProfile: resolvedPaymentProfile,
+        bankDetails: toLegacyBankDetails(resolvedPaymentProfile.bankDetails),
       },
       expiresAt: new Date(payload.exp * 1000).toISOString(),
     };

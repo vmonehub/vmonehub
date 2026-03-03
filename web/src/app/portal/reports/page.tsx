@@ -14,6 +14,7 @@ import { Eye, X, Download, FileText, TrendingUp, TrendingDown } from 'lucide-rea
 import { printElementById } from '@/utils/print';
 import { OriginalInvoiceDocument } from '@/components/invoices/OriginalInvoiceDocument';
 import { appNotify } from '@/lib/appDialog';
+import { useTaxMode } from '@/hooks/useTaxMode';
 
 const ACCOUNT_TABS = new Set([
     'chart-of-accounts',
@@ -52,6 +53,7 @@ const isNetworkFetchError = (error: unknown) => {
 function ReportsPageContent() {
     const router = useRouter();
     const searchParams = useSearchParams();
+    const { isNonGstMode } = useTaxMode();
     const { hasCapability, loadingCapabilities } = useTenantCapabilities();
     const { state, showServerError, resetState } = useSystemState();
     const [activeTab, setActiveTab] = useState(searchParams.get('tab') || 'dashboard');
@@ -65,12 +67,17 @@ function ReportsPageContent() {
             router.replace(`/portal/accounts?tab=${tab}`);
             return;
         }
+        if (tab === 'gst' && isNonGstMode) {
+            setActiveTab('dashboard');
+            router.replace('/portal/reports?tab=dashboard');
+            return;
+        }
         if (ADVANCED_REPORT_TABS.has(tab) && !canUseAdvancedReports) {
             setActiveTab('dashboard');
             return;
         }
         setActiveTab(tab);
-    }, [canUseAdvancedReports, searchParams, router]);
+    }, [canUseAdvancedReports, isNonGstMode, searchParams, router]);
 
     const [dateRange, setDateRange] = useState({ start: '', end: '' });
     const [loading, setLoading] = useState(false);
@@ -171,8 +178,13 @@ function ReportsPageContent() {
                 const data = await apiCall('sales', params);
                 setSalesData(data || []);
             } else if (activeTab === 'gst') {
-                const data = await apiCall('gst', params);
-                setGstData(data);
+                if (isNonGstMode) {
+                    setActiveTab('dashboard');
+                    router.replace('/portal/reports?tab=dashboard');
+                } else {
+                    const data = await apiCall('gst', params);
+                    setGstData(data);
+                }
             } else if (activeTab === 'profit-loss') {
                 const data = await apiCall('profit-loss', params);
                 setPlData(data);
@@ -235,7 +247,7 @@ function ReportsPageContent() {
             setLoading(false);
         };
         load();
-    }, [activeTab, dateRange, selectedLedgerAccountId, selectedBankAccountId, API_URL, getToken, apiCall, accountingApiCall, showServerError]);
+    }, [activeTab, dateRange, selectedLedgerAccountId, selectedBankAccountId, API_URL, getToken, apiCall, accountingApiCall, showServerError, isNonGstMode, router]);
 
     useEffect(() => {
         if (!showConvertModal || !quotationToConvert?.customerId) {
@@ -410,9 +422,10 @@ function ReportsPageContent() {
                     'sales',
                     'quotations',
                     'outstanding',
-                    'gst',
                     'profit-loss'
-                ].map(tab => (
+                ]
+                    .concat(isNonGstMode ? [] : ['gst'])
+                    .map(tab => (
                     <button
                         key={tab}
                         onClick={() => {
@@ -1136,7 +1149,7 @@ function ReportsPageContent() {
             {/* Invoice Details Modal */}
             <PortalModal isOpen={showInvoiceModal} onClose={() => setShowInvoiceModal(false)}>
                 <div className="relative w-full md:max-w-4xl my-auto p-4 sm:p-6">
-                    <GlassCard variant="fresh" className="shadow-2xl border-none overflow-hidden flex flex-col max-h-[90vh]">
+                    <GlassCard variant="fresh" className="shadow-2xl border-none overflow-auto flex flex-col max-h-[90vh]">
                         {/* Modal Header */}
                         <div className="px-6 py-4 border-b border-[var(--border-primary)] flex justify-between items-center bg-[var(--bg-secondary)]">
                             <div>

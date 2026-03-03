@@ -31,18 +31,24 @@ export default function RootLayout({
   return (
     <html lang="en" className="theme-dark" suppressHydrationWarning>
       <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
+        className={`${geistSans.variable} ${geistMono.variable} antialiased min-h-screen overflow-x-hidden`}
         suppressHydrationWarning
       >
-        <ThemeProvider>
-          <SystemStateProvider>
-            <MonitoringProvider>
-              <AppDialogProvider>
-                <GlobalApiLoading>{children}</GlobalApiLoading>
-              </AppDialogProvider>
-            </MonitoringProvider>
-          </SystemStateProvider>
-        </ThemeProvider>
+        {/* App shell that guarantees height + scroll */}
+        <div className="min-h-[100dvh] flex flex-col w-full">
+          <ThemeProvider>
+            <SystemStateProvider>
+              <MonitoringProvider>
+                <AppDialogProvider>
+                  {/* Main scrolling region */}
+                  <main className="flex-1 w-full overflow-auto">
+                    <GlobalApiLoading>{children}</GlobalApiLoading>
+                  </main>
+                </AppDialogProvider>
+              </MonitoringProvider>
+            </SystemStateProvider>
+          </ThemeProvider>
+        </div>
       </body>
     </html>
   );

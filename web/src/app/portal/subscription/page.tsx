@@ -253,7 +253,7 @@ function SubscriptionPageContent() {
 
 
     if (loading && step === 1) return (
-        <div className="flex justify-center items-center h-screen text-slate-500 gap-2">
+        <div className="flex justify-center items-center min-h-[100dvh] flex flex-col text-slate-500 gap-2">
             <Loader2 className="animate-spin" /> Loading Plans...
         </div>
     );

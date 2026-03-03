@@ -5,6 +5,7 @@ import {
   Patch,
   Body,
   Param,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { TenantsService } from './tenants.service';
@@ -28,8 +29,16 @@ export class TenantsController {
   }
 
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.tenantsService.findOne(id);
+  findOne(@Param('id') id: string, @Query('branchId') branchId?: string) {
+    return this.tenantsService.findOne(id, branchId);
+  }
+
+  @Get(':id/payment-profile')
+  getPaymentProfile(
+    @Param('id') id: string,
+    @Query('branchId') branchId?: string,
+  ) {
+    return this.tenantsService.getResolvedPaymentProfile(id, branchId);
   }
 
   @Patch(':id')

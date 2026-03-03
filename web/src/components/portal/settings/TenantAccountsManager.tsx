@@ -12,6 +12,16 @@ type Branch = {
     address?: string | null;
     phone?: string | null;
     email?: string | null;
+    taxMode?: 'GST' | 'NON_GST' | null;
+    nonGstBillingMode?: 'CUSTOMER_OPTIONAL' | 'CUSTOMER_DISABLED' | null;
+    upiId?: string | null;
+    upiPayeeName?: string | null;
+    upiQrEnabled?: boolean | null;
+    bankAccountName?: string | null;
+    bankAccountNumber?: string | null;
+    bankIFSC?: string | null;
+    bankName?: string | null;
+    bankBranch?: string | null;
 };
 
 type TenantUser = {
@@ -34,6 +44,8 @@ type Limits = {
     invoiceLimit: number;
 };
 
+type QrPreference = 'INHERIT' | 'ENABLED' | 'DISABLED';
+
 const isRoleAllowed = (role: string) =>
     role === 'TENANT_ADMIN' || role === 'SUPER_ADMIN' || role === 'SALES_EXECUTIVE';
 
@@ -50,6 +62,18 @@ const sanitizeBranchCode = (value: string) =>
         .toUpperCase()
         .replace(/[^A-Z0-9]/g, '')
         .slice(0, 12);
+
+const resolveQrPreference = (value: boolean | null | undefined): QrPreference => {
+    if (value === true) return 'ENABLED';
+    if (value === false) return 'DISABLED';
+    return 'INHERIT';
+};
+
+const toNullableQrFlag = (value: QrPreference): boolean | null => {
+    if (value === 'ENABLED') return true;
+    if (value === 'DISABLED') return false;
+    return null;
+};
 
 const INPUT_CLASS = 'w-full border rounded-lg px-3 py-2 text-sm outline-none';
 const INPUT_STYLE = {
@@ -74,6 +98,7 @@ export function TenantAccountsManager() {
 
     const [creatingBranch, setCreatingBranch] = useState(false);
     const [creatingUser, setCreatingUser] = useState(false);
+    const [savingBranchConfigId, setSavingBranchConfigId] = useState<string | null>(null);
 
     const [branchForm, setBranchForm] = useState({
         name: '',
@@ -82,6 +107,16 @@ export function TenantAccountsManager() {
         phone: '',
         email: '',
         gstin: '',
+        taxMode: '' as '' | 'GST' | 'NON_GST',
+        nonGstBillingMode: 'CUSTOMER_OPTIONAL' as 'CUSTOMER_OPTIONAL' | 'CUSTOMER_DISABLED',
+        upiId: '',
+        upiPayeeName: '',
+        upiQrPreference: 'INHERIT' as QrPreference,
+        bankAccountName: '',
+        bankAccountNumber: '',
+        bankIFSC: '',
+        bankName: '',
+        bankBranch: '',
     });
 
     const [userForm, setUserForm] = useState({
@@ -211,6 +246,16 @@ export function TenantAccountsManager() {
                     phone: normalizePhone(branchForm.phone) || undefined,
                     email: branchForm.email.trim().toLowerCase() || undefined,
                     gstin: branchForm.gstin.trim().toUpperCase() || undefined,
+                    taxMode: branchForm.taxMode || undefined,
+                    nonGstBillingMode: branchForm.nonGstBillingMode,
+                    upiId: branchForm.upiId.trim().toLowerCase() || undefined,
+                    upiPayeeName: branchForm.upiPayeeName.trim() || undefined,
+                    upiQrEnabled: toNullableQrFlag(branchForm.upiQrPreference),
+                    bankAccountName: branchForm.bankAccountName.trim() || undefined,
+                    bankAccountNumber: branchForm.bankAccountNumber.trim() || undefined,
+                    bankIFSC: branchForm.bankIFSC.trim().toUpperCase() || undefined,
+                    bankName: branchForm.bankName.trim() || undefined,
+                    bankBranch: branchForm.bankBranch.trim() || undefined,
                 }),
             });
 
@@ -229,6 +274,16 @@ export function TenantAccountsManager() {
                 phone: '',
                 email: '',
                 gstin: '',
+                taxMode: '',
+                nonGstBillingMode: 'CUSTOMER_OPTIONAL',
+                upiId: '',
+                upiPayeeName: '',
+                upiQrPreference: 'INHERIT',
+                bankAccountName: '',
+                bankAccountNumber: '',
+                bankIFSC: '',
+                bankName: '',
+                bankBranch: '',
             });
             setMessage('Branch created successfully');
             await loadData();
@@ -236,6 +291,90 @@ export function TenantAccountsManager() {
             setError(err?.message || 'Failed to create branch');
         } finally {
             setCreatingBranch(false);
+        }
+    };
+
+    const handleSaveBranchConfig = async (
+        branch: Branch,
+        updates: {
+            taxMode?: '' | 'GST' | 'NON_GST';
+            nonGstBillingMode?: 'CUSTOMER_OPTIONAL' | 'CUSTOMER_DISABLED';
+            upiId?: string;
+            upiPayeeName?: string;
+            upiQrEnabled?: boolean | null;
+            bankAccountName?: string;
+            bankAccountNumber?: string;
+            bankIFSC?: string;
+            bankName?: string;
+            bankBranch?: string;
+        },
+    ) => {
+        clearFlash();
+        if (!canManage) {
+            setError('Only tenant admin can update branch settings.');
+            return;
+        }
+
+        setSavingBranchConfigId(branch.id);
+        try {
+            const res = await fetch(`${API_URL}/tenants/${tenantId}/branches/${branch.id}`, {
+                method: 'PATCH',
+                headers: authHeaders(true),
+                body: JSON.stringify({
+                    taxMode:
+                        updates.taxMode !== undefined
+                            ? (updates.taxMode || null)
+                            : branch.taxMode || null,
+                    nonGstBillingMode:
+                        updates.nonGstBillingMode || branch.nonGstBillingMode || 'CUSTOMER_OPTIONAL',
+                    upiId:
+                        updates.upiId !== undefined
+                            ? (updates.upiId.trim().toLowerCase() || null)
+                            : branch.upiId || null,
+                    upiPayeeName:
+                        updates.upiPayeeName !== undefined
+                            ? (updates.upiPayeeName.trim() || null)
+                            : branch.upiPayeeName || null,
+                    upiQrEnabled:
+                        updates.upiQrEnabled !== undefined
+                            ? updates.upiQrEnabled
+                            : (branch.upiQrEnabled ?? null),
+                    bankAccountName:
+                        updates.bankAccountName !== undefined
+                            ? (updates.bankAccountName.trim() || null)
+                            : branch.bankAccountName || null,
+                    bankAccountNumber:
+                        updates.bankAccountNumber !== undefined
+                            ? (updates.bankAccountNumber.trim() || null)
+                            : branch.bankAccountNumber || null,
+                    bankIFSC:
+                        updates.bankIFSC !== undefined
+                            ? (updates.bankIFSC.trim().toUpperCase() || null)
+                            : branch.bankIFSC || null,
+                    bankName:
+                        updates.bankName !== undefined
+                            ? (updates.bankName.trim() || null)
+                            : branch.bankName || null,
+                    bankBranch:
+                        updates.bankBranch !== undefined
+                            ? (updates.bankBranch.trim() || null)
+                            : branch.bankBranch || null,
+                }),
+            });
+
+            const payload = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                const msg = Array.isArray(payload?.message)
+                    ? payload.message.join(', ')
+                    : payload?.message || 'Failed to save branch tax settings';
+                throw new Error(msg);
+            }
+            setMessage(`Saved branch settings for ${branch.name}`);
+            await loadData();
+        } catch (err: any) {
+            setError(err?.message || 'Failed to save branch settings');
+        } finally {
+            setSavingBranchConfigId(null);
         }
     };
 
@@ -387,11 +526,11 @@ export function TenantAccountsManager() {
                             <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
                                 Existing branches
                             </p>
-                            <div className="space-y-2 max-h-52 overflow-auto pr-1">
+                            <div className="space-y-2 max-h-[28rem] overflow-auto pr-1">
                                 {branches.map((branch) => (
                                     <div
                                         key={branch.id}
-                                        className="rounded border px-3 py-2 text-xs"
+                                        className="rounded border px-3 py-2 text-xs space-y-2"
                                         style={{ borderColor: 'var(--glass-border)' }}
                                     >
                                         <div className="flex items-center justify-between">
@@ -407,6 +546,170 @@ export function TenantAccountsManager() {
                                                 {branch.address}
                                             </p>
                                         )}
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2 pt-1">
+                                            <label className="text-[11px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                                                Tax Mode Override
+                                                <select
+                                                    defaultValue={branch.taxMode || ''}
+                                                    onChange={(e) =>
+                                                        handleSaveBranchConfig(branch, {
+                                                            taxMode: (e.target.value as '' | 'GST' | 'NON_GST'),
+                                                        })
+                                                    }
+                                                    disabled={savingBranchConfigId === branch.id || !canManage}
+                                                    className={`${INPUT_CLASS} mt-1`}
+                                                    style={INPUT_STYLE}
+                                                >
+                                                    <option value="">Inherit Tenant Default</option>
+                                                    <option value="GST">GST</option>
+                                                    <option value="NON_GST">Non-GST</option>
+                                                </select>
+                                            </label>
+                                            <label className="text-[11px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                                                Non-GST Billing Mode
+                                                <select
+                                                    defaultValue={branch.nonGstBillingMode || 'CUSTOMER_OPTIONAL'}
+                                                    onChange={(e) =>
+                                                        handleSaveBranchConfig(branch, {
+                                                            nonGstBillingMode: e.target.value as 'CUSTOMER_OPTIONAL' | 'CUSTOMER_DISABLED',
+                                                        })
+                                                    }
+                                                    disabled={savingBranchConfigId === branch.id || !canManage}
+                                                    className={`${INPUT_CLASS} mt-1`}
+                                                    style={INPUT_STYLE}
+                                                >
+                                                    <option value="CUSTOMER_OPTIONAL">Customer Optional</option>
+                                                    <option value="CUSTOMER_DISABLED">Customer Disabled</option>
+                                                </select>
+                                            </label>
+                                        </div>
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2 pt-1">
+                                            <label className="text-[11px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                                                UPI ID Override
+                                                <input
+                                                    defaultValue={branch.upiId || ''}
+                                                    placeholder="branch@upi"
+                                                    onBlur={(e) =>
+                                                        handleSaveBranchConfig(branch, {
+                                                            upiId: e.target.value,
+                                                        })
+                                                    }
+                                                    disabled={savingBranchConfigId === branch.id || !canManage}
+                                                    className={`${INPUT_CLASS} mt-1`}
+                                                    style={INPUT_STYLE}
+                                                />
+                                            </label>
+                                            <label className="text-[11px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                                                UPI Payee Name
+                                                <input
+                                                    defaultValue={branch.upiPayeeName || ''}
+                                                    placeholder="Branch payee name"
+                                                    onBlur={(e) =>
+                                                        handleSaveBranchConfig(branch, {
+                                                            upiPayeeName: e.target.value,
+                                                        })
+                                                    }
+                                                    disabled={savingBranchConfigId === branch.id || !canManage}
+                                                    className={`${INPUT_CLASS} mt-1`}
+                                                    style={INPUT_STYLE}
+                                                />
+                                            </label>
+                                            <label className="text-[11px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                                                Invoice QR Preference
+                                                <select
+                                                    defaultValue={resolveQrPreference(branch.upiQrEnabled)}
+                                                    onChange={(e) =>
+                                                        handleSaveBranchConfig(branch, {
+                                                            upiQrEnabled: toNullableQrFlag(
+                                                                e.target.value as QrPreference,
+                                                            ),
+                                                        })
+                                                    }
+                                                    disabled={savingBranchConfigId === branch.id || !canManage}
+                                                    className={`${INPUT_CLASS} mt-1`}
+                                                    style={INPUT_STYLE}
+                                                >
+                                                    <option value="INHERIT">Inherit Tenant Setting</option>
+                                                    <option value="ENABLED">Enabled</option>
+                                                    <option value="DISABLED">Disabled</option>
+                                                </select>
+                                            </label>
+                                            <label className="text-[11px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                                                Account Holder Name
+                                                <input
+                                                    defaultValue={branch.bankAccountName || ''}
+                                                    placeholder="Account holder"
+                                                    onBlur={(e) =>
+                                                        handleSaveBranchConfig(branch, {
+                                                            bankAccountName: e.target.value,
+                                                        })
+                                                    }
+                                                    disabled={savingBranchConfigId === branch.id || !canManage}
+                                                    className={`${INPUT_CLASS} mt-1`}
+                                                    style={INPUT_STYLE}
+                                                />
+                                            </label>
+                                            <label className="text-[11px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                                                Account Number
+                                                <input
+                                                    defaultValue={branch.bankAccountNumber || ''}
+                                                    placeholder="Account number"
+                                                    onBlur={(e) =>
+                                                        handleSaveBranchConfig(branch, {
+                                                            bankAccountNumber: e.target.value,
+                                                        })
+                                                    }
+                                                    disabled={savingBranchConfigId === branch.id || !canManage}
+                                                    className={`${INPUT_CLASS} mt-1`}
+                                                    style={INPUT_STYLE}
+                                                />
+                                            </label>
+                                            <label className="text-[11px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                                                IFSC
+                                                <input
+                                                    defaultValue={branch.bankIFSC || ''}
+                                                    placeholder="ABCD0123456"
+                                                    onBlur={(e) =>
+                                                        handleSaveBranchConfig(branch, {
+                                                            bankIFSC: e.target.value,
+                                                        })
+                                                    }
+                                                    disabled={savingBranchConfigId === branch.id || !canManage}
+                                                    className={`${INPUT_CLASS} mt-1`}
+                                                    style={INPUT_STYLE}
+                                                />
+                                            </label>
+                                            <label className="text-[11px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                                                Bank Name
+                                                <input
+                                                    defaultValue={branch.bankName || ''}
+                                                    placeholder="Bank name"
+                                                    onBlur={(e) =>
+                                                        handleSaveBranchConfig(branch, {
+                                                            bankName: e.target.value,
+                                                        })
+                                                    }
+                                                    disabled={savingBranchConfigId === branch.id || !canManage}
+                                                    className={`${INPUT_CLASS} mt-1`}
+                                                    style={INPUT_STYLE}
+                                                />
+                                            </label>
+                                            <label className="text-[11px] font-medium md:col-span-2" style={{ color: 'var(--text-secondary)' }}>
+                                                Bank Branch
+                                                <input
+                                                    defaultValue={branch.bankBranch || ''}
+                                                    placeholder="Branch name"
+                                                    onBlur={(e) =>
+                                                        handleSaveBranchConfig(branch, {
+                                                            bankBranch: e.target.value,
+                                                        })
+                                                    }
+                                                    disabled={savingBranchConfigId === branch.id || !canManage}
+                                                    className={`${INPUT_CLASS} mt-1`}
+                                                    style={INPUT_STYLE}
+                                                />
+                                            </label>
+                                        </div>
                                     </div>
                                 ))}
                                 {!branches.length && (
@@ -504,6 +807,184 @@ export function TenantAccountsManager() {
                                                     }))
                                                 }
                                                 placeholder="15 character GSTIN"
+                                                className={INPUT_CLASS}
+                                                style={INPUT_STYLE}
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="text-xs font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
+                                                Tax Mode Override
+                                            </label>
+                                            <select
+                                                value={branchForm.taxMode}
+                                                onChange={(e) =>
+                                                    setBranchForm((prev) => ({
+                                                        ...prev,
+                                                        taxMode: e.target.value as '' | 'GST' | 'NON_GST',
+                                                    }))
+                                                }
+                                                className={INPUT_CLASS}
+                                                style={INPUT_STYLE}
+                                            >
+                                                <option value="">Inherit Tenant Default</option>
+                                                <option value="GST">GST</option>
+                                                <option value="NON_GST">Non-GST</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label className="text-xs font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
+                                                Non-GST Billing
+                                            </label>
+                                            <select
+                                                value={branchForm.nonGstBillingMode}
+                                                onChange={(e) =>
+                                                    setBranchForm((prev) => ({
+                                                        ...prev,
+                                                        nonGstBillingMode: e.target.value as 'CUSTOMER_OPTIONAL' | 'CUSTOMER_DISABLED',
+                                                    }))
+                                                }
+                                                className={INPUT_CLASS}
+                                                style={INPUT_STYLE}
+                                            >
+                                                <option value="CUSTOMER_OPTIONAL">Customer Optional</option>
+                                                <option value="CUSTOMER_DISABLED">Customer Disabled</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label className="text-xs font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
+                                                UPI ID Override
+                                            </label>
+                                            <input
+                                                value={branchForm.upiId}
+                                                onChange={(e) =>
+                                                    setBranchForm((prev) => ({
+                                                        ...prev,
+                                                        upiId: e.target.value,
+                                                    }))
+                                                }
+                                                placeholder="branch@upi"
+                                                className={INPUT_CLASS}
+                                                style={INPUT_STYLE}
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="text-xs font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
+                                                UPI Payee Name
+                                            </label>
+                                            <input
+                                                value={branchForm.upiPayeeName}
+                                                onChange={(e) =>
+                                                    setBranchForm((prev) => ({
+                                                        ...prev,
+                                                        upiPayeeName: e.target.value,
+                                                    }))
+                                                }
+                                                placeholder="Branch payee name"
+                                                className={INPUT_CLASS}
+                                                style={INPUT_STYLE}
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="text-xs font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
+                                                Invoice QR Preference
+                                            </label>
+                                            <select
+                                                value={branchForm.upiQrPreference}
+                                                onChange={(e) =>
+                                                    setBranchForm((prev) => ({
+                                                        ...prev,
+                                                        upiQrPreference: e.target.value as QrPreference,
+                                                    }))
+                                                }
+                                                className={INPUT_CLASS}
+                                                style={INPUT_STYLE}
+                                            >
+                                                <option value="INHERIT">Inherit Tenant Setting</option>
+                                                <option value="ENABLED">Enabled</option>
+                                                <option value="DISABLED">Disabled</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label className="text-xs font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
+                                                Account Holder Name
+                                            </label>
+                                            <input
+                                                value={branchForm.bankAccountName}
+                                                onChange={(e) =>
+                                                    setBranchForm((prev) => ({
+                                                        ...prev,
+                                                        bankAccountName: e.target.value,
+                                                    }))
+                                                }
+                                                placeholder="Account holder"
+                                                className={INPUT_CLASS}
+                                                style={INPUT_STYLE}
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="text-xs font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
+                                                Account Number
+                                            </label>
+                                            <input
+                                                value={branchForm.bankAccountNumber}
+                                                onChange={(e) =>
+                                                    setBranchForm((prev) => ({
+                                                        ...prev,
+                                                        bankAccountNumber: e.target.value,
+                                                    }))
+                                                }
+                                                placeholder="Account number"
+                                                className={INPUT_CLASS}
+                                                style={INPUT_STYLE}
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="text-xs font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
+                                                IFSC
+                                            </label>
+                                            <input
+                                                value={branchForm.bankIFSC}
+                                                onChange={(e) =>
+                                                    setBranchForm((prev) => ({
+                                                        ...prev,
+                                                        bankIFSC: e.target.value.toUpperCase(),
+                                                    }))
+                                                }
+                                                placeholder="ABCD0123456"
+                                                className={INPUT_CLASS}
+                                                style={INPUT_STYLE}
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="text-xs font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
+                                                Bank Name
+                                            </label>
+                                            <input
+                                                value={branchForm.bankName}
+                                                onChange={(e) =>
+                                                    setBranchForm((prev) => ({
+                                                        ...prev,
+                                                        bankName: e.target.value,
+                                                    }))
+                                                }
+                                                placeholder="Bank name"
+                                                className={INPUT_CLASS}
+                                                style={INPUT_STYLE}
+                                            />
+                                        </div>
+                                        <div className="md:col-span-2">
+                                            <label className="text-xs font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
+                                                Bank Branch
+                                            </label>
+                                            <input
+                                                value={branchForm.bankBranch}
+                                                onChange={(e) =>
+                                                    setBranchForm((prev) => ({
+                                                        ...prev,
+                                                        bankBranch: e.target.value,
+                                                    }))
+                                                }
+                                                placeholder="Branch name"
                                                 className={INPUT_CLASS}
                                                 style={INPUT_STYLE}
                                             />

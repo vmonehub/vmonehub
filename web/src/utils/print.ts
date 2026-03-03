@@ -15,6 +15,130 @@ const collectStyles = () =>
     .map((node) => node.outerHTML)
     .join('\n');
 
+type PaperSize = 'thermal' | 'a4' | 'a5';
+
+const resolvePaperSize = (source: HTMLElement): PaperSize => {
+  const explicit =
+    source.getAttribute('data-paper-size') ||
+    source.querySelector<HTMLElement>('[data-paper-size]')?.getAttribute('data-paper-size') ||
+    '';
+  const normalized = explicit.trim().toLowerCase();
+  if (normalized === 'thermal' || normalized === 'a4' || normalized === 'a5') {
+    return normalized as PaperSize;
+  }
+  return 'a4';
+};
+
+const buildPrintCss = (paperSize: PaperSize) => {
+  if (paperSize === 'thermal') {
+    return `
+      @page { size: 80mm auto; margin: 4mm; }
+      html, body {
+        overflow: visible !important;
+      }
+      body {
+        margin: 0;
+        padding: 0;
+        background: #fff;
+        color: #111827;
+      }
+      .print-host {
+        width: 80mm;
+        margin: 0 auto;
+        overflow: visible !important;
+      }
+      .print-host * {
+        scrollbar-width: none !important;
+      }
+      .print-host *::-webkit-scrollbar {
+        width: 0 !important;
+        height: 0 !important;
+        display: none !important;
+      }
+      .print-host .overflow-auto,
+      .print-host .overflow-y-auto,
+      .print-host .overflow-x-auto,
+      .print-host .overflow-scroll,
+      .print-host .custom-scrollbar {
+        overflow: visible !important;
+      }
+      .print-export-hide {
+        display: none !important;
+      }
+    `;
+  }
+  if (paperSize === 'a5') {
+    return `
+      @page { size: A5 portrait; margin: 8mm; }
+      html, body {
+        overflow: visible !important;
+      }
+      body {
+        margin: 0;
+        padding: 10px;
+        background: #fff;
+        color: #111827;
+      }
+      .print-host {
+        max-width: 100%;
+        overflow: visible !important;
+      }
+      .print-host * {
+        scrollbar-width: none !important;
+      }
+      .print-host *::-webkit-scrollbar {
+        width: 0 !important;
+        height: 0 !important;
+        display: none !important;
+      }
+      .print-host .overflow-auto,
+      .print-host .overflow-y-auto,
+      .print-host .overflow-x-auto,
+      .print-host .overflow-scroll,
+      .print-host .custom-scrollbar {
+        overflow: visible !important;
+      }
+      .print-export-hide {
+        display: none !important;
+      }
+    `;
+  }
+  return `
+    @page { size: A4 portrait; margin: 10mm; }
+    html, body {
+      overflow: visible !important;
+    }
+    body {
+      margin: 0;
+      padding: 16px;
+      background: #fff;
+      color: #111827;
+    }
+    .print-host {
+      max-width: 100%;
+      overflow: visible !important;
+    }
+    .print-host * {
+      scrollbar-width: none !important;
+    }
+    .print-host *::-webkit-scrollbar {
+      width: 0 !important;
+      height: 0 !important;
+      display: none !important;
+    }
+    .print-host .overflow-auto,
+    .print-host .overflow-y-auto,
+    .print-host .overflow-x-auto,
+    .print-host .overflow-scroll,
+    .print-host .custom-scrollbar {
+      overflow: visible !important;
+    }
+    .print-export-hide {
+      display: none !important;
+    }
+  `;
+};
+
 export const printElementById = (
   elementId: string,
   options?: { title?: string },
@@ -25,6 +149,8 @@ export const printElementById = (
 
   const source = document.getElementById(elementId);
   if (!source) return false;
+  const paperSize = resolvePaperSize(source);
+  const printCss = buildPrintCss(paperSize);
 
   const iframe = document.createElement('iframe');
   iframe.setAttribute('aria-hidden', 'true');
@@ -53,19 +179,7 @@ export const printElementById = (
     <title>${title}</title>
     ${styles}
     <style>
-      @page { margin: 10mm; }
-      body {
-        margin: 0;
-        padding: 16px;
-        background: #fff;
-        color: #111827;
-      }
-      .print-host {
-        max-width: 100%;
-      }
-      .print-export-hide {
-        display: none !important;
-      }
+      ${printCss}
     </style>
   </head>
   <body>

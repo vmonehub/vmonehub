@@ -4,7 +4,7 @@ import { GlassTable } from '@/components/ui/GlassTable';
 import { Button } from '@/components/ui/Button';
 import { useState, useEffect } from 'react';
 import { useSystemState } from '@/context/SystemStateContext';
-import { Eye, Download, Search, Filter, X, Mail, MessageCircle, Wallet, Ban, Plus } from 'lucide-react';
+import { Eye, Download, Search, Filter, X, Mail, MessageCircle, Wallet, Ban, Plus, Edit2 } from 'lucide-react';
 import { PortalModal } from '@/components/ui/PortalModal';
 import { ErrorState } from '@/components/system-states/ErrorState';
 import { EmptyState } from '@/components/system-states/EmptyState';
@@ -13,6 +13,7 @@ import { OriginalInvoiceDocument } from '@/components/invoices/OriginalInvoiceDo
 import { appConfirm, appNotify, appPrompt } from '@/lib/appDialog';
 import { RecordPaymentModal } from '@/components/billing/modals/RecordPaymentModal';
 import { IssueDebitNoteModal } from '@/components/billing/modals/IssueDebitNoteModal';
+import { EditInvoiceModal } from '@/components/billing/modals/EditInvoiceModal';
 
 const BILLING_INVOICE_PRINT_ROOT_ID = 'billing-invoice-print-root';
 type InvoiceStatusFilter = 'ALL' | 'PAID' | 'UNPAID' | 'CANCELLED';
@@ -74,6 +75,8 @@ export default function SalesInvoiceList() {
     const [paymentInvoice, setPaymentInvoice] = useState<any>(null);
     const [showDebitNoteModal, setShowDebitNoteModal] = useState(false);
     const [debitNoteInvoice, setDebitNoteInvoice] = useState<any>(null);
+    const [showEditModal, setShowEditModal] = useState(false);
+    const [editInvoice, setEditInvoice] = useState<any>(null);
 
     const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
 
@@ -119,23 +122,29 @@ export default function SalesInvoiceList() {
         setDateRange(cleared);
     };
 
-    const handleViewInvoice = async (invoiceId: string) => {
+    const fetchInvoiceDetails = async (invoiceId: string) => {
         const token = localStorage.getItem('token');
         try {
             const res = await fetch(`${API_URL}/reports/invoice-view/${invoiceId}`, {
                 headers: { 'Authorization': `Bearer ${token}` }
             });
             if (res.ok) {
-                const data = await res.json();
-                setSelectedInvoice(data);
-                setShowInvoiceModal(true);
-                return data;
+                return await res.json();
             }
             return null;
         } catch (e) {
             console.error(e);
             return null;
         }
+    };
+
+    const handleViewInvoice = async (invoiceId: string) => {
+        const data = await fetchInvoiceDetails(invoiceId);
+        if (data) {
+            setSelectedInvoice(data);
+            setShowInvoiceModal(true);
+        }
+        return data;
     };
 
     const handlePrintInvoice = async (invoiceId: string) => {
@@ -1017,7 +1026,7 @@ export default function SalesInvoiceList() {
                 })}
             </div>
 
-            <GlassCard className="overflow-hidden">
+            <GlassCard className="overflow-auto">
                 {loading ? (
                     <div className="p-20 flex justify-center">
                         <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-[var(--primary)]"></div>
@@ -1131,6 +1140,21 @@ export default function SalesInvoiceList() {
                                             <Eye size={16} />
                                             <span className="text-[10px] font-bold uppercase">View</span>
                                         </button>
+                                        {!r.gstr1Filed && String(r.status || '').toUpperCase() !== 'CANCELLED' && (
+                                            <button
+                                                onClick={async () => {
+                                                    const fullInvoice = await fetchInvoiceDetails(r.id);
+                                                    if (fullInvoice) {
+                                                        setEditInvoice(fullInvoice);
+                                                        setShowEditModal(true);
+                                                    }
+                                                }}
+                                                className="p-1.5 hover:bg-amber-50 text-amber-600 rounded-lg transition-colors"
+                                                title="Edit Invoice"
+                                            >
+                                                <Edit2 size={16} />
+                                            </button>
+                                        )}
                                         <button
                                             onClick={() => handlePrintInvoice(r.id)}
                                             className="p-1.5 hover:bg-blue-50 text-blue-600 rounded-lg transition-colors"
@@ -1197,7 +1221,7 @@ export default function SalesInvoiceList() {
 
             <PortalModal isOpen={showInvoiceModal} onClose={() => setShowInvoiceModal(false)}>
                 <div className="relative w-full md:max-w-4xl my-auto p-4 sm:p-6">
-                    <GlassCard variant="fresh" className="shadow-2xl border-none overflow-hidden flex flex-col max-h-[90vh]">
+                    <GlassCard variant="fresh" className="shadow-2xl border-none overflow-auto flex flex-col max-h-[90vh]">
                         <div className="px-6 py-4 border-b border-[var(--border-primary)] flex justify-between items-center bg-[var(--bg-secondary)]">
                             <div>
                                 <h2 className="font-bold text-lg text-[var(--text-primary)]">Invoice Details</h2>
@@ -1247,6 +1271,13 @@ export default function SalesInvoiceList() {
                 onClose={() => setShowDebitNoteModal(false)}
                 invoice={debitNoteInvoice}
                 onSuccess={fetchInvoices}
+            />
+
+            <EditInvoiceModal
+                isOpen={showEditModal}
+                onClose={() => setShowEditModal(false)}
+                invoice={editInvoice}
+                onUpdate={fetchInvoices}
             />
         </div>
     );

@@ -10,6 +10,8 @@ import { UserRole, SalesStatus, TenantStatus } from '@prisma/client';
 import { MailService } from '../mail/mail.service';
 import * as crypto from 'crypto';
 
+type ForgotPasswordScope = 'sales' | 'tenant' | 'all';
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -184,8 +186,13 @@ export class AuthService {
     return { success: true };
   }
 
-  async forgotPassword(email: string) {
+  async forgotPassword(
+    email: string,
+    options?: { scope?: ForgotPasswordScope; portal?: string },
+  ) {
     const normalizedEmail = String(email || '').trim();
+    const scope = (String(options?.scope || 'all').trim().toLowerCase() ||
+      'all') as ForgotPasswordScope;
 
     const user = await this.prisma.user.findFirst({
       where: {
@@ -193,11 +200,20 @@ export class AuthService {
           equals: normalizedEmail,
           mode: 'insensitive',
         },
+        ...(scope === 'sales'
+          ? { role: UserRole.SALES_EXECUTIVE }
+          : scope === 'tenant'
+            ? {
+              role: {
+                in: [UserRole.TENANT_ADMIN, UserRole.TENANT_USER],
+              },
+            }
+            : {}),
       },
     });
 
     if (!user) {
-      throw new BadRequestException('No account found with that email address.');
+      throw new BadRequestException('Email ID not found.');
     }
 
     const resetToken = crypto.randomBytes(32).toString('hex');
@@ -211,7 +227,16 @@ export class AuthService {
       },
     });
 
-    await this.mailService.sendPasswordResetEmail(user.email, resetToken);
+    const requestedPortal = String(options?.portal || '').trim();
+    const isSalesExecutive = user.role === UserRole.SALES_EXECUTIVE;
+    const portal = isSalesExecutive
+      ? requestedPortal || (scope === 'sales' ? 'sales' : '')
+      : requestedPortal === 'sales'
+        ? ''
+        : requestedPortal;
+    await this.mailService.sendPasswordResetEmail(user.email, resetToken, {
+      portal,
+    });
 
     return { success: true, message: 'If an account with that email exists, a password reset link has been sent.' };
   }

@@ -79,6 +79,7 @@ export class ReportsController {
       req.user.tenantId,
       startDate,
       endDate,
+      req.user.branchId || undefined,
     );
   }
 

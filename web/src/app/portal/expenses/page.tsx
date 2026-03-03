@@ -321,8 +321,8 @@ export default function ExpensesPage() {
             </div>
 
             {/* Content & Table */}
-            <div className="flex-1 overflow-hidden flex flex-col">
-                <GlassCard className="flex-1 overflow-hidden flex flex-col border-[var(--card-border)] shadow-sm">
+            <div className="flex-1 overflow-auto flex flex-col">
+                <GlassCard className="flex-1 overflow-auto flex flex-col border-[var(--card-border)] shadow-sm">
                     <div className="flex-1 overflow-auto flex flex-col">
                         {filtered.length === 0 ? (
                             <div className="flex-1 flex items-center justify-center p-10">
@@ -452,7 +452,7 @@ export default function ExpensesPage() {
             {
                 showModal && (
                     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-fade-in">
-                        <div className="bg-[var(--card-bg)] border border-[var(--card-border)] rounded-2xl shadow-2xl w-full max-w-xl overflow-hidden">
+                        <div className="bg-[var(--card-bg)] border border-[var(--card-border)] rounded-2xl shadow-2xl w-full max-w-xl overflow-auto">
                             <div className="px-6 py-4 border-b border-[var(--card-border)] flex justify-between items-center bg-[var(--bg-secondary)]">
                                 <h2 className="font-bold text-lg text-[var(--text-primary)]">
                                     {editingExpense ? 'Edit Expense' : 'Record New Expense'}
@@ -483,7 +483,7 @@ export default function ExpensesPage() {
 
             {showMasterModal && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-fade-in">
-                    <div className="bg-[var(--card-bg)] border border-[var(--card-border)] rounded-2xl shadow-2xl w-full max-w-5xl overflow-hidden">
+                    <div className="bg-[var(--card-bg)] border border-[var(--card-border)] rounded-2xl shadow-2xl w-full max-w-5xl overflow-auto">
                         <div className="px-6 py-4 border-b border-[var(--card-border)] flex justify-between items-center bg-[var(--bg-secondary)]">
                             <h2 className="font-bold text-lg text-[var(--text-primary)]">Expense Master</h2>
                             <button
@@ -684,7 +684,7 @@ export default function ExpensesPage() {
 
             {selectedExpense && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-fade-in">
-                    <div className="bg-[var(--card-bg)] border border-[var(--card-border)] rounded-2xl shadow-2xl w-full max-w-xl overflow-hidden">
+                    <div className="bg-[var(--card-bg)] border border-[var(--card-border)] rounded-2xl shadow-2xl w-full max-w-xl overflow-auto">
                         <div className="px-6 py-4 border-b border-[var(--card-border)] flex justify-between items-center bg-[var(--bg-secondary)]">
                             <h2 className="font-bold text-lg text-[var(--text-primary)]">Expense Details</h2>
                             <button onClick={() => setSelectedExpense(null)} className="text-[var(--text-muted)] hover:text-red-500">✕</button>

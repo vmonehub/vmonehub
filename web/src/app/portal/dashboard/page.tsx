@@ -3,6 +3,7 @@
 import { Button } from '@/components/ui/Button';
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { useShop } from '@/context/ShopContext';
 import Link from 'next/link';
 import { DashboardService } from '@/services/dashboardService';
 import { SalesTrendChart } from '@/components/charts/SalesTrendChart';
@@ -69,6 +70,7 @@ const getDateRangeForPreset = (preset: DatePreset) => {
 
 export default function CustomerDashboard() {
     const router = useRouter();
+    const { shopDetails } = useShop();
     const { state, showServerError, resetState } = useSystemState();
     const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
     const [loading, setLoading] = useState(true);
@@ -234,6 +236,11 @@ export default function CustomerDashboard() {
         ? Math.ceil((expiryDate.getTime() - Date.now()) / (1000 * 60 * 60 * 24))
         : null;
     const isPlanExpiringSoon = daysLeft !== null && daysLeft <= 30;
+    const hasBankGap = !shopDetails?.paymentProfile?.isBankDetailsComplete;
+    const hasUpiGap = Boolean(
+        shopDetails?.paymentProfile?.upiQrEnabled
+        && !shopDetails?.paymentProfile?.isUpiComplete,
+    );
 
     if (state === 'ERROR') {
         return (
@@ -250,7 +257,7 @@ export default function CustomerDashboard() {
 
     if (loading) {
         return (
-            <div className="flex h-screen items-center justify-center">
+            <div className="flex min-h-[100dvh] flex flex-col items-center justify-center">
                 <div className="h-12 w-12 animate-spin rounded-full border-b-2 border-t-2 border-[var(--primary)]" />
             </div>
         );
@@ -258,6 +265,28 @@ export default function CustomerDashboard() {
 
     return (
         <div className="portal-dashboard-enterprise space-y-6 pb-8">
+            {(hasBankGap || hasUpiGap) && (
+                <section className="rounded-[16px] border border-amber-500/40 bg-amber-500/10 p-4">
+                    <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                        <div>
+                            <p className="text-sm font-semibold text-amber-600">
+                                Action required: Complete payment profile
+                            </p>
+                            <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                                {hasUpiGap ? 'UPI ID is missing for invoice QR. ' : ''}
+                                {hasBankGap ? 'Bank details are incomplete for invoice footer.' : ''}
+                            </p>
+                        </div>
+                        <Button
+                            variant="ghost"
+                            className="border border-amber-500/40 text-amber-700 hover:bg-amber-500/10"
+                            onClick={() => router.push('/portal/settings?tab=business-profile')}
+                        >
+                            Complete Now
+                        </Button>
+                    </div>
+                </section>
+            )}
             <section className="rounded-[20px] border border-[var(--dashboard-border)] bg-[var(--dashboard-surface)] p-6 md:p-8 [box-shadow:var(--dashboard-card-shadow)]">
                 <div className="grid gap-6 xl:grid-cols-[1.5fr_1fr]">
                     <div className="space-y-5">

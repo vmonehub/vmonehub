@@ -320,7 +320,7 @@ export default function CreditNoteRegisterPage() {
         </div>
       </div>
 
-      <GlassCard className="overflow-hidden">
+      <GlassCard className="overflow-auto">
         <GlassTable
           isLoading={loading}
           emptyMessage="No credit notes found for selected filters."

@@ -1,4 +1,4 @@
-import React, { useState, Fragment } from 'react';
+import React, { useState, Fragment, useEffect } from 'react';
 import { Customer } from '../types';
 import { Button } from '@/components/ui/Button';
 import { GlassCard } from '@/components/ui/GlassCard';
@@ -6,6 +6,8 @@ import { PortalModal } from '@/components/ui/PortalModal';
 import { useCustomers } from '@/context/CustomerContext';
 import { ArrowRight, Search, User, Check, RotateCcw, ClipboardList, Plus } from 'lucide-react';
 import { INDIAN_STATES, getStateFromCode } from '@/data/states';
+import { useTaxMode } from '@/hooks/useTaxMode';
+import { appNotify } from '@/lib/appDialog';
 
 const INDIAN_PHONE_REGEX = /^[6-9]\d{9}$/;
 const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
@@ -14,13 +16,21 @@ interface CustomerSelectionStepProps {
     customer: Customer;
     onCustomerChange: (customer: Customer) => void;
     onNext: () => void;
+    hideFooter?: boolean;
+    isEdit?: boolean;
 }
 
 export function CustomerSelectionStep({
     customer,
     onCustomerChange,
-    onNext
+    onNext,
+    hideFooter = false,
+    isEdit = false
 }: CustomerSelectionStepProps) {
+    const {
+        isGstMode,
+        isCustomerSelectionDisabled,
+    } = useTaxMode();
 
     const { customers: existingCustomers, loading, addCustomer, refreshCustomers } = useCustomers();
     const [searchQuery, setSearchQuery] = useState('');
@@ -55,6 +65,7 @@ export function CustomerSelectionStep({
     });
 
     const handleSelectCustomer = (selected: any) => {
+        if (isCustomerSelectionDisabled) return;
         onCustomerChange({
             ...selected,
             billingAddress: selected.billing || selected.billingAddress || '',
@@ -83,6 +94,7 @@ export function CustomerSelectionStep({
     };
 
     const handleAddNew = () => {
+        if (isCustomerSelectionDisabled) return;
         setNewCustomerName('');
         setNewCustomerPhone('');
         setNewCustomerGstin('');
@@ -115,10 +127,12 @@ export function CustomerSelectionStep({
         } else if (!INDIAN_PHONE_REGEX.test(normalizedPhone)) {
             modalErrors.phone = 'Enter a valid 10-digit mobile number';
         }
-        if (!normalizedGstin) {
-            modalErrors.gstin = 'GSTIN is required';
-        } else if (!GSTIN_REGEX.test(normalizedGstin)) {
-            modalErrors.gstin = 'Enter a valid 15-character GSTIN';
+        if (isGstMode) {
+            if (!normalizedGstin) {
+                modalErrors.gstin = 'GSTIN is required';
+            } else if (!GSTIN_REGEX.test(normalizedGstin)) {
+                modalErrors.gstin = 'Enter a valid 15-character GSTIN';
+            }
         }
         if (!normalizedBillingAddress) {
             modalErrors.billingAddress = 'Billing address is required';
@@ -134,7 +148,7 @@ export function CustomerSelectionStep({
             const customerData = {
                 name: normalizedName,
                 phone: normalizedPhone,
-                gstin: normalizedGstin,
+                gstin: isGstMode ? normalizedGstin : '',
                 billingAddress: normalizedBillingAddress,
                 shippingAddress: normalizedShippingAddress || undefined,
                 billing: normalizedBillingAddress,
@@ -169,7 +183,7 @@ export function CustomerSelectionStep({
         const updates: Partial<Customer> = { [field]: value };
 
         // Auto-populate Place of Supply from GSTIN
-        if (field === 'gstin' && typeof value === 'string' && value.length >= 2) {
+        if (isGstMode && field === 'gstin' && typeof value === 'string' && value.length >= 2) {
             const stateCode = value.substring(0, 2);
             const matchedState = getStateFromCode(stateCode);
             if (matchedState) {
@@ -199,6 +213,13 @@ export function CustomerSelectionStep({
         Boolean(customer.isWalkin) || (!customer.id && Boolean(customer.name?.trim()));
     const requirePhoneForBill = customer.requirePhoneForBill !== false;
 
+    useEffect(() => {
+        if (!isCustomerSelectionDisabled) return;
+        if (customer.isWalkin) return;
+        handleWalkinSelect();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isCustomerSelectionDisabled]);
+
     const handleNext = () => {
         const newErrors: Record<string, string> = {};
         const normalizedPhone = String(customer.phone || '').replace(/\D/g, '').slice(0, 10);
@@ -213,7 +234,7 @@ export function CustomerSelectionStep({
         if (!customer.isWalkin && !customer.billingAddress) newErrors.billingAddress = 'Required';
 
         if (!isConfirmed) {
-            alert('Please confirm that the details are verified.');
+            appNotify('Please confirm that all details are verified before continuing.', 'warning');
             return;
         }
 
@@ -231,9 +252,9 @@ export function CustomerSelectionStep({
         <Fragment>
             <div className="flex flex-col h-full bg-[var(--bg-primary)]">
                 {/* Main Content Area */}
-                <div className="flex flex-1 overflow-hidden min-h-[600px]">
+                <div className="flex flex-col lg:flex-row flex-1 overflow-y-auto lg:overflow-hidden">
                     {/* Left Sidebar - Selection */}
-                    <div className="w-80 border-r border-[var(--card-border)] bg-[var(--bg-secondary)] flex flex-col">
+                    <div className="w-full lg:w-80 border-b lg:border-b-0 lg:border-r border-[var(--card-border)] bg-[var(--bg-secondary)] flex flex-col">
                         <div className="p-6">
                             <h2 className="text-xl font-bold text-[var(--text-primary)] mb-1">Select Customer</h2>
                             <p className="text-xs text-[var(--text-secondary)] mb-6">Pick a client to verify billing details.</p>
@@ -242,16 +263,17 @@ export function CustomerSelectionStep({
                                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]">🔍</span>
                                 <input
                                     type="text"
-                                    placeholder="Search by name or GSTIN..."
+                                    placeholder={isGstMode ? 'Search by name or GSTIN...' : 'Search by name...'}
                                     value={searchQuery}
                                     onChange={(e) => setSearchQuery(e.target.value)}
-                                    className="w-full pl-9 pr-3 py-2.5 rounded-xl text-sm outline-none border border-[var(--card-border)] bg-[var(--input-bg)] text-[var(--text-primary)] transition-all focus:ring-2 focus:ring-[var(--primary)]"
+                                    className={`w-full pl-9 pr-3 py-2.5 rounded-xl text-sm outline-none border border-[var(--card-border)] bg-[var(--input-bg)] text-[var(--text-primary)] transition-all focus:ring-2 focus:ring-[var(--primary)] ${isEdit ? 'opacity-50 cursor-not-allowed' : ''}`}
+                                    disabled={isCustomerSelectionDisabled || isEdit}
                                 />
                             </div>
 
                             <h3 className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest mb-4">Recent & Favorites</h3>
 
-                            <div className="space-y-3 overflow-y-auto max-h-[calc(100vh-350px)] pr-2 custom-scrollbar">
+                            <div className="space-y-3 overflow-y-auto max-h-60 lg:max-h-[calc(100vh-350px)] pr-2 custom-scrollbar">
                                 {/* Walk-in Option */}
                                 <button
                                     onClick={handleWalkinSelect}
@@ -297,7 +319,9 @@ export function CustomerSelectionStep({
                                                     {customer.id === c.id && !customer.isWalkin && <span className="text-[var(--primary)]">✓</span>}
                                                 </div>
                                                 <p className="text-[10px] text-[var(--text-secondary)] truncate">
-                                                    {c.gstin ? `GSTIN: ${c.gstin}` : c.phone || 'No Contact'}
+                                                    {isGstMode
+                                                        ? (c.gstin ? `GSTIN: ${c.gstin}` : c.phone || 'No Contact')
+                                                        : (c.phone || 'No Contact')}
                                                 </p>
                                                 <div className="mt-1 flex gap-1">
                                                     <span className="text-[8px] px-1.5 py-0.5 rounded-full font-bold uppercase tracking-tighter bg-emerald-100/20 text-emerald-500">
@@ -318,26 +342,28 @@ export function CustomerSelectionStep({
                                 )}
 
                                 {/* Add New Premium Button */}
-                                <Button
-                                    fullWidth
-                                    onClick={handleAddNew}
-                                    className="py-5 mt-2 transition-all duration-300 transform active:scale-[0.98]
-                                bg-gradient-to-r from-[var(--primary)] to-emerald-600 hover:from-emerald-600 hover:to-[var(--primary)] 
-                                text-white font-extrabold shadow-lg hover:shadow-emerald-500/25 border-0 rounded-xl"
-                                >
-                                    <div className="flex items-center justify-center gap-2">
-                                        <div className="w-6 h-6 rounded-full bg-white/20 flex items-center justify-center backdrop-blur-sm">
-                                            <span className="text-white text-lg font-bold leading-none">+</span>
+                                {!isCustomerSelectionDisabled && (
+                                    <Button
+                                        fullWidth
+                                        onClick={handleAddNew}
+                                        className="py-5 mt-2 transition-all duration-300 transform active:scale-[0.98]
+                                    bg-gradient-to-r from-[var(--primary)] to-emerald-600 hover:from-emerald-600 hover:to-[var(--primary)] 
+                                    text-white font-extrabold shadow-lg hover:shadow-emerald-500/25 border-0 rounded-xl"
+                                    >
+                                        <div className="flex items-center justify-center gap-2">
+                                            <div className="w-6 h-6 rounded-full bg-white/20 flex items-center justify-center backdrop-blur-sm">
+                                                <span className="text-white text-lg font-bold leading-none">+</span>
+                                            </div>
+                                            <span className="tracking-wide text-sm">ADD NEW CUSTOMER</span>
                                         </div>
-                                        <span className="tracking-wide text-sm">ADD NEW CUSTOMER</span>
-                                    </div>
-                                </Button>
+                                    </Button>
+                                )}
                             </div>
                         </div>
                     </div>
 
                     {/* Right Form - Verify Details */}
-                    <div className="flex-1 p-8 overflow-y-auto bg-[var(--bg-primary)]">
+                    <div className="flex-1 p-4 lg:p-8 overflow-y-auto bg-[var(--bg-primary)]">
                         <div className="max-w-4xl mx-auto">
                             <div className="flex items-center justify-between mb-8">
                                 <div className="flex items-center gap-3">
@@ -386,7 +412,7 @@ export function CustomerSelectionStep({
 
                             <div className="space-y-4">
                                 {/* Line 1: Business Name & GST */}
-                                <div className="grid grid-cols-2 gap-8 items-start">
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 lg:gap-8 items-start">
                                     <div>
                                         <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider mb-2">Business Name</label>
                                         <input
@@ -398,20 +424,22 @@ export function CustomerSelectionStep({
                                         {errors.name && <p className="text-[10px] text-red-500 mt-1">{errors.name}</p>}
                                     </div>
 
-                                    <div>
-                                        <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider mb-2">GST Number</label>
-                                        <input
-                                            type="text"
-                                            value={customer.gstin || ''}
-                                            placeholder="Optional (15 digits)"
-                                            onChange={(e) => handleFieldChange('gstin', e.target.value.toUpperCase())}
-                                            className="w-full px-4 py-3 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-[var(--primary)]"
-                                        />
-                                    </div>
+                                    {isGstMode && (
+                                        <div>
+                                            <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider mb-2">GST Number</label>
+                                            <input
+                                                type="text"
+                                                value={customer.gstin || ''}
+                                                placeholder="Optional (15 digits)"
+                                                onChange={(e) => handleFieldChange('gstin', e.target.value.toUpperCase())}
+                                                className="w-full px-4 py-3 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-[var(--primary)]"
+                                            />
+                                        </div>
+                                    )}
                                 </div>
 
                                 {/* Line 2: Billing & Delivery Addresses */}
-                                <div className="grid grid-cols-2 gap-6 items-start">
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 lg:gap-6 items-start">
                                     <div>
                                         <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider mb-1.5">Billing Address</label>
                                         <textarea
@@ -436,7 +464,7 @@ export function CustomerSelectionStep({
 
                                 {/* Line 3: Transport & PO Details */}
                                 {/* Logistics & PO Details Line */}
-                                <div className="grid grid-cols-4 gap-4 items-start">
+                                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 items-start">
                                     <div>
                                         <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider mb-1.5">Transport</label>
                                         <select
@@ -549,25 +577,29 @@ export function CustomerSelectionStep({
                 </div>
 
                 {/* Sticky Footer */}
-                <div className="h-20 border-t border-[var(--card-border)] bg-[var(--bg-secondary)] px-6 flex items-center justify-between shadow-[0_-10px_25px_rgba(0,0,0,0.05)]">
-                    <div className="flex items-center gap-3 px-4 py-2 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-full shadow-sm">
-                        <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse ring-4 ring-emerald-500/10"></div>
-                        <p className="text-xs font-bold text-[var(--text-primary)]">
-                            Customer Selected: <span className="text-[var(--primary)] font-extrabold">{customer.name || 'None'}</span>
-                        </p>
-                    </div>
+                {!hideFooter && (
+                    <div className="sticky bottom-0 z-10 border-t border-[var(--card-border)] bg-[var(--bg-secondary)] px-4 lg:px-6 py-3 lg:py-0 lg:h-20 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2 shadow-[0_-10px_25px_rgba(0,0,0,0.05)]">
+                        {/* Status indicator — compact on mobile, pill on desktop */}
+                        <div className="flex items-center gap-2 lg:gap-3 lg:px-4 lg:py-2 lg:bg-[var(--card-bg)] lg:border lg:border-[var(--card-border)] lg:rounded-full lg:shadow-sm">
+                            <div className="w-2 h-2 lg:w-2.5 lg:h-2.5 rounded-full bg-emerald-500 animate-pulse ring-2 ring-emerald-500/20 shrink-0"></div>
+                            <p className="text-xs font-semibold text-[var(--text-secondary)]">
+                                Customer: <span className={`font-extrabold ${customer.name ? 'text-[var(--primary)]' : 'text-[var(--text-muted)]'}`}>
+                                    {customer.name || 'None selected'}
+                                </span>
+                            </p>
+                        </div>
 
-                    <div className="flex items-center gap-5">
+                        {/* Action button — full-width on mobile, auto on desktop */}
                         <Button
                             variant="cosmos"
                             onClick={handleNext}
-                            className="px-10 h-12 shadow-xl shadow-emerald-500/10 hover:shadow-emerald-500/20 transform active:scale-95 transition-all font-black text-sm tracking-widest"
+                            className="w-full lg:w-auto lg:px-10 h-12 shadow-xl shadow-emerald-500/10 hover:shadow-emerald-500/20 transform active:scale-[0.98] transition-all font-black text-sm tracking-widest"
                             rightIcon={<ArrowRight size={18} className="ml-1" />}
                         >
                             CONFIRM & CONTINUE
                         </Button>
                     </div>
-                </div>
+                )}
             </div>
 
             {/* Add Customer Modal */}

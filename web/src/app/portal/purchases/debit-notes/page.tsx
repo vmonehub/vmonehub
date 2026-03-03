@@ -319,7 +319,7 @@ export default function DebitNoteRegisterPage() {
         </div>
       </div>
 
-      <GlassCard className="overflow-hidden">
+      <GlassCard className="overflow-auto">
         <GlassTable
           isLoading={loading}
           emptyMessage="No debit notes found for selected filters."

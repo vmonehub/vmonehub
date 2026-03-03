@@ -1,5 +1,5 @@
 export type AppDialogIntent = 'default' | 'danger';
-export type AppToastType = 'success' | 'error' | 'info';
+export type AppToastType = 'success' | 'error' | 'info' | 'warning';
 
 export interface AppConfirmOptions {
     title?: string;

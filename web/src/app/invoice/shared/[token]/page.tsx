@@ -17,11 +17,24 @@ type PublicInvoicePayload = {
         address?: string;
         gstin?: string;
         stateCode?: string;
+        profileImageUrl?: string;
         bankDetails?: {
             bankName?: string;
             accountNumber?: string;
             ifscCode?: string;
             branchName?: string;
+        };
+        paymentProfile?: {
+            upiId?: string;
+            upiPayeeName?: string;
+            upiQrEnabled?: boolean;
+            bankDetails?: {
+                bankAccountName?: string;
+                bankAccountNumber?: string;
+                bankIFSC?: string;
+                bankName?: string;
+                bankBranch?: string;
+            };
         };
     };
     expiresAt?: string;
@@ -80,7 +93,7 @@ export default function SharedInvoicePage() {
     };
 
     return (
-        <div className="min-h-screen p-4 md:p-8 bg-[var(--bg-primary)]">
+        <div className="min-h-[100dvh] flex flex-col flex-1 p-4 md:p-8 bg-[var(--bg-primary)]">
             <div className="max-w-5xl mx-auto space-y-4">
                 <div className="flex items-center justify-between gap-3">
                     <div>

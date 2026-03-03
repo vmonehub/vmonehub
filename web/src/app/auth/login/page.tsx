@@ -90,7 +90,7 @@ export default function LoginPage() {
     };
 
     return (
-        <div className="min-h-screen flex items-center justify-center p-4 bg-[var(--bg-secondary)] portal-fresh transition-colors duration-700 relative">
+        <div className="min-h-[100dvh] flex flex-col flex-1 flex items-center justify-center p-4 bg-[var(--bg-secondary)] portal-fresh transition-colors duration-700 relative">
             <ThemeToggle />
             {/* Background Decor - Fresh Theme */}
             <div className="fixed inset-0 pointer-events-none opacity-100">

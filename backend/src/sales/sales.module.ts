@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { SalesService } from './sales.service';
 import { SalesController } from './sales.controller';
 import { SalesPublicController } from './sales-public.controller';
@@ -12,9 +12,9 @@ import { NotificationsModule } from '../notifications/notifications.module';
 @Module({
   imports: [
     PrismaModule,
-    SettingsModule,
-    SubscriptionsModule,
+    forwardRef(() => SettingsModule),
     TenantAccountsModule,
+    SubscriptionsModule,
     NotificationsModule,
   ],
   controllers: [SalesController, SalesPublicController],

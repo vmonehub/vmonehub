@@ -15,7 +15,7 @@ import { ShareInvoiceDto } from './dto/share-invoice.dto';
 @Controller('invoices')
 @UseGuards(JwtAuthGuard)
 export class InvoicesController {
-  constructor(private readonly invoicesService: InvoicesService) {}
+  constructor(private readonly invoicesService: InvoicesService) { }
 
   @Post()
   create(@Body() body: any, @Request() req) {
@@ -120,5 +120,11 @@ export class InvoicesController {
   ) {
     const tenantId = req.user.tenantId;
     return this.invoicesService.setInvoiceGstr1Status(tenantId, id, body);
+  }
+
+  @Patch(':id')
+  update(@Param('id') id: string, @Body() body: any, @Request() req) {
+    const tenantId = req.user.tenantId;
+    return this.invoicesService.update(tenantId, id, body, req.user);
   }
 }

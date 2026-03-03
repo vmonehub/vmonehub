@@ -34,6 +34,11 @@ function ResetPasswordContent() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const token = searchParams.get('token');
+    const isSalesPortal = (searchParams.get('portal') || '').trim().toLowerCase() === 'sales';
+    const loginHref = isSalesPortal ? '/sales/login' : '/auth/login';
+    const containerClass = isSalesPortal ? 'portal-cosmos' : 'portal-fresh';
+    const cardVariant = isSalesPortal ? 'cosmos' : 'fresh';
+    const submitVariant = isSalesPortal ? 'cosmos' : 'fresh';
 
     const [password, setPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
@@ -77,13 +82,13 @@ function ResetPasswordContent() {
             if (res.ok) {
                 setSuccess(true);
                 setTimeout(() => {
-                    router.push('/auth/login');
+                    router.push(loginHref);
                 }, 3000);
             } else {
                 const data = await res.json().catch(() => ({}));
                 setError(data.message || 'Failed to reset password. The link may have expired.');
             }
-        } catch (err) {
+        } catch {
             setError('Network error. Please try again.');
         } finally {
             setLoading(false);
@@ -91,9 +96,19 @@ function ResetPasswordContent() {
     };
 
     return (
-        <div className="min-h-screen flex items-center justify-center p-4 bg-[var(--bg-secondary)] portal-fresh transition-colors duration-700 relative">
+        <div
+            className={`min-h-screen flex items-center justify-center p-4 bg-[var(--bg-secondary)] ${containerClass} transition-colors duration-700 relative`}
+            style={
+                isSalesPortal
+                    ? ({
+                        '--primary': '#6D5EF8',
+                        '--primary-hover': '#5A4ADE',
+                        '--accent': '#8A7AFF',
+                    } as React.CSSProperties)
+                    : undefined
+            }
+        >
             <ThemeToggle />
-            {/* Background Decor - Fresh Theme */}
             <div className="fixed inset-0 pointer-events-none opacity-100">
                 <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-[var(--primary)]/10 rounded-full blur-[100px] -translate-y-1/2 translate-x-1/3" />
                 <div className="absolute bottom-0 left-0 w-[600px] h-[600px] bg-[var(--accent)]/10 rounded-full blur-[120px] translate-y-1/3 -translate-x-1/4" />
@@ -102,12 +117,14 @@ function ResetPasswordContent() {
             <div className="w-full max-w-md relative z-10">
                 <div className="text-center mb-8">
                     <Link href="/">
-                        <h1 className="text-4xl font-bold mb-2 text-[var(--primary)] transition-colors">VM BillX</h1>
+                        <h1 className={`text-4xl font-bold mb-2 transition-colors ${isSalesPortal ? 'text-indigo-500' : 'text-[var(--primary)]'}`}>VM BillX</h1>
                     </Link>
-                    <p className="text-[var(--text-secondary)] font-medium">Create New Password</p>
+                    <p className="text-[var(--text-secondary)] font-medium">
+                        {isSalesPortal ? 'Sales Password Reset' : 'Create New Password'}
+                    </p>
                 </div>
 
-                <GlassCard variant="fresh" className="animate-fade-in shadow-2xl">
+                <GlassCard variant={cardVariant} className="animate-fade-in shadow-2xl">
                     {!success ? (
                         <>
                             <div className="mb-6 text-center">
@@ -146,10 +163,11 @@ function ResetPasswordContent() {
 
                                 <Button
                                     type="submit"
-                                    variant="fresh"
+                                    variant={submitVariant}
                                     fullWidth
                                     disabled={loading || !token || !password || !confirmPassword}
                                     className="mt-2"
+                                    style={isSalesPortal ? { background: '#6D5EF8', backgroundImage: 'none' } : undefined}
                                 >
                                     {loading ? 'Resetting...' : 'Reset Password'}
                                 </Button>
@@ -157,8 +175,8 @@ function ResetPasswordContent() {
                         </>
                     ) : (
                         <div className="text-center py-6">
-                            <div className="w-16 h-16 bg-green-100 dark:bg-green-900/30 rounded-full flex items-center justify-center mx-auto mb-4">
-                                <CheckCircle className="w-8 h-8 text-green-600 dark:text-green-400" />
+                            <div className={`w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4 ${isSalesPortal ? 'bg-indigo-100 dark:bg-indigo-900/30' : 'bg-green-100 dark:bg-green-900/30'}`}>
+                                <CheckCircle className={`w-8 h-8 ${isSalesPortal ? 'text-indigo-600 dark:text-indigo-400' : 'text-green-600 dark:text-green-400'}`} />
                             </div>
                             <h2 className="text-xl font-bold text-[var(--text-primary)] mb-2">Password Reset Successful</h2>
                             <p className="text-sm text-[var(--text-secondary)] mb-6">
@@ -167,7 +185,8 @@ function ResetPasswordContent() {
                             <Button
                                 variant="primary"
                                 fullWidth
-                                onClick={() => router.push('/auth/login')}
+                                onClick={() => router.push(loginHref)}
+                                style={isSalesPortal ? { backgroundColor: '#6D5EF8' } : undefined}
                             >
                                 Continue to Login
                             </Button>

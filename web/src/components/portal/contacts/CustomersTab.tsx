@@ -10,8 +10,10 @@ import { EmptyState } from '@/components/system-states/EmptyState';
 import { ErrorState } from '@/components/system-states/ErrorState';
 import { Download, Upload, Plus, Trash2, FileText, Search, Pencil } from 'lucide-react';
 import { appConfirm } from '@/lib/appDialog';
+import { useTaxMode } from '@/hooks/useTaxMode';
 
 export default function CustomersTab({ canBulkImport = true }: { canBulkImport?: boolean }) {
+    const { isGstMode } = useTaxMode();
     const { customers, loading, error, addCustomer, updateCustomer, addBulkCustomers, deleteCustomer, deleteBulkCustomers, refreshCustomers } = useCustomers();
     const [search, setSearch] = useState('');
     const [showModal, setShowModal] = useState(false);
@@ -88,10 +90,9 @@ export default function CustomersTab({ canBulkImport = true }: { canBulkImport?:
             "Email",
             "Billing Address",
             "Delivery Address",
-            "GSTIN",
             "PAN",
-            "State Code",
-            "State Name",
+            ...(isGstMode ? ["GSTIN"] : []),
+            ...(isGstMode ? ["State Code", "State Name"] : []),
             "Credit Limit",
             "Payment Terms (Days)",
             "Default Bill Discount Type",
@@ -116,10 +117,9 @@ export default function CustomersTab({ canBulkImport = true }: { canBulkImport?:
             escapeCsv(c.email || ''),
             escapeCsv(c.billing || ''),
             escapeCsv(c.delivery || ''),
-            escapeCsv(c.gstin || ''),
             escapeCsv(c.pan || ''),
-            escapeCsv(c.stateCode || ''),
-            escapeCsv(c.stateName || ''),
+            ...(isGstMode ? [escapeCsv(c.gstin || '')] : []),
+            ...(isGstMode ? [escapeCsv(c.stateCode || ''), escapeCsv(c.stateName || '')] : []),
             escapeCsv(c.creditLimit?.toString() || ''),
             escapeCsv(c.paymentDays?.toString() || ''),
             escapeCsv(c.defaultBillDiscountType || 'NONE'),
@@ -473,7 +473,7 @@ export default function CustomersTab({ canBulkImport = true }: { canBulkImport?:
         }
 
         const gstRegex = /^\d{2}[A-Z]{5}\d{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
-        if (gstin && !gstRegex.test(gstin)) {
+        if (isGstMode && gstin && !gstRegex.test(gstin)) {
             alert("Invalid GSTIN Format. Example: 22AAAAA0000A1Z5");
             return;
         }
@@ -515,10 +515,7 @@ export default function CustomersTab({ canBulkImport = true }: { canBulkImport?:
             email,
             billing,
             delivery: formData.delivery.trim() || billing,
-            gstin,
             pan,
-            stateCode,
-            stateName,
             creditLimit: creditLimit ? Number(creditLimit) : undefined,
             paymentDays: paymentDays ? Number(paymentDays) : undefined,
             defaultBillDiscountType: Number(defaultBillDiscountValue || 0) > 0 ? defaultBillDiscountType : 'NONE',
@@ -527,7 +524,12 @@ export default function CustomersTab({ canBulkImport = true }: { canBulkImport?:
             contactPerson: formData.contactPerson.trim(),
             bankName: formData.bankName.trim(),
             accountNumber: formData.accountNumber.trim(),
-            ifscCode: formData.ifscCode.trim().toUpperCase()
+            ifscCode: formData.ifscCode.trim().toUpperCase(),
+            ...(isGstMode ? {
+                gstin,
+                stateCode,
+                stateName,
+            } : {}),
         };
 
         if (editingCustomerId) {
@@ -554,11 +556,15 @@ export default function CustomersTab({ canBulkImport = true }: { canBulkImport?:
         return { text: `Due in ${dayDiff} day(s)`, className: 'bg-amber-100 text-amber-700' };
     };
 
-    const filtered = customers.filter(c =>
-        c.name.toLowerCase().includes(search.toLowerCase()) ||
-        (c.phone || '').includes(search) ||
-        (c.customerCode || '').toLowerCase().includes(search.toLowerCase())
-    );
+    const filtered = customers.filter(c => {
+        const baseMatch =
+            c.name.toLowerCase().includes(search.toLowerCase()) ||
+            (c.phone || '').includes(search) ||
+            (c.customerCode || '').toLowerCase().includes(search.toLowerCase());
+        if (baseMatch) return true;
+        if (!isGstMode) return false;
+        return (c.gstin || '').toLowerCase().includes(search.toLowerCase());
+    });
 
     if (error && !loading && customers.length === 0) {
         return (
@@ -715,7 +721,9 @@ export default function CustomersTab({ canBulkImport = true }: { canBulkImport?:
                                             <div>
                                                 <div className="font-bold text-[var(--text-primary)]">{row.name}</div>
                                                 <div className="text-xs text-[var(--text-secondary)]">
-                                                    {(row.customerCode ? `${row.customerCode} • ` : '') + (row.gstin || 'Unregistered')}
+                                                    {isGstMode
+                                                        ? (row.customerCode ? `${row.customerCode} • ` : '') + (row.gstin || 'Unregistered')
+                                                        : (row.customerCode || row.phone || 'Walk-in')}
                                                 </div>
                                                 <div className="mt-1 flex flex-wrap gap-1">
                                                     {Number(row.creditLimit || 0) > 0 &&
@@ -871,14 +879,16 @@ export default function CustomersTab({ canBulkImport = true }: { canBulkImport?:
                                         onChange={e => setFormData({ ...formData, pan: e.target.value.toUpperCase().slice(0, 10) })}
                                     />
                                 </div>
-                                <div>
-                                    <label className="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1">GSTIN (Optional)</label>
-                                    <input
-                                        className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 outline-none focus:border-emerald-500 uppercase text-[var(--text-primary)]"
-                                        value={formData.gstin}
-                                        onChange={e => setFormData({ ...formData, gstin: e.target.value.toUpperCase().slice(0, 15) })}
-                                    />
-                                </div>
+                                {isGstMode && (
+                                    <div>
+                                        <label className="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1">GSTIN (Optional)</label>
+                                        <input
+                                            className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 outline-none focus:border-emerald-500 uppercase text-[var(--text-primary)]"
+                                            value={formData.gstin}
+                                            onChange={e => setFormData({ ...formData, gstin: e.target.value.toUpperCase().slice(0, 15) })}
+                                        />
+                                    </div>
+                                )}
                             </div>
                             <div className="grid grid-cols-2 gap-4">
                                 <div>
@@ -920,24 +930,26 @@ export default function CustomersTab({ canBulkImport = true }: { canBulkImport?:
                                     />
                                 </div>
                             </div>
-                            <div className="grid grid-cols-2 gap-4">
-                                <div>
-                                    <label className="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1">State Code</label>
-                                    <input
-                                        className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 outline-none focus:border-emerald-500 text-[var(--text-primary)]"
-                                        value={formData.stateCode}
-                                        onChange={e => setFormData({ ...formData, stateCode: e.target.value })}
-                                    />
+                            {isGstMode && (
+                                <div className="grid grid-cols-2 gap-4">
+                                    <div>
+                                        <label className="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1">State Code</label>
+                                        <input
+                                            className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 outline-none focus:border-emerald-500 text-[var(--text-primary)]"
+                                            value={formData.stateCode}
+                                            onChange={e => setFormData({ ...formData, stateCode: e.target.value })}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1">State Name</label>
+                                        <input
+                                            className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 outline-none focus:border-emerald-500 text-[var(--text-primary)]"
+                                            value={formData.stateName}
+                                            onChange={e => setFormData({ ...formData, stateName: e.target.value })}
+                                        />
+                                    </div>
                                 </div>
-                                <div>
-                                    <label className="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1">State Name</label>
-                                    <input
-                                        className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 outline-none focus:border-emerald-500 text-[var(--text-primary)]"
-                                        value={formData.stateName}
-                                        onChange={e => setFormData({ ...formData, stateName: e.target.value })}
-                                    />
-                                </div>
-                            </div>
+                            )}
                             <div className="grid grid-cols-2 gap-4">
                                 <div>
                                     <label className="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1">Credit Limit</label>

@@ -381,7 +381,7 @@ export default function PurchaseDashboard() {
 
             {/* KPI Cards */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <GlassCard className="p-6 flex flex-col gap-2 relative overflow-hidden">
+                <GlassCard className="p-6 flex flex-col gap-2 relative overflow-auto">
                     <div className="flex justify-between items-center">
                         <span className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider">Total Accounts Payable</span>
                         <div
@@ -958,7 +958,7 @@ export default function PurchaseDashboard() {
 
             {selectedPurchase && (
                 <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-                    <div className="w-full max-w-3xl bg-[var(--card-bg)] border border-[var(--card-border)] rounded-2xl shadow-2xl overflow-hidden">
+                    <div className="w-full max-w-3xl bg-[var(--card-bg)] border border-[var(--card-border)] rounded-2xl shadow-2xl overflow-auto">
                         <div className="px-6 py-4 border-b border-[var(--card-border)] bg-[var(--bg-secondary)] flex items-center justify-between">
                             <div>
                                 <h2 className="font-bold text-lg text-[var(--text-primary)]">Purchase Invoice Details</h2>
@@ -1003,7 +1003,7 @@ export default function PurchaseDashboard() {
                                 </div>
                             </div>
 
-                            <div className="rounded-xl border border-[var(--card-border)] overflow-hidden">
+                            <div className="rounded-xl border border-[var(--card-border)] overflow-auto">
                                 <table className="w-full text-sm">
                                     <thead className="bg-[var(--bg-secondary)]">
                                         <tr>
@@ -1030,7 +1030,7 @@ export default function PurchaseDashboard() {
                         {selectedPurchase.payments && selectedPurchase.payments.length > 0 && (
                             <div className="mt-4">
                                 <h4 className="text-xs font-bold text-[var(--text-secondary)] uppercase mb-2">Payment History</h4>
-                                <div className="rounded-xl border border-[var(--card-border)] overflow-hidden">
+                                <div className="rounded-xl border border-[var(--card-border)] overflow-auto">
                                     <table className="w-full text-sm">
                                         <thead className="bg-[var(--bg-secondary)]">
                                             <tr>

@@ -129,19 +129,8 @@
 }
 
 /* ── General Card / Panel ───────────────────────────────────────── */
-.admin-page-shell {
-  border-radius: 0.875rem;
-  border: 1px solid var(--ap-border);
-  background: var(--ap-layer-1);
-  box-shadow: var(--ap-shadow-sm);
-  padding: 1.25rem;
-}
-
-@media (min-width: 768px) {
-  .admin-page-shell {
-    padding: 1.5rem;
-  }
-}
+/* admin-page-shell is a transparent layout wrapper only — pages handle their own card styling */
+/* No border, background, shadow or padding — each page/section provides its own card styling */
 
 /* Card hover */
 .admin-card-hover {
@@ -580,11 +569,7 @@
 }
 
 /* ── General Cards / Page Shell ──────────────────────────────────── */
-:root.theme-light .admin-page-shell {
-  background: #FFFFFF;
-  border-color: rgba(148, 163, 184, 0.20);
-  box-shadow: 0 1px 6px rgba(15, 23, 42, 0.06);
-}
+/* admin-page-shell is transparent in all themes — all page card styling is self-contained */
 
 /* ── Table ───────────────────────────────────────────────────────── */
 :root.theme-light .admin-table-wrap {

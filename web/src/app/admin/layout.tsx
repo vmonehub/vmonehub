@@ -1,9 +1,10 @@
 'use client';
 import { Sidebar, SidebarLink } from '@/components/layout/Sidebar';
 import { Header } from '@/components/layout/Header';
-import { useRouter, usePathname } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useTheme } from '@/context/ThemeContext';
+import { enforceAuthOrRedirect, logoutAndRedirect } from '@/lib/auth/session';
 import '@/styles/admin-premium.css';
 import {
     LayoutDashboard,
@@ -19,7 +20,6 @@ export default function AdminLayout({
 }: {
     children: React.ReactNode;
 }) {
-    const router = useRouter();
     const pathname = usePathname();
     const { theme } = useTheme();
     const isDark = theme === 'dark';
@@ -37,10 +37,7 @@ export default function AdminLayout({
             try {
                 const response = await originalFetch(...args);
                 if (response.status === 401) {
-                    localStorage.removeItem('token');
-                    localStorage.removeItem('user');
-                    // Use window.location for a hard redirect to clear all contexts
-                    window.location.href = '/admin/login';
+                    logoutAndRedirect('/admin/login');
                 }
                 return response;
             } catch (error) {
@@ -51,6 +48,21 @@ export default function AdminLayout({
 
         return () => {
             window.fetch = originalFetch;
+        };
+    }, [isLoginPage]);
+
+    useEffect(() => {
+        if (isLoginPage) return;
+
+        const ensureAuth = () => {
+            enforceAuthOrRedirect('/admin/login');
+        };
+
+        ensureAuth();
+        window.addEventListener('pageshow', ensureAuth);
+
+        return () => {
+            window.removeEventListener('pageshow', ensureAuth);
         };
     }, [isLoginPage]);
 
@@ -118,7 +130,7 @@ export default function AdminLayout({
     ];
 
     const handleLogout = () => {
-        router.push('/admin/login');
+        logoutAndRedirect('/admin/login');
     };
 
     return (

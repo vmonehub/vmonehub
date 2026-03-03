@@ -46,10 +46,19 @@ export class MailService {
         return fallback;
     }
 
-    async sendPasswordResetEmail(to: string, resetToken: string) {
+    async sendPasswordResetEmail(
+        to: string,
+        resetToken: string,
+        options?: { portal?: string },
+    ) {
         const fromStr = process.env.SMTP_FROM || '"VM BillX Support" <support@vmtechlabs.com>';
         const baseUrl = this.resolveWebBaseUrl();
-        const resetUrl = `${baseUrl}/auth/reset-password?token=${encodeURIComponent(resetToken)}`;
+        const portal = String(options?.portal || '').trim().toLowerCase();
+        const resetParams = new URLSearchParams({
+            token: resetToken,
+            ...(portal ? { portal } : {}),
+        });
+        const resetUrl = `${baseUrl}/auth/reset-password?${resetParams.toString()}`;
 
         const mailOptions = {
             from: fromStr,

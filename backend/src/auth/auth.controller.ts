@@ -96,11 +96,16 @@ export class AuthController {
   }
 
   @Post('forgot-password')
-  async forgotPassword(@Body() body: { email: string }) {
+  async forgotPassword(
+    @Body() body: { email: string; scope?: 'sales' | 'tenant' | 'all'; portal?: string },
+  ) {
     if (!body.email) {
       throw new BadRequestException('Email is required');
     }
-    return this.authService.forgotPassword(body.email);
+    return this.authService.forgotPassword(body.email, {
+      scope: body.scope,
+      portal: body.portal,
+    });
   }
 
   @Post('reset-password')

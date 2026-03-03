@@ -5,7 +5,7 @@ import Link from 'next/link';
 
 export default function RegisterPage() {
     return (
-        <div className="min-h-screen p-4 bg-[var(--bg-secondary)] portal-fresh transition-colors duration-700 relative overflow-y-auto">
+        <div className="min-h-[100dvh] flex flex-col flex-1 p-4 bg-[var(--bg-secondary)] portal-fresh transition-colors duration-700 relative overflow-y-auto">
 
             {/* Background Decor */}
             <div className="fixed inset-0 pointer-events-none opacity-50">

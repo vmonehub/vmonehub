@@ -3,6 +3,7 @@ import {
   Controller,
   ForbiddenException,
   Get,
+  BadRequestException,
   Param,
   Put,
   Query,
@@ -12,11 +13,15 @@ import {
 import { UserRole } from '@prisma/client';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { SettingsService } from './settings.service';
+import { TenantsService } from '../tenants/tenants.service';
 
 @Controller('settings')
 @UseGuards(JwtAuthGuard)
 export class SettingsController {
-  constructor(private readonly settingsService: SettingsService) {}
+  constructor(
+    private readonly settingsService: SettingsService,
+    private readonly tenantsService: TenantsService,
+  ) {}
 
   private assertAdminScopeAccess(scope: string, req?: any) {
     const normalizedScope = String(scope || '').toUpperCase();
@@ -26,6 +31,27 @@ export class SettingsController {
         'Only super admin can access admin settings',
       );
     }
+  }
+
+  @Get('payment-profile')
+  async getPaymentProfile(
+    @Query('tenantId') tenantIdQuery: string | undefined,
+    @Query('branchId') branchIdQuery: string | undefined,
+    @Req() req: any,
+  ) {
+    const role = req?.user?.role;
+    const canCrossTenantLookup =
+      role === UserRole.SUPER_ADMIN || role === UserRole.SALES_EXECUTIVE;
+    const tenantId = canCrossTenantLookup
+      ? tenantIdQuery || req?.user?.tenantId
+      : req?.user?.tenantId;
+
+    if (!tenantId) {
+      throw new BadRequestException('tenantId is required for this request');
+    }
+
+    const branchId = branchIdQuery ?? req?.user?.branchId ?? null;
+    return this.tenantsService.getResolvedPaymentProfile(tenantId, branchId);
   }
 
   @Get(':scope/:section/audit-logs')

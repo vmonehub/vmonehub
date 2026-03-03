@@ -94,11 +94,24 @@ export function ProductSelectionStep({
     };
 
     // Enhanced search: Search by Name, SKU, or HSN Code
+    const normalizeCodeToken = (value: unknown) =>
+        String(value ?? '')
+            .trim()
+            .toLowerCase()
+            .replace(/[^a-z0-9]/g, '');
     const filteredProducts = products.filter(p => {
-        const searchLower = search.toLowerCase();
-        const nameMatch = p.name.toLowerCase().includes(searchLower);
-        const skuMatch = p.sku?.toLowerCase().includes(searchLower);
-        const hsnMatch = p.hsn?.toLowerCase().includes(searchLower);
+        const searchLower = search.trim().toLowerCase();
+        const normalizedSearch = normalizeCodeToken(searchLower);
+        const nameMatch = String(p.name || '').toLowerCase().includes(searchLower);
+        const skuMatch = String(p.sku || '').toLowerCase().includes(searchLower);
+        const hsnRaw = String((p as any).hsn ?? (p as any).hsnCode ?? '')
+            .trim()
+            .toLowerCase();
+        const hsnMatch =
+            hsnRaw.includes(searchLower) ||
+            (normalizedSearch
+                ? normalizeCodeToken(hsnRaw).includes(normalizedSearch)
+                : false);
         return nameMatch || skuMatch || hsnMatch;
     });
 

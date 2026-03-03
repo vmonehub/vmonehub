@@ -4,7 +4,7 @@ import { GlassCard } from '@/components/ui/GlassCard';
 
 export default function Home() {
   return (
-    <div className="theme-light min-h-screen bg-gradient-to-br from-indigo-50 via-white to-emerald-50 text-slate-800">
+    <div className="theme-light min-h-[100dvh] flex flex-col flex-1 bg-gradient-to-br from-indigo-50 via-white to-emerald-50 text-slate-800">
 
       {/* Navbar Overlay */}
       <nav className="fixed top-0 w-full z-50 px-6 py-4 flex justify-between items-center bg-white border-b border-slate-100 shadow-sm">

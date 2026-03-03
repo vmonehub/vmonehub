@@ -190,11 +190,42 @@ export function AppDialogProvider({ children }: { children: React.ReactNode }) {
     const promptRequired = activeDialog?.kind === 'prompt' ? Boolean(activeDialog.options?.required) : false;
     const promptCanSubmit = !promptRequired || promptValue.trim().length > 0;
 
-    const toastClassByType: Record<AppToastType, string> = useMemo(
+    const toastStyleByType: Record<AppToastType, { bar: string; icon: string; iconBg: string; container: string }> = useMemo(
         () => ({
-            success: 'bg-emerald-50 border-emerald-200 text-emerald-700',
-            error: 'bg-red-50 border-red-200 text-red-700',
-            info: 'bg-blue-50 border-blue-200 text-blue-700',
+            success: {
+                container: 'bg-[var(--card-bg)] border-emerald-500/50 shadow-emerald-500/10',
+                bar: 'bg-emerald-500',
+                iconBg: 'bg-emerald-500/15',
+                icon: '✓',
+            },
+            error: {
+                container: 'bg-[var(--card-bg)] border-red-500/50 shadow-red-500/10',
+                bar: 'bg-red-500',
+                iconBg: 'bg-red-500/15',
+                icon: '✕',
+            },
+            info: {
+                container: 'bg-[var(--card-bg)] border-amber-400/60 shadow-amber-400/10',
+                bar: 'bg-amber-400',
+                iconBg: 'bg-amber-400/15',
+                icon: '!',
+            },
+            warning: {
+                container: 'bg-[var(--card-bg)] border-orange-500/50 shadow-orange-500/10',
+                bar: 'bg-orange-500',
+                iconBg: 'bg-orange-500/15',
+                icon: '⚠',
+            },
+        }),
+        [],
+    );
+
+    const toastTextByType: Record<AppToastType, string> = useMemo(
+        () => ({
+            success: 'text-emerald-500',
+            error: 'text-red-500',
+            info: 'text-amber-500',
+            warning: 'text-orange-500',
         }),
         [],
     );
@@ -268,26 +299,45 @@ export function AppDialogProvider({ children }: { children: React.ReactNode }) {
                 </div>
             </PortalModal>
 
-            <div className="fixed top-20 right-4 z-[11000] flex flex-col gap-2">
-                {toasts.map((toast) => (
-                    <div
-                        key={toast.id}
-                        className={`min-w-[280px] max-w-[420px] rounded-lg border px-4 py-3 text-sm shadow-xl ${toastClassByType[toast.type]}`}
-                        role="status"
-                        aria-live="polite"
-                    >
-                        <div className="flex items-start gap-3">
-                            <p className="flex-1 whitespace-pre-wrap">{toast.message}</p>
-                            <button
-                                type="button"
-                                onClick={() => removeToast(toast.id)}
-                                className="text-xs font-semibold opacity-70 hover:opacity-100"
-                            >
-                                Close
-                            </button>
+            {/* Toast Stack */}
+            <div className="fixed top-20 right-4 z-[11000] flex flex-col gap-3 pointer-events-none">
+                {toasts.map((toast) => {
+                    const style = toastStyleByType[toast.type];
+                    const textColor = toastTextByType[toast.type];
+                    return (
+                        <div
+                            key={toast.id}
+                            className={`pointer-events-auto min-w-[300px] max-w-[400px] rounded-xl border-2 overflow-hidden shadow-2xl ${style.container} animate-in slide-in-from-right-4 fade-in duration-300`}
+                            role="alert"
+                            aria-live="assertive"
+                        >
+                            {/* Color accent top bar */}
+                            <div className={`h-1 w-full ${style.bar}`} />
+
+                            <div className="flex items-start gap-3 px-4 py-3">
+                                {/* Icon */}
+                                <div className={`shrink-0 w-8 h-8 rounded-full ${style.iconBg} flex items-center justify-center`}>
+                                    <span className={`text-sm font-black ${textColor}`}>{style.icon}</span>
+                                </div>
+
+                                {/* Message */}
+                                <p className={`flex-1 text-sm font-semibold text-[var(--text-primary)] leading-snug pt-0.5`}>
+                                    {toast.message}
+                                </p>
+
+                                {/* Dismiss button */}
+                                <button
+                                    type="button"
+                                    onClick={() => removeToast(toast.id)}
+                                    className="shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-secondary)] transition-colors text-xs font-black"
+                                    aria-label="Dismiss"
+                                >
+                                    ✕
+                                </button>
+                            </div>
                         </div>
-                    </div>
-                ))}
+                    );
+                })}
             </div>
         </>
     );

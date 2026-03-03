@@ -1,18 +1,24 @@
 'use client';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { CheckCircle, FileText, Share2, Mail } from 'lucide-react';
+import { CheckCircle, FileText, Share2, Mail, X } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import { useBillingState } from '@/hooks/useBillingState';
 import { useShop } from '@/context/ShopContext';
 import { useSystemState } from '@/context/SystemStateContext';
 import { BillingProgress } from './BillingProgress';
 import { CustomerSelectionStep } from './steps/CustomerSelectionStep';
 import { AddLineItemsStep } from './steps/AddLineItemsStep';
-import { FinalizeBillingStep } from './steps/FinalizeBillingStep';
+import {
+    FinalizeBillingStep,
+    BILLING_PREVIEW_PRINT_ROOT_ID,
+} from './steps/FinalizeBillingStep';
 import { Product, DiscountType } from './types';
 import { isInterStateTransaction } from '@/utils/gstState';
 import { appNotify, appPrompt } from '@/lib/appDialog';
+import { printElementById } from '@/utils/print';
 
 export function BillingWizard() {
+    const router = useRouter();
     const { shopDetails } = useShop();
     const billing = useBillingState();
     const { showServerError } = useSystemState();
@@ -190,6 +196,21 @@ export function BillingWizard() {
         }
     };
 
+    const closeShareDialogToDashboard = useCallback(() => {
+        setGeneratedInvoiceInfo(null);
+        billing.resetBilling();
+        router.replace('/portal/dashboard');
+    }, [billing, router]);
+
+    const handlePrintGeneratedInvoice = useCallback(() => {
+        const printed = printElementById(BILLING_PREVIEW_PRINT_ROOT_ID, {
+            title: `Invoice ${generatedInvoiceInfo?.id || 'Draft'}`,
+        });
+        if (!printed) {
+            alert('Unable to generate print preview. Please retry.');
+        }
+    }, [generatedInvoiceInfo]);
+
     // Add product to cart with GST rate
     const handleAddToCart = useCallback(async (product: Product, gstRate: number) => {
         await billing.addToCart(product, gstRate);
@@ -205,6 +226,9 @@ export function BillingWizard() {
 
         const round = (val: number) => Math.round((val + Number.EPSILON) * 100) / 100;
         const grandTotal = billing.totals.grandTotal;
+        const isGstMode = billing.taxMode === 'GST';
+        const isCustomerSelectionDisabled =
+            !isGstMode && shopDetails.nonGstBillingMode === 'CUSTOMER_DISABLED';
         const resolveDiscountAmount = (
             baseAmount: number,
             discountType: DiscountType,
@@ -251,12 +275,16 @@ export function BillingWizard() {
                     'Authorization': `Bearer ${token}`
                 },
                 body: JSON.stringify({
-                    customerId: billing.customer.id,
-                    customerName: billing.customer.name,
-                    customerPhone: billing.customer.phone,
-                    customerEmail: billing.customer.email,
-                    customerAddress: billing.customer.billingAddress,
-                    customerGstin: billing.customer.gstin,
+                    customerId: isCustomerSelectionDisabled ? null : billing.customer.id,
+                    customerName: isCustomerSelectionDisabled
+                        ? 'Walk-in Customer'
+                        : billing.customer.name,
+                    customerPhone: isCustomerSelectionDisabled ? '' : billing.customer.phone,
+                    customerEmail: isCustomerSelectionDisabled ? '' : billing.customer.email,
+                    customerAddress: isCustomerSelectionDisabled
+                        ? 'Fast Counter Sale'
+                        : billing.customer.billingAddress,
+                    customerGstin: isGstMode ? billing.customer.gstin : undefined,
                     paymentMode: billing.paymentMethod === 'Partial'
                         ? billing.partialPaymentMode
                         : billing.paymentMethod,
@@ -268,7 +296,7 @@ export function BillingWizard() {
                     poNumber: billing.transportDetails.poNumber,
                     vehicleNumber: billing.transportDetails.vehicleNumber,
                     transportMode: billing.transportDetails.transportMode,
-                    placeOfSupply: billing.transportDetails.placeOfSupply,
+                    placeOfSupply: isGstMode ? billing.transportDetails.placeOfSupply : undefined,
                     placeOfDelivery: billing.transportDetails.placeOfDelivery,
                     billDiscountType: billing.billDiscountType,
                     billDiscountValue: billing.billDiscountValue,
@@ -276,9 +304,11 @@ export function BillingWizard() {
                     discountAmount: billing.totals.discountAmount,
                     billDiscountAmount: billing.totals.billDiscountAmount,
                     itemDiscountAmount: billing.totals.itemDiscountAmount,
-                    cgstTotal: billing.totals.cgst,
-                    sgstTotal: billing.totals.sgst,
-                    igstTotal: billing.totals.igst,
+                    cgstTotal: isGstMode ? billing.totals.cgst : 0,
+                    sgstTotal: isGstMode ? billing.totals.sgst : 0,
+                    igstTotal: isGstMode ? billing.totals.igst : 0,
+                    taxMode: billing.taxMode,
+                    roundOff: billing.totals.roundOff ?? true,
                     stockOverride:
                         !isQuotation && stockOverrideEnabled
                             ? {
@@ -300,7 +330,9 @@ export function BillingWizard() {
                         let baseLineSubtotal = discountedLineTotal;
                         let baseDiscountAmount = lineDiscountAmount;
 
-                        if (shopDetails.gstMode === 'exclusive') {
+                        if (!isGstMode) {
+                            itemTax = 0;
+                        } else if (shopDetails.gstMode === 'exclusive') {
                             itemTax = (discountedLineTotal * (Number(item.gstRate) || 0)) / 100;
                         } else {
                             itemTax = (discountedLineTotal * (Number(item.gstRate) || 0)) / (100 + (Number(item.gstRate) || 0));
@@ -315,14 +347,14 @@ export function BillingWizard() {
                             name: item.name,
                             price: round(baseUnitPrice),
                             quantity: item.qty,
-                            taxRate: item.gstRate,
+                            taxRate: isGstMode ? item.gstRate : 0,
                             discountType,
                             discountValue: round(discountValue),
                             discountAmount: round(baseDiscountAmount),
-                            cgst: isInterState ? 0 : round(itemTax / 2),
-                            sgst: isInterState ? 0 : round(itemTax / 2),
-                            igst: isInterState ? round(itemTax) : 0,
-                            hsnCode: item.hsn,
+                            cgst: !isGstMode ? 0 : isInterState ? 0 : round(itemTax / 2),
+                            sgst: !isGstMode ? 0 : isInterState ? 0 : round(itemTax / 2),
+                            igst: !isGstMode ? 0 : isInterState ? round(itemTax) : 0,
+                            hsnCode: isGstMode ? item.hsn : undefined,
                             unit: item.unit,
                             total: round(baseLineSubtotal + itemTax)
                         };
@@ -379,14 +411,14 @@ export function BillingWizard() {
     ]);
 
     return (
-        <div className="flex flex-col h-[calc(100vh-100px)] w-full bg-[var(--bg-primary)] rounded-xl shadow-sm border border-[var(--card-border)] overflow-hidden relative print:border-none print:shadow-none print:rounded-none">
+        <div className="flex flex-col min-h-[85dvh] lg:h-full w-full bg-[var(--bg-primary)] rounded-xl shadow-sm border border-[var(--card-border)] lg:overflow-hidden relative print:border-none print:shadow-none print:rounded-none">
             {/* Progress Indicator */}
             <div className="print:hidden">
                 <BillingProgress currentStep={billing.currentStep} />
             </div>
 
             {/* Step Content */}
-            <div className="flex-1 overflow-hidden print:overflow-visible">
+            <div className="flex-1 overflow-y-auto lg:overflow-hidden print:overflow-visible">
                 {/* Step 1: Customer Intake */}
                 {billing.currentStep === 1 && (
                     <CustomerSelectionStep
@@ -398,7 +430,7 @@ export function BillingWizard() {
 
                 {/* Step 2: Add Line Items */}
                 {billing.currentStep === 2 && (
-                    <div className="h-full overflow-hidden">
+                    <div className="h-full">
                         <AddLineItemsStep
                             customer={billing.customer}
                             cart={billing.cart}
@@ -421,7 +453,7 @@ export function BillingWizard() {
 
                 {/* Step 3: Finalize (Merged Review & Preview) */}
                 {billing.currentStep === 3 && (
-                    <div className="h-full overflow-hidden">
+                    <div className="h-full">
                         <FinalizeBillingStep
                             customer={billing.customer}
                             cart={billing.cart}
@@ -461,7 +493,15 @@ export function BillingWizard() {
             {/* Post-Generation Success Overlay */}
             {generatedInvoiceInfo && (
                 <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm print:hidden">
-                    <div className="bg-[var(--card-bg)] rounded-3xl shadow-2xl border border-[var(--card-border)] w-full max-w-md p-8 text-center m-4 animate-in fade-in zoom-in-95">
+                    <div className="relative bg-[var(--card-bg)] rounded-3xl shadow-2xl border border-[var(--card-border)] w-full max-w-md p-8 text-center m-4 animate-in fade-in zoom-in-95">
+                        <button
+                            type="button"
+                            onClick={closeShareDialogToDashboard}
+                            aria-label="Close and go to dashboard"
+                            className="absolute top-4 right-4 p-2 rounded-lg border border-[var(--card-border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-secondary)] transition-colors"
+                        >
+                            <X size={16} />
+                        </button>
                         <div className="w-20 h-20 bg-[var(--bg-secondary)] text-[var(--primary)] border border-[var(--card-border)] rounded-full flex items-center justify-center mx-auto mb-6">
                             <CheckCircle size={40} />
                         </div>
@@ -474,7 +514,7 @@ export function BillingWizard() {
 
                         <div className="space-y-3">
                             <button
-                                onClick={() => window.print()}
+                                onClick={handlePrintGeneratedInvoice}
                                 className="w-full h-12 flex items-center justify-center gap-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white rounded-xl font-bold tracking-wider transition-colors"
                             >
                                 <FileText size={18} />

@@ -76,6 +76,10 @@ const EMPTY_TRANSPORT: TransportDetails = {
 export function useBillingState() {
     const { shopDetails } = useShop();
     const gstMode = shopDetails.gstMode || 'exclusive';
+    const taxMode = String(shopDetails.taxMode || 'GST').toUpperCase() === 'NON_GST'
+        ? 'NON_GST'
+        : 'GST';
+    const isGstMode = taxMode === 'GST';
     const defaultPlaceOfSupply = resolveDefaultPlaceOfSupply(shopDetails);
 
     const [currentStep, setCurrentStep] = useState<BillingStep>(1);
@@ -89,6 +93,7 @@ export function useBillingState() {
     const [partialAmount, setPartialAmount] = useState('');
     const [partialPaymentMode, setPartialPaymentMode] = useState('Cash');
     const [creditsUsed, setCreditsUsedState] = useState(0);
+    const [roundOff, setRoundOff] = useState(true);
     const [transportDetails, setTransportDetailsState] = useState<TransportDetails>(
         () => ({
             ...EMPTY_TRANSPORT,
@@ -209,18 +214,40 @@ export function useBillingState() {
         let billDiscountAmount = 0;
         let taxableAmount = 0;
 
-        const isInterState = isInterStateTransaction(
-            customer?.gstin,
-            transportDetails.placeOfSupply,
-            shopDetails,
-        );
+        const isInterState = isGstMode
+            ? isInterStateTransaction(
+                customer?.gstin,
+                transportDetails.placeOfSupply,
+                shopDetails,
+            )
+            : false;
         const normalizedBillDiscountType = normalizeDiscountType(billDiscountType);
         const normalizedBillDiscountValue = normalizeDiscountValue(
             billDiscountValue,
             normalizedBillDiscountType,
         );
 
-        if (gstMode === 'exclusive') {
+        if (!isGstMode) {
+            cart.forEach((item) => {
+                const lineTotal = (Number(item.price) || 0) * (Number(item.qty) || 0);
+                originalSubtotal += lineTotal;
+
+                const normalizedItemDiscountType = normalizeDiscountType(item.itemDiscountType);
+                const normalizedItemDiscountValue = normalizeDiscountValue(
+                    item.itemDiscountValue,
+                    normalizedItemDiscountType,
+                );
+                const lineDiscountAmount = resolveDiscountAmount(
+                    lineTotal,
+                    normalizedItemDiscountType,
+                    normalizedItemDiscountValue,
+                );
+                const lineSubtotal = lineTotal - lineDiscountAmount;
+
+                itemDiscountAmount += lineDiscountAmount;
+                subtotal += lineSubtotal;
+            });
+        } else if (gstMode === 'exclusive') {
             cart.forEach((item) => {
                 const lineTotal = (Number(item.price) || 0) * (Number(item.qty) || 0);
                 originalSubtotal += lineTotal;
@@ -313,7 +340,8 @@ export function useBillingState() {
             sgst: roundMoney(sgst),
             igst: roundMoney(igst),
             totalTax: roundMoney(totalTax),
-            grandTotal: roundMoney(grandTotal),
+            grandTotal: roundOff ? Math.round(grandTotal) : roundMoney(grandTotal),
+            roundOff,
             count: cart.reduce((acc, item) => acc + (Number(item.qty) || 0), 0),
         };
     }, [
@@ -321,9 +349,11 @@ export function useBillingState() {
         billDiscountType,
         billDiscountValue,
         gstMode,
-        customer.gstin,
+        isGstMode,
+        customer?.gstin,
         transportDetails.placeOfSupply,
         shopDetails,
+        roundOff,
     ]);
 
     const goToStep = useCallback((step: BillingStep) => {
@@ -433,6 +463,63 @@ export function useBillingState() {
         }
     };
 
+    const loadInvoice = useCallback((inv: any) => {
+        if (!inv) return;
+
+        // Defensive mapping for customer details
+        const customerData = {
+            id: inv.customerId || inv.customer?.id || (typeof inv.customer === 'object' ? inv.customer.id : null),
+            name: inv.customerName || inv.customer?.name || (typeof inv.customer === 'string' ? inv.customer : 'Walk-in Customer'),
+            phone: inv.customerPhone || inv.customer?.phone || '',
+            email: inv.customerEmail || inv.customer?.email || '',
+            billingAddress: inv.customerAddress || inv.customer?.billing || inv.customer?.billingAddress || '',
+            gstin: inv.customerGstin || inv.customer?.gstin || '',
+            placeOfSupply: inv.placeOfSupply || inv.customer?.placeOfSupply || defaultPlaceOfSupply,
+        };
+
+        setCustomerState(customerData as any);
+
+        // Defensive mapping for line items
+        const rawItems = inv.items || inv.invoiceItems || inv.products || [];
+        const loadedItems = (Array.isArray(rawItems) ? rawItems : []).map((item: any) => {
+            const productInfo = item.item || item.product || {};
+            return {
+                id: (item.itemId && (item.item || item.product)) ? item.itemId : `loaded-${item.id}`,
+                itemId: (item.itemId && (item.item || item.product)) ? item.itemId : null,
+                sku: item.sku || productInfo.sku || '',
+                name: item.name || item.description || productInfo.name || 'Unnamed Item',
+                price: Number(item.unitPrice || item.price || 0),
+                qty: Number(item.quantity || item.qty || 0),
+                stock: Number(item.stock || productInfo.stock || 9999), // Fallback for loaded items
+                gstRate: Number(item.taxRate || item.gstRate || 0),
+                hsn: item.hsnCode || item.hsn || productInfo.hsnCode || '',
+                unit: item.unit || productInfo.unit || 'PCS',
+                itemDiscountType: (item.discountType || 'NONE') as any,
+                itemDiscountValue: Number(item.discountValue || 0),
+                itemDiscountAmount: Number(item.discountAmount || 0),
+            };
+        });
+
+        setCart(loadedItems);
+
+        // Global settings
+        setBillDiscountTypeState(normalizeDiscountType(inv.billDiscountType || inv.discountType));
+        setBillDiscountValueState(Number(inv.billDiscountValue || inv.discountValue || inv.discountPercent || 0));
+        setRoundOff(inv.roundOff ?? true);
+
+        // Transport/Order details
+        setTransportDetailsState({
+            poNumber: inv.poNumber || '',
+            poDate: inv.poDate || '',
+            vehicleNumber: inv.vehicleNumber || '',
+            placeOfSupply: inv.placeOfSupply || customerData.placeOfSupply || defaultPlaceOfSupply,
+            transportMode: inv.transportMode || 'Road',
+            placeOfDelivery: inv.placeOfDelivery || '',
+        });
+        setInvoiceId(inv.id);
+        setBillingType(inv.status === 'QUOTATION' ? 'Quotation' : 'Invoice');
+    }, [defaultPlaceOfSupply]);
+
     return {
         currentStep,
         customer,
@@ -450,7 +537,10 @@ export function useBillingState() {
         billDiscountValue,
         billDiscountSource,
         gstMode,
+        taxMode,
         paymentRef,
+        roundOff, // Added roundOff
+        setRoundOff, // Added setRoundOff
 
         setCustomer,
         setPaymentMode,
@@ -471,6 +561,7 @@ export function useBillingState() {
         updateItem,
         removeItem,
         clearCart,
+        loadInvoice,
 
         totals: calculateTotals(),
 

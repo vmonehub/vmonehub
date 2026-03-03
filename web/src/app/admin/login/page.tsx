@@ -84,7 +84,7 @@ export default function AdminLoginPage() {
     };
 
     return (
-        <div className="min-h-screen flex items-center justify-center p-4 bg-[var(--bg-secondary)] transition-colors duration-700 relative">
+        <div className="min-h-[100dvh] flex flex-col flex-1 flex items-center justify-center p-4 bg-[var(--bg-secondary)] transition-colors duration-700 relative">
             <ThemeToggle />
             {/* Background Decor - Theme Aware */}
             <div className="fixed inset-0 pointer-events-none opacity-100">

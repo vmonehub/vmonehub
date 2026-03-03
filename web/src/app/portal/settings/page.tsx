@@ -2,11 +2,12 @@
 import { GlassCard } from '@/components/ui/GlassCard';
 import { Button } from '@/components/ui/Button';
 import { useShop } from '@/context/ShopContext';
-import { useState, useEffect, useMemo, Suspense } from 'react';
+import { useState, useEffect, useMemo, Suspense, useRef, type ChangeEvent } from 'react';
 import { useSystemState } from '@/context/SystemStateContext';
 import { ErrorState } from '@/components/system-states/ErrorState';
 import { TenantAccountsManager } from '@/components/portal/settings/TenantAccountsManager';
 import { TenantMessagingConfigManager } from '@/components/portal/settings/TenantMessagingConfigManager';
+import { UpiQrBlock } from '@/components/invoices/UpiQrBlock';
 import type { CustomCharge } from '@/context/ShopContext';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -15,6 +16,7 @@ import {
     normalizeGstRates,
     resolveDefaultGstRate
 } from '@/utils/gstRates';
+import { isValidUpiId } from '@/utils/paymentProfile';
 import Select from 'react-select';
 
 interface UQCItem {
@@ -85,6 +87,7 @@ const SHOP_LEVEL_TAB_IDS: SettingsTabId[] = [
     'custom-charges',
 ];
 const ACTIVE_UNITS_SELECT_INSTANCE_ID = 'active-units-select';
+const BUSINESS_PROFILE_IMAGE_MAX_SIZE_BYTES = 2 * 1024 * 1024;
 
 function isValidTabId(value: string | null): value is SettingsTabId {
     return SECTION_LIST.some(section => section.id === value);
@@ -126,10 +129,13 @@ function SettingsContent() {
     const [limits, setLimits] = useState<{ userLimit: number; branchLimit: number; invoiceLimit: number } | null>(null);
     const [planPanelLoading, setPlanPanelLoading] = useState(false);
     const [activeUnitsMenuPortalTarget, setActiveUnitsMenuPortalTarget] = useState<HTMLElement | null>(null);
+    const [businessImageError, setBusinessImageError] = useState('');
+    const businessImageInputRef = useRef<HTMLInputElement | null>(null);
 
     // Sync with context on load
     useEffect(() => {
         setFormData(shopDetails);
+        setBusinessImageError('');
     }, [shopDetails]);
 
     useEffect(() => {
@@ -149,6 +155,11 @@ function SettingsContent() {
         }
         return null;
     })();
+    const defaultTaxMode =
+        String(formData.defaultTaxMode || 'GST').toUpperCase() === 'NON_GST'
+            ? 'NON_GST'
+            : 'GST';
+    const isNonGstDefault = defaultTaxMode === 'NON_GST';
     const hasShopLevelChanges = useMemo(() => {
         const toComparable = (value: typeof formData) => ({
             ...value,
@@ -163,6 +174,48 @@ function SettingsContent() {
 
         return JSON.stringify(toComparable(formData)) !== JSON.stringify(toComparable(shopDetails));
     }, [formData, shopDetails]);
+    const normalizedUpiId = String(formData.paymentProfile?.upiId || '').trim().toLowerCase();
+    const normalizedUpiPayeeName = String(
+        formData.paymentProfile?.upiPayeeName || formData.name || '',
+    ).trim();
+    const profileImageUrl = String(formData.profileImageUrl || '').trim();
+    const isInvoiceQrEnabled = Boolean(formData.paymentProfile?.upiQrEnabled ?? true);
+    const normalizedBankDetails = {
+        bankAccountName: String(
+            formData.paymentProfile?.bankDetails?.bankAccountName
+            || formData.bankDetails?.bankAccountName
+            || '',
+        ).trim(),
+        bankName: String(
+            formData.paymentProfile?.bankDetails?.bankName
+            || formData.bankDetails?.bankName
+            || '',
+        ).trim(),
+        bankAccountNumber: String(
+            formData.paymentProfile?.bankDetails?.bankAccountNumber
+            || formData.bankDetails?.accountNumber
+            || '',
+        ).trim(),
+        bankIFSC: String(
+            formData.paymentProfile?.bankDetails?.bankIFSC
+            || formData.bankDetails?.ifscCode
+            || '',
+        )
+            .trim()
+            .toUpperCase(),
+        bankBranch: String(
+            formData.paymentProfile?.bankDetails?.bankBranch
+            || formData.bankDetails?.branchName
+            || '',
+        ).trim(),
+    };
+    const isBankDetailsCompleteForInvoices = Boolean(
+        normalizedBankDetails.bankAccountName
+        && normalizedBankDetails.bankName
+        && normalizedBankDetails.bankAccountNumber
+        && normalizedBankDetails.bankIFSC
+        && normalizedBankDetails.bankBranch,
+    );
 
     useEffect(() => {
         let isMounted = true;
@@ -285,7 +338,7 @@ function SettingsContent() {
                     id: `custom-${Date.now()}-${nextIndex}`,
                     name: `Custom Charge ${nextIndex}`,
                     amount: '0',
-                    gstRate: defaultGstRate,
+                    gstRate: isNonGstDefault ? 0 : defaultGstRate,
                     enabled: true
                 }
             ]
@@ -296,7 +349,13 @@ function SettingsContent() {
         setFormData({
             ...formData,
             customCharges: (formData.customCharges || []).map(charge =>
-                charge.id === id ? { ...charge, ...updates } : charge
+                charge.id === id
+                    ? {
+                        ...charge,
+                        ...updates,
+                        ...(defaultTaxMode === 'NON_GST' ? { gstRate: 0 } : {}),
+                    }
+                    : charge
             )
         });
     };
@@ -339,12 +398,81 @@ function SettingsContent() {
         router.replace(`${pathname}?${params.toString()}`, { scroll: false });
     };
 
+    const handleBusinessImageSelected = (
+        event: ChangeEvent<HTMLInputElement>,
+    ) => {
+        setBusinessImageError('');
+        const file = event.target.files?.[0];
+        event.target.value = '';
+        if (!file) return;
+
+        if (!file.type.startsWith('image/')) {
+            setBusinessImageError('Only image files are allowed.');
+            return;
+        }
+
+        if (file.size > BUSINESS_PROFILE_IMAGE_MAX_SIZE_BYTES) {
+            setBusinessImageError('Image must be 2MB or smaller.');
+            return;
+        }
+
+        const reader = new FileReader();
+        reader.onload = () => {
+            const dataUrl = String(reader.result || '').trim();
+            if (!dataUrl.startsWith('data:image/')) {
+                setBusinessImageError('Invalid image data. Please upload again.');
+                return;
+            }
+            setFormData((prev) => ({
+                ...prev,
+                profileImageUrl: dataUrl,
+            }));
+        };
+        reader.onerror = () => {
+            setBusinessImageError('Unable to read image file. Please retry.');
+        };
+        reader.readAsDataURL(file);
+    };
+
+    const clearBusinessImage = () => {
+        setBusinessImageError('');
+        setFormData((prev) => ({
+            ...prev,
+            profileImageUrl: '',
+        }));
+    };
+
     const handleSave = async () => {
         setSaveError('');
         setSaving(true);
         try {
+            if (normalizedUpiId && !isValidUpiId(normalizedUpiId)) {
+                setTab('business-profile');
+                throw new Error('UPI ID must be in valid format (example@upi).');
+            }
             await updateShopDetails({
                 ...formData,
+                paymentProfile: {
+                    ...(formData.paymentProfile || {}),
+                    upiId: normalizedUpiId,
+                    upiPayeeName: normalizedUpiPayeeName,
+                    upiQrEnabled: Boolean(formData.paymentProfile?.upiQrEnabled ?? true),
+                    bankDetails: normalizedBankDetails,
+                    isUpiComplete: isValidUpiId(normalizedUpiId),
+                    isBankDetailsComplete: isBankDetailsCompleteForInvoices,
+                    source: formData.paymentProfile?.source || 'TENANT',
+                    hasActionRequired:
+                        !isBankDetailsCompleteForInvoices ||
+                        (Boolean(formData.paymentProfile?.upiQrEnabled ?? true)
+                            && !isValidUpiId(normalizedUpiId)),
+                },
+                bankDetails: {
+                    bankAccountName: normalizedBankDetails.bankAccountName,
+                    bankName: normalizedBankDetails.bankName,
+                    accountNumber: normalizedBankDetails.bankAccountNumber,
+                    ifscCode: normalizedBankDetails.bankIFSC,
+                    branchName: normalizedBankDetails.bankBranch,
+                },
                 gstRates,
                 defaultGstRate,
                 defaultGstRateSecondary
@@ -368,6 +496,7 @@ function SettingsContent() {
     const handleResetShopSettings = () => {
         setFormData(shopDetails);
         setSaveError('');
+        setBusinessImageError('');
     };
 
     const emailFieldError = isEmailConflictError(saveError) ? saveError : '';
@@ -477,6 +606,64 @@ function SettingsContent() {
                         </div>
                         <GlassCard variant="fresh">
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                <div className="md:col-span-2">
+                                    <label className="text-sm font-medium block mb-2" style={{ color: 'var(--text-secondary)' }}>
+                                        Business Profile Image (Logo)
+                                    </label>
+                                    <div className="flex flex-col sm:flex-row sm:items-center gap-4 rounded-lg border p-3" style={{ borderColor: 'var(--glass-border)', backgroundColor: 'var(--glass-bg)' }}>
+                                        <div className="w-20 h-20 rounded-xl overflow-hidden border" style={{ borderColor: 'var(--glass-border)', backgroundColor: 'var(--bg-secondary)' }}>
+                                            {profileImageUrl ? (
+                                                <img
+                                                    src={profileImageUrl}
+                                                    alt="Business profile logo preview"
+                                                    className="w-full h-full object-cover"
+                                                />
+                                            ) : (
+                                                <div className="w-full h-full flex items-center justify-center text-[11px] font-semibold text-center px-2" style={{ color: 'var(--text-muted)' }}>
+                                                    No Image
+                                                </div>
+                                            )}
+                                        </div>
+                                        <div className="flex-1 space-y-2">
+                                            <input
+                                                ref={businessImageInputRef}
+                                                type="file"
+                                                accept="image/png,image/jpeg,image/jpg,image/webp,image/gif"
+                                                className="hidden"
+                                                onChange={handleBusinessImageSelected}
+                                            />
+                                            <div className="flex flex-wrap gap-2">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => businessImageInputRef.current?.click()}
+                                                    className="px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors"
+                                                    style={{
+                                                        borderColor: 'var(--glass-border)',
+                                                        color: 'var(--text-primary)',
+                                                        backgroundColor: 'var(--card-bg)',
+                                                    }}
+                                                >
+                                                    {profileImageUrl ? 'Change Image' : 'Upload Image'}
+                                                </button>
+                                                {profileImageUrl && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={clearBusinessImage}
+                                                        className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-red-500/30 text-red-600 bg-red-500/10"
+                                                    >
+                                                        Remove
+                                                    </button>
+                                                )}
+                                            </div>
+                                            <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                                                This image is stored in your tenant profile and shown on invoices.
+                                            </p>
+                                            {businessImageError && (
+                                                <p className="text-xs text-red-500">{businessImageError}</p>
+                                            )}
+                                        </div>
+                                    </div>
+                                </div>
                                 <div>
                                     <label className="text-sm font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
                                         Shop Name
@@ -573,21 +760,181 @@ function SettingsContent() {
 
                         <div className="mt-8 mb-3">
                             <h2 className="text-sm font-bold uppercase mb-1 ml-1" style={{ color: 'var(--text-muted)' }}>
-                                Bank Details
+                                UPI Payment Profile
                             </h2>
                             <p className="text-xs ml-1" style={{ color: 'var(--text-muted)' }}>
-                                Important for invoicing and payment collection.
+                                QR is shown on invoice only when enabled and invoice amount is below ₹1,00,000.
                             </p>
                         </div>
                         <GlassCard variant="fresh">
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                                 <div>
                                     <label className="text-sm font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
+                                        UPI ID
+                                    </label>
+                                    <input
+                                        value={normalizedUpiId}
+                                        onChange={e =>
+                                            setFormData({
+                                                ...formData,
+                                                paymentProfile: {
+                                                    ...(formData.paymentProfile || {}),
+                                                    upiId: e.target.value.trim().toLowerCase(),
+                                                } as any,
+                                            })
+                                        }
+                                        className={INPUT_CLASS}
+                                        style={INPUT_STYLE}
+                                        placeholder="example@upi"
+                                    />
+                                    {normalizedUpiId && !isValidUpiId(normalizedUpiId) && (
+                                        <p className="mt-1 text-xs text-red-500">
+                                            Enter a valid UPI ID in format <span className="font-semibold">example@upi</span>.
+                                        </p>
+                                    )}
+                                </div>
+                                <div>
+                                    <label className="text-sm font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
+                                        UPI Payee Name
+                                    </label>
+                                    <input
+                                        value={normalizedUpiPayeeName}
+                                        onChange={e =>
+                                            setFormData({
+                                                ...formData,
+                                                paymentProfile: {
+                                                    ...(formData.paymentProfile || {}),
+                                                    upiPayeeName: e.target.value,
+                                                } as any,
+                                            })
+                                        }
+                                        className={INPUT_CLASS}
+                                        style={INPUT_STYLE}
+                                        placeholder="Defaults to business name"
+                                    />
+                                </div>
+                                <div className="md:col-span-2">
+                                    <div
+                                        className="rounded-lg border px-3 py-2 text-xs"
+                                        style={{
+                                            borderColor: 'rgba(16,185,129,0.35)',
+                                            backgroundColor: 'rgba(16,185,129,0.08)',
+                                            color: 'var(--text-secondary)'
+                                        }}
+                                    >
+                                        {normalizedUpiId
+                                            ? `UPI QR on invoice is currently ${isInvoiceQrEnabled ? 'enabled' : 'disabled'}.`
+                                            : 'Add a UPI ID to enable invoice QR payments.'}
+                                    </div>
+                                </div>
+                                <div className="md:col-span-2 flex items-center justify-between rounded-lg border px-3 py-2.5"
+                                    style={{ borderColor: 'var(--glass-border)', backgroundColor: 'var(--glass-bg)' }}
+                                >
+                                    <div>
+                                        <p className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                                            Show UPI QR on invoice
+                                        </p>
+                                        <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                                            Applied for invoice totals less than ₹1,00,000 only.
+                                        </p>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            setFormData({
+                                                ...formData,
+                                                paymentProfile: {
+                                                    ...(formData.paymentProfile || {}),
+                                                    upiQrEnabled: !isInvoiceQrEnabled,
+                                                } as any,
+                                            })
+                                        }
+                                        className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors ${isInvoiceQrEnabled
+                                            ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/30'
+                                            : 'bg-[var(--bg-secondary)] text-[var(--text-secondary)] border-[var(--glass-border)]'
+                                            }`}
+                                    >
+                                        {isInvoiceQrEnabled ? 'Enabled' : 'Disabled'}
+                                    </button>
+                                </div>
+                                {normalizedUpiId && (
+                                    <div className="md:col-span-2 flex justify-start">
+                                        <UpiQrBlock
+                                            upiId={normalizedUpiId}
+                                            upiPayeeName={normalizedUpiPayeeName}
+                                            amount={1}
+                                            invoiceNumber="TEST"
+                                            compact
+                                        />
+                                    </div>
+                                )}
+                            </div>
+                        </GlassCard>
+
+                        <div className="mt-8 mb-3">
+                            <h2 className="text-sm font-bold uppercase mb-1 ml-1" style={{ color: 'var(--text-muted)' }}>
+                                Bank Details
+                            </h2>
+                            <p className="text-xs ml-1" style={{ color: 'var(--text-muted)' }}>
+                                Complete all fields to show account details in invoice footer and payment instructions.
+                            </p>
+                        </div>
+                        <GlassCard variant="fresh">
+                            {!isBankDetailsCompleteForInvoices && (
+                                <div className="mb-4 rounded-lg border border-red-500/35 bg-red-500/10 px-3 py-2 text-xs text-red-600">
+                                    Bank details are incomplete. Please fill all required fields.
+                                </div>
+                            )}
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                <div>
+                                    <label className="text-sm font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
+                                        Account Holder Name
+                                    </label>
+                                    <input
+                                        value={normalizedBankDetails.bankAccountName}
+                                        onChange={e =>
+                                            setFormData({
+                                                ...formData,
+                                                bankDetails: {
+                                                    ...formData.bankDetails,
+                                                    bankAccountName: e.target.value,
+                                                } as any,
+                                                paymentProfile: {
+                                                    ...(formData.paymentProfile || {}),
+                                                    bankDetails: {
+                                                        ...(formData.paymentProfile?.bankDetails || {}),
+                                                        bankAccountName: e.target.value,
+                                                    },
+                                                } as any,
+                                            })
+                                        }
+                                        className={INPUT_CLASS}
+                                        style={INPUT_STYLE}
+                                        placeholder="Account holder full name"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="text-sm font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
                                         Bank Name
                                     </label>
                                     <input
-                                        value={formData.bankDetails?.bankName || ''}
-                                        onChange={e => setFormData({ ...formData, bankDetails: { ...formData.bankDetails, bankName: e.target.value } as any })}
+                                        value={normalizedBankDetails.bankName}
+                                        onChange={e =>
+                                            setFormData({
+                                                ...formData,
+                                                bankDetails: {
+                                                    ...formData.bankDetails,
+                                                    bankName: e.target.value,
+                                                } as any,
+                                                paymentProfile: {
+                                                    ...(formData.paymentProfile || {}),
+                                                    bankDetails: {
+                                                        ...(formData.paymentProfile?.bankDetails || {}),
+                                                        bankName: e.target.value,
+                                                    },
+                                                } as any,
+                                            })
+                                        }
                                         className={INPUT_CLASS}
                                         style={INPUT_STYLE}
                                         placeholder="e.g. State Bank of India"
@@ -598,8 +945,23 @@ function SettingsContent() {
                                         Account Number
                                     </label>
                                     <input
-                                        value={formData.bankDetails?.accountNumber || ''}
-                                        onChange={e => setFormData({ ...formData, bankDetails: { ...formData.bankDetails, accountNumber: e.target.value } as any })}
+                                        value={normalizedBankDetails.bankAccountNumber}
+                                        onChange={e =>
+                                            setFormData({
+                                                ...formData,
+                                                bankDetails: {
+                                                    ...formData.bankDetails,
+                                                    accountNumber: e.target.value,
+                                                } as any,
+                                                paymentProfile: {
+                                                    ...(formData.paymentProfile || {}),
+                                                    bankDetails: {
+                                                        ...(formData.paymentProfile?.bankDetails || {}),
+                                                        bankAccountNumber: e.target.value,
+                                                    },
+                                                } as any,
+                                            })
+                                        }
                                         className={INPUT_CLASS}
                                         style={INPUT_STYLE}
                                         placeholder="Enter account number"
@@ -610,20 +972,50 @@ function SettingsContent() {
                                         IFSC Code
                                     </label>
                                     <input
-                                        value={formData.bankDetails?.ifscCode || ''}
-                                        onChange={e => setFormData({ ...formData, bankDetails: { ...formData.bankDetails, ifscCode: e.target.value.toUpperCase() } as any })}
+                                        value={normalizedBankDetails.bankIFSC}
+                                        onChange={e =>
+                                            setFormData({
+                                                ...formData,
+                                                bankDetails: {
+                                                    ...formData.bankDetails,
+                                                    ifscCode: e.target.value.toUpperCase(),
+                                                } as any,
+                                                paymentProfile: {
+                                                    ...(formData.paymentProfile || {}),
+                                                    bankDetails: {
+                                                        ...(formData.paymentProfile?.bankDetails || {}),
+                                                        bankIFSC: e.target.value.toUpperCase(),
+                                                    },
+                                                } as any,
+                                            })
+                                        }
                                         className={INPUT_CLASS}
                                         style={INPUT_STYLE}
                                         placeholder="ABCD0123456"
                                     />
                                 </div>
-                                <div>
+                                <div className="md:col-span-2">
                                     <label className="text-sm font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
                                         Branch Name
                                     </label>
                                     <input
-                                        value={formData.bankDetails?.branchName || ''}
-                                        onChange={e => setFormData({ ...formData, bankDetails: { ...formData.bankDetails, branchName: e.target.value } as any })}
+                                        value={normalizedBankDetails.bankBranch}
+                                        onChange={e =>
+                                            setFormData({
+                                                ...formData,
+                                                bankDetails: {
+                                                    ...formData.bankDetails,
+                                                    branchName: e.target.value,
+                                                } as any,
+                                                paymentProfile: {
+                                                    ...(formData.paymentProfile || {}),
+                                                    bankDetails: {
+                                                        ...(formData.paymentProfile?.bankDetails || {}),
+                                                        bankBranch: e.target.value,
+                                                    },
+                                                } as any,
+                                            })
+                                        }
                                         className={INPUT_CLASS}
                                         style={INPUT_STYLE}
                                         placeholder="e.g. Main Branch"
@@ -646,15 +1038,17 @@ function SettingsContent() {
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                                 <div>
                                     <label className="text-sm font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
-                                        GSTIN
+                                        Default Tax Mode
                                     </label>
-                                    <input
-                                        value={formData.gstin || ''}
-                                        onChange={e => setFormData({ ...formData, gstin: e.target.value.toUpperCase() })}
+                                    <select
+                                        value={defaultTaxMode}
+                                        onChange={e => setFormData({ ...formData, defaultTaxMode: e.target.value as 'GST' | 'NON_GST' })}
                                         className={INPUT_CLASS}
                                         style={INPUT_STYLE}
-                                        placeholder="15 character GSTIN"
-                                    />
+                                    >
+                                        <option value="GST">GST Billing</option>
+                                        <option value="NON_GST">Non-GST Billing</option>
+                                    </select>
                                 </div>
                                 <div>
                                     <label className="text-sm font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
@@ -671,131 +1065,163 @@ function SettingsContent() {
                                         <option value="a5">A5 Invoice</option>
                                     </select>
                                 </div>
-                            </div>
-                            <div
-                                className="col-span-2 rounded-lg border p-4 space-y-3"
-                                style={{ borderColor: 'var(--glass-border)', backgroundColor: 'var(--glass-bg)' }}
-                            >
-                                <div>
-                                    <label className="text-sm font-medium block mb-2" style={{ color: 'var(--text-secondary)' }}>
-                                        GST Calculation Mode
-                                    </label>
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                        <button
-                                            type="button"
-                                            onClick={() => setFormData({ ...formData, gstMode: 'exclusive' })}
-                                            className={`py-3 px-4 rounded-lg border-2 transition-all ${formData.gstMode === 'exclusive'
-                                                ? 'border-emerald-500 bg-emerald-50 text-emerald-700'
-                                                : 'border-gray-200 bg-white text-gray-600'
-                                                }`}
-                                        >
-                                            <div className="font-bold text-sm">Exclusive</div>
-                                            <div className="text-xs mt-1 opacity-75">Tax is added on top of unit price</div>
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => setFormData({ ...formData, gstMode: 'inclusive' })}
-                                            className={`py-3 px-4 rounded-lg border-2 transition-all ${formData.gstMode === 'inclusive'
-                                                ? 'border-emerald-500 bg-emerald-50 text-emerald-700'
-                                                : 'border-gray-200 bg-white text-gray-600'
-                                                }`}
-                                        >
-                                            <div className="font-bold text-sm">Inclusive</div>
-                                            <div className="text-xs mt-1 opacity-75">Tax is already included in unit price</div>
-                                        </button>
+                                {defaultTaxMode === 'GST' && (
+                                    <div>
+                                        <label className="text-sm font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
+                                            GSTIN
+                                        </label>
+                                        <input
+                                            value={formData.gstin || ''}
+                                            onChange={e => setFormData({ ...formData, gstin: e.target.value.toUpperCase() })}
+                                            className={INPUT_CLASS}
+                                            style={INPUT_STYLE}
+                                            placeholder="15 character GSTIN"
+                                        />
                                     </div>
-                                    <p className="text-xs mt-2 text-gray-500">
-                                        {formData.gstMode === 'exclusive'
-                                            ? 'Example: base ₹100 + GST 18% = total ₹118'
-                                            : 'Example: total ₹118 includes base ₹100 + GST ₹18'}
-                                    </p>
-                                </div>
+                                )}
                             </div>
-
-                            <div
-                                className="col-span-2 rounded-lg border p-4 space-y-3"
-                                style={{ borderColor: 'var(--glass-border)', backgroundColor: 'var(--glass-bg)' }}
-                            >
-                                <div>
-                                    <label className="text-sm font-medium block" style={{ color: 'var(--text-secondary)' }}>
-                                        GST Rate Master (Admin Controlled)
-                                    </label>
-                                    <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                                        You can only pick defaults from admin-maintained GST rates.
-                                    </p>
-                                </div>
-
-                                <div className="flex flex-wrap gap-2">
-                                    {gstRates.length > 0 ? (
-                                        gstRates.map(rate => (
-                                            <div
-                                                key={rate}
-                                                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold border"
-                                                style={{
-                                                    borderColor: 'var(--glass-border)',
-                                                    color: 'var(--text-primary)',
-                                                    backgroundColor: 'var(--card-bg)'
-                                                }}
+                            {defaultTaxMode === 'GST' ? (
+                                <div
+                                    className="col-span-2 rounded-lg border p-4 space-y-3"
+                                    style={{ borderColor: 'var(--glass-border)', backgroundColor: 'var(--glass-bg)' }}
+                                >
+                                    <div>
+                                        <label className="text-sm font-medium block mb-2" style={{ color: 'var(--text-secondary)' }}>
+                                            GST Calculation Mode
+                                        </label>
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                            <button
+                                                type="button"
+                                                onClick={() => setFormData({ ...formData, gstMode: 'exclusive' })}
+                                                className={`py-3 px-4 rounded-lg border-2 transition-all ${formData.gstMode === 'exclusive'
+                                                    ? 'border-emerald-500 bg-emerald-50 text-emerald-700'
+                                                    : 'border-gray-200 bg-white text-gray-600'
+                                                    }`}
                                             >
-                                                <span>{rate}%</span>
-                                            </div>
-                                        ))
-                                    ) : (
-                                        <span className="text-xs text-amber-500">
-                                            GST rates not available yet. Contact admin.
-                                        </span>
-                                    )}
+                                                <div className="font-bold text-sm">Exclusive</div>
+                                                <div className="text-xs mt-1 opacity-75">Tax is added on top of unit price</div>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setFormData({ ...formData, gstMode: 'inclusive' })}
+                                                className={`py-3 px-4 rounded-lg border-2 transition-all ${formData.gstMode === 'inclusive'
+                                                    ? 'border-emerald-500 bg-emerald-50 text-emerald-700'
+                                                    : 'border-gray-200 bg-white text-gray-600'
+                                                    }`}
+                                            >
+                                                <div className="font-bold text-sm">Inclusive</div>
+                                                <div className="text-xs mt-1 opacity-75">Tax is already included in unit price</div>
+                                            </button>
+                                        </div>
+                                        <p className="text-xs mt-2 text-gray-500">
+                                            {formData.gstMode === 'exclusive'
+                                                ? 'Example: base ₹100 + GST 18% = total ₹118'
+                                                : 'Example: total ₹118 includes base ₹100 + GST ₹18'}
+                                        </p>
+                                    </div>
                                 </div>
+                            ) : (
+                                <div
+                                    className="col-span-2 rounded-lg border p-4 space-y-2"
+                                    style={{ borderColor: 'var(--glass-border)', backgroundColor: 'var(--glass-bg)' }}
+                                >
+                                    <p className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+                                        Non-GST mode enabled
+                                    </p>
+                                    <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                                        Billing, invoice preview, and reports will hide GST fields for branches inheriting tenant defaults.
+                                    </p>
+                                </div>
+                            )}
 
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                                    <div>
-                                        <label className="text-xs font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
-                                            Primary Default GST Rate (Optional)
-                                        </label>
-                                        <select
-                                            value={defaultGstRate}
-                                            onChange={e => setDefaultGstRate(Number(e.target.value))}
-                                            className="w-full border rounded px-3 py-2 text-sm outline-none"
-                                            style={{
-                                                backgroundColor: 'var(--card-bg)',
-                                                borderColor: 'var(--glass-border)',
-                                                color: 'var(--text-primary)'
-                                            }}
-                                            disabled={gstRates.length === 0}
-                                        >
-                                            {gstRates.map(rate => (
-                                                <option key={rate} value={rate}>
-                                                    {rate}%
-                                                </option>
-                                            ))}
-                                        </select>
-                                    </div>
-                                    <div>
-                                        <label className="text-xs font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
-                                            Secondary Default GST Rate (Optional)
-                                        </label>
-                                        <select
-                                            value={defaultGstRateSecondary ?? ''}
-                                            onChange={e => setDefaultGstRateSecondary(e.target.value === '' ? null : Number(e.target.value))}
-                                            className="w-full border rounded px-3 py-2 text-sm outline-none"
-                                            style={{
-                                                backgroundColor: 'var(--card-bg)',
-                                                borderColor: 'var(--glass-border)',
-                                                color: 'var(--text-primary)'
-                                            }}
-                                            disabled={gstRates.length === 0}
-                                        >
-                                            <option value="">None</option>
-                                            {gstRates
-                                                .filter(rate => rate !== defaultGstRate)
-                                                .map(rate => (
-                                                    <option key={rate} value={rate}>
-                                                        {rate}%
-                                                    </option>
-                                                ))}
-                                        </select>
-                                    </div>
-                                </div>
+                            <div
+                                className="col-span-2 rounded-lg border p-4 space-y-3"
+                                style={{ borderColor: 'var(--glass-border)', backgroundColor: 'var(--glass-bg)' }}
+                            >
+                                {defaultTaxMode === 'GST' && (
+                                    <>
+                                        <div>
+                                            <label className="text-sm font-medium block" style={{ color: 'var(--text-secondary)' }}>
+                                                GST Rate Master (Admin Controlled)
+                                            </label>
+                                            <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                                                You can only pick defaults from admin-maintained GST rates.
+                                            </p>
+                                        </div>
+
+                                        <div className="flex flex-wrap gap-2">
+                                            {gstRates.length > 0 ? (
+                                                gstRates.map(rate => (
+                                                    <div
+                                                        key={rate}
+                                                        className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold border"
+                                                        style={{
+                                                            borderColor: 'var(--glass-border)',
+                                                            color: 'var(--text-primary)',
+                                                            backgroundColor: 'var(--card-bg)'
+                                                        }}
+                                                    >
+                                                        <span>{rate}%</span>
+                                                    </div>
+                                                ))
+                                            ) : (
+                                                <span className="text-xs text-amber-500">
+                                                    GST rates not available yet. Contact admin.
+                                                </span>
+                                            )}
+                                        </div>
+
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                            <div>
+                                                <label className="text-xs font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
+                                                    Primary Default GST Rate (Optional)
+                                                </label>
+                                                <select
+                                                    value={defaultGstRate}
+                                                    onChange={e => setDefaultGstRate(Number(e.target.value))}
+                                                    className="w-full border rounded px-3 py-2 text-sm outline-none"
+                                                    style={{
+                                                        backgroundColor: 'var(--card-bg)',
+                                                        borderColor: 'var(--glass-border)',
+                                                        color: 'var(--text-primary)'
+                                                    }}
+                                                    disabled={gstRates.length === 0}
+                                                >
+                                                    {gstRates.map(rate => (
+                                                        <option key={rate} value={rate}>
+                                                            {rate}%
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            </div>
+                                            <div>
+                                                <label className="text-xs font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
+                                                    Secondary Default GST Rate (Optional)
+                                                </label>
+                                                <select
+                                                    value={defaultGstRateSecondary ?? ''}
+                                                    onChange={e => setDefaultGstRateSecondary(e.target.value === '' ? null : Number(e.target.value))}
+                                                    className="w-full border rounded px-3 py-2 text-sm outline-none"
+                                                    style={{
+                                                        backgroundColor: 'var(--card-bg)',
+                                                        borderColor: 'var(--glass-border)',
+                                                        color: 'var(--text-primary)'
+                                                    }}
+                                                    disabled={gstRates.length === 0}
+                                                >
+                                                    <option value="">None</option>
+                                                    {gstRates
+                                                        .filter(rate => rate !== defaultGstRate)
+                                                        .map(rate => (
+                                                            <option key={rate} value={rate}>
+                                                                {rate}%
+                                                            </option>
+                                                        ))}
+                                                </select>
+                                            </div>
+                                        </div>
+                                    </>
+                                )}
 
                                 <div
                                     className="col-span-2 rounded-lg border p-4 space-y-3"
@@ -1127,27 +1553,42 @@ function SettingsContent() {
                                                             placeholder="0.00"
                                                         />
                                                     </div>
-                                                    <div className="md:col-span-2">
-                                                        <label className="text-xs font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
-                                                            GST %
-                                                        </label>
-                                                        <select
-                                                            value={charge.gstRate}
-                                                            onChange={e => updateCustomCharge(charge.id, { gstRate: Number(e.target.value) })}
-                                                            className="w-full border rounded px-3 py-2 text-sm outline-none"
-                                                            style={{
+                                                    {defaultTaxMode === 'GST' ? (
+                                                        <div className="md:col-span-2">
+                                                            <label className="text-xs font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
+                                                                GST %
+                                                            </label>
+                                                            <select
+                                                                value={charge.gstRate}
+                                                                onChange={e => updateCustomCharge(charge.id, { gstRate: Number(e.target.value) })}
+                                                                className="w-full border rounded px-3 py-2 text-sm outline-none"
+                                                                style={{
+                                                                    backgroundColor: 'var(--card-bg)',
+                                                                    borderColor: 'var(--glass-border)',
+                                                                    color: 'var(--text-primary)'
+                                                                }}
+                                                            >
+                                                                {buildGstRateOptions(gstRates, charge.gstRate).map(rate => (
+                                                                    <option key={rate} value={rate}>
+                                                                        {rate}%
+                                                                    </option>
+                                                                ))}
+                                                            </select>
+                                                        </div>
+                                                    ) : (
+                                                        <div className="md:col-span-2">
+                                                            <label className="text-xs font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
+                                                                Tax
+                                                            </label>
+                                                            <div className="w-full border rounded px-3 py-2 text-sm" style={{
                                                                 backgroundColor: 'var(--card-bg)',
                                                                 borderColor: 'var(--glass-border)',
-                                                                color: 'var(--text-primary)'
-                                                            }}
-                                                        >
-                                                            {buildGstRateOptions(gstRates, charge.gstRate).map(rate => (
-                                                                <option key={rate} value={rate}>
-                                                                    {rate}%
-                                                                </option>
-                                                            ))}
-                                                        </select>
-                                                    </div>
+                                                                color: 'var(--text-muted)'
+                                                            }}>
+                                                                Disabled in Non-GST mode
+                                                            </div>
+                                                        </div>
+                                                    )}
                                                     <div className="md:col-span-4 flex items-end">
                                                         <label className="flex items-center gap-2 text-xs font-medium pb-2" style={{ color: 'var(--text-secondary)' }}>
                                                             <input

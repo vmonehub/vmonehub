@@ -82,7 +82,7 @@ export default function SalesLoginPage() {
     };
 
     return (
-        <div className="h-full min-h-screen flex items-center justify-center p-4 bg-[var(--bg-secondary)] portal-cosmos transition-colors duration-700 relative">
+        <div className="h-full min-h-[100dvh] flex flex-col flex-1 items-center justify-center p-4 bg-[var(--bg-secondary)] portal-cosmos transition-colors duration-700 relative">
             <ThemeToggle />
 
             {/* Background Decor - Cosmos Theme */}
@@ -132,7 +132,7 @@ export default function SalesLoginPage() {
                     </form>
 
                     <div className="mt-8 pt-6 border-t border-[var(--border-primary)] text-center text-sm text-[var(--text-secondary)]">
-                        Forgot Password? <a href="/auth/forgot-password" className="font-bold underline text-[var(--primary)] hover:opacity-80 transition-opacity">Reset Password</a>
+                        Forgot Password? <a href="/auth/forgot-password?portal=sales" className="font-bold underline text-indigo-500 hover:opacity-80 transition-opacity">Reset Password</a>
                     </div>
                 </GlassCard>
             </div>

@@ -3,10 +3,11 @@ import React, { useEffect, useState } from 'react';
 import { Customer, CartItem, TransportDetails, BillingTotals, TransportMode, PaymentMethod, BillingType } from '../types';
 import { Button } from '@/components/ui/Button';
 import { useShop } from '@/context/ShopContext';
+import { OriginalInvoiceDocument } from '@/components/invoices/OriginalInvoiceDocument';
 import {
     Printer, Share2, Save, FileText, ArrowLeft, CheckCircle, File,
     Truck, Train, Plane, Ship, MapPin, CreditCard, QrCode, Banknote,
-    ChevronLeft, Settings, Info, Download, Mail, Send, Eye, Maximize2, Search
+    ChevronLeft, Settings, Info, Download, Mail, Send, Eye
 } from 'lucide-react';
 import { INDIAN_STATES } from '@/data/states';
 import {
@@ -15,6 +16,9 @@ import {
     resolveBuyerPlaceOfSupply,
     resolveDefaultPlaceOfSupply,
 } from '@/utils/gstState';
+import {
+    normalizePaymentProfile,
+} from '@/utils/paymentProfile';
 
 interface FinalizeBillingStepProps {
     customer: Customer;
@@ -49,6 +53,8 @@ interface FinalizeBillingStepProps {
     onEditDetails: () => void;
 }
 
+export const BILLING_PREVIEW_PRINT_ROOT_ID = 'billing-finalize-preview-print-root';
+
 export function FinalizeBillingStep({
     customer,
     cart,
@@ -82,6 +88,21 @@ export function FinalizeBillingStep({
     onEditDetails
 }: FinalizeBillingStepProps) {
     const { shopDetails } = useShop();
+    const normalizePaperSize = (value: unknown): 'thermal' | 'a4' | 'a5' => {
+        const normalized = String(value || '').trim().toLowerCase();
+        if (normalized === 'thermal' || normalized === 'a4' || normalized === 'a5') {
+            return normalized as 'thermal' | 'a4' | 'a5';
+        }
+        return 'a4';
+    };
+    const selectedPaperSize = normalizePaperSize(shopDetails.paperSize);
+    const isThermalPrint = selectedPaperSize === 'thermal';
+    const isA5Print = selectedPaperSize === 'a5';
+    const previewHeaderWidthClass = isThermalPrint
+        ? 'max-w-[360px]'
+        : isA5Print
+            ? 'max-w-[620px]'
+            : 'max-w-[800px]';
     const roundMoney = (value: number) =>
         Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100;
     const formatMoney = (value: number) =>
@@ -96,6 +117,13 @@ export function FinalizeBillingStep({
         customer.totalAvailableCredit ?? customer.totalCreditBalance ?? 0,
     ));
     const roundedCreditsUsed = roundMoney(creditsUsed);
+    const cashPaidForSummary = paymentMethod === 'Partial'
+        ? Number(partialAmount) || 0
+        : paymentMethod === 'Credit'
+            ? 0
+            : totals.grandTotal - roundedCreditsUsed;
+    const totalPaidForSummary = roundMoney(Math.max(0, cashPaidForSummary + roundedCreditsUsed));
+    const balanceDueForSummary = roundMoney(Math.max(0, totals.grandTotal - totalPaidForSummary));
 
     // Credit Limit calculations based on the new invoice total and amount paid
     const cashPaidAmount = paymentMethod === 'Credit' ? 0 :
@@ -109,13 +137,44 @@ export function FinalizeBillingStep({
     const newOutstandingBalance = (customer.totalOutstanding || 0) + addedToOutstanding;
     const isOverLimit = Boolean(!customer.isWalkin && customer.creditLimit !== undefined && customer.creditLimit > 0 && newOutstandingBalance > customer.creditLimit);
 
-    const currentDate = new Date().toLocaleDateString('en-IN', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric'
-    });
-
     const states = INDIAN_STATES;
+    const isGstMode = String(shopDetails.taxMode || 'GST').toUpperCase() !== 'NON_GST';
+    const paymentProfile = normalizePaymentProfile(
+        {
+            ...(shopDetails.paymentProfile || {}),
+            bankDetails: {
+                ...(shopDetails.paymentProfile?.bankDetails || {}),
+                bankAccountName:
+                    shopDetails.paymentProfile?.bankDetails?.bankAccountName
+                    || shopDetails.bankDetails?.bankAccountName
+                    || '',
+                bankName:
+                    shopDetails.paymentProfile?.bankDetails?.bankName
+                    || shopDetails.bankDetails?.bankName
+                    || '',
+                bankAccountNumber:
+                    shopDetails.paymentProfile?.bankDetails?.bankAccountNumber
+                    || shopDetails.bankDetails?.accountNumber
+                    || '',
+                bankIFSC:
+                    shopDetails.paymentProfile?.bankDetails?.bankIFSC
+                    || shopDetails.bankDetails?.ifscCode
+                    || '',
+                bankBranch:
+                    shopDetails.paymentProfile?.bankDetails?.bankBranch
+                    || shopDetails.bankDetails?.branchName
+                    || '',
+            },
+        },
+        shopDetails.name || '',
+    );
+    const hasPaymentActionRequired = Boolean(
+        !paymentProfile.isBankDetailsComplete
+        || (paymentProfile.upiQrEnabled && !paymentProfile.isUpiComplete),
+    );
+    const documentLabel = isGstMode
+        ? billingType
+        : (billingType === 'Quotation' ? 'Quotation' : 'Receipt');
     const isFullyPaidByCredit = useCredits && roundedCreditsUsed >= totals.grandTotal;
 
     const supplierPlaceOfSupply = resolveDefaultPlaceOfSupply(shopDetails);
@@ -124,18 +183,15 @@ export function FinalizeBillingStep({
         transportDetails.placeOfSupply,
         shopDetails,
     );
-    const hasCustomerGstin = Boolean(extractStateCodeFromGstin(customer.gstin));
-    const isInterState = isInterStateTransaction(
+    const hasCustomerGstin = isGstMode && Boolean(extractStateCodeFromGstin(customer.gstin));
+    const isInterState = isGstMode && isInterStateTransaction(
         customer.gstin,
         transportDetails.placeOfSupply || buyerPlaceOfSupply,
         shopDetails,
     );
-    const effectiveTaxBase = totals.taxableAmount > 0 ? totals.taxableAmount : totals.subtotal;
-    const cgstRate = effectiveTaxBase > 0 ? (totals.cgst / effectiveTaxBase) * 100 : 0;
-    const sgstRate = effectiveTaxBase > 0 ? (totals.sgst / effectiveTaxBase) * 100 : 0;
-    const igstRate = effectiveTaxBase > 0 ? (totals.igst / effectiveTaxBase) * 100 : 0;
 
     useEffect(() => {
+        if (!isGstMode) return;
         if (!hasCustomerGstin || !buyerPlaceOfSupply) return;
         if (transportDetails.placeOfSupply === buyerPlaceOfSupply) return;
         onTransportDetailsChange({
@@ -144,6 +200,7 @@ export function FinalizeBillingStep({
         });
     }, [
         buyerPlaceOfSupply,
+        isGstMode,
         hasCustomerGstin,
         onTransportDetailsChange,
         transportDetails,
@@ -199,39 +256,91 @@ export function FinalizeBillingStep({
         return 0;
     };
 
-    const getItemPreviewAmounts = (item: CartItem) => {
+    const subtotalAfterItemDiscount = cart.reduce((acc, item) => {
         const qty = Number(item.qty) || 0;
         const baseUnitPrice = Number(item.price) || 0;
         const lineTotal = baseUnitPrice * qty;
         const discountType = normalizeDiscountType(item.itemDiscountType);
         const discountValue = normalizeDiscountValue(item.itemDiscountValue, discountType);
         const lineDiscount = resolveDiscountAmount(lineTotal, discountType, discountValue);
-        const lineNetAmount = Math.max(0, lineTotal - lineDiscount);
-        const netUnitPrice = qty > 0 ? lineNetAmount / qty : baseUnitPrice;
+        return acc + Math.max(0, lineTotal - lineDiscount);
+    }, 0);
+    const billDiscountFactor = subtotalAfterItemDiscount > 0
+        ? Math.max(0, Number(totals.taxableAmount) || 0) / subtotalAfterItemDiscount
+        : 1;
+    const previewInvoiceItems = cart.map((item) => {
+        const qty = Number(item.qty) || 0;
+        const baseUnitPrice = Number(item.price) || 0;
+        const lineTotal = baseUnitPrice * qty;
+        const discountType = normalizeDiscountType(item.itemDiscountType);
+        const discountValue = normalizeDiscountValue(item.itemDiscountValue, discountType);
+        const lineDiscount = resolveDiscountAmount(lineTotal, discountType, discountValue);
+        const lineAfterItemDiscount = Math.max(0, lineTotal - lineDiscount);
+        const lineTaxable = Math.max(0, lineAfterItemDiscount * billDiscountFactor);
+        const taxRate = isGstMode ? Number(item.gstRate) || 0 : 0;
+        const lineTax = isGstMode ? (lineTaxable * taxRate) / 100 : 0;
+        const cgstLine = isGstMode && !isInterState ? lineTax / 2 : 0;
+        const sgstLine = isGstMode && !isInterState ? lineTax / 2 : 0;
+        const igstLine = isGstMode && isInterState ? lineTax : 0;
         return {
-            baseUnitPrice,
-            lineDiscount,
-            lineNetAmount,
-            netUnitPrice,
+            description: item.name,
+            hsnCode: item.hsn || null,
+            quantity: qty,
+            unit: item.unit || null,
+            unitPrice: baseUnitPrice,
+            taxRate,
+            total: lineTaxable + lineTax,
+            cgst: cgstLine,
+            sgst: sgstLine,
+            igst: igstLine,
         };
+    });
+    const customerBilling = [
+        customer.billingAddress,
+        customer.billingCity,
+        customer.billingPinCode,
+    ]
+        .map((part) => String(part || '').trim())
+        .filter(Boolean)
+        .join(', ');
+    const placeOfSupply = transportDetails.placeOfSupply || buyerPlaceOfSupply || supplierPlaceOfSupply;
+    const placeOfDelivery = transportDetails.placeOfDelivery || customerBilling;
+    const previewPaymentMode = paymentMethod === 'Partial'
+        ? `Partial (${partialPaymentMode || 'Cash'})`
+        : paymentMethod;
+    const previewInvoice = {
+        id: invoiceId,
+        number: invoiceId,
+        date: new Date(),
+        status: billingType === 'Quotation' ? 'QUOTATION' : 'DRAFT',
+        taxMode: isGstMode ? 'GST' : 'NON_GST',
+        customer: {
+            name: customer.name || 'Walk-in Customer',
+            gstin: customer.gstin || '',
+            billing: customerBilling || 'Fast Counter Sale',
+            billingAddress: customerBilling || 'Fast Counter Sale',
+        },
+        items: previewInvoiceItems,
+        subtotal: totals.subtotal,
+        taxTotal: isGstMode ? totals.totalTax : 0,
+        grandTotal: totals.grandTotal,
+        cgstTotal: isGstMode ? totals.cgst : 0,
+        sgstTotal: isGstMode ? totals.sgst : 0,
+        igstTotal: isGstMode ? totals.igst : 0,
+        amountPaid: totalPaidForSummary,
+        balanceDue: balanceDueForSummary,
+        paymentMode: previewPaymentMode,
+        placeOfSupply,
+        placeOfDelivery,
     };
-
     return (
-        <div className="flex h-full bg-[var(--bg-primary)] text-[var(--text-primary)] overflow-hidden print:overflow-visible print:h-auto print:block">
+        <div className="flex h-full min-h-0 bg-[var(--bg-primary)] text-[var(--text-primary)] overflow-hidden print:overflow-visible print:h-auto print:block">
             {/* Left: Live Preview */}
-            <div className="flex-1 p-8 overflow-y-auto print:overflow-visible print:p-0 flex flex-col items-center print:block">
-                <div className="w-full max-w-[800px] flex justify-between items-center mb-6 print:hidden">
+            <div className="flex-1 min-h-0 p-8 overflow-y-auto print:overflow-visible print:p-0 flex flex-col items-center print:block">
+                <div className={`w-full ${previewHeaderWidthClass} flex items-center mb-6 print:hidden`}>
                     <div className="flex items-center gap-2 cursor-pointer text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors" onClick={onBack}>
                         <ChevronLeft size={20} />
                         <span className="text-sm font-semibold tracking-tight">Billing Flow / Review / <span className="text-[var(--text-primary)]">Finalize</span></span>
-                    </div>
-                    <div className="flex gap-2">
-                        <button className="p-2 bg-[var(--card-bg)] rounded-lg shadow-sm border border-[var(--card-border)] text-[var(--text-secondary)] hover:text-[var(--primary)] transition-all">
-                            <Search size={18} />
-                        </button>
-                        <button className="p-2 bg-[var(--card-bg)] rounded-lg shadow-sm border border-[var(--card-border)] text-[var(--text-secondary)] hover:text-[var(--primary)] transition-all">
-                            <Maximize2 size={18} />
-                        </button>
                     </div>
                 </div>
 
@@ -242,205 +351,16 @@ export function FinalizeBillingStep({
                     <h2 className="text-2xl font-bold text-[var(--text-primary)] tracking-tight">Live Preview</h2>
                 </div>
 
-                {/* Actual Invoice Receipt UI */}
-                <div className="w-full max-w-[800px] bg-[var(--card-bg)] rounded-3xl shadow-[0_20px_50px_rgba(0,0,0,0.05)] border border-[var(--card-border)] overflow-hidden mb-12 min-h-[1000px] flex flex-col print:shadow-none print:border-none print:m-0 print:p-0 print:min-h-0 print:block">
-                    {/* Invoice Top Header */}
-                    <div className="p-10 flex justify-between items-start print:px-0">
-                        <div className="flex items-center gap-4">
-                            <div className="w-16 h-16 bg-[var(--primary)] rounded-2xl flex items-center justify-center text-white">
-                                <FileText size={32} />
-                            </div>
-                            <div>
-                                <h1 className="text-2xl font-black text-[var(--text-primary)] uppercase tracking-tighter">{shopDetails.name || 'ACME CORP.'}</h1>
-                                <p className="text-xs font-medium text-[var(--text-secondary)] max-w-[200px] leading-relaxed mt-1">
-                                    {shopDetails.address || '24, Silicon Valley, Tech Park, Bangalore, 560100'}
-                                </p>
-                                <p className="text-[10px] font-bold text-[var(--primary)] mt-1">GSTIN: {shopDetails.gstin || '29AAAAA0000A1Z5'}</p>
-                            </div>
-                        </div>
-
-                        <div className="text-right">
-                            <h2 className="text-5xl font-black text-[var(--text-muted)] uppercase tracking-tighter leading-none mb-1">{billingType}</h2>
-                            <p className="text-sm font-bold text-[var(--text-primary)] tracking-tight">#{invoiceId}</p>
-                            <p className="text-xs font-medium text-[var(--text-secondary)] mt-1">Date: {currentDate}</p>
-                        </div>
-                    </div>
-
-                    <div className="px-10 py-8 grid grid-cols-2 gap-12 border-y border-[var(--card-border)] bg-[var(--bg-secondary)]/40 print:px-0 print:bg-transparent">
-                        <div>
-                            <p className="text-[10px] font-black text-[var(--text-muted)] uppercase tracking-[0.2em] mb-3">Billed To</p>
-                            <h3 className="text-md font-extrabold text-[var(--text-primary)]">{customer.name || 'Walk-in Customer'}</h3>
-                            <p className="text-xs font-medium text-[var(--text-secondary)] mt-1 max-w-[250px] leading-relaxed">
-                                {customer.billingAddress || 'No address provided'}
-                            </p>
-                            <p className="text-xs font-bold text-[var(--text-primary)] mt-2">GSTIN: {customer.gstin || 'Not Provided'}</p>
-                        </div>
-                        <div>
-                            <p className="text-[10px] font-black text-[var(--text-muted)] uppercase tracking-[0.2em] mb-3">Ship To</p>
-                            <h3 className="text-md font-extrabold text-[var(--text-primary)]">{customer.name || 'Walk-in Customer'}</h3>
-                            <p className="text-xs font-medium text-[var(--text-secondary)] mt-1 max-w-[250px] leading-relaxed">
-                                {transportDetails.placeOfDelivery || customer.billingAddress || 'No address provided'}
-                            </p>
-                        </div>
-                    </div>
-
-                    {/* Table */}
-                    <div className="p-10 flex-1 print:px-0">
-                        <table className="w-full text-left">
-                            <thead>
-                                <tr className="border-b border-[var(--card-border)]">
-                                    <th className="pb-4 text-[10px] font-black text-[var(--text-muted)] uppercase tracking-[0.2em]">Item & Description</th>
-                                    <th className="pb-4 text-[10px] font-black text-[var(--text-muted)] uppercase tracking-[0.2em] text-center">HSN/SAC</th>
-                                    <th className="pb-4 text-[10px] font-black text-[var(--text-muted)] uppercase tracking-[0.2em] text-center">Qty</th>
-                                    <th className="pb-4 text-[10px] font-black text-[var(--text-muted)] uppercase tracking-[0.2em] text-right">Rate</th>
-                                    <th className="pb-4 text-[10px] font-black text-[var(--text-muted)] uppercase tracking-[0.2em] text-center">GST %</th>
-                                    <th className="pb-4 text-[10px] font-black text-[var(--text-muted)] uppercase tracking-[0.2em] text-right">Amount</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-[var(--card-border)]">
-                                {cart.map((item, idx) => {
-                                    const preview = getItemPreviewAmounts(item);
-                                    return (
-                                        <tr key={idx} className="group">
-                                            <td className="py-5">
-                                                <p className="text-sm font-bold text-[var(--text-primary)]">{item.name}</p>
-                                                <p className="text-[10px] font-medium text-[var(--text-secondary)] mt-1 italic uppercase tracking-wider">{item.sku || 'Standard Item'}</p>
-                                            </td>
-                                            <td className="py-5 text-center text-xs font-bold text-[var(--text-secondary)]">{item.hsn || '-'}</td>
-                                            <td className="py-5 text-center text-xs font-bold text-[var(--text-primary)]">{item.qty} <span className="text-[var(--text-secondary)] font-medium">{item.unit}</span></td>
-                                            <td className="py-5 text-right text-xs font-bold text-[var(--text-primary)]">
-                                                ₹{preview.netUnitPrice.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                                {preview.lineDiscount > 0 && (
-                                                    <div className="text-[10px] font-medium text-[var(--text-muted)]">
-                                                        Base: ₹{preview.baseUnitPrice.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                                    </div>
-                                                )}
-                                            </td>
-                                            <td className="py-5 text-center text-xs font-bold text-[var(--primary)]">{item.gstRate}%</td>
-                                            <td className="py-5 text-right text-sm font-black text-[var(--text-primary)]">
-                                                ₹{preview.lineNetAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                            </td>
-                                        </tr>
-                                    )
-                                })}
-                            </tbody>
-                        </table>
-                    </div>
-
-                    {/* Summary */}
-                    <div className="p-10 border-t border-[var(--card-border)] bg-[var(--bg-secondary)]/30 print:px-0 print:bg-transparent">
-                        <div className="flex justify-between items-end">
-                            <div className="text-[10px] font-medium text-[var(--text-secondary)] italic max-w-[300px] leading-relaxed">
-                                Certified that the particulars given above are true and correct and
-                                the amount indicated represents the price actually charged and
-                                there is no flow of additional consideration directly or indirectly from the buyer.
-                            </div>
-                            <div className="w-72 space-y-3">
-                                <div className="flex justify-between text-xs font-bold">
-                                    <span className="text-[var(--text-secondary)]">Subtotal</span>
-                                    <span className="text-[var(--text-primary)] font-black tracking-tight">₹{totals.subtotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                                </div>
-                                {!isInterState ? (
-                                    <>
-                                        <div className="flex justify-between text-xs font-bold">
-                                            <span className="text-[var(--text-secondary)]">CGST ({cgstRate.toFixed(1)}%)</span>
-                                            <span className="text-[var(--text-primary)] font-black tracking-tight">₹{(totals.cgst).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                                        </div>
-                                        <div className="flex justify-between text-xs font-bold">
-                                            <span className="text-[var(--text-secondary)]">SGST ({sgstRate.toFixed(1)}%)</span>
-                                            <span className="text-[var(--text-primary)] font-black tracking-tight">₹{(totals.sgst).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                                        </div>
-                                    </>
-                                ) : (
-                                    <div className="flex justify-between text-xs font-bold">
-                                        <span className="text-[var(--text-secondary)]">IGST ({igstRate.toFixed(1)}%)</span>
-                                        <span className="text-[var(--text-primary)] font-black tracking-tight">₹{(totals.igst).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                                    </div>
-                                )}
-                                <div className="pt-3 border-t border-[var(--card-border)]">
-                                    <div className="flex justify-between items-center">
-                                        <span className="text-lg font-black text-[var(--text-primary)] tracking-tighter uppercase">Total</span>
-                                        <span className="text-2xl font-black text-[var(--primary)] tracking-tighter">₹{totals.grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                                    </div>
-                                </div>
-                                {(paymentMethod === 'Partial' || paymentMethod === 'Credit') && (
-                                    <div className="pt-2">
-                                        <div className="flex justify-between text-xs font-bold">
-                                            <span className="text-[var(--primary)] text-[10px] uppercase font-black tracking-widest">Amount Paid</span>
-                                            <span className="text-[var(--text-primary)]">
-                                                ₹{formatMoney(
-                                                    (paymentMethod === 'Partial' ? Number(partialAmount) : (paymentMethod === 'Credit' ? 0 : totals.grandTotal - roundedCreditsUsed)) +
-                                                    roundedCreditsUsed,
-                                                )}
-                                                {roundedCreditsUsed > 0 && <span className="ml-1 text-[8px] text-[var(--text-secondary)] font-medium">(Incl. ₹{formatMoney(roundedCreditsUsed)} Credit)</span>}
-                                            </span>
-                                        </div>
-                                        <div className="flex justify-between text-xs font-bold mt-1">
-                                            <span className="text-red-500 font-black text-[10px] uppercase tracking-widest">Balance Due</span>
-                                            <span className="text-red-500 font-black">₹{formatMoney(totals.grandTotal - (roundedCreditsUsed + (paymentMethod === 'Partial' ? Number(partialAmount) : (paymentMethod === 'Credit' ? 0 : totals.grandTotal - roundedCreditsUsed))))}</span>
-                                        </div>
-                                    </div>
-                                )}
-                                {paymentMethod !== 'Partial' && paymentMethod !== 'Credit' && roundedCreditsUsed > 0 && roundedCreditsUsed < totals.grandTotal && (
-                                    <div className="pt-2 border-t border-[var(--card-border)] mt-2">
-                                        <div className="flex justify-between text-xs font-bold">
-                                            <span className="text-[var(--primary)] text-[10px] uppercase font-black tracking-widest">Amount Paid</span>
-                                            <span className="text-[var(--text-primary)]">₹{totals.grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} <span className="text-[8px] text-[var(--text-secondary)]">(Incl. ₹{formatMoney(roundedCreditsUsed)} Credit)</span></span>
-                                        </div>
-                                        <div className="flex justify-between text-xs font-bold mt-1">
-                                            <span className="text-[var(--text-muted)] text-[10px] uppercase font-black tracking-widest">Balance Due</span>
-                                            <span className="text-[var(--text-primary)]">₹0.00</span>
-                                        </div>
-                                    </div>
-                                )}
-                            </div>
-                        </div>
-
-                        <div className="mt-12 flex justify-between items-end">
-                            <div className="space-y-1">
-                                <div className="flex items-center gap-2">
-                                    <div className="w-8 h-8 rounded-full bg-[var(--bg-secondary)] text-[var(--primary)] border border-[var(--card-border)] flex items-center justify-center">
-                                        <CheckCircle size={16} />
-                                    </div>
-                                    <p className="text-[10px] font-black text-[var(--primary)] uppercase tracking-widest">Authorized Signatory</p>
-                                </div>
-                            </div>
-                            <div className="text-right">
-                                <p className="text-[10px] font-black text-[var(--text-muted)] uppercase tracking-widest mb-1">Generated By</p>
-                                <p className="text-xs font-extrabold text-[var(--text-primary)] tracking-tight">BILLX POWERED SYSTEM</p>
-                            </div>
-                        </div>
-
-                        {/* Bank Details section for Invoice */}
-                        {shopDetails.bankDetails && shopDetails.bankDetails.accountNumber && (
-                            <div className="mt-8 pt-6 border-t border-[var(--card-border)] print:border-gray-200">
-                                <p className="text-[10px] font-black text-[var(--text-muted)] uppercase tracking-[0.2em] mb-3">Bank Details for Payment</p>
-                                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-xs font-bold text-[var(--text-primary)]">
-                                    <div>
-                                        <span className="text-[var(--text-secondary)] block mb-1">Bank Name</span>
-                                        {shopDetails.bankDetails.bankName}
-                                    </div>
-                                    <div>
-                                        <span className="text-[var(--text-secondary)] block mb-1">Account Number</span>
-                                        {shopDetails.bankDetails.accountNumber}
-                                    </div>
-                                    <div>
-                                        <span className="text-[var(--text-secondary)] block mb-1">IFSC Code</span>
-                                        {shopDetails.bankDetails.ifscCode}
-                                    </div>
-                                    <div>
-                                        <span className="text-[var(--text-secondary)] block mb-1">Branch</span>
-                                        {shopDetails.bankDetails.branchName}
-                                    </div>
-                                </div>
-                            </div>
-                        )}
-                    </div>
+                <div id={BILLING_PREVIEW_PRINT_ROOT_ID} className="w-full mb-12">
+                    <OriginalInvoiceDocument
+                        invoice={previewInvoice}
+                        shopDetailsOverride={{ paperSize: selectedPaperSize }}
+                    />
                 </div>
             </div>
 
             {/* Right: Sidebar */}
-            <div className="w-[450px] bg-[var(--card-bg)] border-l border-[var(--card-border)] shadow-[-10px_0_30px_rgba(0,0,0,0.02)] z-10 p-8 flex flex-col h-full overflow-y-auto print:hidden">
+            <div className="w-[450px] min-h-0 bg-[var(--card-bg)] border-l border-[var(--card-border)] shadow-[-10px_0_30px_rgba(0,0,0,0.02)] z-10 p-8 flex flex-col h-full overflow-y-auto print:hidden">
                 <div className="flex items-center gap-3 mb-8">
                     <div className="p-2.5 bg-[var(--primary)] text-white rounded-xl shadow-lg">
                         <Settings size={22} />
@@ -452,6 +372,25 @@ export function FinalizeBillingStep({
                 </div>
 
                 <div className="space-y-8 flex-1">
+                    {hasPaymentActionRequired && (
+                        <div className="rounded-2xl border border-amber-500/35 bg-amber-500/10 p-4">
+                            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-amber-700">
+                                Payment profile incomplete
+                            </p>
+                            <p className="mt-1 text-xs text-amber-700/90">
+                                {(paymentProfile.upiQrEnabled && !paymentProfile.isUpiComplete)
+                                    ? 'UPI ID is required for invoice QR. '
+                                    : ''}
+                                {!paymentProfile.isBankDetailsComplete
+                                    ? 'Complete bank details for invoice footer.'
+                                    : ''}
+                            </p>
+                            <p className="mt-2 text-[10px] font-semibold text-amber-800">
+                                Go to Settings → Business Profile to complete setup.
+                            </p>
+                        </div>
+                    )}
+
                     {/* Billing Type Selector */}
                     <div>
                         <label className="text-[10px] font-black text-[var(--text-muted)] uppercase tracking-[0.2em] mb-4 block">Document Type</label>
@@ -506,31 +445,33 @@ export function FinalizeBillingStep({
                             </div>
 
                             <div className="grid grid-cols-2 gap-4">
-                                <div>
-                                    <p className="text-xs font-bold text-[var(--text-secondary)] mb-2">Place of Supply</p>
-                                    {hasCustomerGstin ? (
-                                        <div className="space-y-1">
-                                            <input
-                                                type="text"
-                                                value={buyerPlaceOfSupply}
-                                                readOnly
-                                                className="w-full bg-[var(--bg-secondary)] text-[var(--text-primary)] border border-[var(--input-border)] rounded-xl px-4 py-3 text-xs font-semibold outline-none"
-                                            />
-                                            <p className="text-[10px] text-[var(--text-muted)]">
-                                                Auto-set from buyer GSTIN.
-                                            </p>
-                                        </div>
-                                    ) : (
-                                        <select
-                                            value={transportDetails.placeOfSupply || supplierPlaceOfSupply}
-                                            onChange={e => onTransportDetailsChange({ ...transportDetails, placeOfSupply: e.target.value })}
-                                            className="w-full bg-[var(--input-bg)] text-[var(--text-primary)] border border-[var(--input-border)] rounded-xl px-4 py-3 text-xs font-medium outline-none transition-all focus:border-[var(--primary)] shadow-sm"
-                                        >
-                                            {states.map(s => <option key={s} value={s}>{s}</option>)}
-                                        </select>
-                                    )}
-                                </div>
-                                <div>
+                                {isGstMode && (
+                                    <div>
+                                        <p className="text-xs font-bold text-[var(--text-secondary)] mb-2">Place of Supply</p>
+                                        {hasCustomerGstin ? (
+                                            <div className="space-y-1">
+                                                <input
+                                                    type="text"
+                                                    value={buyerPlaceOfSupply}
+                                                    readOnly
+                                                    className="w-full bg-[var(--bg-secondary)] text-[var(--text-primary)] border border-[var(--input-border)] rounded-xl px-4 py-3 text-xs font-semibold outline-none"
+                                                />
+                                                <p className="text-[10px] text-[var(--text-muted)]">
+                                                    Auto-set from buyer GSTIN.
+                                                </p>
+                                            </div>
+                                        ) : (
+                                            <select
+                                                value={transportDetails.placeOfSupply || supplierPlaceOfSupply}
+                                                onChange={e => onTransportDetailsChange({ ...transportDetails, placeOfSupply: e.target.value })}
+                                                className="w-full bg-[var(--input-bg)] text-[var(--text-primary)] border border-[var(--input-border)] rounded-xl px-4 py-3 text-xs font-medium outline-none transition-all focus:border-[var(--primary)] shadow-sm"
+                                            >
+                                                {states.map(s => <option key={s} value={s}>{s}</option>)}
+                                            </select>
+                                        )}
+                                    </div>
+                                )}
+                                <div className={isGstMode ? '' : 'col-span-2'}>
                                     <p className="text-xs font-bold text-[var(--text-secondary)] mb-2">PO Number</p>
                                     <input
                                         type="text"
@@ -831,7 +772,7 @@ export function FinalizeBillingStep({
                         className="w-full h-16 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white rounded-2xl shadow-xl transition-all font-black uppercase tracking-widest text-sm"
                         leftIcon={isProcessing ? null : <CheckCircle size={20} />}
                     >
-                        {isProcessing ? '⏳ Processing...' : `Save & Print ${billingType}`}
+                        {isProcessing ? '⏳ Processing...' : `Save & Print ${documentLabel}`}
                     </Button>
 
 

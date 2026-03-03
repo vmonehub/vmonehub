@@ -5,7 +5,9 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  NonGstBillingMode,
   Prisma,
+  TaxMode,
   TenantEmailMode,
   TenantWhatsappMode,
   UserRole,
@@ -19,6 +21,10 @@ import { UpdateBranchDto } from './dto/update-branch.dto';
 import { CreateTenantUserDto } from './dto/create-tenant-user.dto';
 import { UpdateTenantUserDto } from './dto/update-tenant-user.dto';
 import { UpdateTenantMessagingConfigDto } from './dto/update-tenant-messaging-config.dto';
+import {
+  normalizeNonGstBillingMode,
+  normalizeTaxMode,
+} from '../common/config/tax-mode.config';
 
 @Injectable()
 export class TenantAccountsService {
@@ -369,6 +375,25 @@ export class TenantAccountsService {
         phone: data.phone,
         email: data.email,
         gstin: data.gstin,
+        taxMode:
+          data.taxMode === undefined || data.taxMode === null
+            ? null
+            : normalizeTaxMode(data.taxMode, TaxMode.GST),
+        nonGstBillingMode: normalizeNonGstBillingMode(
+          data.nonGstBillingMode,
+          NonGstBillingMode.CUSTOMER_OPTIONAL,
+        ),
+        upiId: data.upiId || null,
+        upiPayeeName: data.upiPayeeName || null,
+        upiQrEnabled:
+          data.upiQrEnabled === undefined || data.upiQrEnabled === null
+            ? null
+            : Boolean(data.upiQrEnabled),
+        bankAccountName: data.bankAccountName || null,
+        bankAccountNumber: data.bankAccountNumber || null,
+        bankIFSC: data.bankIFSC || null,
+        bankName: data.bankName || null,
+        bankBranch: data.bankBranch || null,
       },
     });
   }
@@ -434,6 +459,35 @@ export class TenantAccountsService {
     if (data.phone !== undefined) updateData.phone = data.phone;
     if (data.email !== undefined) updateData.email = data.email;
     if (data.gstin !== undefined) updateData.gstin = data.gstin;
+    if (data.taxMode !== undefined) {
+      updateData.taxMode =
+        data.taxMode === null
+          ? null
+          : normalizeTaxMode(data.taxMode, TaxMode.GST);
+    }
+    if (data.nonGstBillingMode !== undefined) {
+      updateData.nonGstBillingMode = normalizeNonGstBillingMode(
+        data.nonGstBillingMode,
+        NonGstBillingMode.CUSTOMER_OPTIONAL,
+      );
+    }
+    if (data.upiId !== undefined) updateData.upiId = data.upiId;
+    if (data.upiPayeeName !== undefined) {
+      updateData.upiPayeeName = data.upiPayeeName;
+    }
+    if (data.upiQrEnabled !== undefined) {
+      updateData.upiQrEnabled =
+        data.upiQrEnabled === null ? null : Boolean(data.upiQrEnabled);
+    }
+    if (data.bankAccountName !== undefined) {
+      updateData.bankAccountName = data.bankAccountName;
+    }
+    if (data.bankAccountNumber !== undefined) {
+      updateData.bankAccountNumber = data.bankAccountNumber;
+    }
+    if (data.bankIFSC !== undefined) updateData.bankIFSC = data.bankIFSC;
+    if (data.bankName !== undefined) updateData.bankName = data.bankName;
+    if (data.bankBranch !== undefined) updateData.bankBranch = data.bankBranch;
 
     if (data.isMain === true) {
       await db.branch.updateMany({

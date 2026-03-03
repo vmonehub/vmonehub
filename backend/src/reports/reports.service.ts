@@ -1,5 +1,7 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { TaxMode } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { resolveTaxModeContext } from '../common/config/tax-mode.config';
 
 type InventoryCostingMethod =
   | 'MOVING_AVERAGE'
@@ -564,6 +566,7 @@ export class ReportsService {
         amountPaid: true,
         balanceDue: true,
         paymentMode: true,
+        taxMode: true,
         ackNo: true,
         documentType: true,
         irn: true,
@@ -749,11 +752,39 @@ export class ReportsService {
     return { customer, invoices: normalized, totals };
   }
 
-  async getGSTSummary(tenantId: string, start?: string, end?: string) {
+  async getGSTSummary(
+    tenantId: string,
+    start?: string,
+    end?: string,
+    branchId?: string,
+  ) {
     try {
       console.log(
         `[GST Debug] Request - Tenant: ${tenantId}, Start: ${start}, End: ${end}`,
       );
+
+      const tenant = await this.prisma.tenant.findUnique({
+        where: { id: tenantId },
+        select: { defaultTaxMode: true, businessConfig: true },
+      });
+      if (!tenant) {
+        throw new BadRequestException('Tenant not found');
+      }
+      const branch = branchId
+        ? await this.prisma.branch.findFirst({
+            where: { id: branchId, tenantId },
+            select: { taxMode: true, nonGstBillingMode: true },
+          })
+        : null;
+      const taxContext = resolveTaxModeContext({
+        tenant,
+        branch,
+      });
+      if (taxContext.effectiveTaxMode === TaxMode.NON_GST) {
+        throw new BadRequestException(
+          'GST reports are not applicable while this branch is in Non-GST mode.',
+        );
+      }
 
       // Robust date parsing
       let startDate = new Date(0);
@@ -777,6 +808,7 @@ export class ReportsService {
             tenantId,
             createdAt: { gte: startDate, lte: endDate },
             status: { notIn: ['DRAFT', 'QUOTATION', 'CANCELLED'] },
+            taxMode: TaxMode.GST,
           },
           select: { id: true },
         }),

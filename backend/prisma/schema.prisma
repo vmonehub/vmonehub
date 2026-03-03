@@ -197,6 +197,7 @@ model Tenant {
   gstin             String?
   phone             String?
   businessConfig    Json?
+  defaultTaxMode    TaxMode                @default(GST)
   createdAt         DateTime               @default(now())
   updatedAt         DateTime               @updatedAt
   city              String?
@@ -205,6 +206,7 @@ model Tenant {
   street            String?
   createdById       String?
   email             String?
+  profileImageUrl   String?
   status            TenantStatus           @default(ACTIVE)
   canCreateInvoice  Boolean                @default(true)
   isTrial           Boolean                @default(true)
@@ -585,6 +587,7 @@ model Invoice {
   paymentRef                String?
   ackNo                     String?
   branchId                  String?
+  taxMode                   TaxMode            @default(GST)
   cgstTotal                 Decimal            @default(0) @db.Decimal(14, 2)
   documentType              String?            @default("INV")
   financialYear             String?
@@ -1144,10 +1147,20 @@ model Branch {
   name          String
   code          String
   isMain        Boolean         @default(false)
+  taxMode       TaxMode?
+  nonGstBillingMode NonGstBillingMode @default(CUSTOMER_OPTIONAL)
   gstin         String?
   address       String?
   phone         String?
   email         String?
+  upiId         String?
+  upiPayeeName  String?
+  upiQrEnabled  Boolean?
+  bankAccountName String?
+  bankAccountNumber String?
+  bankIFSC      String?
+  bankName      String?
+  bankBranch    String?
   createdAt     DateTime        @default(now())
   updatedAt     DateTime        @updatedAt
   tenant        Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -1414,6 +1427,16 @@ enum MessagingChannel {
 enum DeliveryStatus {
   SUCCESS
   FAILED
+}
+
+enum TaxMode {
+  GST
+  NON_GST
+}
+
+enum NonGstBillingMode {
+  CUSTOMER_OPTIONAL
+  CUSTOMER_DISABLED
 }
 
 model AppNotification {

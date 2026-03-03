@@ -22,6 +22,7 @@ import {
     resolveDefaultGstRate
 } from '@/utils/gstRates';
 import { appConfirm } from '@/lib/appDialog';
+import { useTaxMode } from '@/hooks/useTaxMode';
 
 function InventoryPageContent() {
     const searchParams = useSearchParams();
@@ -36,6 +37,7 @@ function InventoryPageContent() {
     const [isImporting, setIsImporting] = useState(false);
     const importExportMenuRef = useRef<HTMLDivElement>(null);
     const { shopDetails } = useShop();
+    const { isGstMode } = useTaxMode();
     const gstRates = normalizeGstRates(shopDetails.gstRates);
     const defaultGstRate = resolveDefaultGstRate(gstRates, shopDetails.defaultGstRate);
     const { hasCapability, loadingCapabilities, getCapabilitySource } = useTenantCapabilities();
@@ -444,7 +446,7 @@ function InventoryPageContent() {
         conversionFactor: '1',
         price: '',
         stock: '',
-        taxRate: String(defaultGstRate),
+        taxRate: isGstMode ? String(defaultGstRate) : '0',
         defaultDiscountType: 'NONE' as 'NONE' | 'PERCENT' | 'AMOUNT',
         defaultDiscountValue: '',
         lowStockThreshold: '', // Item specific threshold
@@ -454,6 +456,9 @@ function InventoryPageContent() {
 
     // Helper: Fetch HSN/SAC
     const handleHsnSearch = async (val: string) => {
+        if (!isGstMode) {
+            return;
+        }
         setNewItem(prev => ({ ...prev, hsnCode: val }));
         if (val.length < 2) {
             setHsnSuggestions([]);
@@ -478,6 +483,7 @@ function InventoryPageContent() {
     };
 
     const selectHSN = (hsn: any) => {
+        if (!isGstMode) return;
         const parsedRate = normalizeGstRate(hsn?.gstRate);
         setNewItem(prev => ({
             ...prev,
@@ -534,12 +540,12 @@ function InventoryPageContent() {
                 body: JSON.stringify({
                     name: newItem.name,
                     sku: newItem.sku,
-                    hsnCode: newItem.hsnCode,
+                    hsnCode: isGstMode ? newItem.hsnCode : null,
                     unit: newItem.unit || 'PCS',
                     purchaseUnit: newItem.purchaseUnit || newItem.unit || 'PCS',
                     conversionFactor: parseFloat(newItem.conversionFactor) || 1,
                     price: parsedPrice,
-                    taxRate: parseFloat(newItem.taxRate) || 0,
+                    taxRate: isGstMode ? (parseFloat(newItem.taxRate) || 0) : 0,
                     stock: parsedStock,
                     defaultDiscountType: parsedDefaultDiscountValue > 0 ? normalizedDefaultDiscountType : 'NONE',
                     defaultDiscountValue: parsedDefaultDiscountValue > 0 ? parsedDefaultDiscountValue : 0,
@@ -560,7 +566,7 @@ function InventoryPageContent() {
                     conversionFactor: '1',
                     price: '',
                     stock: '',
-                    taxRate: String(defaultGstRate),
+                    taxRate: isGstMode ? String(defaultGstRate) : '0',
                     defaultDiscountType: 'NONE',
                     defaultDiscountValue: '',
                     lowStockThreshold: '',
@@ -585,17 +591,17 @@ function InventoryPageContent() {
         if (!token) return;
         setIsImporting(true);
         try {
-            // Resolve GST rates once per unique HSN to avoid N API calls for N rows.
-            const uniqueHsnCodes = Array.from(
-                new Set(
-                    previewData
-                        .map((item) => (item.hsn ? String(item.hsn).trim() : ''))
-                        .filter(Boolean),
-                ),
-            );
-
             const hsnRateMap = new Map<string, number>();
-            if (uniqueHsnCodes.length > 0) {
+            const uniqueHsnCodes = isGstMode
+                ? Array.from(
+                    new Set(
+                        previewData
+                            .map((item) => (item.hsn ? String(item.hsn).trim() : ''))
+                            .filter(Boolean),
+                    ),
+                )
+                : [];
+            if (isGstMode && uniqueHsnCodes.length > 0) {
                 await Promise.all(
                     uniqueHsnCodes.map(async (hsnCode) => {
                         try {
@@ -617,14 +623,16 @@ function InventoryPageContent() {
 
             const itemsToImport = previewData.map((item) => {
                 const hsnCode = item.hsn ? String(item.hsn).trim() : '';
-                const taxRate = hsnCode
-                    ? Number(hsnRateMap.get(hsnCode) || defaultGstRate)
-                    : defaultGstRate;
+                const taxRate = isGstMode
+                    ? (hsnCode
+                        ? Number(hsnRateMap.get(hsnCode) || defaultGstRate)
+                        : defaultGstRate)
+                    : 0;
 
                 return {
                     name: item.name,
                     sku: item.sku ? String(item.sku) : null,
-                    hsnCode: hsnCode || null,
+                    hsnCode: isGstMode ? (hsnCode || null) : null,
                     price: parseFloat(item.price),
                     stock: parseFloat(item.stock),
                     unit: item.unit || 'PCS',
@@ -652,11 +660,11 @@ function InventoryPageContent() {
                     alert(`✅ Update Complete!\n\n` +
                         `Updated: ${result.updated} items\n` +
                         `Not Found: ${result.notFound} items\n` +
-                        `GST Rates Auto-filled: ${itemsWithGst} items`);
+                        `${isGstMode ? `GST Rates Auto-filled: ${itemsWithGst} items` : 'Tax Mode: Non-GST (rates set to 0)'}`);
                 } else {
                     alert(`✅ Import Complete!\n\n` +
                         `Imported: ${itemsToImport.length} items\n` +
-                        `GST Rates Auto-filled: ${itemsWithGst} items`);
+                        `${isGstMode ? `GST Rates Auto-filled: ${itemsWithGst} items` : 'Tax Mode: Non-GST (rates set to 0)'}`);
                 }
 
                 setShowImport(false);
@@ -728,7 +736,7 @@ function InventoryPageContent() {
         const headers = [
             "Name",
             "Material Code",
-            "HSN",
+            ...(isGstMode ? ["HSN"] : []),
             "Price",
             "Stock",
             "Unit",
@@ -750,7 +758,7 @@ function InventoryPageContent() {
         const rows = dataset.map(p => [
             escapeCsv(p.name),
             escapeCsv(p.sku || ''),
-            escapeCsv(p.hsn || p.hsnCode || ''),
+            ...(isGstMode ? [escapeCsv(p.hsn || p.hsnCode || '')] : []),
             p.price,
             p.stock,
             escapeCsv(p.unit),
@@ -818,11 +826,29 @@ function InventoryPageContent() {
         );
     }
 
-    const filteredProducts = products.filter(p =>
-        p.name.toLowerCase().includes(search.toLowerCase()) ||
-        (p.sku && p.sku.toLowerCase().includes(search.toLowerCase())) ||
-        (p.hsn && p.hsn.toLowerCase().includes(search.toLowerCase()))
-    );
+    const normalizeCodeSearch = (value: unknown) =>
+        String(value ?? '')
+            .trim()
+            .toLowerCase()
+            .replace(/[^a-z0-9]/g, '');
+    const lowerSearch = search.trim().toLowerCase();
+    const normalizedSearch = normalizeCodeSearch(lowerSearch);
+    const matchesProductSearch = (p: any) => {
+        const name = String(p?.name || '').toLowerCase();
+        const sku = String(p?.sku || '').toLowerCase();
+        const hsn = String(p?.hsn || p?.hsnCode || '')
+            .trim()
+            .toLowerCase();
+        const normalizedHsn = normalizeCodeSearch(hsn);
+        return (
+            name.includes(lowerSearch) ||
+            sku.includes(lowerSearch) ||
+            (isGstMode &&
+                (hsn.includes(lowerSearch) ||
+                    (normalizedSearch ? normalizedHsn.includes(normalizedSearch) : false)))
+        );
+    };
+    const filteredProducts = products.filter(matchesProductSearch);
 
     const columns = [
         {
@@ -859,7 +885,13 @@ function InventoryPageContent() {
         },
         { header: "Item Name", accessorKey: "name" as const, render: (row: any) => <div className="font-bold text-[var(--text-primary)]">{row.name}</div> },
         { header: "Material Code", accessorKey: "sku" as const, render: (row: any) => <span className="text-xs font-mono text-[var(--text-secondary)]">{row.sku || '-'}</span> },
-        { header: "HSN Code", accessorKey: "hsn" as const, render: (row: any) => <span className="font-mono text-xs px-2 py-1 rounded bg-[var(--glass-border)] text-[var(--text-secondary)]">{row.hsn || '-'}</span> },
+        ...(isGstMode
+            ? [{
+                header: "HSN Code",
+                accessorKey: "hsn" as const,
+                render: (row: any) => <span className="font-mono text-xs px-2 py-1 rounded bg-[var(--glass-border)] text-[var(--text-secondary)]">{row.hsn || '-'}</span>
+            }]
+            : []),
         { header: "Price", accessorKey: "price" as const, render: (row: any) => `₹ ${row.price}` },
         {
             header: "Default Discount",
@@ -902,13 +934,15 @@ function InventoryPageContent() {
                             setNewItem({
                                 name: row.name,
                                 sku: row.sku || '',
-                                hsnCode: row.hsnCode || row.hsn || '',
+                                hsnCode: isGstMode ? (row.hsnCode || row.hsn || '') : '',
                                 unit: row.unit,
                                 purchaseUnit: row.purchaseUnit || '',
                                 conversionFactor: String(row.conversionFactor || 1),
                                 price: sanitizeDecimalInput(String(Math.max(0, Number(row.price) || 0))),
                                 stock: sanitizeDecimalInput(String(Math.max(0, Number(row.stock) || 0))),
-                                taxRate: String(row.taxRate || row.gstRate || defaultGstRate),
+                                taxRate: isGstMode
+                                    ? String(row.taxRate || row.gstRate || defaultGstRate)
+                                    : '0',
                                 defaultDiscountType: String(row.defaultDiscountType || 'NONE').toUpperCase() as 'NONE' | 'PERCENT' | 'AMOUNT',
                                 defaultDiscountValue: sanitizeDecimalInput(String(Math.max(0, Number(row.defaultDiscountValue) || 0))),
                                 lowStockThreshold: row.lowStockThreshold !== null
@@ -950,7 +984,7 @@ function InventoryPageContent() {
             {/* Bulk Import Modal handled by PortalModal */}
             <PortalModal isOpen={showImport} onClose={() => { if (!isImporting) { setShowImport(false); setPreviewData(null); } }}>
                 <div className="relative w-full md:w-screen md:max-w-lg my-auto">
-                    <GlassCard variant="fresh" className="shadow-2xl border-none overflow-hidden flex flex-col max-h-[90vh]">
+                    <GlassCard variant="fresh" className="shadow-2xl border-none overflow-auto flex flex-col max-h-[90vh]">
                         <div className="px-6 py-4 border-b border-[var(--border-primary)] flex justify-between items-center bg-[var(--bg-secondary)]">
                             <h2 className="font-bold text-lg text-gray-800">
                                 Import {importType === 'csv' ? 'Excel / CSV' : 'Tally XML'}
@@ -1043,14 +1077,16 @@ function InventoryPageContent() {
                                         <p className="text-xs font-bold text-emerald-700">{previewData.length} items found in file</p>
                                     </div>
 
-                                    <div className="border border-gray-100 rounded-xl overflow-hidden shadow-inner bg-white">
+                                    <div className="border border-gray-100 rounded-xl overflow-auto shadow-inner bg-white">
                                         <div className="max-h-64 overflow-y-auto custom-scrollbar">
                                             <table className="w-full text-left text-[11px]">
                                                 <thead className="sticky top-0 bg-gray-50 border-b border-gray-100">
                                                     <tr>
                                                         <th className="px-4 py-2.5 text-gray-500 font-bold uppercase tracking-wider">Item Name</th>
                                                         <th className="px-4 py-2.5 text-gray-500 font-bold uppercase tracking-wider text-center">SKU</th>
-                                                        <th className="px-4 py-2.5 text-gray-500 font-bold uppercase tracking-wider text-center">HSN</th>
+                                                        {isGstMode && (
+                                                            <th className="px-4 py-2.5 text-gray-500 font-bold uppercase tracking-wider text-center">HSN</th>
+                                                        )}
                                                         <th className="px-4 py-2.5 text-gray-500 font-bold uppercase tracking-wider text-right">Price</th>
                                                     </tr>
                                                 </thead>
@@ -1059,7 +1095,9 @@ function InventoryPageContent() {
                                                         <tr key={i} className="hover:bg-gray-50/50 transition-colors">
                                                             <td className="px-4 py-2 text-gray-800 font-medium truncate max-w-[200px]">{item.name}</td>
                                                             <td className="px-4 py-2 text-gray-500 text-center font-mono text-[10px]">{item.sku || '-'}</td>
-                                                            <td className="px-4 py-2 text-gray-500 text-center font-mono text-[10px]">{item.hsn || '-'}</td>
+                                                            {isGstMode && (
+                                                                <td className="px-4 py-2 text-gray-500 text-center font-mono text-[10px]">{item.hsn || '-'}</td>
+                                                            )}
                                                             <td className="px-4 py-2 text-emerald-600 text-right font-bold">₹{item.price}</td>
                                                         </tr>
                                                     ))}
@@ -1235,7 +1273,7 @@ function InventoryPageContent() {
                                             conversionFactor: '1',
                                             price: '',
                                             stock: '',
-                                            taxRate: String(defaultGstRate),
+                                            taxRate: isGstMode ? String(defaultGstRate) : '0',
                                             defaultDiscountType: 'NONE',
                                             defaultDiscountValue: '',
                                             lowStockThreshold: '',
@@ -1326,7 +1364,7 @@ function InventoryPageContent() {
                         <button
                             onClick={() => {
                                 const filteredIds = products
-                                    .filter(p => p.name.toLowerCase().includes(search.toLowerCase()) || (p.sku && p.sku.toLowerCase().includes(search.toLowerCase())) || (p.hsnCode && p.hsnCode.includes(search)))
+                                    .filter(matchesProductSearch)
                                     .map(p => p.id);
 
                                 if (selectedIds.length === filteredIds.length) {
@@ -1337,7 +1375,9 @@ function InventoryPageContent() {
                             }}
                             className="text-xs font-bold text-emerald-600 hover:text-emerald-700 transition-colors ml-4"
                         >
-                            {selectedIds.length > 0 && selectedIds.length === products.filter(p => p.name.toLowerCase().includes(search.toLowerCase()) || (p.sku && p.sku.toLowerCase().includes(search.toLowerCase())) || (p.hsnCode && p.hsnCode.includes(search))).length ? 'DESELECT ALL' : 'SELECT ALL'}
+                            {selectedIds.length > 0 && selectedIds.length === products.filter(matchesProductSearch).length
+                                ? 'DESELECT ALL'
+                                : 'SELECT ALL'}
                         </button>
                     )}
                 </div>
@@ -1346,7 +1386,7 @@ function InventoryPageContent() {
             {/* Add Item Modal */}
             <PortalModal isOpen={showAdd} onClose={() => { setShowAdd(false); setEditingId(null); }}>
                 <div className="relative w-full max-w-2xl my-auto p-4">
-                    <GlassCard variant="fresh" className="shadow-2xl border-none overflow-hidden flex flex-col max-h-[90vh]">
+                    <GlassCard variant="fresh" className="shadow-2xl border-none overflow-auto flex flex-col max-h-[90vh]">
                         <div className="px-6 py-4 border-b border-[var(--border-primary)] flex justify-between items-center bg-[var(--bg-secondary)]">
                             <h2 className="font-bold text-lg text-gray-800">
                                 {editingId ? 'Edit Product' : 'Add New Product'}
@@ -1407,7 +1447,7 @@ function InventoryPageContent() {
                                         />
                                     </div>
 
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
+                                    <div className={`grid grid-cols-1 ${isGstMode ? 'md:grid-cols-2' : ''} gap-4 items-end`}>
                                         <div>
                                             <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Material Code (SKU)</label>
                                             <input
@@ -1417,36 +1457,38 @@ function InventoryPageContent() {
                                                 onChange={e => setNewItem({ ...newItem, sku: e.target.value })}
                                             />
                                         </div>
-                                        <div className="relative">
-                                            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">{newItem.itemType === 'GOOD' ? 'HSN Code' : 'SAC Code'}</label>
+                                        {isGstMode && (
                                             <div className="relative">
-                                                <input
-                                                    className="w-full mt-1.5 bg-gray-50 border border-gray-200 rounded-lg px-4 py-2 text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all"
-                                                    placeholder={newItem.itemType === 'GOOD' ? "Search HSN..." : "Search SAC..."}
-                                                    value={newItem.hsnCode}
-                                                    onChange={e => handleHsnSearch(e.target.value)}
-                                                    onFocus={() => newItem.hsnCode && handleHsnSearch(newItem.hsnCode)}
-                                                />
-                                                <Search className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" size={14} />
-                                            </div>
-                                            {showHsnDropdown && hsnSuggestions.length > 0 && (
-                                                <div className="absolute top-full left-0 w-full mt-1 bg-white border border-gray-100 rounded-lg shadow-2xl max-h-48 overflow-y-auto z-50 animate-fade-in custom-scrollbar">
-                                                    {hsnSuggestions.map((hsn) => (
-                                                        <div
-                                                            key={hsn.code}
-                                                            className="px-4 py-2.5 hover:bg-emerald-50 cursor-pointer border-b border-gray-50 last:border-0 group transition-colors"
-                                                            onClick={() => selectHSN(hsn)}
-                                                        >
-                                                            <div className="font-bold text-xs text-gray-800 group-hover:text-emerald-700">{hsn.code}</div>
-                                                            <div className="text-[10px] text-gray-500 truncate" title={hsn.description}>{hsn.description}</div>
-                                                        </div>
-                                                    ))}
+                                                <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">{newItem.itemType === 'GOOD' ? 'HSN Code' : 'SAC Code'}</label>
+                                                <div className="relative">
+                                                    <input
+                                                        className="w-full mt-1.5 bg-gray-50 border border-gray-200 rounded-lg px-4 py-2 text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all"
+                                                        placeholder={newItem.itemType === 'GOOD' ? "Search HSN..." : "Search SAC..."}
+                                                        value={newItem.hsnCode}
+                                                        onChange={e => handleHsnSearch(e.target.value)}
+                                                        onFocus={() => newItem.hsnCode && handleHsnSearch(newItem.hsnCode)}
+                                                    />
+                                                    <Search className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" size={14} />
                                                 </div>
-                                            )}
-                                        </div>
+                                                {showHsnDropdown && hsnSuggestions.length > 0 && (
+                                                    <div className="absolute top-full left-0 w-full mt-1 bg-white border border-gray-100 rounded-lg shadow-2xl max-h-48 overflow-y-auto z-50 animate-fade-in custom-scrollbar">
+                                                        {hsnSuggestions.map((hsn) => (
+                                                            <div
+                                                                key={hsn.code}
+                                                                className="px-4 py-2.5 hover:bg-emerald-50 cursor-pointer border-b border-gray-50 last:border-0 group transition-colors"
+                                                                onClick={() => selectHSN(hsn)}
+                                                            >
+                                                                <div className="font-bold text-xs text-gray-800 group-hover:text-emerald-700">{hsn.code}</div>
+                                                                <div className="text-[10px] text-gray-500 truncate" title={hsn.description}>{hsn.description}</div>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )}
                                     </div>
 
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
+                                    <div className={`grid grid-cols-1 ${isGstMode ? 'md:grid-cols-2' : ''} gap-4 items-end`}>
                                         <div>
                                             <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Price (₹) *</label>
                                             <input
@@ -1459,18 +1501,20 @@ function InventoryPageContent() {
                                                 onChange={e => setNewItem({ ...newItem, price: sanitizeDecimalInput(e.target.value) })}
                                             />
                                         </div>
-                                        <div>
-                                            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">GST Rate (%)</label>
-                                            <select
-                                                className="w-full mt-1.5 bg-gray-50 border border-gray-200 rounded-lg px-4 py-2 text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all"
-                                                value={newItem.taxRate}
-                                                onChange={e => setNewItem({ ...newItem, taxRate: e.target.value })}
-                                            >
-                                                {buildGstRateOptions(gstRates, newItem.taxRate).map(rate => (
-                                                    <option key={rate} value={rate}>{rate}%</option>
-                                                ))}
-                                            </select>
-                                        </div>
+                                        {isGstMode && (
+                                            <div>
+                                                <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">GST Rate (%)</label>
+                                                <select
+                                                    className="w-full mt-1.5 bg-gray-50 border border-gray-200 rounded-lg px-4 py-2 text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all"
+                                                    value={newItem.taxRate}
+                                                    onChange={e => setNewItem({ ...newItem, taxRate: e.target.value })}
+                                                >
+                                                    {buildGstRateOptions(gstRates, newItem.taxRate).map(rate => (
+                                                        <option key={rate} value={rate}>{rate}%</option>
+                                                    ))}
+                                                </select>
+                                            </div>
+                                        )}
                                     </div>
 
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
@@ -1600,7 +1644,7 @@ function InventoryPageContent() {
                         />
                     </div>
                 ) : (
-                    <GlassCard className="overflow-hidden border-none shadow-xl">
+                    <GlassCard className="overflow-auto border-none shadow-xl">
                         <GlassTable
                             variant="fresh"
                             data={filteredProducts}

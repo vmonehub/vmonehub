@@ -1,13 +1,13 @@
 'use client';
 import { Sidebar, SidebarLink } from '@/components/layout/Sidebar';
 import { Header } from '@/components/layout/Header';
-import { useRouter, usePathname } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { useState, useEffect } from 'react';
 import { LayoutDashboard, UserPlus } from 'lucide-react';
+import { enforceAuthOrRedirect, logoutAndRedirect } from '@/lib/auth/session';
 import '@/styles/admin-premium.css';
 
 export default function SalesLayout({ children }: { children: React.ReactNode }) {
-    const router = useRouter();
     const pathname = usePathname();
     const isLoginPage = pathname === '/sales/login';
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -24,10 +24,7 @@ export default function SalesLayout({ children }: { children: React.ReactNode })
             try {
                 const response = await originalFetch(...args);
                 if (response.status === 401) {
-                    localStorage.removeItem('token');
-                    localStorage.removeItem('user');
-                    // Use window.location for a hard redirect to clear all contexts
-                    window.location.href = '/sales/login';
+                    logoutAndRedirect('/sales/login');
                 }
                 return response;
             } catch (error) {
@@ -38,6 +35,21 @@ export default function SalesLayout({ children }: { children: React.ReactNode })
 
         return () => {
             window.fetch = originalFetch;
+        };
+    }, [isLoginPage]);
+
+    useEffect(() => {
+        if (isLoginPage) return;
+
+        const ensureAuth = () => {
+            enforceAuthOrRedirect('/sales/login');
+        };
+
+        ensureAuth();
+        window.addEventListener('pageshow', ensureAuth);
+
+        return () => {
+            window.removeEventListener('pageshow', ensureAuth);
         };
     }, [isLoginPage]);
 
@@ -146,13 +158,11 @@ export default function SalesLayout({ children }: { children: React.ReactNode })
     ];
 
     const handleLogout = () => {
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
-        router.push('/sales/login');
+        logoutAndRedirect('/sales/login');
     };
 
     return (
-        <div className="admin-premium admin-premium-bg min-h-screen bg-[var(--bg-secondary)] portal-cosmos flex font-sans text-[var(--text-primary)] transition-colors duration-300">
+        <div className="admin-premium admin-premium-bg min-h-[100dvh] flex flex-col flex-1 bg-[var(--bg-secondary)] portal-cosmos flex font-sans text-[var(--text-primary)] transition-colors duration-300">
             {/* Sidebar */}
             {!isLoginPage && (
                 <Sidebar

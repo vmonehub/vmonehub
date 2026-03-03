@@ -86,6 +86,8 @@ export interface BillingTotals {
     totalTax: number;
     grandTotal: number;
     count: number;
+    /** Whether mathematical round-off was applied to grandTotal */
+    roundOff?: boolean;
 }
 
 export type BillingStep = 1 | 2 | 3;
