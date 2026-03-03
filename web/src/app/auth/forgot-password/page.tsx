@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Button } from '@/components/ui/Button';
@@ -9,7 +9,7 @@ import { GlassCard } from '@/components/ui/GlassCard';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { ArrowLeft, Mail } from 'lucide-react';
 
-export default function ForgotPasswordPage() {
+function ForgotPasswordPageContent() {
     const searchParams = useSearchParams();
     const [email, setEmail] = useState('');
     const [loading, setLoading] = useState(false);
@@ -154,5 +154,12 @@ export default function ForgotPasswordPage() {
                 </GlassCard>
             </div>
         </div>
+    );
+}
+export default function ForgotPasswordPage() {
+    return (
+        <Suspense fallback={<div className="min-h-[100dvh] flex items-center justify-center p-4 bg-[var(--bg-secondary)]">Loading...</div>}>
+            <ForgotPasswordPageContent />
+        </Suspense>
     );
 }

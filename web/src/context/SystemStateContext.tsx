@@ -6,7 +6,7 @@ import { ErrorState } from '@/components/system-states/ErrorState';
 
 type SystemState = 'NORMAL' | 'EMPTY' | 'ERROR' | 'OFFLINE';
 
-interface SystemStateContextType {
+export interface SystemStateContextType {
     state: SystemState;
     showEmptyState: () => void;
     showServerError: (message?: string) => void;
