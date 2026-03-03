@@ -1,7 +1,8 @@
 {
   "scripts": {
     "build": "npm --prefix backend run build && npm --prefix web run build",
-    "start": "npm run dev",
+    "start": "npm run start:prod",
+    "start:prod": "concurrently -k -n BACKEND,WEB -c cyan,green \"npm --prefix backend run start:prod\" \"npm --prefix web run start\"",
     "dev": "concurrently -k -n BACKEND,WEB -c cyan,green \"npm --prefix backend run start:dev\" \"npm --prefix web run dev\"",
     "start:both": "npm run dev",
     "one:click": "npm run dev",
