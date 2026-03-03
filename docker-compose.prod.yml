@@ -66,6 +66,10 @@ services:
       SENTRY_TRACES_SAMPLE_RATE: ${SENTRY_TRACES_SAMPLE_RATE:-0}
       UPI_ID: ${UPI_ID:-merchant@upi}
       MERCHANT_NAME: ${MERCHANT_NAME:-VMark Ledger}
+      WEB_PUBLIC_URL: ${WEB_PUBLIC_URL:-}
+      FRONTEND_URL: ${FRONTEND_URL:-}
+      APP_WEB_URL: ${APP_WEB_URL:-}
+      DOMAIN: ${DOMAIN:-}
       DEBUG_HTTP_LOGS: ${DEBUG_HTTP_LOGS:-false}
       DEBUG_AUTH_LOGS: ${DEBUG_AUTH_LOGS:-false}
     expose:

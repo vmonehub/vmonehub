@@ -600,12 +600,12 @@ export function AddLineItemsStep({
     };
 
     const handleFocusReplace = (
-        event: React.FocusEvent<HTMLInputElement>,
+        event: React.FocusEvent<HTMLInputElement | HTMLSelectElement>,
     ) => {
         // One-click replace behavior: selecting existing value lets the next keypress overwrite it.
         const input = event.currentTarget;
         requestAnimationFrame(() => {
-            if (input && typeof input.select === 'function') {
+            if (input && 'select' in input && typeof input.select === 'function') {
                 input.select();
             }
         });
@@ -943,177 +943,183 @@ export function AddLineItemsStep({
                                         const effectiveUnitPrice = getEffectiveUnitPrice(item);
                                         const baseUnitPrice = Number(item.price) || 0;
                                         return (
-                                        <div key={item.id} className="relative rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] shadow-sm hover:shadow-md transition-shadow group flex flex-col">
-                                            {/* Line 1: Item & SKU */}
-                                            <div className="flex flex-col sm:flex-row gap-4 p-4 pb-2 items-start sm:items-center">
-                                                <div className="flex-shrink-0 w-8 h-8 rounded-full bg-[var(--bg-secondary)] flex items-center justify-center text-xs font-bold text-[var(--text-muted)]">
-                                                    {index + 1}
-                                                </div>
-
-                                                <div className="flex-1 w-full flex flex-col sm:flex-row sm:items-center gap-3 min-w-[200px]">
-                                                    <input
-                                                        type="text"
-                                                        value={item.name}
-                                                        onChange={(e) => safeUpdate(item.id, 'name', e.target.value)}
-                                                        onFocus={handleFocusReplace}
-                                                        className="flex-1 w-full bg-transparent px-2 py-1 text-base font-bold text-[var(--text-primary)] border-b-2 border-transparent hover:border-[var(--card-border)] focus:border-[var(--primary)] outline-none transition-colors"
-                                                        placeholder="Item Name"
-                                                    />
-                                                    <div className="flex items-center gap-2 px-2">
-                                                        <span className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider">SKU</span>
-                                                        <input
-                                                            type="text"
-                                                            value={item.sku || ''}
-                                                            onChange={(e) => safeUpdate(item.id, 'sku', e.target.value)}
-                                                            onFocus={handleFocusReplace}
-                                                            className="w-32 bg-[var(--bg-secondary)] px-2 py-1 rounded text-[11px] font-semibold text-[var(--text-secondary)] border border-transparent focus:border-[var(--primary)] outline-none"
-                                                            placeholder="Optional"
-                                                        />
+                                            <div key={item.id} className="relative rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] shadow-sm hover:shadow-md transition-shadow group flex flex-col">
+                                                {/* Line 1: Item & SKU */}
+                                                <div className="flex flex-col sm:flex-row gap-4 p-4 pb-2 items-start sm:items-center">
+                                                    <div className="flex-shrink-0 w-8 h-8 rounded-full bg-[var(--bg-secondary)] flex items-center justify-center text-xs font-bold text-[var(--text-muted)]">
+                                                        {index + 1}
                                                     </div>
-                                                </div>
 
-                                                <button
-                                                    onClick={() => onRemoveItem(String(item.id))}
-                                                    className="h-10 w-10 ml-auto sm:ml-2 inline-flex items-center justify-center rounded-lg text-[var(--text-muted)] hover:text-red-500 hover:bg-red-500/10 transition-colors"
-                                                    title="Remove Item"
-                                                >
-                                                    <Trash2 size={16} />
-                                                </button>
-                                            </div>
-
-                                            {/* Line 2: Attributes (HSN, Price, Qty/Unit, GST) */}
-                                            <div className="flex flex-wrap gap-4 px-4 pb-4 items-end pl-16">
-                                                <div className="flex-shrink-0 w-20">
-                                                    <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest mb-1.5">HSN</label>
-                                                    <input
-                                                        type="text"
-                                                        value={item.hsn || ''}
-                                                        onChange={(e) => safeUpdate(item.id, 'hsn', e.target.value)}
-                                                        onFocus={handleFocusReplace}
-                                                        className="h-9 w-full rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] px-2 text-center text-xs font-semibold text-[var(--text-secondary)] outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)] shadow-sm"
-                                                        placeholder="-"
-                                                    />
-                                                </div>
-
-                                                <div className="flex-shrink-0 w-28">
-                                                    <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest mb-1.5">UNIT PRICE (NET)</label>
-                                                    <div className="relative">
-                                                        <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-[var(--text-muted)]">₹</span>
+                                                    <div className="flex-1 w-full flex flex-col sm:flex-row sm:items-center gap-3 min-w-[200px]">
                                                         <input
                                                             type="text"
-                                                            inputMode="decimal"
-                                                            value={effectiveUnitPrice > 0 ? String(Number(effectiveUnitPrice.toFixed(2))) : ''}
-                                                            onChange={(e) => handlePriceChange(item, e.target.value)}
+                                                            value={item.name}
+                                                            onChange={(e) => safeUpdate(item.id, 'name', e.target.value)}
                                                             onFocus={handleFocusReplace}
-                                                            className="h-9 w-full rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] pl-7 pr-2 text-right text-sm font-bold text-[var(--text-primary)] outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)] shadow-sm"
-                                                            placeholder="0.00"
+                                                            className="flex-1 w-full bg-transparent px-2 py-1 text-base font-bold text-[var(--text-primary)] border-b-2 border-transparent hover:border-[var(--card-border)] focus:border-[var(--primary)] outline-none transition-colors"
+                                                            placeholder="Item Name"
                                                         />
-                                                    </div>
-                                                    {lineDiscountAmount > 0 && (
-                                                        <p className="mt-1 text-[9px] text-[var(--text-muted)]">
-                                                            Base: ₹{baseUnitPrice.toFixed(2)}
-                                                        </p>
-                                                    )}
-                                                </div>
-
-                                                <div className="flex-shrink-0">
-                                                    <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest mb-1.5">QTY & UNIT</label>
-                                                    <div className="flex bg-[var(--card-bg)] rounded-lg p-0.5 border border-[var(--card-border)] shadow-sm h-9">
-                                                        <input
-                                                            type="text"
-                                                            inputMode={shopDetails.allowDecimalQty ? 'decimal' : 'numeric'}
-                                                            value={
-                                                                qtyDrafts[String(item.id)] ??
-                                                                (Number(item.qty) > 0 ? String(Number(item.qty)) : '')
-                                                            }
-                                                            onChange={(e) => handleQtyChange(item.id, e.target.value)}
-                                                            onBlur={() => handleQtyBlur(item.id)}
-                                                            onKeyDown={handleQtyKeyDown}
-                                                            onFocus={handleFocusReplace}
-                                                            className="w-24 bg-transparent px-2 text-center text-sm font-bold text-[var(--text-primary)] border-none outline-none focus:ring-2 focus:ring-[var(--primary)] rounded-l-md"
-                                                            placeholder="Qty"
-                                                        />
-                                                        <div className="w-px bg-[var(--card-border)] self-stretch" />
-                                                        <input
-                                                            type="text"
-                                                            value={item.unit || 'Pcs'}
-                                                            onChange={(e) => safeUpdate(item.id, 'unit', e.target.value)}
-                                                            onFocus={handleFocusReplace}
-                                                            className="w-16 bg-transparent px-2 text-center text-xs font-semibold text-[var(--text-secondary)] outline-none focus:text-[var(--primary)]"
-                                                            placeholder="Unit"
-                                                        />
-                                                    </div>
-                                                </div>
-
-                                                <div className="flex-shrink-0 w-24">
-                                                    <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest mb-1.5">GST %</label>
-                                                    <select
-                                                        value={item.gstRate}
-                                                        onChange={(e) => safeUpdate(item.id, 'gstRate', Number(e.target.value))}
-                                                        className="h-9 w-full rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] px-2 text-xs font-bold text-[var(--text-primary)] outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)] shadow-sm cursor-pointer"
-                                                    >
-                                                        {getItemGstRateOptions(Number(item.gstRate)).map(rate => (
-                                                            <option key={rate} value={rate}>{rate}%</option>
-                                                        ))}
-                                                    </select>
-                                                </div>
-                                            </div>
-
-                                            {/* Line 3: Discount & Total (Greyed Area) */}
-                                            <div className="flex flex-wrap gap-4 p-4 bg-[var(--bg-secondary)] border-t border-[var(--card-border)] rounded-b-xl items-center justify-between">
-
-                                                <div className="flex items-center gap-4 flex-1">
-                                                    <div className="flex items-center gap-2">
-                                                        <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest hidden sm:block">Item Discount:</label>
-                                                        <select
-                                                            value={item.itemDiscountType || 'NONE'}
-                                                            onChange={(e) => safeUpdate(item.id, 'itemDiscountType', e.target.value as DiscountType)}
-                                                            className="h-9 w-[100px] rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] px-2 text-xs font-bold text-[var(--text-secondary)] outline-none focus:border-[var(--primary)] shadow-sm"
-                                                        >
-                                                            <option value="NONE">No Disc</option>
-                                                            <option value="PERCENT">Percent</option>
-                                                            <option value="AMOUNT">Amount</option>
-                                                        </select>
-                                                        <div className="relative w-28">
-                                                            {item.itemDiscountType === 'AMOUNT' && (
-                                                                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[10px] font-bold text-[var(--text-muted)]">₹</span>
-                                                            )}
-                                                            {item.itemDiscountType === 'PERCENT' && (
-                                                                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[10px] font-bold text-[var(--text-muted)]">%</span>
-                                                            )}
+                                                        <div className="flex items-center gap-2 px-2">
+                                                            <span className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider">SKU</span>
                                                             <input
                                                                 type="text"
-                                                                inputMode="decimal"
-                                                                value={Number(item.itemDiscountValue) > 0 ? String(Number(item.itemDiscountValue)) : ''}
-                                                                onChange={(e) => handleItemDiscountChange(item, e.target.value)}
+                                                                value={item.sku || ''}
+                                                                onChange={(e) => safeUpdate(item.id, 'sku', e.target.value)}
                                                                 onFocus={handleFocusReplace}
-                                                                disabled={(item.itemDiscountType || 'NONE') === 'NONE'}
-                                                                className={`h-9 w-full rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] pr-3 text-right text-xs font-bold text-[var(--text-primary)] outline-none focus:border-[var(--primary)] shadow-sm ${item.itemDiscountType !== 'NONE' ? 'pl-6' : 'pl-3'} disabled:opacity-50`}
-                                                                placeholder="0"
+                                                                className="w-32 bg-[var(--bg-secondary)] px-2 py-1 rounded text-[11px] font-semibold text-[var(--text-secondary)] border border-transparent focus:border-[var(--primary)] outline-none"
+                                                                placeholder="Optional"
                                                             />
                                                         </div>
                                                     </div>
-                                                    <div className="text-[11px] font-semibold flex flex-col items-start justify-center">
-                                                        {item.itemDiscountType !== 'NONE' && (
-                                                            <span className="text-red-500 font-bold tracking-wider">-₹{lineDiscountAmount.toFixed(2)}</span>
+
+                                                    <button
+                                                        onClick={() => onRemoveItem(String(item.id))}
+                                                        className="h-10 w-10 ml-auto sm:ml-2 inline-flex items-center justify-center rounded-lg text-[var(--text-muted)] hover:text-red-500 hover:bg-red-500/10 transition-colors"
+                                                        title="Remove Item"
+                                                    >
+                                                        <Trash2 size={16} />
+                                                    </button>
+                                                </div>
+
+                                                {/* Line 2: Attributes (HSN, Price, Qty/Unit, GST) */}
+                                                <div className="flex flex-wrap gap-4 px-4 pb-4 items-end pl-16">
+                                                    <div className="flex-shrink-0 w-20">
+                                                        <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest mb-1.5">HSN</label>
+                                                        <input
+                                                            type="text"
+                                                            value={item.hsn || ''}
+                                                            onChange={(e) => safeUpdate(item.id, 'hsn', e.target.value)}
+                                                            onFocus={handleFocusReplace}
+                                                            className="h-9 w-full rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] px-2 text-center text-xs font-semibold text-[var(--text-secondary)] outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)] shadow-sm"
+                                                            placeholder="-"
+                                                        />
+                                                    </div>
+
+                                                    <div className="flex-shrink-0 w-28">
+                                                        <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest mb-1.5">UNIT PRICE (NET)</label>
+                                                        <div className="relative">
+                                                            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-[var(--text-muted)]">₹</span>
+                                                            <input
+                                                                type="text"
+                                                                inputMode="decimal"
+                                                                value={effectiveUnitPrice > 0 ? String(Number(effectiveUnitPrice.toFixed(2))) : ''}
+                                                                onChange={(e) => handlePriceChange(item, e.target.value)}
+                                                                onFocus={handleFocusReplace}
+                                                                className="h-9 w-full rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] pl-7 pr-2 text-right text-sm font-bold text-[var(--text-primary)] outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)] shadow-sm"
+                                                                placeholder="0.00"
+                                                            />
+                                                        </div>
+                                                        {lineDiscountAmount > 0 && (
+                                                            <p className="mt-1 text-[9px] text-[var(--text-muted)]">
+                                                                Base: ₹{baseUnitPrice.toFixed(2)}
+                                                            </p>
                                                         )}
-                                                        {item.itemDiscountSource === 'inventory' && (
-                                                            <span className="text-[9px] text-amber-600 block mt-0.5">Inventory disc applied</span>
-                                                        )}
+                                                    </div>
+
+                                                    <div className="flex-shrink-0">
+                                                        <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest mb-1.5">QTY & UNIT</label>
+                                                        <div className="flex bg-[var(--card-bg)] rounded-lg border border-[var(--card-border)] shadow-sm h-9 overflow-hidden">
+                                                            <input
+                                                                type="text"
+                                                                inputMode={shopDetails.allowDecimalQty ? 'decimal' : 'numeric'}
+                                                                value={
+                                                                    qtyDrafts[String(item.id)] ??
+                                                                    (Number(item.qty) > 0 ? String(Number(item.qty)) : '')
+                                                                }
+                                                                onChange={(e) => handleQtyChange(item.id, e.target.value)}
+                                                                onBlur={() => handleQtyBlur(item.id)}
+                                                                onKeyDown={handleQtyKeyDown}
+                                                                onFocus={handleFocusReplace}
+                                                                className="w-16 sm:w-20 h-9 bg-transparent px-2 text-center text-sm font-bold text-[var(--text-primary)] border-none outline-none focus:bg-[var(--hover-overlay)] transition-colors"
+                                                                placeholder="Qty"
+                                                            />
+                                                            <div className="w-px h-full bg-[var(--card-border)]" />
+                                                            <select
+                                                                value={item.unit || shopDetails.defaultUnit || 'PCS'}
+                                                                onChange={(e) => safeUpdate(item.id, 'unit', e.target.value)}
+                                                                onFocus={handleFocusReplace}
+                                                                className="w-16 sm:w-20 h-9 bg-transparent px-1 text-center text-[11px] font-bold text-[var(--text-secondary)] outline-none focus:text-[var(--primary)] appearance-none cursor-pointer hover:bg-[var(--hover-overlay)] hover:text-[var(--text-primary)] transition-colors"
+                                                            >
+                                                                {Array.from(new Set([
+                                                                    item.unit,
+                                                                    ...(shopDetails.activeUnits || ['PCS'])
+                                                                ].filter(Boolean))).map(unit => (
+                                                                    <option key={unit} value={unit}>{unit}</option>
+                                                                ))}
+                                                            </select>
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="flex-shrink-0 w-24">
+                                                        <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest mb-1.5">GST %</label>
+                                                        <select
+                                                            value={item.gstRate}
+                                                            onChange={(e) => safeUpdate(item.id, 'gstRate', Number(e.target.value))}
+                                                            className="h-9 w-full rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] px-2 text-xs font-bold text-[var(--text-primary)] outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)] shadow-sm cursor-pointer"
+                                                        >
+                                                            {getItemGstRateOptions(Number(item.gstRate)).map(rate => (
+                                                                <option key={rate} value={rate}>{rate}%</option>
+                                                            ))}
+                                                        </select>
                                                     </div>
                                                 </div>
 
-                                                {/* Line Total Display */}
-                                                <div className="flex-shrink-0 text-right bg-[var(--card-bg)] py-1.5 px-3 rounded-lg border border-[var(--card-border)] min-w-[160px] shadow-sm">
-                                                    <p className="text-[9px] font-bold uppercase tracking-widest text-[var(--text-muted)] mb-0.5">Line Total</p>
-                                                    <p className="text-base font-black text-[var(--primary)] max-w-full overflow-hidden text-ellipsis whitespace-nowrap">
-                                                        ₹{lineTotalAfterDiscount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                                    </p>
-                                                </div>
+                                                {/* Line 3: Discount & Total (Greyed Area) */}
+                                                <div className="flex flex-wrap gap-4 p-4 bg-[var(--bg-secondary)] border-t border-[var(--card-border)] rounded-b-xl items-center justify-between">
 
+                                                    <div className="flex items-center gap-4 flex-1">
+                                                        <div className="flex items-center gap-2">
+                                                            <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest hidden sm:block">Item Discount:</label>
+                                                            <select
+                                                                value={item.itemDiscountType || 'NONE'}
+                                                                onChange={(e) => safeUpdate(item.id, 'itemDiscountType', e.target.value as DiscountType)}
+                                                                className="h-9 w-[100px] rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] px-2 text-xs font-bold text-[var(--text-secondary)] outline-none focus:border-[var(--primary)] shadow-sm"
+                                                            >
+                                                                <option value="NONE">No Disc</option>
+                                                                <option value="PERCENT">Percent</option>
+                                                                <option value="AMOUNT">Amount</option>
+                                                            </select>
+                                                            <div className="relative w-28">
+                                                                {item.itemDiscountType === 'AMOUNT' && (
+                                                                    <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[10px] font-bold text-[var(--text-muted)]">₹</span>
+                                                                )}
+                                                                {item.itemDiscountType === 'PERCENT' && (
+                                                                    <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[10px] font-bold text-[var(--text-muted)]">%</span>
+                                                                )}
+                                                                <input
+                                                                    type="text"
+                                                                    inputMode="decimal"
+                                                                    value={Number(item.itemDiscountValue) > 0 ? String(Number(item.itemDiscountValue)) : ''}
+                                                                    onChange={(e) => handleItemDiscountChange(item, e.target.value)}
+                                                                    onFocus={handleFocusReplace}
+                                                                    disabled={(item.itemDiscountType || 'NONE') === 'NONE'}
+                                                                    className={`h-9 w-full rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] pr-3 text-right text-xs font-bold text-[var(--text-primary)] outline-none focus:border-[var(--primary)] shadow-sm ${item.itemDiscountType !== 'NONE' ? 'pl-6' : 'pl-3'} disabled:opacity-50`}
+                                                                    placeholder="0"
+                                                                />
+                                                            </div>
+                                                        </div>
+                                                        <div className="text-[11px] font-semibold flex flex-col items-start justify-center">
+                                                            {item.itemDiscountType !== 'NONE' && (
+                                                                <span className="text-red-500 font-bold tracking-wider">-₹{lineDiscountAmount.toFixed(2)}</span>
+                                                            )}
+                                                            {item.itemDiscountSource === 'inventory' && (
+                                                                <span className="text-[9px] text-amber-600 block mt-0.5">Inventory disc applied</span>
+                                                            )}
+                                                        </div>
+                                                    </div>
+
+                                                    {/* Line Total Display */}
+                                                    <div className="flex-shrink-0 text-right bg-[var(--card-bg)] py-1.5 px-3 rounded-lg border border-[var(--card-border)] min-w-[160px] shadow-sm">
+                                                        <p className="text-[9px] font-bold uppercase tracking-widest text-[var(--text-muted)] mb-0.5">Line Total</p>
+                                                        <p className="text-base font-black text-[var(--primary)] max-w-full overflow-hidden text-ellipsis whitespace-nowrap">
+                                                            ₹{lineTotalAfterDiscount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                        </p>
+                                                    </div>
+
+                                                </div>
                                             </div>
-                                        </div>
-                                    )})
+                                        )
+                                    })
                                 )}
                             </div>
                         </div>
@@ -1361,10 +1367,16 @@ export function AddLineItemsStep({
                     </Button>
 
                     <div className="flex items-center gap-6">
+                        {(cart.length === 0 || totals.grandTotal <= 0 || cart.some(item => !item.name?.trim())) && (
+                            <div className="text-sm font-semibold text-red-500 bg-red-50 px-3 py-1.5 rounded-lg border border-red-100 animate-fade-in">
+                                {cart.length === 0 ? 'Add items to proceed' :
+                                    cart.some(item => !item.name?.trim()) ? 'All items must have a name' :
+                                        totals.grandTotal <= 0 ? 'Total must be greater than zero' : ''}
+                            </div>
+                        )}
                         <Button
                             onClick={handleNextStep}
-                            disabled={cart.length === 0 || totals.grandTotal <= 0}
-                            title={totals.grandTotal <= 0 ? 'Total must be greater than zero' : ''}
+                            disabled={cart.length === 0 || totals.grandTotal <= 0 || cart.some(item => !item.name?.trim())}
                             className="bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white px-10 h-12 rounded-xl font-black shadow-xl disabled:opacity-50 disabled:shadow-none transition-all transform hover:-translate-y-0.5 active:scale-95 text-sm whitespace-nowrap min-w-max uppercase tracking-widest"
                             rightIcon={<ArrowRight size={18} className="ml-1" />}
                         >

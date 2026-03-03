@@ -15,6 +15,13 @@ import {
     normalizeGstRates,
     resolveDefaultGstRate
 } from '@/utils/gstRates';
+import Select from 'react-select';
+
+interface UQCItem {
+    code: string;
+    description: string;
+    type?: string;
+}
 
 const INPUT_CLASS =
     'w-full border rounded-lg px-3 py-2.5 text-sm outline-none focus:border-emerald-500';
@@ -77,9 +84,22 @@ const SHOP_LEVEL_TAB_IDS: SettingsTabId[] = [
     'inventory-config',
     'custom-charges',
 ];
+const ACTIVE_UNITS_SELECT_INSTANCE_ID = 'active-units-select';
 
 function isValidTabId(value: string | null): value is SettingsTabId {
     return SECTION_LIST.some(section => section.id === value);
+}
+
+function isEmailConflictError(message: string): boolean {
+    const normalized = message.toLowerCase();
+    return (
+        normalized.includes('email')
+        && (
+            normalized.includes('already in use')
+            || normalized.includes('already mapped')
+            || normalized.includes('already registered')
+        )
+    );
 }
 
 export default function SettingsPage() {
@@ -102,13 +122,19 @@ function SettingsContent() {
     const [saveError, setSaveError] = useState('');
     const [activeTab, setActiveTab] = useState<SettingsTabId>('business-profile');
     const [tenantDetails, setTenantDetails] = useState<any>(null);
+    const [uqcList, setUqcList] = useState<UQCItem[]>([]);
     const [limits, setLimits] = useState<{ userLimit: number; branchLimit: number; invoiceLimit: number } | null>(null);
     const [planPanelLoading, setPlanPanelLoading] = useState(false);
+    const [activeUnitsMenuPortalTarget, setActiveUnitsMenuPortalTarget] = useState<HTMLElement | null>(null);
 
     // Sync with context on load
     useEffect(() => {
         setFormData(shopDetails);
     }, [shopDetails]);
+
+    useEffect(() => {
+        setActiveUnitsMenuPortalTarget(document.body);
+    }, []);
 
     const [saving, setSaving] = useState(false);
     const gstRates = useMemo(
@@ -137,6 +163,27 @@ function SettingsContent() {
 
         return JSON.stringify(toComparable(formData)) !== JSON.stringify(toComparable(shopDetails));
     }, [formData, shopDetails]);
+
+    useEffect(() => {
+        let isMounted = true;
+        const fetchUqcList = async () => {
+            try {
+                const token = localStorage.getItem('token');
+                const res = await fetch(`${API_URL}/master/uqc`, {
+                    headers: { Authorization: `Bearer ${token}` }
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    if (isMounted) setUqcList(data);
+                }
+            } catch (error) {
+                console.error('Failed to fetch UQC list:', error);
+            }
+        };
+        fetchUqcList();
+        return () => { isMounted = false; };
+    }, [API_URL]);
+
     const profileCompletion = useMemo(() => {
         const checks = [
             formData.name,
@@ -285,6 +332,13 @@ function SettingsContent() {
         });
     };
 
+    const setTab = (tabId: SettingsTabId) => {
+        setActiveTab(tabId);
+        const params = new URLSearchParams(searchParams.toString());
+        params.set('tab', tabId);
+        router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+    };
+
     const handleSave = async () => {
         setSaveError('');
         setSaving(true);
@@ -298,7 +352,14 @@ function SettingsContent() {
             setSaved(true);
             setTimeout(() => setSaved(false), 2000);
         } catch (error) {
-            setSaveError('Unable to save shop settings right now. Please try again.');
+            const message =
+                error instanceof Error && error.message
+                    ? error.message
+                    : 'Unable to save shop settings right now. Please try again.';
+            setSaveError(message);
+            if (isEmailConflictError(message) && activeTab !== 'business-profile') {
+                setTab('business-profile');
+            }
         } finally {
             setSaving(false);
         }
@@ -309,12 +370,7 @@ function SettingsContent() {
         setSaveError('');
     };
 
-    const setTab = (tabId: SettingsTabId) => {
-        setActiveTab(tabId);
-        const params = new URLSearchParams(searchParams.toString());
-        params.set('tab', tabId);
-        router.replace(`${pathname}?${params.toString()}`, { scroll: false });
-    };
+    const emailFieldError = isEmailConflictError(saveError) ? saveError : '';
 
     useEffect(() => {
         const tabFromUrl = searchParams.get('tab');
@@ -358,12 +414,6 @@ function SettingsContent() {
                         >
                             Profile Completion: {profileCompletion}%
                         </span>
-                        {saved && (
-                            <div className="flex items-center gap-2 text-emerald-600 font-bold animate-fade-in bg-emerald-50 px-3 py-1 rounded-lg border border-emerald-100">
-                                <span>✓</span>
-                                <span>Shop settings saved</span>
-                            </div>
-                        )}
                     </div>
                 </div>
             </div>
@@ -458,10 +508,15 @@ function SettingsContent() {
                                     <input
                                         value={formData.email || ''}
                                         onChange={e => setFormData({ ...formData, email: e.target.value })}
-                                        className={INPUT_CLASS}
+                                        className={`${INPUT_CLASS} ${emailFieldError ? 'border-red-500 focus:border-red-500' : ''}`}
                                         style={INPUT_STYLE}
                                         placeholder="billing@business.com"
                                     />
+                                    {emailFieldError && (
+                                        <p className="mt-1 text-xs text-red-500">
+                                            {emailFieldError}
+                                        </p>
+                                    )}
                                 </div>
                                 <div className="col-span-2">
                                     <label className="text-sm font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
@@ -616,44 +671,129 @@ function SettingsContent() {
                                         <option value="a5">A5 Invoice</option>
                                     </select>
                                 </div>
+                            </div>
+                            <div
+                                className="col-span-2 rounded-lg border p-4 space-y-3"
+                                style={{ borderColor: 'var(--glass-border)', backgroundColor: 'var(--glass-bg)' }}
+                            >
+                                <div>
+                                    <label className="text-sm font-medium block mb-2" style={{ color: 'var(--text-secondary)' }}>
+                                        GST Calculation Mode
+                                    </label>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        <button
+                                            type="button"
+                                            onClick={() => setFormData({ ...formData, gstMode: 'exclusive' })}
+                                            className={`py-3 px-4 rounded-lg border-2 transition-all ${formData.gstMode === 'exclusive'
+                                                ? 'border-emerald-500 bg-emerald-50 text-emerald-700'
+                                                : 'border-gray-200 bg-white text-gray-600'
+                                                }`}
+                                        >
+                                            <div className="font-bold text-sm">Exclusive</div>
+                                            <div className="text-xs mt-1 opacity-75">Tax is added on top of unit price</div>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setFormData({ ...formData, gstMode: 'inclusive' })}
+                                            className={`py-3 px-4 rounded-lg border-2 transition-all ${formData.gstMode === 'inclusive'
+                                                ? 'border-emerald-500 bg-emerald-50 text-emerald-700'
+                                                : 'border-gray-200 bg-white text-gray-600'
+                                                }`}
+                                        >
+                                            <div className="font-bold text-sm">Inclusive</div>
+                                            <div className="text-xs mt-1 opacity-75">Tax is already included in unit price</div>
+                                        </button>
+                                    </div>
+                                    <p className="text-xs mt-2 text-gray-500">
+                                        {formData.gstMode === 'exclusive'
+                                            ? 'Example: base ₹100 + GST 18% = total ₹118'
+                                            : 'Example: total ₹118 includes base ₹100 + GST ₹18'}
+                                    </p>
+                                </div>
+                            </div>
 
-                                <div
-                                    className="col-span-2 rounded-lg border p-4 space-y-3"
-                                    style={{ borderColor: 'var(--glass-border)', backgroundColor: 'var(--glass-bg)' }}
-                                >
+                            <div
+                                className="col-span-2 rounded-lg border p-4 space-y-3"
+                                style={{ borderColor: 'var(--glass-border)', backgroundColor: 'var(--glass-bg)' }}
+                            >
+                                <div>
+                                    <label className="text-sm font-medium block" style={{ color: 'var(--text-secondary)' }}>
+                                        GST Rate Master (Admin Controlled)
+                                    </label>
+                                    <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                                        You can only pick defaults from admin-maintained GST rates.
+                                    </p>
+                                </div>
+
+                                <div className="flex flex-wrap gap-2">
+                                    {gstRates.length > 0 ? (
+                                        gstRates.map(rate => (
+                                            <div
+                                                key={rate}
+                                                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold border"
+                                                style={{
+                                                    borderColor: 'var(--glass-border)',
+                                                    color: 'var(--text-primary)',
+                                                    backgroundColor: 'var(--card-bg)'
+                                                }}
+                                            >
+                                                <span>{rate}%</span>
+                                            </div>
+                                        ))
+                                    ) : (
+                                        <span className="text-xs text-amber-500">
+                                            GST rates not available yet. Contact admin.
+                                        </span>
+                                    )}
+                                </div>
+
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                                     <div>
-                                        <label className="text-sm font-medium block mb-2" style={{ color: 'var(--text-secondary)' }}>
-                                            GST Calculation Mode
+                                        <label className="text-xs font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
+                                            Primary Default GST Rate (Optional)
                                         </label>
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                            <button
-                                                type="button"
-                                                onClick={() => setFormData({ ...formData, gstMode: 'exclusive' })}
-                                                className={`py-3 px-4 rounded-lg border-2 transition-all ${formData.gstMode === 'exclusive'
-                                                    ? 'border-emerald-500 bg-emerald-50 text-emerald-700'
-                                                    : 'border-gray-200 bg-white text-gray-600'
-                                                    }`}
-                                            >
-                                                <div className="font-bold text-sm">Exclusive</div>
-                                                <div className="text-xs mt-1 opacity-75">Tax is added on top of unit price</div>
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => setFormData({ ...formData, gstMode: 'inclusive' })}
-                                                className={`py-3 px-4 rounded-lg border-2 transition-all ${formData.gstMode === 'inclusive'
-                                                    ? 'border-emerald-500 bg-emerald-50 text-emerald-700'
-                                                    : 'border-gray-200 bg-white text-gray-600'
-                                                    }`}
-                                            >
-                                                <div className="font-bold text-sm">Inclusive</div>
-                                                <div className="text-xs mt-1 opacity-75">Tax is already included in unit price</div>
-                                            </button>
-                                        </div>
-                                        <p className="text-xs mt-2 text-gray-500">
-                                            {formData.gstMode === 'exclusive'
-                                                ? 'Example: base ₹100 + GST 18% = total ₹118'
-                                                : 'Example: total ₹118 includes base ₹100 + GST ₹18'}
-                                        </p>
+                                        <select
+                                            value={defaultGstRate}
+                                            onChange={e => setDefaultGstRate(Number(e.target.value))}
+                                            className="w-full border rounded px-3 py-2 text-sm outline-none"
+                                            style={{
+                                                backgroundColor: 'var(--card-bg)',
+                                                borderColor: 'var(--glass-border)',
+                                                color: 'var(--text-primary)'
+                                            }}
+                                            disabled={gstRates.length === 0}
+                                        >
+                                            {gstRates.map(rate => (
+                                                <option key={rate} value={rate}>
+                                                    {rate}%
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className="text-xs font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
+                                            Secondary Default GST Rate (Optional)
+                                        </label>
+                                        <select
+                                            value={defaultGstRateSecondary ?? ''}
+                                            onChange={e => setDefaultGstRateSecondary(e.target.value === '' ? null : Number(e.target.value))}
+                                            className="w-full border rounded px-3 py-2 text-sm outline-none"
+                                            style={{
+                                                backgroundColor: 'var(--card-bg)',
+                                                borderColor: 'var(--glass-border)',
+                                                color: 'var(--text-primary)'
+                                            }}
+                                            disabled={gstRates.length === 0}
+                                        >
+                                            <option value="">None</option>
+                                            {gstRates
+                                                .filter(rate => rate !== defaultGstRate)
+                                                .map(rate => (
+                                                    <option key={rate} value={rate}>
+                                                        {rate}%
+                                                    </option>
+                                                ))}
+                                        </select>
                                     </div>
                                 </div>
 
@@ -662,85 +802,108 @@ function SettingsContent() {
                                     style={{ borderColor: 'var(--glass-border)', backgroundColor: 'var(--glass-bg)' }}
                                 >
                                     <div>
-                                        <label className="text-sm font-medium block" style={{ color: 'var(--text-secondary)' }}>
-                                            GST Rate Master (Admin Controlled)
+                                        <label className="text-sm font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
+                                            Active Units (UQC)
                                         </label>
-                                        <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                                            You can only pick defaults from admin-maintained GST rates.
+                                        <p className="text-[11px] mb-3" style={{ color: 'var(--text-muted)' }}>
+                                            Select the standard units your business uses for products/services. These will appear in billing dropdowns.
                                         </p>
+                                        <Select
+                                            isMulti
+                                            name="activeUnits"
+                                            instanceId={ACTIVE_UNITS_SELECT_INSTANCE_ID}
+                                            inputId={`${ACTIVE_UNITS_SELECT_INSTANCE_ID}-input`}
+                                            menuPlacement="top"
+                                            menuPosition="fixed"
+                                            menuPortalTarget={activeUnitsMenuPortalTarget ?? undefined}
+                                            maxMenuHeight={220}
+                                            options={uqcList.map(item => ({
+                                                label: `${item.code} - ${item.description}`,
+                                                value: item.code
+                                            }))}
+                                            value={(formData.activeUnits || []).map(code => ({
+                                                label: uqcList.find(u => u.code === code)?.description
+                                                    ? `${code} - ${uqcList.find(u => u.code === code)?.description}`
+                                                    : code,
+                                                value: code
+                                            }))}
+                                            onChange={(selected) => {
+                                                const newUnits = selected.map(s => s.value);
+                                                setFormData({
+                                                    ...formData,
+                                                    activeUnits: newUnits,
+                                                    // Reset default unit if it's no longer in the active list
+                                                    defaultUnit: formData.defaultUnit && newUnits.includes(formData.defaultUnit)
+                                                        ? formData.defaultUnit
+                                                        : (newUnits.length > 0 ? newUnits[0] : '')
+                                                });
+                                            }}
+                                            className="react-select-container"
+                                            classNamePrefix="react-select"
+                                            placeholder="Search and select units..."
+                                            styles={{
+                                                control: (base) => ({
+                                                    ...base,
+                                                    backgroundColor: 'var(--card-bg)',
+                                                    borderColor: 'var(--glass-border)',
+                                                    color: 'var(--text-primary)',
+                                                    minHeight: '42px'
+                                                }),
+                                                menu: (base) => ({
+                                                    ...base,
+                                                    backgroundColor: 'var(--card-bg)',
+                                                    zIndex: 9999
+                                                }),
+                                                menuPortal: (base) => ({
+                                                    ...base,
+                                                    zIndex: 9999
+                                                }),
+                                                option: (base, state) => ({
+                                                    ...base,
+                                                    backgroundColor: state.isFocused ? 'var(--glass-bg)' : 'transparent',
+                                                    color: 'var(--text-primary)',
+                                                    cursor: 'pointer'
+                                                }),
+                                                multiValue: (base) => ({
+                                                    ...base,
+                                                    backgroundColor: 'var(--glass-bg)',
+                                                    border: '1px solid var(--glass-border)',
+                                                    borderRadius: '4px'
+                                                }),
+                                                multiValueLabel: (base) => ({
+                                                    ...base,
+                                                    color: 'var(--text-primary)'
+                                                })
+                                            }}
+                                        />
                                     </div>
 
-                                    <div className="flex flex-wrap gap-2">
-                                        {gstRates.length > 0 ? (
-                                            gstRates.map(rate => (
-                                                <div
-                                                    key={rate}
-                                                    className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold border"
-                                                    style={{
-                                                        borderColor: 'var(--glass-border)',
-                                                        color: 'var(--text-primary)',
-                                                        backgroundColor: 'var(--card-bg)'
-                                                    }}
-                                                >
-                                                    <span>{rate}%</span>
-                                                </div>
-                                            ))
-                                        ) : (
-                                            <span className="text-xs text-amber-500">
-                                                GST rates not available yet. Contact admin.
-                                            </span>
-                                        )}
-                                    </div>
-
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                                        <div>
+                                    {formData.activeUnits && formData.activeUnits.length > 0 && (
+                                        <div className="mt-4">
                                             <label className="text-xs font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
-                                                Primary Default GST Rate (Optional)
+                                                Default Unit for New Items
                                             </label>
                                             <select
-                                                value={defaultGstRate}
-                                                onChange={e => setDefaultGstRate(Number(e.target.value))}
-                                                className="w-full border rounded px-3 py-2 text-sm outline-none"
+                                                value={formData.defaultUnit || ''}
+                                                onChange={e => setFormData({ ...formData, defaultUnit: e.target.value })}
+                                                className="w-full md:w-1/2 border rounded px-3 py-2 text-sm outline-none"
                                                 style={{
                                                     backgroundColor: 'var(--card-bg)',
                                                     borderColor: 'var(--glass-border)',
                                                     color: 'var(--text-primary)'
                                                 }}
-                                                disabled={gstRates.length === 0}
                                             >
-                                                {gstRates.map(rate => (
-                                                    <option key={rate} value={rate}>
-                                                        {rate}%
-                                                    </option>
-                                                ))}
-                                            </select>
-                                        </div>
-                                        <div>
-                                            <label className="text-xs font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
-                                                Secondary Default GST Rate (Optional)
-                                            </label>
-                                            <select
-                                                value={defaultGstRateSecondary ?? ''}
-                                                onChange={e => setDefaultGstRateSecondary(e.target.value === '' ? null : Number(e.target.value))}
-                                                className="w-full border rounded px-3 py-2 text-sm outline-none"
-                                                style={{
-                                                    backgroundColor: 'var(--card-bg)',
-                                                    borderColor: 'var(--glass-border)',
-                                                    color: 'var(--text-primary)'
-                                                }}
-                                                disabled={gstRates.length === 0}
-                                            >
-                                                <option value="">None</option>
-                                                {gstRates
-                                                    .filter(rate => rate !== defaultGstRate)
-                                                    .map(rate => (
-                                                        <option key={rate} value={rate}>
-                                                            {rate}%
+                                                {formData.activeUnits.map(unit => {
+                                                    const desc = uqcList.find(u => u.code === unit)?.description;
+                                                    return (
+                                                        <option key={unit} value={unit}>
+                                                            {unit} {desc ? `- ${desc}` : ''}
                                                         </option>
-                                                    ))}
+                                                    );
+                                                })}
                                             </select>
                                         </div>
-                                    </div>
+                                    )}
                                 </div>
                             </div>
                         </GlassCard>
@@ -1129,12 +1292,17 @@ function SettingsContent() {
                             <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
                                 Save changes for this tab using the actions below.
                             </p>
-                            {saveError && (
-                                <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-500">
+                            {saveError && !emailFieldError && (
+                                <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-500">
                                     {saveError}
                                 </div>
                             )}
-                            {hasShopLevelChanges && (
+                            {saved && (
+                                <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-600 font-bold animate-fade-in flex items-center gap-2">
+                                    <span>✓</span> Saved successfully
+                                </div>
+                            )}
+                            {hasShopLevelChanges && !saved && (
                                 <div
                                     className="rounded-lg border px-3 py-2 text-xs"
                                     style={{

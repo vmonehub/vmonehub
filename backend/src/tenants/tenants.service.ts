@@ -300,11 +300,18 @@ export class TenantsService {
   ) {
     // Prepare update data (excluding GSTIN which cannot be changed)
     const updateData: any = {};
+    let normalizedTenantEmail: string | undefined;
 
-    if (data.name) updateData.name = data.name;
-    if (data.businessType) updateData.businessType = data.businessType;
-    if (data.phone) updateData.phone = data.phone;
-    if (data.email) updateData.email = data.email;
+    if (data.name !== undefined) updateData.name = data.name;
+    if (data.businessType !== undefined) updateData.businessType = data.businessType;
+    if (data.phone !== undefined) updateData.phone = data.phone;
+    if (data.email !== undefined) {
+      normalizedTenantEmail = String(data.email || '').trim().toLowerCase();
+      if (!normalizedTenantEmail) {
+        throw new BadRequestException('Email cannot be empty');
+      }
+      updateData.email = normalizedTenantEmail;
+    }
     if (data.street !== undefined) updateData.street = data.street;
     if (data.city !== undefined) updateData.city = data.city;
     if (data.pincode !== undefined) updateData.pincode = data.pincode;
@@ -339,25 +346,85 @@ export class TenantsService {
       };
     }
 
-    const tenant = await this.prisma.tenant.update({
-      where: { id },
-      data: updateData,
-      include: {
-        subscription: {
-          include: {
-            plan: true,
+    const primaryTenantAdmin = normalizedTenantEmail
+      ? await this.prisma.user.findFirst({
+          where: {
+            tenantId: id,
+            role: UserRole.TENANT_ADMIN,
+          },
+          orderBy: { createdAt: 'asc' },
+          select: { id: true, email: true },
+        })
+      : null;
+
+    if (normalizedTenantEmail) {
+      const existingTenant = await this.prisma.tenant.findFirst({
+        where: {
+          id: { not: id },
+          email: {
+            equals: normalizedTenantEmail,
+            mode: 'insensitive',
           },
         },
-      },
-    });
-
-    // If plan is being changed, update subscription
-    if (data.planId && tenant.subscription) {
-      await this.prisma.subscription.update({
-        where: { id: tenant.subscription.id },
-        data: { planId: data.planId },
+        select: { id: true, name: true },
       });
+      if (existingTenant) {
+        throw new BadRequestException(
+          'This email address is already in use. Please use a different email.',
+        );
+      }
+
+      const existingUser = await this.prisma.user.findFirst({
+        where: {
+          email: {
+            equals: normalizedTenantEmail,
+            mode: 'insensitive',
+          },
+          ...(primaryTenantAdmin?.id
+            ? { id: { not: primaryTenantAdmin.id } }
+            : {}),
+        },
+        select: { id: true },
+      });
+      if (existingUser) {
+        throw new BadRequestException(
+          'This email address is already in use. Please use a different email.',
+        );
+      }
     }
+
+    await this.prisma.$transaction(async (tx) => {
+      const tenant = await tx.tenant.update({
+        where: { id },
+        data: updateData,
+        include: {
+          subscription: {
+            include: {
+              plan: true,
+            },
+          },
+        },
+      });
+
+      if (
+        normalizedTenantEmail &&
+        primaryTenantAdmin &&
+        primaryTenantAdmin.email !== normalizedTenantEmail
+      ) {
+        await tx.user.update({
+          where: { id: primaryTenantAdmin.id },
+          data: { email: normalizedTenantEmail },
+        });
+      }
+
+      // If plan is being changed, update subscription
+      if (data.planId && tenant.subscription) {
+        await tx.subscription.update({
+          where: { id: tenant.subscription.id },
+          data: { planId: data.planId },
+        });
+      }
+    });
 
     return this.findOne(id);
   }

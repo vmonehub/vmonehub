@@ -31,6 +31,8 @@ interface ShopDetails {
     inventoryCostingMethod: 'MOVING_AVERAGE' | 'STANDARD_COST' | 'FIFO' | 'FEFO' | 'BATCH_LOT';
     allowNegativeStock: boolean;
     allowDecimalQty: boolean;
+    activeUnits?: string[];
+    defaultUnit?: string;
     bankDetails?: {
         bankName: string;
         accountNumber: string;
@@ -75,6 +77,9 @@ const DEFAULT_SHOP: ShopDetails = {
     inventoryCostingMethod: 'MOVING_AVERAGE',
     allowNegativeStock: false,
     allowDecimalQty: true,
+    // Core Configuration
+    activeUnits: ['PCS', 'NOS', 'KGS', 'GMS', 'LTR', 'MLT', 'MTR', 'CMT', 'BOX', 'PAC'],
+    defaultUnit: 'PCS',
     bankDetails: {
         bankName: '',
         accountNumber: '',
@@ -143,7 +148,36 @@ function normalizeCustomCharges(
     });
 }
 
+const LEGACY_UNIT_MAP: Record<string, string> = {
+    'PCS': 'PCS',
+    'NOS': 'NOS',
+    'KG': 'KGS',
+    'GM': 'GMS',
+    'LTR': 'LTR',
+    'ML': 'MLT',
+    'MTR': 'MTR',
+    'CM': 'CMT',
+    'BOX': 'BOX',
+    'PACK': 'PAC'
+};
+
+function normalizeUnit(unit: any): string {
+    if (!unit) return '';
+    const upper = String(unit).toUpperCase();
+    return LEGACY_UNIT_MAP[upper] || upper;
+}
+
 const ShopContext = createContext<ShopContextType | undefined>(undefined);
+
+class HttpRequestError extends Error {
+    statusCode: number;
+
+    constructor(message: string, statusCode: number) {
+        super(message);
+        this.name = 'HttpRequestError';
+        this.statusCode = statusCode;
+    }
+}
 
 function isNetworkFetchError(error: unknown): boolean {
     if (error instanceof TypeError) return true;
@@ -152,6 +186,14 @@ function isNetworkFetchError(error: unknown): boolean {
         message.includes('failed to fetch') ||
         message.includes('networkerror') ||
         message.includes('load failed')
+    );
+}
+
+function isClientValidationError(error: unknown): boolean {
+    return (
+        error instanceof HttpRequestError
+        && error.statusCode >= 400
+        && error.statusCode < 500
     );
 }
 
@@ -187,7 +229,14 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
             const saved = localStorage.getItem(shopStorageKey(tenantId));
             if (saved) {
                 try {
-                    setShopDetails(JSON.parse(saved));
+                    const parsed = JSON.parse(saved);
+                    if (Array.isArray(parsed.activeUnits)) {
+                        parsed.activeUnits = parsed.activeUnits.map(normalizeUnit);
+                    }
+                    if (parsed.defaultUnit) {
+                        parsed.defaultUnit = normalizeUnit(parsed.defaultUnit);
+                    }
+                    setShopDetails(parsed);
                 } catch (e) { }
             }
         }
@@ -247,6 +296,12 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
                             data.businessConfig?.allowDecimalQty === undefined
                                 ? true
                                 : Boolean(data.businessConfig?.allowDecimalQty),
+                        activeUnits: Array.isArray(data.businessConfig?.activeUnits)
+                            ? data.businessConfig.activeUnits.map(normalizeUnit)
+                            : DEFAULT_SHOP.activeUnits,
+                        defaultUnit: data.businessConfig?.defaultUnit
+                            ? normalizeUnit(data.businessConfig.defaultUnit)
+                            : DEFAULT_SHOP.defaultUnit,
                         bankDetails: data.businessConfig?.bankDetails || {
                             bankName: '',
                             accountNumber: '',
@@ -289,6 +344,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     const updateShopDetails = async (newDetails: Partial<ShopDetails>) => {
         const token = localStorage.getItem('token');
         const tenantId = getTenantId();
+        const previousShopDetails = shopDetails;
 
         // Calculate merged state immediately based on current state
         const merged = { ...shopDetails, ...newDetails };
@@ -355,6 +411,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
                             inventoryCostingMethod: normalizedMerged.inventoryCostingMethod,
                             allowNegativeStock: normalizedMerged.allowNegativeStock,
                             allowDecimalQty: normalizedMerged.allowDecimalQty,
+                            activeUnits: normalizedMerged.activeUnits,
+                            defaultUnit: normalizedMerged.defaultUnit,
                             bankDetails: normalizedMerged.bankDetails,
                             customCharges: (normalizedMerged.customCharges || []).slice(0, 5).map(charge => ({
                                 id: String(charge.id || ''),
@@ -368,19 +426,44 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
                         }
                     })
                 });
-                if (res.ok) {
-                    // Optionally re-fetch to ensure consistency or update with response data
-                    // For now, we assume the local update is sufficient if the API call succeeds
-                    // const updatedDetails = await res.json();
-                    // setShopDetails(updatedDetails);
-                } else {
-                    showServerError("Failed to update shop settings.");
+                if (!res.ok) {
+                    const raw = await res.text();
+                    let message = 'Failed to update shop settings.';
+                    try {
+                        const parsed = raw ? JSON.parse(raw) : {};
+                        if (Array.isArray(parsed?.message)) {
+                            message = parsed.message.join(', ');
+                        } else if (typeof parsed?.message === 'string') {
+                            message = parsed.message;
+                        } else if (typeof parsed?.error === 'string') {
+                            message = parsed.error;
+                        }
+                    } catch {
+                        if (raw) message = raw;
+                    }
+                    throw new HttpRequestError(message, res.status);
                 }
             } catch (error) {
-                if (!isNetworkFetchError(error)) {
+                // Roll back optimistic state so UI reflects persisted backend value.
+                setShopDetails(previousShopDetails);
+                localStorage.setItem(
+                    shopStorageKey(tenantId),
+                    JSON.stringify(previousShopDetails),
+                );
+
+                const fallbackMessage = 'Failed to update shop settings.';
+                const message =
+                    error instanceof Error && error.message
+                        ? error.message
+                        : fallbackMessage;
+                const isExpectedValidationError = isClientValidationError(error);
+                if (!isExpectedValidationError && !isNetworkFetchError(error)) {
                     console.error('Failed to update shop details:', error);
                 }
-                showServerError();
+                if (!isExpectedValidationError) {
+                    showServerError(message);
+                }
+                throw (error instanceof Error ? error : new Error(message));
             }
         }
     };

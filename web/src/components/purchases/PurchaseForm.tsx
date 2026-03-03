@@ -290,8 +290,14 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
                     const q = Number.isFinite(qRaw) ? qRaw : 0;
                     const p = Number.isFinite(pRaw) ? pRaw : 0;
                     const g = Number.isFinite(gRaw) ? gRaw : 0;
-                    updated.taxAmount = (q * p * g) / 100;
-                    updated.total = (q * p) + updated.taxAmount;
+                    if (shopDetails.gstMode === 'inclusive') {
+                        const baseLineTotal = (q * p) / (1 + g / 100);
+                        updated.taxAmount = (q * p) - baseLineTotal;
+                        updated.total = q * p;
+                    } else {
+                        updated.taxAmount = (q * p * g) / 100;
+                        updated.total = (q * p) + updated.taxAmount;
+                    }
                 }
                 return updated;
             }
@@ -314,8 +320,15 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
                 const q = Number.isFinite(qRaw) ? qRaw : 0;
                 const p = Number.isFinite(pRaw) ? pRaw : 0;
                 const g = Number.isFinite(gRaw) ? gRaw : 0;
-                updated.taxAmount = (q * p * g) / 100;
-                updated.total = (q * p) + updated.taxAmount;
+
+                if (shopDetails.gstMode === 'inclusive') {
+                    const baseLineTotal = (q * p) / (1 + g / 100);
+                    updated.taxAmount = (q * p) - baseLineTotal;
+                    updated.total = q * p;
+                } else {
+                    updated.taxAmount = (q * p * g) / 100;
+                    updated.total = (q * p) + updated.taxAmount;
+                }
                 return updated;
             }
             return item;
@@ -1100,13 +1113,19 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
 
             const payloadItems = items.map(i => {
                 const resolvedItemId = resolveInventoryItemIdForSave(i);
+
+                let baseUnitPrice = Number(i.price);
+                if (shopDetails.gstMode === 'inclusive') {
+                    baseUnitPrice = baseUnitPrice / (1 + (Number(i.gst) || 0) / 100);
+                }
+
                 return {
                     itemId: resolvedItemId || 'MANUAL',
                     name: i.description,
                     sourceLabel: i.sourceLabel || i.description,
                     hsnCode: i.hsn,
                     qty: roundQty(i.qty),
-                    unitPrice: Number(i.price),
+                    unitPrice: baseUnitPrice,
                     taxRate: Number(i.gst),
                     taxAmount: Number(i.taxAmount),
                     total: Number(i.total)

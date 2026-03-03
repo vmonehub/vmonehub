@@ -59,6 +59,7 @@ const EMPTY_CUSTOMER: Customer = {
     billingAddress: '',
     gstin: '',
     sameAsBilling: true,
+    requirePhoneForBill: true,
     placeOfSupply: '',
     transportMode: 'Road',
 };

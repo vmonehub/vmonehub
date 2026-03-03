@@ -293,31 +293,38 @@ export function BillingWizard() {
                         const lineDiscountAmount = round(
                             resolveDiscountAmount(lineTotal, discountType, discountValue),
                         );
-                        const lineSubtotal = round(Math.max(0, lineTotal - lineDiscountAmount));
+                        const discountedLineTotal = round(Math.max(0, lineTotal - lineDiscountAmount));
 
                         let itemTax = 0;
+                        let baseUnitPrice = Number(item.price) || 0;
+                        let baseLineSubtotal = discountedLineTotal;
+                        let baseDiscountAmount = lineDiscountAmount;
+
                         if (shopDetails.gstMode === 'exclusive') {
-                            itemTax = (lineSubtotal * (Number(item.gstRate) || 0)) / 100;
+                            itemTax = (discountedLineTotal * (Number(item.gstRate) || 0)) / 100;
                         } else {
-                            itemTax = (lineSubtotal * (Number(item.gstRate) || 0)) / (100 + (Number(item.gstRate) || 0));
+                            itemTax = (discountedLineTotal * (Number(item.gstRate) || 0)) / (100 + (Number(item.gstRate) || 0));
+                            baseLineSubtotal = discountedLineTotal - itemTax;
+                            baseUnitPrice = baseUnitPrice / (1 + (Number(item.gstRate) || 0) / 100);
+                            baseDiscountAmount = lineDiscountAmount / (1 + (Number(item.gstRate) || 0) / 100);
                         }
 
                         return {
                             id: item.id,
                             sku: item.sku,
                             name: item.name,
-                            price: item.price,
+                            price: round(baseUnitPrice),
                             quantity: item.qty,
                             taxRate: item.gstRate,
                             discountType,
                             discountValue: round(discountValue),
-                            discountAmount: lineDiscountAmount,
+                            discountAmount: round(baseDiscountAmount),
                             cgst: isInterState ? 0 : round(itemTax / 2),
                             sgst: isInterState ? 0 : round(itemTax / 2),
                             igst: isInterState ? round(itemTax) : 0,
                             hsnCode: item.hsn,
                             unit: item.unit,
-                            total: round(lineSubtotal + itemTax)
+                            total: round(baseLineSubtotal + itemTax)
                         };
                     })
                 })

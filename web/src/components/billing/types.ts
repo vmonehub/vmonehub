@@ -41,6 +41,7 @@ export interface Customer {
     shippingPinCode?: string;
     sameAsBilling?: boolean;
     isWalkin?: boolean;
+    requirePhoneForBill?: boolean;
     // Transport & Order Details
     poNumber?: string;
     poDate?: string;

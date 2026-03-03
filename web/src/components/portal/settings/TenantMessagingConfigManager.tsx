@@ -255,17 +255,6 @@ export function TenantMessagingConfigManager() {
                         Configure channel providers once. Use <span className="font-semibold">Save Sharing Config</span> to apply changes.
                     </div>
 
-                    {(error || message) && (
-                        <div
-                            className={`rounded-lg border px-3 py-2 text-sm ${error
-                                ? 'border-red-500/30 bg-red-500/10 text-red-500'
-                                : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-600'
-                                }`}
-                        >
-                            {error || message}
-                        </div>
-                    )}
-
                     {!canManage && (
                         <p className="text-xs text-amber-500">
                             Only tenant admin (or platform admin/sales) can manage sharing credentials.
@@ -568,7 +557,12 @@ export function TenantMessagingConfigManager() {
                         </div>
                     </div>
 
-                    <div className="flex items-center justify-end gap-2">
+                    <div className="flex flex-col sm:flex-row items-center justify-end gap-3 mt-4">
+                        {(error || message) && (
+                            <div className={`mr-auto rounded-lg border px-3 py-2 text-sm ${error ? 'border-red-500/30 bg-red-500/10 text-red-500' : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-600'} animate-fade-in flex items-center gap-2`}>
+                                {!error && <span>✓</span>} {error || message}
+                            </div>
+                        )}
                         <Button variant="ghost" onClick={loadConfig} disabled={loading || saving}>
                             Refresh
                         </Button>

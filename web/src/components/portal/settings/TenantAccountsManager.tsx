@@ -335,17 +335,6 @@ export function TenantAccountsManager() {
                         Branch and user changes are saved immediately when you click <span className="font-semibold">Create</span>.
                     </div>
 
-                    {(error || message) && (
-                        <div
-                            className={`rounded-lg border px-3 py-2 text-sm ${error
-                                ? 'border-red-500/30 bg-red-500/10 text-red-500'
-                                : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-600'
-                                }`}
-                        >
-                            {error || message}
-                        </div>
-                    )}
-
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                         <div className="rounded-lg border p-3" style={{ borderColor: 'var(--glass-border)' }}>
                             <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
@@ -536,7 +525,12 @@ export function TenantAccountsManager() {
                                         </div>
                                     </div>
 
-                                    <div className="flex justify-end">
+                                    <div className="flex flex-col sm:flex-row items-center justify-end gap-3 mt-2">
+                                        {(error || message) && !creatingUser && (
+                                            <div className={`mr-auto rounded-lg border px-3 py-2 text-sm ${error ? 'border-red-500/30 bg-red-500/10 text-red-500' : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-600'} animate-fade-in flex items-center gap-2`}>
+                                                {!error && <span>✓</span>} {error || message}
+                                            </div>
+                                        )}
                                         <Button variant="fresh" size="sm" onClick={handleCreateBranch} disabled={creatingBranch}>
                                             {creatingBranch ? 'Creating...' : 'Create Branch'}
                                         </Button>
@@ -697,7 +691,12 @@ export function TenantAccountsManager() {
                                         </div>
                                     </div>
 
-                                    <div className="flex justify-end">
+                                    <div className="flex flex-col sm:flex-row items-center justify-end gap-3 mt-2">
+                                        {(error || message) && !creatingBranch && (
+                                            <div className={`mr-auto rounded-lg border px-3 py-2 text-sm ${error ? 'border-red-500/30 bg-red-500/10 text-red-500' : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-600'} animate-fade-in flex items-center gap-2`}>
+                                                {!error && <span>✓</span>} {error || message}
+                                            </div>
+                                        )}
                                         <Button variant="fresh" size="sm" onClick={handleCreateUser} disabled={creatingUser}>
                                             {creatingUser ? 'Creating...' : 'Create User'}
                                         </Button>

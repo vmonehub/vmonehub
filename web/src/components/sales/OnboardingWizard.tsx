@@ -1104,7 +1104,10 @@ export default function OnboardingWizard({ salesId, mode, onSuccessRedirect }: O
             const isTrial = isTrialPlanSelected;
             const storedUser = typeof window !== 'undefined' ? localStorage.getItem('user') : null;
             const adminId = mode === 'admin' && storedUser ? JSON.parse(storedUser).id : null;
-            const res = await fetch(`${API_URL}/sales/register-tenant`, {
+            const registerTenantUrl = isSelfRegistration
+                ? `${API_URL}/sales-public/register-tenant`
+                : `${API_URL}/sales/register-tenant`;
+            const res = await fetch(registerTenantUrl, {
                 method: 'POST',
                 headers: getAuthHeaders(true),
                 body: JSON.stringify({

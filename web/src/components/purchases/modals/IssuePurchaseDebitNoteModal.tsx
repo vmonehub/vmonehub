@@ -4,8 +4,10 @@ import { Button } from '@/components/ui/Button';
 import { appNotify } from '@/lib/appDialog';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { Plus, Trash2 } from 'lucide-react';
+import { useShop } from '@/context/ShopContext';
 
 export function IssuePurchaseDebitNoteModal({ isOpen, onClose, purchase, onSuccess }: { isOpen: boolean, onClose: () => void, purchase: any, onSuccess: () => void }) {
+    const { shopDetails } = useShop();
     const [loading, setLoading] = useState(false);
     const [reason, setReason] = useState('');
 
@@ -27,8 +29,16 @@ export function IssuePurchaseDebitNoteModal({ isOpen, onClose, purchase, onSucce
     const handleItemChange = (index: number, field: string, value: any) => {
         const newItems = [...items];
         newItems[index] = { ...newItems[index], [field]: value };
-        if (field === 'qty' || field === 'rate') {
-            newItems[index].amount = Number(newItems[index].qty) * Number(newItems[index].rate);
+        if (field === 'qty' || field === 'rate' || field === 'gstRate') {
+            const qty = Number(newItems[index].qty) || 0;
+            const rate = Number(newItems[index].rate) || 0;
+            const gstRate = Number(newItems[index].gstRate) || 0;
+            if (shopDetails.gstMode === 'inclusive') {
+                const baseRate = rate / (1 + gstRate / 100);
+                newItems[index].amount = qty * baseRate;
+            } else {
+                newItems[index].amount = qty * rate;
+            }
         }
         setItems(newItems);
     };
@@ -57,13 +67,20 @@ export function IssuePurchaseDebitNoteModal({ isOpen, onClose, purchase, onSucce
                 body: JSON.stringify({
                     purchase_id: purchase.id,
                     reason,
-                    items: items.map(item => ({
-                        description: item.description,
-                        qty: Number(item.qty),
-                        rate: Number(item.rate),
-                        amount: Number(item.amount),
-                        gstRate: Number(item.gstRate)
-                    }))
+                    return_items: [],
+                    additional_charges: items.map(item => {
+                        const rate = Number(item.rate) || 0;
+                        const qty = Number(item.qty) || 0;
+                        const gstRate = Number(item.gstRate) || 0;
+                        const baseRate = shopDetails.gstMode === 'inclusive' ? rate / (1 + gstRate / 100) : rate;
+                        return {
+                            description: item.description,
+                            qty,
+                            rate: baseRate,
+                            amount: qty * baseRate,
+                            gstRate
+                        };
+                    })
                 })
             });
 
