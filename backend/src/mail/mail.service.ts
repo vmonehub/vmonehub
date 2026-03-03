@@ -18,12 +18,38 @@ export class MailService {
         });
     }
 
+    private resolveWebBaseUrl() {
+        const configuredBaseUrl =
+            String(process.env.WEB_PUBLIC_URL || '').trim() ||
+            String(process.env.FRONTEND_URL || '').trim() ||
+            String(process.env.APP_WEB_URL || '').trim();
+
+        if (configuredBaseUrl) {
+            return configuredBaseUrl.replace(/\/+$/, '');
+        }
+
+        const domain = String(process.env.DOMAIN || '').trim();
+        if (domain) {
+            const scheme = String(process.env.WEB_PUBLIC_SCHEME || '').trim() || 'https';
+            const withScheme = /^https?:\/\//i.test(domain)
+                ? domain
+                : `${scheme}://${domain}`;
+            return withScheme.replace(/\/+$/, '');
+        }
+
+        const fallback = 'http://localhost:3000';
+        if (process.env.NODE_ENV === 'production') {
+            this.logger.warn(
+                `No WEB_PUBLIC_URL, FRONTEND_URL, APP_WEB_URL, or DOMAIN configured. Falling back to ${fallback} for password reset links.`,
+            );
+        }
+        return fallback;
+    }
+
     async sendPasswordResetEmail(to: string, resetToken: string) {
         const fromStr = process.env.SMTP_FROM || '"VM BillX Support" <support@vmtechlabs.com>';
-        // This assumes the frontend app is accessible via NEXT_PUBLIC_BASE_URL or similar,
-        // fallback to localhost for development.
-        const baseUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
-        const resetUrl = `${baseUrl}/auth/reset-password?token=${resetToken}`;
+        const baseUrl = this.resolveWebBaseUrl();
+        const resetUrl = `${baseUrl}/auth/reset-password?token=${encodeURIComponent(resetToken)}`;
 
         const mailOptions = {
             from: fromStr,

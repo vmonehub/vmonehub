@@ -2251,12 +2251,18 @@ export class NotesService {
 
       const returnItems = Array.isArray(data?.return_items)
         ? data.return_items
-        : Array.isArray(data?.items)
+        : Array.isArray(data?.items) && data.items.some((i: any) => i.purchase_item_id || i.purchaseItemId)
           ? data.items
           : [];
 
-      if (returnItems.length === 0) {
-        throw new BadRequestException('return_items is required for purchase-side debit note');
+      const additionalCharges = Array.isArray(data?.additional_charges)
+        ? data.additional_charges
+        : Array.isArray(data?.items) && data.items.some((i: any) => !i.purchase_item_id && !i.purchaseItemId)
+          ? data.items.filter((i: any) => !i.purchase_item_id && !i.purchaseItemId)
+          : [];
+
+      if (returnItems.length === 0 && additionalCharges.length === 0) {
+        throw new BadRequestException('return_items or additional_charges are required for purchase-side debit note');
       }
 
       const purchaseItemMap = new Map(purchase.items.map((line) => [line.id, line]));
@@ -2325,6 +2331,30 @@ export class NotesService {
             returnedQty: qty,
             alreadyReturnedQty: alreadyReturned,
           } as Prisma.InputJsonValue,
+        });
+      }
+
+      for (const charge of additionalCharges) {
+        const qty = this.roundMoney(this.toNumber(charge?.qty) || 1);
+        const rate = this.roundMoney(this.toNumber(charge?.rate));
+        const gstRate = this.roundMoney(this.toNumber(charge?.gstRate) || 0);
+
+        const taxableAmount = this.roundMoney(qty * rate);
+        const gstAmount = this.roundMoney((taxableAmount * gstRate) / 100);
+        const amount = this.roundMoney(taxableAmount + gstAmount);
+
+        lines.push({
+          invoiceItemId: null,
+          purchaseItemId: null,
+          productId: null,
+          description: String(charge?.description || 'Additional charge'),
+          qty,
+          rate,
+          gstRate,
+          taxableAmount,
+          gstAmount,
+          amount,
+          meta: {} as Prisma.InputJsonValue,
         });
       }
 
