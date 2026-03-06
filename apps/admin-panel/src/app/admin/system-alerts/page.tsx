@@ -6,7 +6,7 @@ import {
     AlertCircle, AlertTriangle, Info, CheckCircle, Clock, XCircle
 } from 'lucide-react';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
 
 type AlertSeverity = 'info' | 'warning' | 'critical';
 type AlertDisplayType = 'banner' | 'popup' | 'both';

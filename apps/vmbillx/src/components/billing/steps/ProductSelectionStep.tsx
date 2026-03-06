@@ -21,7 +21,7 @@ export function ProductSelectionStep({
     const [products, setProducts] = useState<Product[]>([]);
     const [loading, setLoading] = useState(true);
 
-    const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+    const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
     const getToken = () => localStorage.getItem('token');
 
     useEffect(() => {

@@ -29,7 +29,7 @@ export default function SalesProfilePage() {
     const [errors, setErrors] = React.useState<any>({});
     const [statusMessage, setStatusMessage] = React.useState(''); // success/error feedback
 
-    const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+    const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
 
     const fetchProfile = async () => {
         try {

@@ -109,7 +109,7 @@ export default function SettingsPage() {
     });
     const [passwordLoading, setPasswordLoading] = useState(false);
     const [passwordMessage, setPasswordMessage] = useState<string | null>(null);
-    const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+    const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
 
     const activeConfig = SECTIONS.find(s => s.id === activeSection)?.config;
     const activeData = settingsData[activeSection] || {};

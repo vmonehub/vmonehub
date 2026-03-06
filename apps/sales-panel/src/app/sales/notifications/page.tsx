@@ -21,7 +21,7 @@ type SalesNotification = {
 
 export default function SalesNotificationsPage() {
   const router = useRouter();
-  const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+  const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
   const [loading, setLoading] = useState(true);
   const [notifications, setNotifications] = useState<SalesNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);

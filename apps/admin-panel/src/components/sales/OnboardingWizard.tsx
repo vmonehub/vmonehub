@@ -137,7 +137,7 @@ export default function OnboardingWizard({ salesId, mode, onSuccessRedirect }: O
     const [initialUsers, setInitialUsers] = useState<UserDraft[]>([]);
     const qrCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
-    const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+    const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
     const getAuthHeaders = (withJson = false) => {
         const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
         return {

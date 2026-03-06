@@ -61,7 +61,7 @@ const statusBadgeClass = (status: string) => {
 };
 
 export default function DebitNoteRegisterPage() {
-  const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+  const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
 
   const [loading, setLoading] = useState(true);
   const [rows, setRows] = useState<any[]>([]);

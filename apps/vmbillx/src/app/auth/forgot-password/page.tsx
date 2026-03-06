@@ -15,7 +15,7 @@ function ForgotPasswordPageContent() {
     const [loading, setLoading] = useState(false);
     const [submitted, setSubmitted] = useState(false);
     const [error, setError] = useState('');
-    const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+    const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
 
     const isSalesPortal = (searchParams.get('portal') || '').trim().toLowerCase() === 'sales';
     const loginHref = isSalesPortal ? '/sales/login' : '/auth/login';

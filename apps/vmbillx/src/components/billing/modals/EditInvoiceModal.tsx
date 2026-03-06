@@ -24,7 +24,7 @@ export function EditInvoiceModal({ isOpen, onClose, invoice, onUpdate }: EditInv
     const [isSaving, setIsSaving] = useState(false);
     const [step, setStep] = useState(1); // 1: Customer, 2: Items
 
-    const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+    const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
     const getToken = () => localStorage.getItem('token');
 
     useEffect(() => {

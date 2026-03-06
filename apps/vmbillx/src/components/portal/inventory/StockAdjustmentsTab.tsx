@@ -30,7 +30,7 @@ export default function StockAdjustmentsTab() {
     const [showAdd, setShowAdd] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const { showServerError } = useSystemState();
-    const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+    const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
 
     const [products, setProducts] = useState<any[]>([]);
     const [formData, setFormData] = useState({

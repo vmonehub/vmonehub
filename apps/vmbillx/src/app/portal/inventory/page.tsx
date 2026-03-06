@@ -303,7 +303,7 @@ function InventoryPageContent() {
     const [products, setProducts] = useState<any[]>([]);
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
     const [loading, setLoading] = useState(true);
-    const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+    const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
     const didInitialFetchRef = useRef(false);
 
     const getToken = () => localStorage.getItem('token');

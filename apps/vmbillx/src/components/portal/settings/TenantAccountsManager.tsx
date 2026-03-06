@@ -104,7 +104,7 @@ const INPUT_STYLE = {
 
 export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { tenantBankDetails?: TenantContactDetails }) {
     const { fetchShopDetails } = useShop();
-    const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+    const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
     const [tenantId, setTenantId] = useState<string>('');
     const [actorRole, setActorRole] = useState<string>('');
     const [token, setToken] = useState<string>('');

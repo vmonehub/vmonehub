@@ -137,7 +137,7 @@ export default function TenantDetailPage() {
     const [error, setError] = useState('');
     const [reconcilingPayment, setReconcilingPayment] = useState(false);
     const [actionMessage, setActionMessage] = useState('');
-    const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+    const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
 
     // Override / Deal state
     const [overrideLoading, setOverrideLoading] = useState(false);

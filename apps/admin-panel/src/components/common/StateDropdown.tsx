@@ -19,7 +19,7 @@ export function StateDropdown({ value, onChange, className = '', required = fals
     const [states, setStates] = useState<IndianState[]>([]);
     const [loading, setLoading] = useState(true);
 
-    const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+    const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
 
     useEffect(() => {
         const token = localStorage.getItem('token');

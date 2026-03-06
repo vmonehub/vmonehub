@@ -243,7 +243,7 @@ function isClientValidationError(error: unknown): boolean {
 export function ShopProvider({ children }: { children: React.ReactNode }) {
     const [shopDetails, setShopDetails] = useState<ShopDetails>(DEFAULT_SHOP);
     const { showServerError } = useSystemState();
-    const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+    const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
     const shopStorageKey = (tenantId: string) => `vmark_shop_details:${tenantId}`;
 
     // Helper: Decode JWT to get tenant/branch context

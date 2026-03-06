@@ -11,7 +11,7 @@ import { PortalModal } from '@/components/ui/PortalModal';
 export default function PurchaseDebitNoteDetailsPage({ params }: { params: Promise<{ id: string }> }) {
   const router = useRouter();
   const { id } = use(params);
-  const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+  const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
 
   const [loading, setLoading] = useState(true);
   const [note, setNote] = useState<any>(null);

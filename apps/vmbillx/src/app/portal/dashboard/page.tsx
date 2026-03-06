@@ -73,7 +73,7 @@ export default function CustomerDashboard() {
     const router = useRouter();
     const { shopDetails } = useShop();
     const { state, showServerError, resetState } = useSystemState();
-    const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+    const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
     const [loading, setLoading] = useState(true);
     const [datePreset, setDatePreset] = useState<DatePreset>('all');
     const [dateRange, setDateRange] = useState(() => getDateRangeForPreset('all'));

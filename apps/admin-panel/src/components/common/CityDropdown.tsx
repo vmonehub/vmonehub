@@ -19,7 +19,7 @@ export function CityDropdown({ stateCode, value, onChange, className = '', requi
     const [cities, setCities] = useState<City[]>([]);
     const [loading, setLoading] = useState(false);
 
-    const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+    const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
 
     useEffect(() => {
         if (!stateCode) {

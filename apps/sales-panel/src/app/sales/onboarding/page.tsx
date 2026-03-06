@@ -7,7 +7,7 @@ export default function OnboardTenantPage() {
     const [salesId, setSalesId] = useState<string | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
-    const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+    const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
 
     const loadSalesProfile = () => {
         setLoading(true);

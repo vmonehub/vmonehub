@@ -16,7 +16,7 @@ export default function SalesExecutiveDetailsPage() {
     const [payoutStatusFilter, setPayoutStatusFilter] = useState<'ALL' | 'REQUESTED' | 'APPROVED' | 'PROCESSED' | 'REJECTED'>('ALL');
     const [fromDate, setFromDate] = useState('');
     const [toDate, setToDate] = useState('');
-    const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+    const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
 
     const fetchDetails = useCallback(async () => {
         try {

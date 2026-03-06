@@ -7,7 +7,7 @@ import { ModuleLockedState } from '@/components/system-states/ModuleLockedState'
 import { useTenantCapabilities } from '@/context/TenantCapabilitiesContext';
 import { Download, FileUp, Play, RefreshCw, RotateCcw } from 'lucide-react';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
 
 type ImportEntity = 'inventory' | 'customers' | 'suppliers';
 type ImportMode = 'MERGE' | 'CREATE_ONLY' | 'UPDATE_ONLY';

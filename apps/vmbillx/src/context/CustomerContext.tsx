@@ -49,7 +49,7 @@ interface CustomerContextType {
 
 const CustomerContext = createContext<CustomerContextType | undefined>(undefined);
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
 
 export function CustomerProvider({ children }: { children: ReactNode }) {
     const [customers, setCustomers] = useState<Customer[]>([]);

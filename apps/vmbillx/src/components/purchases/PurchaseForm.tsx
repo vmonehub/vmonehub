@@ -239,7 +239,7 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
         setPendingSupplierSelectKey(null);
     }, [suppliers, pendingSupplierSelectKey]);
 
-    const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+    const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
 
     // Fetch Inventory Items
     useEffect(() => {

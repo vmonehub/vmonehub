@@ -52,7 +52,7 @@ export default function SharedInvoicePage() {
     const [error, setError] = useState('');
     const [payload, setPayload] = useState<PublicInvoicePayload | null>(null);
 
-    const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+    const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
 
     useEffect(() => {
         if (!token) {

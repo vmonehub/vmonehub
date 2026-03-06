@@ -14,7 +14,7 @@ export default function TenantsPage() {
     const [loading, setLoading] = useState(true);
     const [data, setData] = useState<any[]>([]);
 
-    const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+    const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
 
     const fetchTenants = useCallback(() => {
         setLoading(true);

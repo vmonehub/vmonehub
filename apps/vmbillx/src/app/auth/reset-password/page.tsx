@@ -46,7 +46,7 @@ function ResetPasswordContent() {
     const [error, setError] = useState('');
     const [success, setSuccess] = useState(false);
 
-    const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+    const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
 
     useEffect(() => {
         if (!token) {

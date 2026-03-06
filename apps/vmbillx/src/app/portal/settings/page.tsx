@@ -119,7 +119,7 @@ function SettingsContent() {
     const { state, resetState } = useSystemState();
     const pathname = usePathname();
     const router = useRouter();
-    const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+    const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
     const searchParams = useSearchParams();
     const [formData, setFormData] = useState(shopDetails);
     const [saved, setSaved] = useState(false);

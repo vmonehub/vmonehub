@@ -38,7 +38,7 @@ interface SupplierContextType {
 
 const SupplierContext = createContext<SupplierContextType | undefined>(undefined);
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
 
 export function SupplierProvider({ children }: { children: ReactNode }) {
     const [suppliers, setSuppliers] = useState<Supplier[]>([]);

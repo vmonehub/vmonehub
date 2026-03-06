@@ -113,7 +113,7 @@ function ReportsPageContent() {
     const [showInvoiceModal, setShowInvoiceModal] = useState(false);
     const [filterTaxMode, setFilterTaxMode] = useState<'ALL' | 'GST' | 'NON_GST'>('ALL');
 
-    const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+    const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
     const getToken = useCallback(() => localStorage.getItem('token'), []);
 
     // Helper to fetch data

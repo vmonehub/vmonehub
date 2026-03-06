@@ -84,7 +84,7 @@ export default function CustomerLedgerModal({ customer, onClose }: { customer: C
     const [isSaving, setIsSaving] = useState(false);
     const [invoiceViewMode, setInvoiceViewMode] = useState<'DUE_ONLY' | 'ALL'>('DUE_ONLY');
 
-    const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+    const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
     const getToken = () => localStorage.getItem('token');
 
     const fetchHistory = useCallback(async () => {

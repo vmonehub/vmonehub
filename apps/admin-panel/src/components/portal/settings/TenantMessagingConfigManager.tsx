@@ -77,7 +77,7 @@ const INPUT_STYLE = {
 } as const;
 
 export function TenantMessagingConfigManager() {
-    const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+    const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
     const [tenantId, setTenantId] = useState('');
     const [role, setRole] = useState('');
     const [token, setToken] = useState('');

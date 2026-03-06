@@ -72,11 +72,11 @@ function shouldTrackRequest(
 
 export function GlobalApiLoading({ children }: { children: React.ReactNode }) {
     const apiOrigin = useMemo(() => {
-        const raw = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+        const raw = process.env.NEXT_PUBLIC_API_URL || '/api';
         try {
             return new URL(raw).origin;
         } catch {
-            return 'http://localhost:4000';
+            return '/api';
         }
     }, []);
     const loaderMode: LoaderMode =

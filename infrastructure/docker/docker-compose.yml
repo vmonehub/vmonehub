@@ -85,7 +85,7 @@ services:
       context: ../../apps/vmbillx
       dockerfile: Dockerfile
       args:
-        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-/api/identity}
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-/api}
         NEXT_PUBLIC_ADMIN_PANEL_URL: ${NEXT_PUBLIC_ADMIN_PANEL_URL:-https://admin.${DOMAIN_BASE:-localtest.me}}
         NEXT_PUBLIC_SALES_PANEL_URL: ${NEXT_PUBLIC_SALES_PANEL_URL:-https://sales.${DOMAIN_BASE:-localtest.me}}
     env_file:
@@ -113,7 +113,7 @@ services:
       context: ../../apps/admin-panel
       dockerfile: Dockerfile
       args:
-        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-/api/identity}
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-/api}
     env_file:
       - ../../env/services/admin-panel.env
     depends_on:
@@ -137,7 +137,7 @@ services:
       context: ../../apps/sales-panel
       dockerfile: Dockerfile
       args:
-        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-/api/identity}
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-/api}
     env_file:
       - ../../env/services/sales-panel.env
     depends_on:
@@ -224,6 +224,11 @@ services:
       - traefik.enable=true
       - traefik.http.routers.erp.rule=Host(`erp.${DOMAIN_BASE:-localtest.me}`)
       - traefik.http.routers.erp.entrypoints=web
+      - traefik.http.routers.erp-app-api.rule=(Host(`billx.${DOMAIN_BASE:-localtest.me}`) || Host(`vmbillx.${DOMAIN_BASE:-localtest.me}`) || Host(`admin.${DOMAIN_BASE:-localtest.me}`) || Host(`sales.${DOMAIN_BASE:-localtest.me}`)) && PathPrefix(`/api`)
+      - traefik.http.routers.erp-app-api.entrypoints=web
+      - traefik.http.routers.erp-app-api.priority=100
+      - traefik.http.routers.erp-app-api.middlewares=erp-api-strip
+      - traefik.http.middlewares.erp-api-strip.stripprefix.prefixes=/api
       - traefik.http.services.erp.loadbalancer.server.port=4000
     restart: unless-stopped
     networks:

@@ -54,7 +54,7 @@ export default function SalesLayout({ children }: { children: React.ReactNode })
     }, [isLoginPage]);
 
 
-    const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+    const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
     const loadNotificationCount = async () => {
         const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
         if (!token) {

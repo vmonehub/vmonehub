@@ -30,7 +30,7 @@ export default function MasterDataPage() {
         type: '' // For UQC if needed or internal logic
     });
 
-    const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+    const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
 
     const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>, type: 'HSN' | 'SAC' | 'Pincode' | 'UQC' | 'GSTState' | 'ExpenseMaster') => {
         if (e.target.files && e.target.files[0]) {

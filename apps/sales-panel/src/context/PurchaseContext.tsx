@@ -85,7 +85,7 @@ interface PurchaseContextType {
 
 const PurchaseContext = createContext<PurchaseContextType | undefined>(undefined);
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
 
 const parseApiErrorMessage = (payload: any, fallback: string) => {
     const msg = payload?.message;

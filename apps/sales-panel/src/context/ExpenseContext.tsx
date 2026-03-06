@@ -76,7 +76,7 @@ export function ExpenseProvider({ children }: { children: ReactNode }) {
     const [loading, setLoading] = useState(true);
     const { showServerError } = useSystemState();
     const { hasCapability, loadingCapabilities } = useTenantCapabilities();
-    const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+    const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
 
     const fetchExpenses = async (filters: any = {}) => {
         if (loadingCapabilities) return;

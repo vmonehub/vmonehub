@@ -8,7 +8,7 @@ import { ArrowLeft, ArrowRight, Check, Loader2, ShieldCheck, Zap } from 'lucide-
 import { getAuthTenantIdFromStorage, getTokenFromStorage } from '@/lib/auth/token';
 import { useSystemState } from '@/context/SystemStateContext';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
 const SALES_CONTACT_EMAIL = process.env.NEXT_PUBLIC_SALES_CONTACT_EMAIL || 'sales@vmtechlabs.com';
 const SALES_CONTACT_PHONE = process.env.NEXT_PUBLIC_SALES_CONTACT_PHONE || '';
 

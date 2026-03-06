@@ -117,7 +117,7 @@ const IMPLIED_FEATURES: Record<string, string[]> = {
 
 const TenantCapabilitiesContext = createContext<TenantCapabilitiesContextType | undefined>(undefined);
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
 
 function resolveFeatureKey(featureKey: string) {
     const key = String(featureKey || '').trim();

@@ -14,7 +14,7 @@ export function IssueDebitNoteModal({ isOpen, onClose, invoice, onSuccess }: { i
 
     if (!invoice) return null;
 
-    const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+    const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
 
     const handleAddItem = () => {
         setItems([...items, { description: '', qty: 1, rate: 0, amount: 0, gstRate: 0 }]);

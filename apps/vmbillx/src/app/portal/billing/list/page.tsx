@@ -78,7 +78,7 @@ export default function SalesInvoiceList() {
     const [showEditModal, setShowEditModal] = useState(false);
     const [editInvoice, setEditInvoice] = useState<any>(null);
 
-    const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+    const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
 
     const fetchInvoices = async () => {
         const token = localStorage.getItem('token');

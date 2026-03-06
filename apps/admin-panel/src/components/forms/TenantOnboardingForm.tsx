@@ -56,7 +56,7 @@ export default function TenantOnboardingForm({ onSuccess, prefilledSalesId }: Te
     const [gstError, setGstError] = useState<string>('');
     const businessTypes = ['RETAIL', 'RESTAURANT', 'PHARMACY', 'SERVICE', 'GROCERY'];
 
-    const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+    const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
     const selectedPlan = plans.find(p => p.id === formData.planId);
     const isSelectedPlanTrial = String(selectedPlan?.name || '').toLowerCase().includes('trial');
     const validateEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);

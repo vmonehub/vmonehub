@@ -52,7 +52,7 @@ const emptyAddOn = {
 };
 
 export default function PlanAddOnManager({ density = 'expanded' }: { density?: 'compact' | 'expanded' }) {
-    const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+    const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
     const [plans, setPlans] = useState<Plan[]>([]);
     const [addOns, setAddOns] = useState<AddOn[]>([]);
     const [loading, setLoading] = useState(false);

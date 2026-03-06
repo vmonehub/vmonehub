@@ -93,7 +93,7 @@ export function AddLineItemsStep({
     const searchInputRef = useRef<HTMLInputElement>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
-    const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+    const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
     const getToken = () => localStorage.getItem('token');
     const normalizeCodeToken = (value: unknown) =>
         String(value ?? '')

@@ -4,6 +4,9 @@
 - `services/`: per-service runtime settings.
 - Template files are committed as `*.example.env`.
 - Runtime `*.env` files are gitignored to prevent secret leakage.
+- For frontend apps, `NEXT_PUBLIC_*` must be browser-reachable values.
+  - Use `NEXT_PUBLIC_API_URL=/api` for same-domain Traefik routing.
+  - Do not use Docker service names (`http://erp-service:4000`) in `NEXT_PUBLIC_*`.
 - Web app service envs include:
   - `vmonehub-root.env`
   - `vmbillx.env`

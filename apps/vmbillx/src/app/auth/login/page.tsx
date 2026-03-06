@@ -14,7 +14,7 @@ export default function LoginPage() {
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [loading, setLoading] = useState(false);
-    const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+    const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
     const NETWORK_ERROR_MESSAGE = 'Internet is not available or server is unreachable. Please check your connection.';
 
     const isConnectivityIssue = (message: string) => {

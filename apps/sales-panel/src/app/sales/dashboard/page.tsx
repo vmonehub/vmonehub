@@ -11,7 +11,7 @@ export default function SalesDashboardPage() {
     const [requestingPayout, setRequestingPayout] = useState(false);
     const [payoutMessage, setPayoutMessage] = useState<string | null>(null);
     const [payoutError, setPayoutError] = useState<string | null>(null);
-    const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+    const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
 
     const loadDashboard = useCallback(async () => {
         const token = localStorage.getItem('token');
