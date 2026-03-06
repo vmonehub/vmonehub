@@ -1,7 +1,8 @@
+name: vmonehub
+
 services:
   traefik:
     image: traefik:v2.11
-    container_name: vmone_traefik
     command:
       - --configFile=/etc/traefik/traefik.yml
     ports:
@@ -19,7 +20,7 @@ services:
 
   postgres:
     image: postgres:16-alpine
-    container_name: vmone_postgres
+
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-platform}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-platform_change_me}
@@ -28,11 +29,7 @@ services:
       - platform_postgres_data:/var/lib/postgresql/data
       - ./initdb:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test:
-        [
-          "CMD-SHELL",
-          "pg_isready -U ${POSTGRES_USER:-platform} -d ${POSTGRES_CONTROL_DB:-platform_control}",
-        ]
+      test: [ "CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-platform} -d ${POSTGRES_CONTROL_DB:-platform_control}" ]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -43,8 +40,8 @@ services:
 
   redis:
     image: redis:7-alpine
-    container_name: vmone_redis
-    command: ["redis-server", "--appendonly", "yes"]
+
+    command: [ "redis-server", "--appendonly", "yes" ]
     volumes:
       - platform_redis_data:/data
     restart: unless-stopped
@@ -52,9 +49,10 @@ services:
       - platform
 
   vmonehub-root:
-    container_name: vmone_vmonehub_root
+
     build:
       context: ../../apps/vmonehub-root
+
       dockerfile: Dockerfile
       args:
         NEXT_PUBLIC_DOMAIN_BASE: ${DOMAIN_BASE:-localtest.me}
@@ -82,7 +80,7 @@ services:
       - platform
 
   vmbillx:
-    container_name: vmone_vmbillx
+
     build:
       context: ../../apps/vmbillx
       dockerfile: Dockerfile
@@ -99,6 +97,8 @@ services:
         condition: service_started
     labels:
       - traefik.enable=true
+      - traefik.docker.network=vmonehub_edge
+
       - traefik.http.routers.vmbillx.rule=Host(`billx.${DOMAIN_BASE:-localtest.me}`) || Host(`vmbillx.${DOMAIN_BASE:-localtest.me}`)
       - traefik.http.routers.vmbillx.entrypoints=web
       - traefik.http.services.vmbillx.loadbalancer.server.port=3000
@@ -108,7 +108,7 @@ services:
       - platform
 
   admin-panel:
-    container_name: vmone_admin_panel
+
     build:
       context: ../../apps/admin-panel
       dockerfile: Dockerfile
@@ -132,7 +132,7 @@ services:
       - platform
 
   sales-panel:
-    container_name: vmone_sales_panel
+
     build:
       context: ../../apps/sales-panel
       dockerfile: Dockerfile
@@ -156,7 +156,7 @@ services:
       - platform
 
   identity-service:
-    container_name: vmone_identity
+
     build:
       context: ../../services/identity-service
       dockerfile: Dockerfile
@@ -180,7 +180,7 @@ services:
       - platform
 
   billing-service:
-    container_name: vmone_billing
+
     build:
       context: ../../services/billing-service
       dockerfile: Dockerfile
@@ -204,7 +204,7 @@ services:
       - platform
 
   erp-service:
-    container_name: vmone_erp
+
     build:
       context: ../../backend
       dockerfile: Dockerfile
@@ -230,7 +230,7 @@ services:
       - platform
 
   invoice-service:
-    container_name: vmone_invoice
+
     build:
       context: ../../services/invoice-service
       dockerfile: Dockerfile
@@ -251,7 +251,7 @@ services:
       - platform
 
   analytics-service:
-    container_name: vmone_analytics
+
     build:
       context: ../../services/analytics-service
       dockerfile: Dockerfile
@@ -277,6 +277,7 @@ services:
 volumes:
   platform_postgres_data:
   platform_redis_data:
+
 
 networks:
   edge:
