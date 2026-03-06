@@ -1,0 +1,284 @@
+services:
+  traefik:
+    image: traefik:v2.11
+    container_name: vmone_traefik
+    command:
+      - --configFile=/etc/traefik/traefik.yml
+    ports:
+      - "80:80"
+      - "443:443"
+      - "8080:8080"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ../traefik/traefik.yml:/etc/traefik/traefik.yml:ro
+      - ../traefik/dynamic.yml:/etc/traefik/dynamic.yml:ro
+    restart: unless-stopped
+    networks:
+      - edge
+      - platform
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: vmone_postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-platform}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-platform_change_me}
+      POSTGRES_DB: ${POSTGRES_CONTROL_DB:-platform_control}
+    volumes:
+      - platform_postgres_data:/var/lib/postgresql/data
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-platform} -d ${POSTGRES_CONTROL_DB:-platform_control}",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    restart: unless-stopped
+    networks:
+      - platform
+
+  redis:
+    image: redis:7-alpine
+    container_name: vmone_redis
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - platform_redis_data:/data
+    restart: unless-stopped
+    networks:
+      - platform
+
+  vmonehub-root:
+    container_name: vmone_vmonehub_root
+    build:
+      context: ../../apps/vmonehub-root
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_DOMAIN_BASE: ${DOMAIN_BASE:-localtest.me}
+    env_file:
+      - ../../env/services/vmonehub-root.env
+    depends_on:
+      erp-service:
+        condition: service_started
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.vmonehub-root-www.rule=Host(`www.${DOMAIN_BASE:-localtest.me}`)
+      - traefik.http.routers.vmonehub-root-www.entrypoints=web
+      - traefik.http.routers.vmonehub-root-apex.rule=Host(`${DOMAIN_BASE:-localtest.me}`)
+      - traefik.http.routers.vmonehub-root-apex.entrypoints=web
+      - traefik.http.routers.vmonehub-root-apex.middlewares=vmonehub-root-to-www
+      - traefik.http.middlewares.vmonehub-root-to-www.redirectregex.regex=^https?://${DOMAIN_BASE:-localtest.me}/?(.*)
+      - traefik.http.middlewares.vmonehub-root-to-www.redirectregex.replacement=https://www.${DOMAIN_BASE:-localtest.me}/$${1}
+      - traefik.http.middlewares.vmonehub-root-to-www.redirectregex.permanent=true
+      - traefik.http.routers.vmonehub-root-suite.rule=Host(`taskx.${DOMAIN_BASE:-localtest.me}`) || Host(`fleetx.${DOMAIN_BASE:-localtest.me}`) || Host(`matrix.${DOMAIN_BASE:-localtest.me}`) || Host(`inventoryx.${DOMAIN_BASE:-localtest.me}`) || Host(`cabx.${DOMAIN_BASE:-localtest.me}`) || Host(`crmx.${DOMAIN_BASE:-localtest.me}`) || Host(`hrx.${DOMAIN_BASE:-localtest.me}`) || Host(`deskx.${DOMAIN_BASE:-localtest.me}`) || Host(`healthx.${DOMAIN_BASE:-localtest.me}`) || Host(`splitx.${DOMAIN_BASE:-localtest.me}`) || Host(`aibotx.${DOMAIN_BASE:-localtest.me}`) || Host(`realityx.${DOMAIN_BASE:-localtest.me}`) || Host(`trackx.${DOMAIN_BASE:-localtest.me}`)
+      - traefik.http.routers.vmonehub-root-suite.entrypoints=web
+      - traefik.http.services.vmonehub-root.loadbalancer.server.port=3000
+    restart: unless-stopped
+    networks:
+      - edge
+      - platform
+
+  vmbillx:
+    container_name: vmone_vmbillx
+    build:
+      context: ../../apps/vmbillx
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-/api/identity}
+        NEXT_PUBLIC_ADMIN_PANEL_URL: ${NEXT_PUBLIC_ADMIN_PANEL_URL:-https://admin.${DOMAIN_BASE:-localtest.me}}
+        NEXT_PUBLIC_SALES_PANEL_URL: ${NEXT_PUBLIC_SALES_PANEL_URL:-https://sales.${DOMAIN_BASE:-localtest.me}}
+    env_file:
+      - ../../env/services/vmbillx.env
+    depends_on:
+      identity-service:
+        condition: service_started
+      erp-service:
+        condition: service_started
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.vmbillx.rule=Host(`billx.${DOMAIN_BASE:-localtest.me}`) || Host(`vmbillx.${DOMAIN_BASE:-localtest.me}`)
+      - traefik.http.routers.vmbillx.entrypoints=web
+      - traefik.http.services.vmbillx.loadbalancer.server.port=3000
+    restart: unless-stopped
+    networks:
+      - edge
+      - platform
+
+  admin-panel:
+    container_name: vmone_admin_panel
+    build:
+      context: ../../apps/admin-panel
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-/api/identity}
+    env_file:
+      - ../../env/services/admin-panel.env
+    depends_on:
+      identity-service:
+        condition: service_started
+      erp-service:
+        condition: service_started
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.admin-panel.rule=Host(`admin.${DOMAIN_BASE:-localtest.me}`)
+      - traefik.http.routers.admin-panel.entrypoints=web
+      - traefik.http.services.admin-panel.loadbalancer.server.port=3000
+    restart: unless-stopped
+    networks:
+      - edge
+      - platform
+
+  sales-panel:
+    container_name: vmone_sales_panel
+    build:
+      context: ../../apps/sales-panel
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-/api/identity}
+    env_file:
+      - ../../env/services/sales-panel.env
+    depends_on:
+      identity-service:
+        condition: service_started
+      erp-service:
+        condition: service_started
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.sales-panel.rule=Host(`sales.${DOMAIN_BASE:-localtest.me}`)
+      - traefik.http.routers.sales-panel.entrypoints=web
+      - traefik.http.services.sales-panel.loadbalancer.server.port=3000
+    restart: unless-stopped
+    networks:
+      - edge
+      - platform
+
+  identity-service:
+    container_name: vmone_identity
+    build:
+      context: ../../services/identity-service
+      dockerfile: Dockerfile
+    env_file:
+      - ../../env/services/identity.env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-platform}:${POSTGRES_PASSWORD:-platform_change_me}@postgres:5432/auth_db?schema=public
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.identity.rule=Host(`api.${DOMAIN_BASE:-localtest.me}`) && PathPrefix(`/identity`)
+      - traefik.http.routers.identity.entrypoints=web
+      - traefik.http.services.identity.loadbalancer.server.port=4001
+    restart: unless-stopped
+    networks:
+      - platform
+
+  billing-service:
+    container_name: vmone_billing
+    build:
+      context: ../../services/billing-service
+      dockerfile: Dockerfile
+    env_file:
+      - ../../env/services/billing.env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-platform}:${POSTGRES_PASSWORD:-platform_change_me}@postgres:5432/billing_db?schema=public
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.billing.rule=Host(`api.${DOMAIN_BASE:-localtest.me}`) && PathPrefix(`/billing`)
+      - traefik.http.routers.billing.entrypoints=web
+      - traefik.http.services.billing.loadbalancer.server.port=4002
+    restart: unless-stopped
+    networks:
+      - platform
+
+  erp-service:
+    container_name: vmone_erp
+    build:
+      context: ../../backend
+      dockerfile: Dockerfile
+    env_file:
+      - ../../env/services/erp.env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-platform}:${POSTGRES_PASSWORD:-platform_change_me}@postgres:5432/erp_db?schema=public
+      DIRECT_URL: postgresql://${POSTGRES_USER:-platform}:${POSTGRES_PASSWORD:-platform_change_me}@postgres:5432/erp_db?schema=public
+      REDIS_URL: redis://redis:6379
+      RUN_DB_MIGRATIONS: ${RUN_ERP_MIGRATIONS:-false}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.erp.rule=Host(`erp.${DOMAIN_BASE:-localtest.me}`)
+      - traefik.http.routers.erp.entrypoints=web
+      - traefik.http.services.erp.loadbalancer.server.port=4000
+    restart: unless-stopped
+    networks:
+      - platform
+
+  invoice-service:
+    container_name: vmone_invoice
+    build:
+      context: ../../services/invoice-service
+      dockerfile: Dockerfile
+    env_file:
+      - ../../env/services/invoice.env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-platform}:${POSTGRES_PASSWORD:-platform_change_me}@postgres:5432/invoice_db?schema=public
+    depends_on:
+      postgres:
+        condition: service_healthy
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.invoice.rule=Host(`invoice.${DOMAIN_BASE:-localtest.me}`)
+      - traefik.http.routers.invoice.entrypoints=web
+      - traefik.http.services.invoice.loadbalancer.server.port=4004
+    restart: unless-stopped
+    networks:
+      - platform
+
+  analytics-service:
+    container_name: vmone_analytics
+    build:
+      context: ../../services/analytics-service
+      dockerfile: Dockerfile
+    env_file:
+      - ../../env/services/analytics.env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-platform}:${POSTGRES_PASSWORD:-platform_change_me}@postgres:5432/analytics_db?schema=public
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.analytics.rule=Host(`analytics.${DOMAIN_BASE:-localtest.me}`)
+      - traefik.http.routers.analytics.entrypoints=web
+      - traefik.http.services.analytics.loadbalancer.server.port=4005
+    restart: unless-stopped
+    networks:
+      - platform
+
+volumes:
+  platform_postgres_data:
+  platform_redis_data:
+
+networks:
+  edge:
+  platform:
+    internal: true

@@ -1,0 +1,71 @@
+export const DASHBOARD_COLOR_TOKENS = {
+    light: {
+        background: '#F6F8FA',
+        surface: '#FFFFFF',
+        surfaceAlt: '#F0F4F7',
+        border: '#E3E8EF',
+        textPrimary: '#0E1116',
+        textSecondary: '#4B5563',
+        textMuted: '#6B7280',
+        primary: '#0BA97F',
+        primaryHover: '#08916C',
+        positive: '#12B76A',
+        negative: '#F04438',
+        warning: '#F7901E',
+        info: '#14B8A6',
+    },
+    dark: {
+        background: '#0E1115',
+        backgroundAlt: '#23272E',
+        surface: '#1A1D22',
+        surfaceAlt: '#23272E',
+        border: '#2A2E35',
+        textPrimary: '#EEF1F5',
+        textSecondary: '#A7AFBA',
+        textMuted: '#7A828F',
+        primary: '#1EC89E',
+        primaryHover: '#18B38D',
+        positive: '#3CCF8E',
+        negative: '#FF6B63',
+        warning: '#FFB340',
+        info: '#2DD4BF',
+    },
+} as const;
+
+export const DASHBOARD_TYPOGRAPHY_SCALE = {
+    fontFamily: '"Inter", "SF Pro Text", "Roboto", system-ui, sans-serif',
+    pageTitle: '32px / 40px / 600',
+    sectionTitle: '24px / 32px / 500',
+    kpiNumber: '24px-28px / 700',
+    kpiLabel: '14px / 20px / 500',
+    body: '16px / 24px / 400',
+    secondary: '14px / 20px / 400',
+    caption: '12px / 16px / 500',
+} as const;
+
+export const DASHBOARD_SPACING_GRID = {
+    pageMaxWidth: 'max-w-[1600px]',
+    gap: {
+        '4': '4px',
+        '8': '8px',
+        '12': '12px',
+        '16': '16px',
+        '20': '20px',
+        '24': '24px',
+        '32': '32px',
+        '40': '40px',
+        '48': '48px',
+    },
+    sectionPadding: '24px',
+    cardPadding: '20px-24px',
+    radius: {
+        card: '16px-20px',
+        button: '10px-12px',
+        sidebarHover: '12px',
+        modal: '20px',
+    },
+    elevation: {
+        light: '0 4px 10px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.03)',
+        dark: 'border: 1px solid rgba(255,255,255,0.05)',
+    },
+} as const;

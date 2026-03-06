@@ -1,6 +1,11 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import {
   DeliveryStatus,
+  InventoryTxnType,
   MessagingChannel,
   NonGstBillingMode,
   Prisma,
@@ -12,6 +17,7 @@ import { LedgerService } from '../ledger/ledger.service';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 import { TenantAccountsService } from '../tenant-accounts/tenant-accounts.service';
 import { AccountingService } from '../accounting/accounting.service';
+import { BranchInventoryService } from '../branch-inventory/branch-inventory.service';
 import { ShareInvoiceDto } from './dto/share-invoice.dto';
 import { INDIAN_STATES } from '../common/constants/indian-states.constant';
 import {
@@ -80,7 +86,8 @@ export class InvoicesService {
     private subscriptionsService: SubscriptionsService,
     private tenantAccountsService: TenantAccountsService,
     private accountingService: AccountingService,
-  ) { }
+    private branchInventoryService: BranchInventoryService,
+  ) {}
 
   private getInvoiceShareSecret() {
     return (
@@ -106,10 +113,7 @@ export class InvoicesService {
       throw new BadRequestException('Invalid invoice share link');
     }
 
-    const expectedSignature = createHmac(
-      'sha256',
-      this.getInvoiceShareSecret(),
-    )
+    const expectedSignature = createHmac('sha256', this.getInvoiceShareSecret())
       .update(encodedPayload)
       .digest();
     const receivedSignature = Buffer.from(signature, 'base64url');
@@ -169,13 +173,17 @@ export class InvoicesService {
   }
 
   private normalizeStateCode(value: unknown) {
-    const digits = String(value || '').replace(/\D/g, '').slice(0, 2);
+    const digits = String(value || '')
+      .replace(/\D/g, '')
+      .slice(0, 2);
     if (!digits) return '';
     return digits.padStart(2, '0');
   }
 
   private extractStateCodeFromGstin(value: unknown) {
-    const gstin = String(value || '').trim().toUpperCase();
+    const gstin = String(value || '')
+      .trim()
+      .toUpperCase();
     if (gstin.length < 2) return '';
     return this.normalizeStateCode(gstin.slice(0, 2));
   }
@@ -216,7 +224,10 @@ export class InvoicesService {
     if (!Number.isFinite(baseAmount) || baseAmount <= 0) return 0;
     if (!Number.isFinite(discountValue) || discountValue <= 0) return 0;
     if (discountType === 'PERCENT') {
-      return Math.min(baseAmount, (baseAmount * Math.min(100, discountValue)) / 100);
+      return Math.min(
+        baseAmount,
+        (baseAmount * Math.min(100, discountValue)) / 100,
+      );
     }
     if (discountType === 'AMOUNT') {
       return Math.min(baseAmount, discountValue);
@@ -243,13 +254,13 @@ export class InvoicesService {
       Math.round((value + Number.EPSILON) * 100) / 100;
     const lineTotal = Number(line.total || 0);
     const lineTax =
-      Number(line.cgst || 0) +
-      Number(line.sgst || 0) +
-      Number(line.igst || 0);
+      Number(line.cgst || 0) + Number(line.sgst || 0) + Number(line.igst || 0);
     return round(Math.max(0, lineTotal - lineTax));
   }
 
-  private normalizeInventoryCostingMethod(value: unknown): InventoryCostingMethod {
+  private normalizeInventoryCostingMethod(
+    value: unknown,
+  ): InventoryCostingMethod {
     const normalized = String(value || '')
       .trim()
       .toUpperCase()
@@ -301,16 +312,13 @@ export class InvoicesService {
 
   private normalizeStockOverridePayload(raw: unknown) {
     const payload =
-      raw && typeof raw === 'object'
-        ? (raw as Record<string, unknown>)
-        : {};
+      raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
     return {
       allowNegative:
         Boolean(payload.allowNegative) ||
         Boolean(payload.enabled) ||
         Boolean(payload.allowNegativeStock),
-      reason:
-        typeof payload.reason === 'string' ? payload.reason.trim() : '',
+      reason: typeof payload.reason === 'string' ? payload.reason.trim() : '',
     };
   }
 
@@ -318,7 +326,9 @@ export class InvoicesService {
     const normalizedRole = String(role || '')
       .trim()
       .toUpperCase();
-    return normalizedRole === 'TENANT_ADMIN' || normalizedRole === 'SUPER_ADMIN';
+    return (
+      normalizedRole === 'TENANT_ADMIN' || normalizedRole === 'SUPER_ADMIN'
+    );
   }
 
   private buildStockRequirementMap(
@@ -459,8 +469,7 @@ export class InvoicesService {
     if (!stockOverride.reason) {
       throw new BadRequestException({
         code: 'STOCK_OVERRIDE_REASON_REQUIRED',
-        message:
-          'Override reason is required when allowing negative stock.',
+        message: 'Override reason is required when allowing negative stock.',
         shortages,
         canOverride: true,
         requiresReason: true,
@@ -487,10 +496,10 @@ export class InvoicesService {
         where: options?.allowNegative
           ? { id: itemId, tenantId }
           : {
-            id: itemId,
-            tenantId,
-            stock: { gte: quantity },
-          },
+              id: itemId,
+              tenantId,
+              stock: { gte: quantity },
+            },
         data: {
           stock: {
             decrement: quantity,
@@ -517,7 +526,7 @@ export class InvoicesService {
       invoiceNumber: string;
       reason: string;
       shortages: StockShortage[];
-      source: 'INVOICE_CREATE' | 'QUOTATION_CONVERT';
+      source: 'INVOICE_CREATE' | 'QUOTATION_CONVERT' | 'INVOICE_UPDATE';
     },
   ) {
     await tx.auditLog.create({
@@ -526,7 +535,7 @@ export class InvoicesService {
         action: 'NEGATIVE_STOCK_OVERRIDE',
         entity: 'Invoice',
         entityId: params.invoiceId,
-        details: ({
+        details: {
           tenantId: params.tenantId,
           invoiceNumber: params.invoiceNumber,
           source: params.source,
@@ -534,7 +543,7 @@ export class InvoicesService {
           actorRole: params.actor?.role || null,
           shortages: params.shortages,
           appliedAt: new Date().toISOString(),
-        } as unknown) as Prisma.InputJsonValue,
+        } as unknown as Prisma.InputJsonValue,
       },
     });
   }
@@ -580,33 +589,33 @@ export class InvoicesService {
     const itemRows =
       uniqueItemIds.length > 0
         ? await tx.item.findMany({
-          where: { tenantId, id: { in: uniqueItemIds } },
-          select: {
-            id: true,
-            averageCost: true,
-            standardCost: true,
-          },
-        })
+            where: { tenantId, id: { in: uniqueItemIds } },
+            select: {
+              id: true,
+              averageCost: true,
+              standardCost: true,
+            },
+          })
         : [];
     const stockLayers =
       uniqueItemIds.length > 0
         ? await tx.stockLayer.findMany({
-          where: {
-            tenantId,
-            itemId: { in: uniqueItemIds },
-            remainingQty: { gt: 0 },
-          },
-          select: {
-            id: true,
-            itemId: true,
-            remainingQty: true,
-            unitCost: true,
-            receivedAt: true,
-            expiryDate: true,
-            batchNo: true,
-            lotNo: true,
-          },
-        })
+            where: {
+              tenantId,
+              itemId: { in: uniqueItemIds },
+              remainingQty: { gt: 0 },
+            },
+            select: {
+              id: true,
+              itemId: true,
+              remainingQty: true,
+              unitCost: true,
+              receivedAt: true,
+              expiryDate: true,
+              batchNo: true,
+              lotNo: true,
+            },
+          })
         : [];
     const [tenant, latestCostByItemId] = await Promise.all([
       tx.tenant.findUnique({
@@ -665,7 +674,9 @@ export class InvoicesService {
     const itemCost = context.itemCostById.get(itemId);
     const averageCost = itemCost?.averageCost ?? null;
     const standardCost = itemCost?.standardCost ?? null;
-    const latestCost = this.normalizeUnitCost(context.latestCostByItemId.get(itemId));
+    const latestCost = this.normalizeUnitCost(
+      context.latestCostByItemId.get(itemId),
+    );
 
     if (preferStandard) {
       if (standardCost !== null) return standardCost;
@@ -695,7 +706,10 @@ export class InvoicesService {
       }
     }
 
-    const movingPreferred = this.resolveFallbackUnitCostForItem(itemId, context);
+    const movingPreferred = this.resolveFallbackUnitCostForItem(
+      itemId,
+      context,
+    );
     if (movingPreferred !== null) {
       return { unitCost: movingPreferred, hasResolvedCost: true };
     }
@@ -725,31 +739,50 @@ export class InvoicesService {
     }
 
     const layers = context.stockLayersByItem.get(itemId) || [];
-    const preferredBatchNo = String(options?.batchNo || '').trim().toLowerCase();
-    const preferredLotNo = String(options?.lotNo || '').trim().toLowerCase();
+    const preferredBatchNo = String(options?.batchNo || '')
+      .trim()
+      .toLowerCase();
+    const preferredLotNo = String(options?.lotNo || '')
+      .trim()
+      .toLowerCase();
     const sortedLayers = [...layers].sort((a, b) => {
       if (context.method === 'FEFO') {
-        const aExpiry = a.expiryDate ? a.expiryDate.getTime() : Number.MAX_SAFE_INTEGER;
-        const bExpiry = b.expiryDate ? b.expiryDate.getTime() : Number.MAX_SAFE_INTEGER;
+        const aExpiry = a.expiryDate
+          ? a.expiryDate.getTime()
+          : Number.MAX_SAFE_INTEGER;
+        const bExpiry = b.expiryDate
+          ? b.expiryDate.getTime()
+          : Number.MAX_SAFE_INTEGER;
         if (aExpiry !== bExpiry) return aExpiry - bExpiry;
         return a.receivedAt.getTime() - b.receivedAt.getTime();
       }
 
-      if (context.method === 'BATCH_LOT' && (preferredBatchNo || preferredLotNo)) {
+      if (
+        context.method === 'BATCH_LOT' &&
+        (preferredBatchNo || preferredLotNo)
+      ) {
         const aBatchMatch =
           preferredBatchNo &&
-          String(a.batchNo || '').trim().toLowerCase() === preferredBatchNo;
+          String(a.batchNo || '')
+            .trim()
+            .toLowerCase() === preferredBatchNo;
         const bBatchMatch =
           preferredBatchNo &&
-          String(b.batchNo || '').trim().toLowerCase() === preferredBatchNo;
+          String(b.batchNo || '')
+            .trim()
+            .toLowerCase() === preferredBatchNo;
         if (aBatchMatch !== bBatchMatch) return aBatchMatch ? -1 : 1;
 
         const aLotMatch =
           preferredLotNo &&
-          String(a.lotNo || '').trim().toLowerCase() === preferredLotNo;
+          String(a.lotNo || '')
+            .trim()
+            .toLowerCase() === preferredLotNo;
         const bLotMatch =
           preferredLotNo &&
-          String(b.lotNo || '').trim().toLowerCase() === preferredLotNo;
+          String(b.lotNo || '')
+            .trim()
+            .toLowerCase() === preferredLotNo;
         if (aLotMatch !== bLotMatch) return aLotMatch ? -1 : 1;
       }
 
@@ -762,7 +795,9 @@ export class InvoicesService {
 
     for (const layer of sortedLayers) {
       if (remainingQty <= 0) break;
-      const availableQty = this.roundMoney(Math.max(0, Number(layer.remainingQty || 0)));
+      const availableQty = this.roundMoney(
+        Math.max(0, Number(layer.remainingQty || 0)),
+      );
       if (availableQty <= 0) continue;
 
       const consumedQty = this.roundMoney(Math.min(availableQty, remainingQty));
@@ -770,7 +805,8 @@ export class InvoicesService {
 
       layer.remainingQty = this.roundMoney(availableQty - consumedQty);
       remainingQty = this.roundMoney(remainingQty - consumedQty);
-      resolvedCost += consumedQty * this.roundMoney(Number(layer.unitCost || 0));
+      resolvedCost +=
+        consumedQty * this.roundMoney(Number(layer.unitCost || 0));
       layerConsumptions.push({
         layerId: layer.id,
         quantity: consumedQty,
@@ -778,7 +814,10 @@ export class InvoicesService {
     }
 
     if (remainingQty > 0) {
-      const fallbackUnitCost = this.resolveFallbackUnitCostForItem(itemId, context);
+      const fallbackUnitCost = this.resolveFallbackUnitCostForItem(
+        itemId,
+        context,
+      );
       if (fallbackUnitCost !== null) {
         resolvedCost += remainingQty * fallbackUnitCost;
         remainingQty = 0;
@@ -848,7 +887,10 @@ export class InvoicesService {
       Math.round((value + Number.EPSILON) * 100) / 100;
     const safeSubtotal = round(Math.max(0, Number(subtotal || 0)));
     const costTotal = round(
-      lines.reduce((sum, line) => sum + Math.max(0, Number(line.lineCost || 0)), 0),
+      lines.reduce(
+        (sum, line) => sum + Math.max(0, Number(line.lineCost || 0)),
+        0,
+      ),
     );
     const knownCostRevenue = round(
       lines.reduce((sum, line) => {
@@ -862,8 +904,8 @@ export class InvoicesService {
     const profitCostCoveragePercent =
       safeSubtotal > 0
         ? round(
-          Math.min(100, Math.max(0, (knownCostRevenue / safeSubtotal) * 100)),
-        )
+            Math.min(100, Math.max(0, (knownCostRevenue / safeSubtotal) * 100)),
+          )
         : 100;
 
     return {
@@ -913,7 +955,9 @@ export class InvoicesService {
     payload: unknown,
     headers?: Record<string, string>,
   ) {
-    const timeoutMs = Number(process.env.NOTIFICATIONS_REQUEST_TIMEOUT_MS || 10000);
+    const timeoutMs = Number(
+      process.env.NOTIFICATIONS_REQUEST_TIMEOUT_MS || 10000,
+    );
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
     try {
@@ -1041,7 +1085,9 @@ export class InvoicesService {
 
     if (config.whatsappMode === 'META') {
       if (!config.whatsappToken) {
-        throw new BadRequestException('Tenant WhatsApp token is not configured');
+        throw new BadRequestException(
+          'Tenant WhatsApp token is not configured',
+        );
       }
       if (!config.whatsappPhoneNumberId) {
         throw new BadRequestException(
@@ -1050,8 +1096,9 @@ export class InvoicesService {
       }
 
       const apiVersion =
-        String(process.env.NOTIFICATIONS_WHATSAPP_META_API_VERSION || '').trim() ||
-        'v22.0';
+        String(
+          process.env.NOTIFICATIONS_WHATSAPP_META_API_VERSION || '',
+        ).trim() || 'v22.0';
       await this.postJson(
         `https://graph.facebook.com/${apiVersion}/${config.whatsappPhoneNumberId}/messages`,
         {
@@ -1259,7 +1306,9 @@ export class InvoicesService {
       // Determine Branch
       // Priority: data.branchId -> User's Branch -> Main Branch
       if (!actor?.id) {
-        throw new Error('Missing authenticated user context for invoice creation');
+        throw new Error(
+          'Missing authenticated user context for invoice creation',
+        );
       }
       const legacyAddressParts = [tenant.street, tenant.city, tenant.state]
         .map((part) => part?.trim())
@@ -1295,13 +1344,14 @@ export class InvoicesService {
         branch: branchTaxConfig,
       });
       const isGstMode = taxModeContext.effectiveTaxMode === TaxMode.GST;
-      data = sanitizeInvoicePayloadByTaxMode(taxModeContext.effectiveTaxMode, data);
-      const allowCustomerSelection =
-        !(
-          taxModeContext.effectiveTaxMode === TaxMode.NON_GST &&
-          taxModeContext.nonGstBillingMode ===
-          NonGstBillingMode.CUSTOMER_DISABLED
-        );
+      data = sanitizeInvoicePayloadByTaxMode(
+        taxModeContext.effectiveTaxMode,
+        data,
+      );
+      const allowCustomerSelection = !(
+        taxModeContext.effectiveTaxMode === TaxMode.NON_GST &&
+        taxModeContext.nonGstBillingMode === NonGstBillingMode.CUSTOMER_DISABLED
+      );
 
       // 1. Create Customer if needed
       let customerId = data.customerId;
@@ -1567,16 +1617,21 @@ export class InvoicesService {
           directItemId || skuMap.get(String(item?.sku || '').trim()) || null;
         const isRealItem = Boolean(resolvedItemId);
         const resolvedCost = isRealItem
-          ? this.resolveLineCost(resolvedItemId as string, quantity, inventoryCostContext, {
-            batchNo: item.batchNo,
-            lotNo: item.lotNo,
-          })
+          ? this.resolveLineCost(
+              resolvedItemId as string,
+              quantity,
+              inventoryCostContext,
+              {
+                batchNo: item.batchNo,
+                lotNo: item.lotNo,
+              },
+            )
           : {
-            unitCost: 0,
-            costTotal: 0,
-            hasResolvedCost: false,
-            layerConsumptions: [],
-          };
+              unitCost: 0,
+              costTotal: 0,
+              hasResolvedCost: false,
+              layerConsumptions: [],
+            };
         const hasResolvedCost = resolvedCost.hasResolvedCost;
         const costUnitPrice = hasResolvedCost
           ? round(Number(resolvedCost.unitCost || 0))
@@ -1593,7 +1648,8 @@ export class InvoicesService {
           taxRate: round(taxRate),
           lineSubtotal: round(lineSubtotal),
           discountType: lineDiscountAmount > 0 ? itemDiscountType : 'NONE',
-          discountValue: lineDiscountAmount > 0 ? round(requestedItemDiscountValue) : 0,
+          discountValue:
+            lineDiscountAmount > 0 ? round(requestedItemDiscountValue) : 0,
           discountAmount: round(lineDiscountAmount),
           cgst: round(cgst),
           sgst: round(sgst),
@@ -1622,9 +1678,9 @@ export class InvoicesService {
       );
       const requestedBillDiscountValue = Number(
         data.billDiscountValue ??
-        (billDiscountType === 'AMOUNT'
-          ? data.billDiscountAmount ?? data.discountAmount
-          : data.discountPercent),
+          (billDiscountType === 'AMOUNT'
+            ? (data.billDiscountAmount ?? data.discountAmount)
+            : data.discountPercent),
       );
       const billDiscountAmount = round(
         this.resolveDiscountAmount(
@@ -1636,10 +1692,12 @@ export class InvoicesService {
       const billDiscountFactor =
         subtotalAfterItemDiscount > 0
           ? (subtotalAfterItemDiscount - billDiscountAmount) /
-          subtotalAfterItemDiscount
+            subtotalAfterItemDiscount
           : 1;
       const invoiceItemsData = rawInvoiceItemsData.map((item) => {
-        const discountedLineSubtotal = round(item.lineSubtotal * billDiscountFactor);
+        const discountedLineSubtotal = round(
+          item.lineSubtotal * billDiscountFactor,
+        );
         const quantity = Number(item.quantity) || 0;
         const discountedCgst = round(
           (Number(item.cgst) || 0) * billDiscountFactor,
@@ -1705,7 +1763,9 @@ export class InvoicesService {
         invoiceItemsData.reduce((sum, item) => sum + Number(item.igst || 0), 0),
       );
       taxTotal = round(cgstTotal + sgstTotal + igstTotal);
-      const discountAmount = round(itemLevelDiscountAmount + billDiscountAmount);
+      const discountAmount = round(
+        itemLevelDiscountAmount + billDiscountAmount,
+      );
       const discountPercent = round(
         originalSubtotal > 0 ? (discountAmount / originalSubtotal) * 100 : 0,
       );
@@ -1718,17 +1778,20 @@ export class InvoicesService {
         })),
       );
       const invoiceItemsDataForCreate = invoiceItemsData.map(
-        ({ _lineRevenue, _hasResolvedCost, _layerConsumptions, ...rest }) => rest,
+        ({ _lineRevenue, _hasResolvedCost, _layerConsumptions, ...rest }) =>
+          rest,
       );
       // Apply round-off if enabled (frontend sends roundOff: true)
       // grandTotal is raw (subtotal + taxTotal), e.g. 100.01
       // effectiveGrandTotal is the amount the customer actually owes after rounding
-      const isRoundOffEnabled = Boolean(data.roundOff ?? data.roundoff ?? data.roundOffEnabled);
+      const isRoundOffEnabled = Boolean(
+        data.roundOff ?? data.roundoff ?? data.roundOffEnabled,
+      );
       const rawGrandTotal = round(subtotal + taxTotal);
       const effectiveGrandTotal = isRoundOffEnabled
-        ? Math.round(rawGrandTotal)   // e.g. 100.01 → 100, 99.50 → 100
+        ? Math.round(rawGrandTotal) // e.g. 100.01 → 100, 99.50 → 100
         : rawGrandTotal;
-      const roundOffAmount = round(effectiveGrandTotal - rawGrandTotal);  // e.g. -0.01
+      const roundOffAmount = round(effectiveGrandTotal - rawGrandTotal); // e.g. -0.01
       const grandTotal = effectiveGrandTotal;
 
       const cashPaid = Number(data.amountPaid) || 0;
@@ -1771,6 +1834,20 @@ export class InvoicesService {
           quantity: line.quantity,
         })),
       );
+      const tenantBusinessConfig =
+        tenant.businessConfig && typeof tenant.businessConfig === 'object'
+          ? (tenant.businessConfig as Record<string, unknown>)
+          : {};
+      const preferredRoutingAction =
+        String(
+          tenantBusinessConfig.multiBranchRoutingMode ||
+            tenantBusinessConfig.branchRoutingMode ||
+            'PREFER_TRANSFER',
+        )
+          .trim()
+          .toUpperCase() === 'PREFER_MULTI_INVOICE'
+          ? 'MULTI_INVOICE'
+          : 'TRANSFER';
 
       if (status !== 'QUOTATION' && !isPaid) {
         status = amountPaid > 0 ? 'PARTIAL' : 'UNPAID';
@@ -1825,6 +1902,27 @@ export class InvoicesService {
             stockOverride,
             actor,
           });
+
+          const branchValidation =
+            await this.branchInventoryService.validateBranchRequirements(tx, {
+              tenantId,
+              branchId,
+              requirements: stockRequirements,
+              allowNegative: stockValidationResult.useOverride,
+            });
+          if (
+            branchValidation.shortages.length > 0 &&
+            !stockValidationResult.useOverride
+          ) {
+            throw new BadRequestException({
+              code: 'BRANCH_INSUFFICIENT_STOCK',
+              message:
+                'Insufficient stock in issuing branch. Choose stock transfer or multi-invoice.',
+              branchId,
+              recommendedAction: preferredRoutingAction,
+              shortages: branchValidation.shortages,
+            });
+          }
         }
 
         const invoice = await tx.invoice.create({
@@ -1863,11 +1961,14 @@ export class InvoicesService {
               taxModeContext.effectiveTaxMode === TaxMode.NON_GST
                 ? null
                 : resolvedPlaceOfSupply ||
-                data.placeOfSupply ||
-                this.getStateLabelFromCode(supplierStateCode) ||
-                null,
+                  data.placeOfSupply ||
+                  this.getStateLabelFromCode(supplierStateCode) ||
+                  null,
             placeOfDelivery: data.placeOfDelivery,
-            paymentRef: (data.paymentRef && data.paymentRef.trim()) ? data.paymentRef.trim() : null,
+            paymentRef:
+              data.paymentRef && data.paymentRef.trim()
+                ? data.paymentRef.trim()
+                : null,
             items: {
               create: invoiceItemsDataForCreate,
             },
@@ -1880,7 +1981,12 @@ export class InvoicesService {
         console.log(`[S18] Invoice record created: ${invoice.id}`);
 
         // Handle Credit Consumption
-        if (creditsUsed > 0 && customerId && this.isUuid(customerId) && status !== 'QUOTATION') {
+        if (
+          creditsUsed > 0 &&
+          customerId &&
+          this.isUuid(customerId) &&
+          status !== 'QUOTATION'
+        ) {
           console.log(`[S18.1] Consuming credits: ${creditsUsed}`);
           const credits = await tx.customerCredit.findMany({
             where: { tenantId, customerId, balanceAmount: { gt: 0 } },
@@ -1890,7 +1996,9 @@ export class InvoicesService {
           let remaining = creditsUsed;
           for (const credit of credits) {
             if (remaining <= 0) break;
-            const consume = Number(Math.min(Number(credit.balanceAmount), remaining).toFixed(2));
+            const consume = Number(
+              Math.min(Number(credit.balanceAmount), remaining).toFixed(2),
+            );
 
             await tx.customerCredit.update({
               where: { id: credit.id },
@@ -1935,8 +2043,15 @@ export class InvoicesService {
 
         // Handle Overpayment: If total paid exceeds grand total, create a new Credit Note and CustomerCredit
         const overpaidAmount = round(amountPaid - grandTotal);
-        if (overpaidAmount > 0 && status !== 'QUOTATION' && customerId && this.isUuid(customerId)) {
-          console.log(`[S18.2] Overpayment detected: ${overpaidAmount}. Creating credit note...`);
+        if (
+          overpaidAmount > 0 &&
+          status !== 'QUOTATION' &&
+          customerId &&
+          this.isUuid(customerId)
+        ) {
+          console.log(
+            `[S18.2] Overpayment detected: ${overpaidAmount}. Creating credit note...`,
+          );
           const overpaymentCN = await tx.creditNote.create({
             data: {
               tenantId,
@@ -2004,8 +2119,26 @@ export class InvoicesService {
             }
           }
 
-          await this.deductStockForRequirements(tx, tenantId, stockRequirements, {
+          await this.deductStockForRequirements(
+            tx,
+            tenantId,
+            stockRequirements,
+            {
+              allowNegative: stockValidationResult.useOverride,
+            },
+          );
+          await this.branchInventoryService.applyRequirementMovement(tx, {
+            tenantId,
+            branchId,
+            requirements: stockRequirements,
+            direction: 'OUT',
+            txnType: InventoryTxnType.SALE,
+            referenceType: 'INVOICE',
+            referenceId: invoice.id,
             allowNegative: stockValidationResult.useOverride,
+            metadata: {
+              invoiceNumber: invoice.number,
+            } as Prisma.InputJsonValue,
           });
 
           if (
@@ -2052,7 +2185,9 @@ export class InvoicesService {
 
             if (creditsUsed > 0) {
               // NO-OP: The DEBIT for the invoice already consumes the credit in the ledger.
-              console.log(`[S19.1] Skipping redundant ledger entry for used credits: ${creditsUsed}`);
+              console.log(
+                `[S19.1] Skipping redundant ledger entry for used credits: ${creditsUsed}`,
+              );
             }
             console.log(`[S20] Ledger entries recorded`);
           } catch (ledgerError) {
@@ -2144,6 +2279,20 @@ export class InvoicesService {
       const tenant = await tx.tenant.findUnique({
         where: { id: tenantId },
       });
+      const tenantBusinessConfig =
+        tenant?.businessConfig && typeof tenant.businessConfig === 'object'
+          ? (tenant.businessConfig as Record<string, unknown>)
+          : {};
+      const preferredRoutingAction =
+        String(
+          tenantBusinessConfig.multiBranchRoutingMode ||
+            tenantBusinessConfig.branchRoutingMode ||
+            'PREFER_TRANSFER',
+        )
+          .trim()
+          .toUpperCase() === 'PREFER_MULTI_INVOICE'
+          ? 'MULTI_INVOICE'
+          : 'TRANSFER';
       const allowNegativeStock = this.isNegativeStockAllowed(
         tenant?.businessConfig,
       );
@@ -2235,28 +2384,51 @@ export class InvoicesService {
           quantity: item.quantity,
         })),
       );
-      const stockValidationResult = await this.validateStockBeforeDeduction(tx, {
-        tenantId,
-        requirements: stockRequirements,
-        allowNegativeStock,
-        stockOverride,
-        actor,
-      });
+      const stockValidationResult = await this.validateStockBeforeDeduction(
+        tx,
+        {
+          tenantId,
+          requirements: stockRequirements,
+          allowNegativeStock,
+          stockOverride,
+          actor,
+        },
+      );
+      const branchValidation =
+        await this.branchInventoryService.validateBranchRequirements(tx, {
+          tenantId,
+          branchId,
+          requirements: stockRequirements,
+          allowNegative: stockValidationResult.useOverride,
+        });
+      if (
+        branchValidation.shortages.length > 0 &&
+        !stockValidationResult.useOverride
+      ) {
+        throw new BadRequestException({
+          code: 'BRANCH_INSUFFICIENT_STOCK',
+          message:
+            'Insufficient stock in issuing branch. Choose stock transfer or multi-invoice.',
+          branchId,
+          recommendedAction: preferredRoutingAction,
+          shortages: branchValidation.shortages,
+        });
+      }
       const lineProfitSnapshots = quotation.items.map((item) => {
         const lineRevenue = this.getLineTaxableAmount(item);
         const resolvedCost =
           item.itemId !== null
             ? this.resolveLineCost(
-              item.itemId,
-              Number(item.quantity || 0),
-              inventoryCostContext,
-            )
+                item.itemId,
+                Number(item.quantity || 0),
+                inventoryCostContext,
+              )
             : {
-              unitCost: 0,
-              costTotal: 0,
-              hasResolvedCost: false,
-              layerConsumptions: [],
-            };
+                unitCost: 0,
+                costTotal: 0,
+                hasResolvedCost: false,
+                layerConsumptions: [],
+              };
         const hasResolvedCost = resolvedCost.hasResolvedCost;
         const costUnitPrice = hasResolvedCost
           ? round(Number(resolvedCost.unitCost || 0))
@@ -2299,10 +2471,14 @@ export class InvoicesService {
       const invoice = await tx.invoice.update({
         where: { id },
         data: {
+          branchId,
           status,
           paymentStatus,
           paymentMode: resolvedPaymentMode,
-          paymentRef: (paymentData.paymentRef && paymentData.paymentRef.trim()) ? paymentData.paymentRef.trim() : null,
+          paymentRef:
+            paymentData.paymentRef && paymentData.paymentRef.trim()
+              ? paymentData.paymentRef.trim()
+              : null,
           amountPaid: round(amountPaid),
           balanceDue: round(balanceDue),
           number: newNumber,
@@ -2348,8 +2524,25 @@ export class InvoicesService {
       await this.deductStockForRequirements(tx, tenantId, stockRequirements, {
         allowNegative: stockValidationResult.useOverride,
       });
+      await this.branchInventoryService.applyRequirementMovement(tx, {
+        tenantId,
+        branchId,
+        requirements: stockRequirements,
+        direction: 'OUT',
+        txnType: InventoryTxnType.SALE,
+        referenceType: 'INVOICE',
+        referenceId: invoice.id,
+        allowNegative: stockValidationResult.useOverride,
+        metadata: {
+          invoiceNumber: invoice.number,
+          convertedFromQuotation: quotation.number,
+        } as Prisma.InputJsonValue,
+      });
 
-      if (stockValidationResult.useOverride && stockValidationResult.overrideReason) {
+      if (
+        stockValidationResult.useOverride &&
+        stockValidationResult.overrideReason
+      ) {
         await this.logNegativeStockOverride(tx, {
           tenantId,
           actor,
@@ -2411,14 +2604,17 @@ export class InvoicesService {
               invoiceId: invoice.id,
               amount: creditsUsed,
               method: 'CREDIT_BALANCE',
-              reference: 'Applied from customer credit balance during conversion',
+              reference:
+                'Applied from customer credit balance during conversion',
               paidAt: new Date(),
             },
           });
 
           if (creditsUsed > 0) {
             // NO-OP: The DEBIT for the invoice already consumes the credit in the ledger.
-            console.log(`[QuotationConvert] Skipping redundant ledger entry for used credits: ${creditsUsed}`);
+            console.log(
+              `[QuotationConvert] Skipping redundant ledger entry for used credits: ${creditsUsed}`,
+            );
           }
         }
 
@@ -2538,7 +2734,9 @@ export class InvoicesService {
       }
 
       if (
-        ['QUOTATION', 'DRAFT', 'CANCELLED', 'CREDIT_NOTE'].includes(invoice.status)
+        ['QUOTATION', 'DRAFT', 'CANCELLED', 'CREDIT_NOTE'].includes(
+          invoice.status,
+        )
       ) {
         throw new BadRequestException(
           `Cannot record payment for ${invoice.status.toLowerCase()} document`,
@@ -2572,8 +2770,12 @@ export class InvoicesService {
         },
       });
 
-      const newAmountPaid = round(Number(invoice.amountPaid || 0) + paymentAmount);
-      const newBalanceDue = round(Math.max(0, Number(invoice.grandTotal || 0) - newAmountPaid));
+      const newAmountPaid = round(
+        Number(invoice.amountPaid || 0) + paymentAmount,
+      );
+      const newBalanceDue = round(
+        Math.max(0, Number(invoice.grandTotal || 0) - newAmountPaid),
+      );
       const isFullyPaid = newBalanceDue <= 0.009;
 
       const updatedInvoice = await tx.invoice.update({
@@ -2645,7 +2847,12 @@ export class InvoicesService {
     }
 
     const status = String(invoice.status || '').toUpperCase();
-    const nonCancelableStatuses = ['DRAFT', 'QUOTATION', 'CANCELLED', 'CREDIT_NOTE'];
+    const nonCancelableStatuses = [
+      'DRAFT',
+      'QUOTATION',
+      'CANCELLED',
+      'CREDIT_NOTE',
+    ];
     const hasIrn = Boolean(invoice.irn || invoice.ackNo);
 
     const gstr1ColumnExistsRows = await this.prisma.$queryRaw<
@@ -2756,8 +2963,7 @@ export class InvoicesService {
       );
     }
 
-    const requestedStatus =
-      data?.gstr1Filed ?? data?.gstr1_filed ?? false;
+    const requestedStatus = data?.gstr1Filed ?? data?.gstr1_filed ?? false;
     const gstr1Filed = Boolean(requestedStatus);
     const filedAtRaw = data?.gstr1FiledAt ?? data?.gstr1_filed_at;
 
@@ -2850,7 +3056,8 @@ export class InvoicesService {
     if (!tenant) throw new Error('Tenant not found');
 
     // Determine Branch (Existing or new from data)
-    const branchId = data.branchId || existingInvoice.branchId || tenant.branches[0]?.id;
+    const branchId =
+      data.branchId || existingInvoice.branchId || tenant.branches[0]?.id;
     const branchTaxConfig = await this.prisma.branch.findFirst({
       where: { id: branchId, tenantId },
       select: {
@@ -2859,7 +3066,8 @@ export class InvoicesService {
         nonGstBillingMode: true,
       },
     });
-    if (!branchTaxConfig) throw new BadRequestException('Billing branch not found');
+    if (!branchTaxConfig)
+      throw new BadRequestException('Billing branch not found');
 
     const taxModeContext = resolveTaxModeContext({
       tenant: {
@@ -2869,11 +3077,23 @@ export class InvoicesService {
       branch: branchTaxConfig,
     });
     const isGstMode = taxModeContext.effectiveTaxMode === TaxMode.GST;
-    data = sanitizeInvoicePayloadByTaxMode(taxModeContext.effectiveTaxMode, data);
+    data = sanitizeInvoicePayloadByTaxMode(
+      taxModeContext.effectiveTaxMode,
+      data,
+    );
+    const allowNegativeStock = this.isNegativeStockAllowed(
+      tenant.businessConfig,
+    );
+    const stockOverride = this.normalizeStockOverridePayload(
+      data?.stockOverride,
+    );
 
     // 3. Customer Handling
     let customerId = data.customerId || existingInvoice.customerId;
-    if (data.customerName && (!customerId || data.customerName !== existingInvoice.customerId)) {
+    if (
+      data.customerName &&
+      (!customerId || data.customerName !== existingInvoice.customerId)
+    ) {
       // Similar lookup/creation as in create()
       // For brevity and to ensure correctness, let's keep it simple for now or mirror create() logic.
       // The user request emphasizes editing details.
@@ -2886,18 +3106,22 @@ export class InvoicesService {
             phone: data.customerPhone,
             billing: data.customerAddress,
             email: data.customerEmail,
-            gstin: data.customerGstin === 'undefined' ? null : data.customerGstin,
-          }
+            gstin:
+              data.customerGstin === 'undefined' ? null : data.customerGstin,
+          },
         });
       }
     }
 
     let customerGstin = data.customerGstin;
     if (customerId && !customerGstin) {
-      const customer = await this.prisma.customer.findUnique({ where: { id: customerId } });
+      const customer = await this.prisma.customer.findUnique({
+        where: { id: customerId },
+      });
       customerGstin = customer?.gstin;
     }
-    const cleanCustomerGstin = customerGstin === 'undefined' || !customerGstin ? '' : customerGstin;
+    const cleanCustomerGstin =
+      customerGstin === 'undefined' || !customerGstin ? '' : customerGstin;
 
     let supplierStateCode = '';
     let buyerStateCode = '';
@@ -2905,10 +3129,18 @@ export class InvoicesService {
 
     if (isGstMode) {
       supplierStateCode = this.resolveSupplierStateCode(tenant);
-      const buyerStateCodeFromGstin = this.extractStateCodeFromGstin(cleanCustomerGstin);
-      const buyerStateCodeFromPos = this.extractStateCodeFromPlaceOfSupply(data.placeOfSupply);
-      buyerStateCode = buyerStateCodeFromGstin || buyerStateCodeFromPos || supplierStateCode;
-      isInterState = Boolean(supplierStateCode && buyerStateCode && supplierStateCode !== buyerStateCode);
+      const buyerStateCodeFromGstin =
+        this.extractStateCodeFromGstin(cleanCustomerGstin);
+      const buyerStateCodeFromPos = this.extractStateCodeFromPlaceOfSupply(
+        data.placeOfSupply,
+      );
+      buyerStateCode =
+        buyerStateCodeFromGstin || buyerStateCodeFromPos || supplierStateCode;
+      isInterState = Boolean(
+        supplierStateCode &&
+        buyerStateCode &&
+        supplierStateCode !== buyerStateCode,
+      );
     }
 
     // 4. Calculate NEW Totals
@@ -2933,9 +3165,19 @@ export class InvoicesService {
       const lineTotal = round(price * quantity);
       originalSubtotal += lineTotal;
 
-      const itemDiscountType = this.normalizeDiscountType(item.discountType ?? item.itemDiscountType);
-      const requestedItemDiscountValue = Number(item.discountValue ?? item.itemDiscountValue ?? 0);
-      const lineDiscountAmount = round(this.resolveDiscountAmount(lineTotal, itemDiscountType, requestedItemDiscountValue));
+      const itemDiscountType = this.normalizeDiscountType(
+        item.discountType ?? item.itemDiscountType,
+      );
+      const requestedItemDiscountValue = Number(
+        item.discountValue ?? item.itemDiscountValue ?? 0,
+      );
+      const lineDiscountAmount = round(
+        this.resolveDiscountAmount(
+          lineTotal,
+          itemDiscountType,
+          requestedItemDiscountValue,
+        ),
+      );
       const lineSubtotal = round(Math.max(0, lineTotal - lineDiscountAmount));
       const lineTax = round(lineSubtotal * (taxRate / 100));
 
@@ -2943,7 +3185,9 @@ export class InvoicesService {
       subtotal += lineSubtotal;
       taxTotal += lineTax;
 
-      let cgst = 0, sgst = 0, igst = 0;
+      let cgst = 0,
+        sgst = 0,
+        igst = 0;
       if (isGstMode) {
         if (isInterState) {
           igst = round(lineTax);
@@ -2956,7 +3200,10 @@ export class InvoicesService {
         }
       }
 
-      const verifiedItemId = (item.itemId && inventoryCostContext.itemCostById.has(item.itemId)) ? item.itemId : null;
+      const verifiedItemId =
+        item.itemId && inventoryCostContext.itemCostById.has(item.itemId)
+          ? item.itemId
+          : null;
 
       rawInvoiceItemsData.push({
         itemId: verifiedItemId,
@@ -2968,7 +3215,8 @@ export class InvoicesService {
         taxRate: round(taxRate),
         lineSubtotal: round(lineSubtotal),
         discountType: lineDiscountAmount > 0 ? itemDiscountType : 'NONE',
-        discountValue: lineDiscountAmount > 0 ? round(requestedItemDiscountValue) : 0,
+        discountValue:
+          lineDiscountAmount > 0 ? round(requestedItemDiscountValue) : 0,
         discountAmount: round(lineDiscountAmount),
         cgst: round(cgst),
         sgst: round(sgst),
@@ -2978,24 +3226,49 @@ export class InvoicesService {
     }
 
     // Handle Bill Level Discount
-    const billDiscountType = this.normalizeDiscountType(data.billDiscountType ?? data.discountType);
-    const requestedBillDiscountValue = Number(data.billDiscountValue ?? (billDiscountType === 'AMOUNT' ? data.billDiscountAmount : data.discountPercent));
-    const billDiscountAmount = round(this.resolveDiscountAmount(subtotal, billDiscountType, requestedBillDiscountValue));
-    const billDiscountFactor = subtotal > 0 ? (subtotal - billDiscountAmount) / subtotal : 1;
+    const billDiscountType = this.normalizeDiscountType(
+      data.billDiscountType ?? data.discountType,
+    );
+    const requestedBillDiscountValue = Number(
+      data.billDiscountValue ??
+        (billDiscountType === 'AMOUNT'
+          ? data.billDiscountAmount
+          : data.discountPercent),
+    );
+    const billDiscountAmount = round(
+      this.resolveDiscountAmount(
+        subtotal,
+        billDiscountType,
+        requestedBillDiscountValue,
+      ),
+    );
+    const billDiscountFactor =
+      subtotal > 0 ? (subtotal - billDiscountAmount) / subtotal : 1;
 
-    const finalItems = rawInvoiceItemsData.map(item => ({
+    const finalItems = rawInvoiceItemsData.map((item) => ({
       ...item,
       cgst: round(item.cgst * billDiscountFactor),
       sgst: round(item.sgst * billDiscountFactor),
       igst: round(item.igst * billDiscountFactor),
-      total: round((item.lineSubtotal * billDiscountFactor) + (item.cgst * billDiscountFactor + item.sgst * billDiscountFactor + item.igst * billDiscountFactor))
+      total: round(
+        item.lineSubtotal * billDiscountFactor +
+          (item.cgst * billDiscountFactor +
+            item.sgst * billDiscountFactor +
+            item.igst * billDiscountFactor),
+      ),
     }));
 
     const finalSubtotal = round(subtotal - billDiscountAmount);
-    const finalTaxTotal = round(cgstTotal * billDiscountFactor + sgstTotal * billDiscountFactor + igstTotal * billDiscountFactor);
+    const finalTaxTotal = round(
+      cgstTotal * billDiscountFactor +
+        sgstTotal * billDiscountFactor +
+        igstTotal * billDiscountFactor,
+    );
     const isRoundOffEnabled = Boolean(data.roundOff ?? data.roundoff);
     const rawGrandTotal = round(finalSubtotal + finalTaxTotal);
-    const grandTotal = isRoundOffEnabled ? Math.round(rawGrandTotal) : rawGrandTotal;
+    const grandTotal = isRoundOffEnabled
+      ? Math.round(rawGrandTotal)
+      : rawGrandTotal;
 
     // Payment Logic
     const amountPaid = Number(existingInvoice.amountPaid || 0);
@@ -3006,29 +3279,133 @@ export class InvoicesService {
     let status = existingInvoice.status;
     let paymentStatus = existingInvoice.paymentStatus;
     if (status !== 'QUOTATION') {
-      status = adjustedBalanceDue <= 0 ? 'PAID' : (amountPaid > 0 ? 'PARTIAL' : 'UNPAID');
-      paymentStatus = adjustedBalanceDue <= 0 ? 'PAID' : (amountPaid > 0 ? 'PARTIALLY_PAID' : 'UNPAID');
+      status =
+        adjustedBalanceDue <= 0
+          ? 'PAID'
+          : amountPaid > 0
+            ? 'PARTIAL'
+            : 'UNPAID';
+      paymentStatus =
+        adjustedBalanceDue <= 0
+          ? 'PAID'
+          : amountPaid > 0
+            ? 'PARTIALLY_PAID'
+            : 'UNPAID';
     }
 
-    const stockRequirements = this.buildStockRequirementMap(data.items);
+    const stockRequirements = this.buildStockRequirementMap(
+      finalItems.map((item) => ({
+        itemId: item.itemId,
+        quantity: item.quantity,
+      })),
+    );
 
     return await this.prisma.$transaction(async (tx) => {
-      // 5. Reverse OLD Stock
-      for (const item of existingInvoice.items) {
-        if (item.itemId) {
+      const oldStockRequirements = this.buildStockRequirementMap(
+        existingInvoice.items.map((item) => ({
+          itemId: item.itemId,
+          quantity: item.quantity,
+        })),
+      );
+      const oldBranchId = existingInvoice.branchId || branchId;
+
+      if (existingInvoice.status !== 'QUOTATION') {
+        // 5. Reverse OLD Stock
+        for (const [itemId, qty] of oldStockRequirements.entries()) {
           await tx.item.updateMany({
-            where: { id: item.itemId, tenantId },
-            data: { stock: { increment: item.quantity } },
+            where: { id: itemId, tenantId },
+            data: { stock: { increment: qty } },
+          });
+        }
+
+        if (oldBranchId) {
+          await this.branchInventoryService.applyRequirementMovement(tx, {
+            tenantId,
+            branchId: oldBranchId,
+            requirements: oldStockRequirements,
+            direction: 'IN',
+            txnType: InventoryTxnType.INVOICE_CANCELLATION,
+            referenceType: 'INVOICE_UPDATE',
+            referenceId: id,
+            metadata: {
+              reason: 'Reversal before invoice edit',
+              invoiceNumber: existingInvoice.number,
+            } as Prisma.InputJsonValue,
           });
         }
       }
 
-      // 6. Deduct NEW Stock
-      for (const [itemId, qty] of stockRequirements.entries()) {
-        await tx.item.updateMany({
-          where: { id: itemId, tenantId },
-          data: { stock: { decrement: qty } },
+      let stockValidationResult: {
+        useOverride: boolean;
+        overrideReason: string | null;
+        shortages: StockShortage[];
+      } = {
+        useOverride: false,
+        overrideReason: null,
+        shortages: [],
+      };
+
+      if (status !== 'QUOTATION') {
+        stockValidationResult = await this.validateStockBeforeDeduction(tx, {
+          tenantId,
+          requirements: stockRequirements,
+          allowNegativeStock,
+          stockOverride,
+          actor,
         });
+
+        const branchValidation =
+          await this.branchInventoryService.validateBranchRequirements(tx, {
+            tenantId,
+            branchId,
+            requirements: stockRequirements,
+            allowNegative: stockValidationResult.useOverride,
+          });
+        if (
+          branchValidation.shortages.length > 0 &&
+          !stockValidationResult.useOverride
+        ) {
+          throw new BadRequestException({
+            code: 'BRANCH_INSUFFICIENT_STOCK',
+            message:
+              'Insufficient stock in issuing branch. Choose stock transfer or multi-invoice.',
+            branchId,
+            shortages: branchValidation.shortages,
+          });
+        }
+
+        await this.deductStockForRequirements(tx, tenantId, stockRequirements, {
+          allowNegative: stockValidationResult.useOverride,
+        });
+        await this.branchInventoryService.applyRequirementMovement(tx, {
+          tenantId,
+          branchId,
+          requirements: stockRequirements,
+          direction: 'OUT',
+          txnType: InventoryTxnType.SALE,
+          referenceType: 'INVOICE_UPDATE',
+          referenceId: id,
+          allowNegative: stockValidationResult.useOverride,
+          metadata: {
+            reason: 'Deduction after invoice edit',
+            previousBranchId: oldBranchId,
+          } as Prisma.InputJsonValue,
+        });
+
+        if (
+          stockValidationResult.useOverride &&
+          stockValidationResult.overrideReason
+        ) {
+          await this.logNegativeStockOverride(tx, {
+            tenantId,
+            actor,
+            invoiceId: id,
+            invoiceNumber: existingInvoice.number,
+            reason: stockValidationResult.overrideReason,
+            shortages: stockValidationResult.shortages,
+            source: 'INVOICE_UPDATE',
+          });
+        }
       }
 
       // 7. Adjust Ledger
@@ -3048,6 +3425,7 @@ export class InvoicesService {
       const updated = await tx.invoice.update({
         where: { id },
         data: {
+          branchId,
           customerId,
           subtotal: round(finalSubtotal),
           taxTotal: round(finalTaxTotal),
@@ -3055,7 +3433,13 @@ export class InvoicesService {
           cgstTotal: round(cgstTotal * billDiscountFactor),
           sgstTotal: round(sgstTotal * billDiscountFactor),
           igstTotal: round(igstTotal * billDiscountFactor),
-          discountPercent: round(originalSubtotal > 0 ? ((itemLevelDiscountAmount + billDiscountAmount) / originalSubtotal) * 100 : 0),
+          discountPercent: round(
+            originalSubtotal > 0
+              ? ((itemLevelDiscountAmount + billDiscountAmount) /
+                  originalSubtotal) *
+                  100
+              : 0,
+          ),
           discountAmount: round(itemLevelDiscountAmount + billDiscountAmount),
           balanceDue: round(adjustedBalanceDue),
           status,
@@ -3067,11 +3451,15 @@ export class InvoicesService {
           placeOfDelivery: data.placeOfDelivery,
           items: {
             deleteMany: {},
-            create: finalItems.map(({ total, itemId, lineSubtotal, ...rest }) => ({
-              ...rest,
-              total: round(total),
-              ...(itemId && inventoryCostContext.itemCostById.has(itemId) ? { item: { connect: { id: itemId } } } : {}),
-            })),
+            create: finalItems.map(
+              ({ total, itemId, lineSubtotal, ...rest }) => ({
+                ...rest,
+                total: round(total),
+                ...(itemId && inventoryCostContext.itemCostById.has(itemId)
+                  ? { item: { connect: { id: itemId } } }
+                  : {}),
+              }),
+            ),
           },
         },
         include: { items: true, customer: true },
@@ -3134,6 +3522,13 @@ export class InvoicesService {
         );
       }
 
+      const stockRequirements = this.buildStockRequirementMap(
+        invoice.items.map((line) => ({
+          itemId: line.itemId,
+          quantity: line.quantity,
+        })),
+      );
+
       for (const lineItem of invoice.items) {
         if (!lineItem.itemId) continue;
         const quantity = round(Number(lineItem.quantity) || 0);
@@ -3143,6 +3538,22 @@ export class InvoicesService {
           data: {
             stock: { increment: quantity },
           },
+        });
+      }
+
+      if (invoice.branchId) {
+        await this.branchInventoryService.applyRequirementMovement(tx, {
+          tenantId,
+          branchId: invoice.branchId,
+          requirements: stockRequirements,
+          direction: 'IN',
+          txnType: InventoryTxnType.INVOICE_CANCELLATION,
+          referenceType: 'INVOICE',
+          referenceId: invoice.id,
+          metadata: {
+            invoiceNumber: invoice.number,
+            reason: 'Invoice cancelled',
+          } as Prisma.InputJsonValue,
         });
       }
 
@@ -3262,9 +3673,9 @@ export class InvoicesService {
           amountPaid: nextAmountPaid,
           ...(data?.paymentMode !== undefined
             ? {
-              paymentMode:
-                String(data.paymentMode || '').trim() || invoice.paymentMode,
-            }
+                paymentMode:
+                  String(data.paymentMode || '').trim() || invoice.paymentMode,
+              }
             : {}),
           paymentStatus: 'CANCELLED',
         },
@@ -3275,6 +3686,308 @@ export class InvoicesService {
         },
       });
     });
+  }
+
+  private async resolveInventoryItemIdsFromPayload(
+    tenantId: string,
+    rawItems: any[],
+  ) {
+    if (!Array.isArray(rawItems) || rawItems.length === 0) {
+      return {
+        itemIds: [] as string[],
+        unresolved: [] as Array<{ label: string }>,
+      };
+    }
+
+    const directItemIds = Array.from(
+      new Set(
+        rawItems
+          .map((row) => String(row?.itemId || row?.id || '').trim())
+          .filter((value) => this.isUuid(value)),
+      ),
+    );
+    const skuCandidates = Array.from(
+      new Set(
+        rawItems.map((row) => String(row?.sku || '').trim()).filter(Boolean),
+      ),
+    );
+
+    const [directItems, skuItems] = await Promise.all([
+      directItemIds.length > 0
+        ? this.prisma.item.findMany({
+            where: {
+              tenantId,
+              id: { in: directItemIds },
+            },
+            select: { id: true },
+          })
+        : Promise.resolve<Array<{ id: string }>>([]),
+      skuCandidates.length > 0
+        ? this.prisma.item.findMany({
+            where: {
+              tenantId,
+              sku: { in: skuCandidates },
+            },
+            select: { id: true, sku: true },
+          })
+        : Promise.resolve<Array<{ id: string; sku: string | null }>>([]),
+    ]);
+
+    const validDirectIds = new Set(directItems.map((row) => row.id));
+    const skuMap = new Map(
+      skuItems
+        .filter((row) => Boolean(row.sku))
+        .map((row) => [String(row.sku), row.id]),
+    );
+
+    const resolved = new Set<string>();
+    const unresolved: Array<{ label: string }> = [];
+
+    for (const row of rawItems) {
+      const directId = String(row?.itemId || row?.id || '').trim();
+      if (directId && validDirectIds.has(directId)) {
+        resolved.add(directId);
+        continue;
+      }
+
+      const sku = String(row?.sku || '').trim();
+      if (sku && skuMap.has(sku)) {
+        resolved.add(String(skuMap.get(sku)));
+        continue;
+      }
+
+      unresolved.push({
+        label: String(row?.name || row?.description || row?.sku || 'Unknown'),
+      });
+    }
+
+    return {
+      itemIds: Array.from(resolved),
+      unresolved,
+    };
+  }
+
+  async getBranchStockAvailability(tenantId: string, body: any) {
+    const fromRequest: string[] = Array.isArray(body?.itemIds)
+      ? body.itemIds
+          .map((id: unknown) => String(id || '').trim())
+          .filter(Boolean)
+      : [];
+
+    let itemIds = Array.from(new Set(fromRequest));
+    let unresolved: Array<{ label: string }> = [];
+    if (itemIds.length === 0 && Array.isArray(body?.items)) {
+      const resolved = await this.resolveInventoryItemIdsFromPayload(
+        tenantId,
+        body.items,
+      );
+      itemIds = resolved.itemIds;
+      unresolved = resolved.unresolved;
+    }
+
+    const availability =
+      await this.branchInventoryService.getStockAvailabilityAcrossBranches(
+        tenantId,
+        itemIds,
+      );
+
+    return {
+      ...availability,
+      unresolved,
+    };
+  }
+
+  async getInvoiceRoutingDecision(
+    tenantId: string,
+    body: any,
+    actor?: { id?: string; role?: string },
+  ) {
+    if (!actor?.id) {
+      throw new BadRequestException(
+        'Authenticated user context is required for routing',
+      );
+    }
+
+    const items = Array.isArray(body?.items) ? body.items : [];
+    const stockRequirements = this.buildStockRequirementMap(
+      items.map((item) => ({
+        itemId: this.isUuid(String(item?.itemId || item?.id || '').trim())
+          ? String(item?.itemId || item?.id || '').trim()
+          : null,
+        quantity: item?.quantity,
+      })),
+    );
+
+    if (stockRequirements.size === 0) {
+      throw new BadRequestException('Provide at least one inventory item');
+    }
+
+    const tenant = await this.prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { address: true, street: true, city: true, state: true },
+    });
+    const legacyAddressParts = [tenant?.street, tenant?.city, tenant?.state]
+      .map((part) => part?.trim())
+      .filter((part): part is string => Boolean(part));
+    const branchAddress =
+      tenant?.address?.trim() || legacyAddressParts.join(', ') || undefined;
+
+    const issuingBranchId =
+      await this.tenantAccountsService.resolveBranchForBilling(
+        tenantId,
+        actor.id,
+        body?.branchId,
+        { fallbackAddress: branchAddress },
+      );
+
+    return this.branchInventoryService.getRoutingDecision(
+      tenantId,
+      issuingBranchId,
+      stockRequirements,
+    );
+  }
+
+  async createWithRouting(
+    tenantId: string,
+    data: any,
+    actor?: { id?: string; role?: string },
+  ) {
+    const routing =
+      data?.routing && typeof data.routing === 'object' ? data.routing : {};
+    const action = String(routing.action || routing.mode || '')
+      .trim()
+      .toUpperCase();
+
+    if (!action || action === 'SINGLE_INVOICE') {
+      return this.create(tenantId, data, actor);
+    }
+
+    if (action === 'TRANSFER') {
+      const transferPayload =
+        routing.transfer && typeof routing.transfer === 'object'
+          ? routing.transfer
+          : {};
+      const transferItems = Array.isArray(transferPayload.items)
+        ? transferPayload.items
+        : [];
+      if (transferItems.length === 0) {
+        throw new BadRequestException(
+          'routing.transfer.items is required for transfer routing',
+        );
+      }
+
+      const transfer = await this.branchInventoryService.createStockTransfer(
+        tenantId,
+        {
+          fromBranchId: transferPayload.fromBranchId,
+          toBranchId: data?.branchId || transferPayload.toBranchId,
+          reason:
+            String(transferPayload.reason || '').trim() ||
+            'Auto transfer for invoice fulfillment',
+          autoReceive:
+            transferPayload.autoReceive === undefined
+              ? true
+              : Boolean(transferPayload.autoReceive),
+          items: transferItems,
+        },
+        actor,
+      );
+
+      const invoice = await this.create(tenantId, data, actor);
+      return {
+        mode: 'TRANSFER',
+        transfer,
+        invoice,
+      };
+    }
+
+    if (action === 'MULTI_INVOICE') {
+      const items = Array.isArray(data?.items) ? data.items : [];
+      if (items.length === 0) {
+        throw new BadRequestException('At least one item is required');
+      }
+
+      const grouped = new Map<string, any[]>();
+      for (const row of items) {
+        const branchId = String(
+          row?.fulfillmentBranchId || row?.branchId || data?.branchId || '',
+        ).trim();
+        if (!branchId) {
+          throw new BadRequestException(
+            'Each line item requires fulfillmentBranchId for multi invoice mode',
+          );
+        }
+        const branchLines = grouped.get(branchId) || [];
+        const {
+          fulfillmentBranchId,
+          branchId: lineBranchId,
+          ...invoiceLine
+        } = row || {};
+        void fulfillmentBranchId;
+        void lineBranchId;
+        branchLines.push(invoiceLine);
+        grouped.set(branchId, branchLines);
+      }
+
+      if (grouped.size < 2) {
+        throw new BadRequestException(
+          'Multi invoice mode requires at least two fulfillment branches',
+        );
+      }
+
+      const createdInvoices: any[] = [];
+      for (const [branchId, branchItems] of grouped.entries()) {
+        const created = await this.create(
+          tenantId,
+          {
+            ...data,
+            branchId,
+            items: branchItems,
+            amountPaid: 0,
+            creditsUsed: 0,
+            routing: undefined,
+          },
+          actor,
+        );
+        createdInvoices.push(created);
+      }
+
+      return {
+        mode: 'MULTI_INVOICE',
+        invoiceCount: createdInvoices.length,
+        invoices: createdInvoices,
+      };
+    }
+
+    throw new BadRequestException('Invalid routing action');
+  }
+
+  async createStockTransfer(
+    tenantId: string,
+    data: any,
+    actor?: { id?: string },
+  ) {
+    return this.branchInventoryService.createStockTransfer(
+      tenantId,
+      data,
+      actor,
+    );
+  }
+
+  async receiveStockTransfer(
+    tenantId: string,
+    transferId: string,
+    actor?: { id?: string },
+  ) {
+    return this.branchInventoryService.receiveStockTransfer(
+      tenantId,
+      transferId,
+      actor,
+    );
+  }
+
+  async listStockTransfers(tenantId: string, query: any) {
+    return this.branchInventoryService.listStockTransfers(tenantId, query);
   }
 
   async findAll(tenantId: string) {
@@ -3538,9 +4251,15 @@ export class InvoicesService {
       await this.prisma.invoiceShareLog.createMany({ data: logs });
     }
 
-    const successCount = results.filter((row) => row.status === 'SUCCESS').length;
-    const failureCount = results.filter((row) => row.status === 'FAILED').length;
-    const skippedCount = results.filter((row) => row.status === 'SKIPPED').length;
+    const successCount = results.filter(
+      (row) => row.status === 'SUCCESS',
+    ).length;
+    const failureCount = results.filter(
+      (row) => row.status === 'FAILED',
+    ).length;
+    const skippedCount = results.filter(
+      (row) => row.status === 'SKIPPED',
+    ).length;
 
     return {
       invoiceId: invoice.id,

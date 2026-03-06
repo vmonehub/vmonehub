@@ -95,8 +95,18 @@ describe('ReportsService', () => {
             name: 'Bright Pharma',
             phone: '9777777777',
             invoices: [
-              { id: 'inv_due', balanceDue: 16580, amountPaid: 0, status: 'PARTIAL' },
-              { id: 'inv_cancel_paid', balanceDue: 0, amountPaid: 3422, status: 'CANCELLED' },
+              {
+                id: 'inv_due',
+                balanceDue: 16580,
+                amountPaid: 0,
+                status: 'PARTIAL',
+              },
+              {
+                id: 'inv_cancel_paid',
+                balanceDue: 0,
+                amountPaid: 3422,
+                status: 'CANCELLED',
+              },
             ],
             ledgerEntries: [
               { type: 'CREDIT', refType: 'ADVANCE', amount: 5000 },
@@ -131,8 +141,18 @@ describe('ReportsService', () => {
             name: 'Elite Textiles',
             phone: '9888888888',
             invoices: [
-              { id: 'inv_due', balanceDue: 22033.72, amountPaid: 0, status: 'PARTIAL' },
-              { id: 'inv_cancel_unpaid', balanceDue: 0, amountPaid: 0, status: 'CANCELLED' },
+              {
+                id: 'inv_due',
+                balanceDue: 22033.72,
+                amountPaid: 0,
+                status: 'PARTIAL',
+              },
+              {
+                id: 'inv_cancel_unpaid',
+                balanceDue: 0,
+                amountPaid: 0,
+                status: 'CANCELLED',
+              },
             ],
             ledgerEntries: [
               {

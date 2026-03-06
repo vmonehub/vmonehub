@@ -26,6 +26,9 @@ import { NotificationsModule } from './notifications/notifications.module';
 import { AccountingModule } from './accounting/accounting.module';
 import { NotesModule } from './notes/notes.module';
 import { MailModule } from './mail/mail.module';
+import { SystemAlertsModule } from './system-alerts/system-alerts.module';
+import { ImportsModule } from './imports/imports.module';
+import { WaitlistModule } from './waitlist/waitlist.module';
 
 @Module({
   imports: [
@@ -54,8 +57,11 @@ import { MailModule } from './mail/mail.module';
     NotificationsModule,
     AccountingModule,
     NotesModule,
+    SystemAlertsModule,
+    ImportsModule,
+    WaitlistModule,
   ],
   controllers: [AppController],
   providers: [AppService],
 })
-export class AppModule { }
+export class AppModule {}

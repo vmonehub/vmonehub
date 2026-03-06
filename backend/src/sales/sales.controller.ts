@@ -17,7 +17,11 @@ import { AuthGuard } from '@nestjs/passport';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { SalesService } from './sales.service';
 import { salesImageUploadConfig } from '../common/config/multer.config';
-import { CommissionCalcType, CommissionStatus, CommissionType } from '@prisma/client';
+import {
+  CommissionCalcType,
+  CommissionStatus,
+  CommissionType,
+} from '@prisma/client';
 import {
   CreateSalesExecutiveDto,
   UpdateSalesExecutiveProfileDto,
@@ -31,7 +35,7 @@ export class SalesController {
   constructor(
     private salesService: SalesService,
     private settingsService: SettingsService,
-  ) {}
+  ) { }
 
   private async assertSalesOnboardingEnabled() {
     const [allowSalesOnboarding, readOnlyMode] = await Promise.all([
@@ -71,6 +75,12 @@ export class SalesController {
       createdById: userId,
       createdByRole: req.user?.role,
     });
+  }
+
+  @Get('tenants/:tenantId/payments')
+  async getTenantPayments(@Param('tenantId') tenantId: string) {
+    console.log(`[SalesController] getTenantPayments for: ${tenantId}`);
+    return this.salesService.getPaymentsForTenant(tenantId);
   }
 
   @Post('profile')
@@ -231,6 +241,7 @@ export class SalesController {
       region: 'RURAL' | 'SEMI_URBAN' | 'URBAN';
       addOnIds?: string[];
       hasGST: boolean;
+      termYears?: number;
     },
   ) {
     return this.salesService.calculatePricing(body);
@@ -250,6 +261,7 @@ export class SalesController {
       region: 'RURAL' | 'SEMI_URBAN' | 'URBAN';
       addOnIds?: string[];
       hasGST: boolean;
+      termYears?: number;
     },
   ) {
     return this.salesService.generateQuotation(body);
@@ -264,9 +276,7 @@ export class SalesController {
   async requestPayout(@Req() req: any, @Body() body?: { amount?: number }) {
     await this.assertCommissionEngineEnabled();
     if (req.user?.role !== 'SALES_EXECUTIVE') {
-      throw new ForbiddenException(
-        'Only sales executives can request payout',
-      );
+      throw new ForbiddenException('Only sales executives can request payout');
     }
     return this.salesService.requestPayoutByUserId(
       req.user.id,
@@ -278,9 +288,7 @@ export class SalesController {
   async getPendingPayoutRequests(@Req() req: any) {
     await this.assertCommissionEngineEnabled();
     if (req.user?.role !== 'SUPER_ADMIN') {
-      throw new ForbiddenException(
-        'Only super admin can view payout requests',
-      );
+      throw new ForbiddenException('Only super admin can view payout requests');
     }
     return this.salesService.getPendingPayoutRequests();
   }
@@ -288,6 +296,7 @@ export class SalesController {
   // Payment endpoints
   @Post('payment/create')
   async createPayment(
+    @Req() req: any,
     @Body()
     body: {
       quotationNumber: string;
@@ -301,7 +310,28 @@ export class SalesController {
       metadata?: any;
     },
   ) {
-    return this.salesService.createPaymentRequest(body);
+    const metadata =
+      body?.metadata && typeof body.metadata === 'object'
+        ? { ...(body.metadata as Record<string, unknown>) }
+        : {};
+
+    if (String(metadata.type || '').toUpperCase() === 'TENANT_ONBOARDING') {
+      const role = String(req?.user?.role || '').toUpperCase();
+      const source =
+        role === 'SUPER_ADMIN'
+          ? 'ADMIN'
+          : role === 'SALES_EXECUTIVE' || Boolean(body?.salesId)
+            ? 'SALES'
+            : 'SELF';
+
+      metadata.onboardingSource = source;
+      metadata.createdByRole = role || null;
+    }
+
+    return this.salesService.createPaymentRequest({
+      ...body,
+      metadata,
+    });
   }
 
   @Get('payment/:id')
@@ -330,11 +360,17 @@ export class SalesController {
     const paymentMethod = String(body?.paymentMethod || '')
       .trim()
       .toUpperCase();
-    if (paymentMethod === 'CASH') {
+    const isManualCollectionMethod =
+      paymentMethod === 'CASH' ||
+      paymentMethod === 'UPI_QR' ||
+      paymentMethod === 'UPI' ||
+      paymentMethod === 'QR' ||
+      paymentMethod === 'UPI/QR';
+    if (isManualCollectionMethod) {
       const role = String(req?.user?.role || '');
       if (role !== 'SUPER_ADMIN' && role !== 'SALES_EXECUTIVE') {
         throw new ForbiddenException(
-          'Cash payment mode is allowed only for admin or sales users',
+          'Manual payment modes are allowed only for admin or sales users',
         );
       }
     }
@@ -382,11 +418,36 @@ export class SalesController {
     return this.salesService.markPaymentFailed(id, body);
   }
 
+  @Post('payment/:id/mark-refunded')
+  async markPaymentRefunded(
+    @Req() req: any,
+    @Param('id') id: string,
+    @Body()
+    body: {
+      reason?: string;
+      transactionId?: string;
+    },
+  ) {
+    if (req.user?.role !== 'SUPER_ADMIN') {
+      throw new ForbiddenException('Only super admin can refund payments');
+    }
+    return this.salesService.markAsRefunded(id, {
+      reason: body.reason,
+      transactionId: body.transactionId,
+      refundedBy: req.user.id,
+    });
+  }
+
+
   @Post('payment/:id/verify')
   async verifyPayment(
     @Param('id') id: string,
     @Body()
-    body: { verifiedBy: string; paymentMethod?: string; transactionId?: string },
+    body: {
+      verifiedBy: string;
+      paymentMethod?: string;
+      transactionId?: string;
+    },
   ) {
     return this.salesService.verifyPayment(
       id,
@@ -440,6 +501,7 @@ export class SalesController {
     }
     return this.salesService.reconcileTenantPaymentStatus(tenantId);
   }
+
 
   // ========================================
   // Sales Executive Status Management

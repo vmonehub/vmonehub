@@ -21,4 +21,4 @@ import { NotificationsModule } from '../notifications/notifications.module';
   providers: [SalesService, PaymentService],
   exports: [SalesService],
 })
-export class SalesModule { }
+export class SalesModule {}

@@ -22,7 +22,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     return (
       message.includes('p1001') ||
       message.includes("can't reach database server") ||
-      message.includes('can\'t reach database server') ||
+      message.includes("can't reach database server") ||
       message.includes('connection refused') ||
       message.includes('timeout')
     );

@@ -1,4 +1,8 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 
 @Injectable()
@@ -133,7 +137,9 @@ export class ExpensesService {
       where: { id },
       data: {
         ...rest,
-        ...(normalizedCategory !== undefined && { category: normalizedCategory }),
+        ...(normalizedCategory !== undefined && {
+          category: normalizedCategory,
+        }),
         amount: amount !== undefined ? Number(amount) : undefined,
         gstAmount: gstAmount !== undefined ? Number(gstAmount) : undefined,
         supplierId: supplierId === '' ? null : supplierId,
@@ -189,9 +195,7 @@ export class ExpensesService {
   async selectExpenseMaster(tenantId: string, masterIds: string[]) {
     const uniqueIds = Array.from(
       new Set(
-        (masterIds || [])
-          .map((id) => String(id || '').trim())
-          .filter(Boolean),
+        (masterIds || []).map((id) => String(id || '').trim()).filter(Boolean),
       ),
     );
 
@@ -258,7 +262,8 @@ export class ExpensesService {
     const existing = await this.prisma.tenantExpenseMaster.findFirst({
       where: { id, tenantId },
     });
-    if (!existing) throw new NotFoundException('Expense master entry not found');
+    if (!existing)
+      throw new NotFoundException('Expense master entry not found');
 
     const payload: { category?: string; description?: string | null } = {};
     if (data.category !== undefined) {
@@ -282,7 +287,8 @@ export class ExpensesService {
     const existing = await this.prisma.tenantExpenseMaster.findFirst({
       where: { id, tenantId },
     });
-    if (!existing) throw new NotFoundException('Expense master entry not found');
+    if (!existing)
+      throw new NotFoundException('Expense master entry not found');
 
     return this.prisma.tenantExpenseMaster.delete({
       where: { id },
@@ -335,7 +341,11 @@ export class ExpensesService {
     };
   }
 
-  async getAdvancedInsights(tenantId: string, startDate?: string, endDate?: string) {
+  async getAdvancedInsights(
+    tenantId: string,
+    startDate?: string,
+    endDate?: string,
+  ) {
     const now = new Date();
     const start = startDate
       ? new Date(startDate)

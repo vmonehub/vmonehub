@@ -115,7 +115,9 @@ export class UpdateBranchDto {
 
   @IsOptional()
   @Transform(normalizeUpi)
-  @ValidateIf((_, value) => value !== null && value !== undefined && value !== '')
+  @ValidateIf(
+    (_, value) => value !== null && value !== undefined && value !== '',
+  )
   @Matches(/^[^\s@]+@[^\s@]+$/, {
     message: 'UPI ID must be in valid format (example@upi)',
   })

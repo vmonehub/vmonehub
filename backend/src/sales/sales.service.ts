@@ -33,6 +33,10 @@ import {
   resolveTenantDefaultsFromGlobal,
 } from '../common/config/gst-master.config';
 import { getPincodeDetailsFromPostalApi } from '../common/utils/postal-pincode.util';
+import {
+  normalizePlanConfig,
+  resolveSubscriptionPricing,
+} from '../subscriptions/subscription-config.util';
 
 @Injectable()
 export class SalesService {
@@ -83,15 +87,13 @@ export class SalesService {
     return digits.slice(0, 6);
   }
 
-  private async enforcePincodeAndGstinConsistency(
-    data: {
-      pincode?: string;
-      stateCode?: string;
-      state?: string;
-      city?: string;
-      gstin?: string;
-    },
-  ) {
+  private async enforcePincodeAndGstinConsistency(data: {
+    pincode?: string;
+    stateCode?: string;
+    state?: string;
+    city?: string;
+    gstin?: string;
+  }) {
     const normalizedPincode = this.normalizePincode(data.pincode);
     if (data.pincode !== undefined) {
       data.pincode = normalizedPincode || undefined;
@@ -103,9 +105,8 @@ export class SalesService {
     let resolvedStateCode = this.normalizeStateCode(data.stateCode);
 
     if (normalizedPincode) {
-      const pincodeDetails = await getPincodeDetailsFromPostalApi(
-        normalizedPincode,
-      );
+      const pincodeDetails =
+        await getPincodeDetailsFromPostalApi(normalizedPincode);
 
       if (!pincodeDetails) {
         throw new BadRequestException(
@@ -286,6 +287,7 @@ export class SalesService {
       planId?: string;
       region?: string;
       addOnIds: string[];
+      termYears?: number;
     },
   ) {
     const metadata =
@@ -308,7 +310,8 @@ export class SalesService {
       this.getScalarString(intent.planId) &&
       this.getScalarString(metadata.region) ===
       this.getScalarString(intent.region) &&
-      JSON.stringify(paymentAddOns) === JSON.stringify(intent.addOnIds)
+      JSON.stringify(paymentAddOns) === JSON.stringify(intent.addOnIds) &&
+      Number(metadata.termYears || 1) === Number(intent.termYears || 1)
     );
   }
 
@@ -332,21 +335,17 @@ export class SalesService {
   private getActivationBreakdownFromSubscription(subscription: {
     amountPaid: unknown;
     billingCycle?: unknown;
-    plan:
-    | {
+    plan: {
       yearlyPrice: unknown;
       monthlyPrice: unknown;
-    }
-    | null;
+    } | null;
     addOns: Array<{
       priceAtSubscription: unknown;
-      addOn?:
-      | {
+      addOn?: {
         priceYearly: unknown;
         priceMonthly: unknown;
         price: unknown;
-      }
-      | null;
+      } | null;
     }>;
   }) {
     const yearlyPrice = Number(subscription.plan?.yearlyPrice || 0);
@@ -362,21 +361,24 @@ export class SalesService {
       : yearlyPrice > 0
         ? yearlyPrice
         : monthlyPrice;
-    const addOnAmount = (subscription.addOns || []).reduce((sum, addOnEntry) => {
-      const snapshotAmount = Number(addOnEntry.priceAtSubscription || 0);
-      if (snapshotAmount > 0) {
-        return sum + snapshotAmount;
-      }
+    const addOnAmount = (subscription.addOns || []).reduce(
+      (sum, addOnEntry) => {
+        const snapshotAmount = Number(addOnEntry.priceAtSubscription || 0);
+        if (snapshotAmount > 0) {
+          return sum + snapshotAmount;
+        }
 
-      const fallbackAmount = useMonthly
-        ? Number(addOnEntry.addOn?.priceMonthly || 0) ||
-        Number(addOnEntry.addOn?.priceYearly || 0) ||
-        Number(addOnEntry.addOn?.price || 0)
-        : Number(addOnEntry.addOn?.priceYearly || 0) ||
-        Number(addOnEntry.addOn?.priceMonthly || 0) ||
-        Number(addOnEntry.addOn?.price || 0);
-      return sum + fallbackAmount;
-    }, 0);
+        const fallbackAmount = useMonthly
+          ? Number(addOnEntry.addOn?.priceMonthly || 0) ||
+          Number(addOnEntry.addOn?.priceYearly || 0) ||
+          Number(addOnEntry.addOn?.price || 0)
+          : Number(addOnEntry.addOn?.priceYearly || 0) ||
+          Number(addOnEntry.addOn?.priceMonthly || 0) ||
+          Number(addOnEntry.addOn?.price || 0);
+        return sum + fallbackAmount;
+      },
+      0,
+    );
 
     const configuredTotal = planAmount + addOnAmount;
     const amountPaid = Number(subscription.amountPaid || 0);
@@ -392,24 +394,21 @@ export class SalesService {
 
   private getActivationBaseAmountFromSubscription(subscription: {
     amountPaid: unknown;
-    plan:
-    | {
+    plan: {
       yearlyPrice: unknown;
       monthlyPrice: unknown;
-    }
-    | null;
+    } | null;
     addOns: Array<{
       priceAtSubscription: unknown;
-      addOn?:
-      | {
+      addOn?: {
         priceYearly: unknown;
         priceMonthly: unknown;
         price: unknown;
-      }
-      | null;
+      } | null;
     }>;
   }) {
-    return this.getActivationBreakdownFromSubscription(subscription).contractValue;
+    return this.getActivationBreakdownFromSubscription(subscription)
+      .contractValue;
   }
 
   private async resolveActivationCommissionAmount(
@@ -550,7 +549,10 @@ export class SalesService {
     ]);
 
     const subscriptionByTenantId = new Map(
-      subscriptions.map((subscription) => [subscription.tenantId, subscription]),
+      subscriptions.map((subscription) => [
+        subscription.tenantId,
+        subscription,
+      ]),
     );
     const salesRuleBySalesId = new Map(
       salesRules.map((rule) => [rule.salesId, rule]),
@@ -575,7 +577,10 @@ export class SalesService {
         })
         : [];
     const globalAmountByRegion = new Map(
-      globalRules.map((rule) => [String(rule.region), Number(rule.amount || 0)]),
+      globalRules.map((rule) => [
+        String(rule.region),
+        Number(rule.amount || 0),
+      ]),
     );
 
     let updated = 0;
@@ -594,7 +599,8 @@ export class SalesService {
         ? Number(salesRule.amount || 0)
         : Number(globalAmountByRegion.get(String(subscription.region)) || 0);
 
-      const breakdown = this.getActivationBreakdownFromSubscription(subscription);
+      const breakdown =
+        this.getActivationBreakdownFromSubscription(subscription);
       const contractValue = breakdown.contractValue;
       const recalculatedAmount = this.calculateCommissionAmount(
         contractValue,
@@ -850,6 +856,7 @@ export class SalesService {
       isTrial?: boolean;
       region?: 'RURAL' | 'SEMI_URBAN' | 'URBAN';
       addOnIds?: string[];
+      termYears?: number;
       createdById?: string;
       createdByRole?: UserRole | null;
       // Address fields
@@ -931,6 +938,8 @@ export class SalesService {
       let planId = data.planId;
       let selectedPlanName = isTrial ? 'Trial' : null;
       let totalAmount = 0;
+      const termYears = Math.max(1, Math.floor(Number(data.termYears || 1)));
+      let resolvedPlanSnapshot: Prisma.JsonObject | null = null;
 
       // 0. Verify Pricing & Plan
       if (!isTrial) {
@@ -940,30 +949,35 @@ export class SalesService {
           );
         const plan = await tx.plan.findUnique({
           where: { id: planId },
+          include: {
+            features: true,
+          },
         });
         if (!plan)
           throw new NotFoundException(`Plan not found for id: ${planId}`);
         selectedPlanName = plan.name;
 
-        // Use plan-level pricing only (legacy regional PlanPricing removed).
-        let basePrice = Number(plan.yearlyPrice ?? 0);
-        if (basePrice === 0 && Number(plan.monthlyPrice ?? 0) > 0) {
-          basePrice = Number(plan.monthlyPrice);
-        }
-
-        totalAmount = basePrice;
-        if (data.addOnIds && data.addOnIds.length > 0) {
-          const addOns = await tx.addOn.findMany({
-            where: { id: { in: data.addOnIds } },
-          });
-          totalAmount += addOns.reduce((sum, a) => {
-            const addOnPrice =
-              Number(a.priceYearly ?? 0) ||
-              Number(a.priceMonthly ?? 0) ||
-              Number(a.price ?? 0);
-            return sum + addOnPrice;
-          }, 0);
-        }
+        const normalizedPlanConfig = normalizePlanConfig({
+          config: plan.config,
+          plan: {
+            name: plan.name,
+            yearlyPrice: plan.yearlyPrice,
+            monthlyPrice: plan.monthlyPrice,
+            userLimit: plan.userLimit,
+            branchLimit: plan.branchLimit,
+            invoiceLimit: plan.invoiceLimit,
+          },
+          featureKeys: plan.features
+            .filter((feature) => feature.isEnabled)
+            .map((feature) => feature.featureKey),
+        });
+        const pricingBreakdown = resolveSubscriptionPricing(
+          normalizedPlanConfig,
+          termYears,
+        );
+        totalAmount = pricingBreakdown.netAmount;
+        resolvedPlanSnapshot =
+          normalizedPlanConfig as unknown as Prisma.JsonObject;
       } else {
         // Trial onboarding must always bind to a dedicated Trial plan.
         // This avoids UI confusion where trial tenants appear as Starter.
@@ -977,8 +991,8 @@ export class SalesService {
               description: 'System trial plan',
               monthlyPrice: 0,
               yearlyPrice: 0,
-              userLimit: 50,
-              branchLimit: 20,
+              userLimit: 1,
+              branchLimit: 1,
               invoiceLimit: 100,
               trialDays: 7,
               isActive: true,
@@ -1052,9 +1066,12 @@ export class SalesService {
       // 3. Create Subscription Record
       if (planId) {
         const startDate = new Date();
-        const endDate = isTrial
-          ? new Date(new Date().setDate(startDate.getDate() + 7))
-          : new Date(new Date().setDate(startDate.getDate() + 365));
+        const endDate = new Date(startDate);
+        if (isTrial) {
+          endDate.setDate(endDate.getDate() + 7);
+        } else {
+          endDate.setFullYear(endDate.getFullYear() + termYears);
+        }
 
         let resolvedPaymentStatus: PaymentStatus = isTrial
           ? PaymentStatus.PENDING
@@ -1069,6 +1086,7 @@ export class SalesService {
           planId: planId || undefined,
           region,
           addOnIds: normalizedAddOnIds,
+          termYears: isTrial ? 1 : termYears,
         };
 
         if (!isTrial) {
@@ -1147,7 +1165,7 @@ export class SalesService {
 
           if (!this.isSameOnboardingIntent(linkedPayment, onboardingIntent)) {
             throw new BadRequestException(
-              'Plan/add-ons/region cannot be changed after payment for this onboarding.',
+              'Plan/term/region cannot be changed after payment for this onboarding.',
             );
           }
 
@@ -1176,6 +1194,8 @@ export class SalesService {
           data: {
             tenantId: tenant.id,
             planId: planId,
+            termYears: isTrial ? 1 : termYears,
+            planSnapshot: resolvedPlanSnapshot || undefined,
             region: region as any,
             status: isTrial ? 'TRIAL' : 'ACTIVE',
             startDate,
@@ -1183,8 +1203,9 @@ export class SalesService {
             paymentStatus: resolvedPaymentStatus,
             amountPaid: resolvedAmountPaid,
             paymentMethod: resolvedPaymentMethod,
+            billingCycle: 'YEARLY',
             autoRenew: false,
-          },
+          } as any,
         });
 
         if (linkedPayment) {
@@ -1201,6 +1222,7 @@ export class SalesService {
                 tenantId: tenant.id,
                 planId,
                 region,
+                termYears: isTrial ? 1 : termYears,
                 quotationNumber: data.quotationNumber || null,
                 consumedAt: new Date().toISOString(),
               },
@@ -1208,27 +1230,7 @@ export class SalesService {
           });
         }
 
-        // 3.1 Link Add-ons
-        if (data.addOnIds && data.addOnIds.length > 0) {
-          const addOns = await tx.addOn.findMany({
-            where: { id: { in: data.addOnIds } },
-          });
-
-          for (const addon of addOns) {
-            const addOnPriceAtSubscription = isTrial
-              ? 0
-              : Number(addon.priceYearly ?? 0) ||
-              Number(addon.priceMonthly ?? 0) ||
-              Number(addon.price ?? 0);
-            await tx.subscriptionAddOn.create({
-              data: {
-                subscriptionId: subscription.id,
-                addOnId: addon.id,
-                priceAtSubscription: addOnPriceAtSubscription,
-              },
-            });
-          }
-        }
+        // Add-ons are deprecated for the compact 3-plan architecture.
       }
 
       // 3.2 Provision branch and users from selected plan limits.
@@ -1247,7 +1249,8 @@ export class SalesService {
       }
 
       const requiredBranchSlots = 1 + initialBranches.length; // includes main branch
-      const requiredUserSlots = (needsAdminAccount ? 1 : 0) + initialUsers.length;
+      const requiredUserSlots =
+        (needsAdminAccount ? 1 : 0) + initialUsers.length;
 
       await this.subscriptionsService.assertLimitAvailable(
         tenant.id,
@@ -1441,7 +1444,9 @@ export class SalesService {
     const tenantEmails = Array.from(
       new Set(
         (profile.activations || [])
-          .map((activation) => this.normalizeEmail(activation.tenant?.email || ''))
+          .map((activation) =>
+            this.normalizeEmail(activation.tenant?.email || ''),
+          )
           .filter(Boolean),
       ),
     );
@@ -1823,14 +1828,23 @@ export class SalesService {
     );
 
     const subscriptionByTenantId = new Map(
-      subscriptions.map((subscription) => [subscription.tenantId, subscription]),
+      subscriptions.map((subscription) => [
+        subscription.tenantId,
+        subscription,
+      ]),
     );
     const paymentByExplicitTenantId = new Map<
       string,
       Array<(typeof paymentRequests)[number]>
     >();
-    const paymentByEmail = new Map<string, Array<(typeof paymentRequests)[number]>>();
-    const paymentByPhone = new Map<string, Array<(typeof paymentRequests)[number]>>();
+    const paymentByEmail = new Map<
+      string,
+      Array<(typeof paymentRequests)[number]>
+    >();
+    const paymentByPhone = new Map<
+      string,
+      Array<(typeof paymentRequests)[number]>
+    >();
     for (const payment of paymentRequests) {
       const metadata =
         payment.metadata && typeof payment.metadata === 'object'
@@ -1860,7 +1874,9 @@ export class SalesService {
         paymentByPhone.get(normalizedPhone)!.push(payment);
       }
     }
-    const pickPreferredPayment = (candidates: Array<(typeof paymentRequests)[number]>) => {
+    const pickPreferredPayment = (
+      candidates: Array<(typeof paymentRequests)[number]>,
+    ) => {
       if (candidates.length === 0) return undefined;
       const onboardingMatch = candidates.find((payment) => {
         const metadata =
@@ -1874,7 +1890,10 @@ export class SalesService {
       });
       return onboardingMatch || candidates[0];
     };
-    const paymentByTenantId = new Map<string, (typeof paymentRequests)[number]>();
+    const paymentByTenantId = new Map<
+      string,
+      (typeof paymentRequests)[number]
+    >();
     for (const tenantId of tenantIds) {
       const explicitCandidates = paymentByExplicitTenantId.get(tenantId) || [];
       const identity = tenantIdentityById.get(tenantId);
@@ -1883,7 +1902,9 @@ export class SalesService {
         ...(identity?.phone ? paymentByPhone.get(identity.phone) || [] : []),
       ];
       const uniqueContactCandidates = Array.from(
-        new Map(contactCandidatesRaw.map((payment) => [payment.id, payment])).values(),
+        new Map(
+          contactCandidatesRaw.map((payment) => [payment.id, payment]),
+        ).values(),
       ).sort(
         (a, b) =>
           new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
@@ -1925,7 +1946,9 @@ export class SalesService {
       const subscription = tenantId
         ? subscriptionByTenantId.get(tenantId)
         : undefined;
-      const linkedPayment = tenantId ? paymentByTenantId.get(tenantId) : undefined;
+      const linkedPayment = tenantId
+        ? paymentByTenantId.get(tenantId)
+        : undefined;
       if (!subscription && !linkedPayment) {
         return {
           ...commission,
@@ -2026,7 +2049,9 @@ export class SalesService {
         paymentSubtotal > 0
           ? Math.max(paymentSubtotal - paymentPlanValue, 0)
           : 0;
-      const subscriptionAddOnFromSubscription = Number(breakdown.addOnAmount || 0);
+      const subscriptionAddOnFromSubscription = Number(
+        breakdown.addOnAmount || 0,
+      );
       const resolvedPaymentAddOnValue =
         [
           paymentAddOnValueByMetadata,
@@ -2053,7 +2078,9 @@ export class SalesService {
       const paymentRequestMode = linkedPayment?.paymentMethod || null;
       const paymentTransaction = linkedPayment?.transactionId || null;
 
-      const subscriptionActualFromSubscription = Number(breakdown.planAmount || 0);
+      const subscriptionActualFromSubscription = Number(
+        breakdown.planAmount || 0,
+      );
       const subscriptionActualValue =
         subscriptionActualFromSubscription > 0
           ? subscriptionActualFromSubscription
@@ -2062,7 +2089,9 @@ export class SalesService {
         subscriptionAddOnFromSubscription > 0
           ? subscriptionAddOnFromSubscription
           : paymentAddOnValue;
-      const subscriptionTotalFromSubscription = Number(subscription?.amountPaid || 0);
+      const subscriptionTotalFromSubscription = Number(
+        subscription?.amountPaid || 0,
+      );
       const subscriptionTotalValue =
         subscriptionTotalFromSubscription > 0
           ? subscriptionTotalFromSubscription
@@ -2075,7 +2104,8 @@ export class SalesService {
             0,
           )
           : paymentGstValue;
-      const subscriptionMode = subscription?.paymentMethod || paymentRequestMode || null;
+      const subscriptionMode =
+        subscription?.paymentMethod || paymentRequestMode || null;
       const subscriptionTransaction =
         subscription?.transactionId || paymentTransaction || null;
 
@@ -2086,7 +2116,10 @@ export class SalesService {
       const explicitGst = paymentGstValue;
       const inferredGst =
         normalizedTotalPaid > 0
-          ? Math.max(normalizedTotalPaid - Number(breakdown.contractValue || 0), 0)
+          ? Math.max(
+            normalizedTotalPaid - Number(breakdown.contractValue || 0),
+            0,
+          )
           : 0;
       const gstValue = explicitGst > 0 ? explicitGst : inferredGst;
       const normalizedPlanValue =
@@ -2328,112 +2361,73 @@ export class SalesService {
 
   async calculatePricing(data: {
     planId: string;
-    region: 'RURAL' | 'SEMI_URBAN' | 'URBAN';
+    region?: 'RURAL' | 'SEMI_URBAN' | 'URBAN';
     addOnIds?: string[];
     hasGST: boolean;
     interval?: 'MONTHLY' | 'YEARLY';
+    termYears?: number;
     gstInclusive?: boolean; // New parameter
   }) {
-    try {
-      const fs = require('fs');
-      const path = require('path');
-      const logPath = path.join(process.cwd(), 'backend-debug.log');
-      fs.appendFileSync(
-        logPath,
-        `[${new Date().toISOString()}] Request: ${JSON.stringify(data)}\n`,
-      );
-    } catch (e) { }
-
     const GST_RATE = 0.18; // 18%
-    const interval = data.interval || 'YEARLY';
+    if (data.interval && data.interval === 'MONTHLY') {
+      throw new BadRequestException(
+        'Monthly billing is disabled. Please choose yearly terms.',
+      );
+    }
+    const region = data.region || 'RURAL';
 
     // 1. Fetch plan
     const plan = await this.prisma.plan.findUnique({
       where: { id: data.planId },
+      include: {
+        features: true,
+      },
     });
 
     if (!plan) {
       throw new NotFoundException(`Plan not found: ${data.planId}`);
     }
 
-    // 2. Determine Base Price
-    let basePrice = 0;
+    const normalizedConfig = normalizePlanConfig({
+      config: plan.config,
+      plan: {
+        name: plan.name,
+        yearlyPrice: plan.yearlyPrice,
+        monthlyPrice: plan.monthlyPrice,
+        userLimit: plan.userLimit,
+        branchLimit: plan.branchLimit,
+        invoiceLimit: plan.invoiceLimit,
+      },
+      featureKeys: plan.features
+        .filter((feature) => feature.isEnabled)
+        .map((feature) => feature.featureKey),
+    });
 
-    // Check new schema first
-    if (interval === 'MONTHLY') {
-      basePrice = Number(plan.monthlyPrice);
-    } else {
-      basePrice = Number(plan.yearlyPrice);
+    const termYearsFromInterval = 1;
+    const selectedTermYears = Math.max(
+      1,
+      Math.floor(Number(data.termYears || termYearsFromInterval || 1)),
+    );
+
+    const pricingFromConfig = resolveSubscriptionPricing(
+      normalizedConfig,
+      selectedTermYears,
+    );
+
+    if (Number(data.termYears || 1) !== Number(pricingFromConfig.termYears)) {
+      throw new BadRequestException(
+        `Selected term '${selectedTermYears}' year(s) is not available for this plan.`,
+      );
     }
 
-    // Legacy PlanPricing by region is intentionally not used anymore.
-
-    let addOnsTotal = 0;
+    const basePrice = pricingFromConfig.netAmount;
+    const addOnsTotal = 0;
     const addOnsDetails: Array<{
       id: string;
       name: string;
       price: number;
       isIncluded: boolean;
     }> = [];
-
-    // Helper to check included add-ons
-    const isAddOnIncluded = (planName: string, addonName: string) => {
-      if (!planName) return false;
-      const normalize = (s: string) =>
-        s.toLowerCase().replace(/[^a-z0-9]/g, '');
-      const p = normalize(planName);
-      const a = normalize(addonName);
-
-      // Enterprise includes everything
-      if (p.includes('enterprise')) return true;
-
-      // Premium inclusions
-      if (p.includes('premium')) {
-        const included = [
-          'cloudbackup',
-          'tallyexport',
-          'batchexpiry',
-          'whatsappbusinessapi',
-        ];
-        return included.some((i) => a.includes(i));
-      }
-
-      return false;
-    };
-
-    // Calculate add-ons
-    if (data.addOnIds && data.addOnIds.length > 0) {
-      const addOns = await this.prisma.addOn.findMany({
-        where: { id: { in: data.addOnIds } },
-      });
-
-      for (const addon of addOns) {
-        const isIncluded = isAddOnIncluded(plan.name, addon.name);
-
-        // Calculate AddOn Price based on Interval
-        let addonPrice = 0;
-        if (!isIncluded) {
-          if (interval === 'MONTHLY') {
-            addonPrice = Number(addon.priceMonthly);
-          } else {
-            addonPrice = Number(addon.priceYearly);
-          }
-
-          // Fallback to legacy 'price' field if new fields are 0
-          if (addonPrice === 0 && Number(addon.price) > 0) {
-            addonPrice = Number(addon.price);
-          }
-        }
-
-        addOnsTotal += addonPrice;
-        addOnsDetails.push({
-          id: addon.id,
-          name: addon.name,
-          price: addonPrice,
-          isIncluded: isIncluded,
-        });
-      }
-    }
 
     // Calculate pricing based on GST mode
     const gstInclusive = data.gstInclusive || false;
@@ -2465,9 +2459,15 @@ export class SalesService {
         name: plan.name,
         price: basePrice,
         priceWithoutGst: baseWithoutGst,
+        yearlyBasePrice: pricingFromConfig.yearlyBasePrice,
+        termYears: pricingFromConfig.termYears,
+        discountPercent: pricingFromConfig.discountPercent,
+        discountAmount: pricingFromConfig.discountAmount,
+        grossAmount: pricingFromConfig.grossAmount,
+        netAmount: pricingFromConfig.netAmount,
       },
       addOns: addOnsDetails,
-      region: data.region,
+      region,
       basePrice,
       addOnsTotal,
       subtotal,
@@ -2476,7 +2476,9 @@ export class SalesService {
       gstRate: data.hasGST ? GST_RATE * 100 : 0,
       gstInclusive,
       hasGST: data.hasGST,
-      interval,
+      interval: 'YEARLY',
+      termYears: pricingFromConfig.termYears,
+      terms: pricingFromConfig.terms,
     };
   }
 
@@ -2491,6 +2493,7 @@ export class SalesService {
     region: 'RURAL' | 'SEMI_URBAN' | 'URBAN';
     addOnIds?: string[];
     hasGST: boolean;
+    termYears?: number;
     gstInclusive?: boolean;
   }) {
     // Calculate pricing
@@ -2499,6 +2502,7 @@ export class SalesService {
       region: data.region,
       addOnIds: data.addOnIds,
       hasGST: data.hasGST,
+      termYears: data.termYears,
       gstInclusive: data.gstInclusive,
     });
 
@@ -2601,6 +2605,18 @@ export class SalesService {
           },
         });
       }
+      const trialPlanSnapshot = normalizePlanConfig({
+        config: trialPlan.config,
+        plan: {
+          name: trialPlan.name,
+          yearlyPrice: trialPlan.yearlyPrice,
+          monthlyPrice: trialPlan.monthlyPrice,
+          userLimit: trialPlan.userLimit,
+          branchLimit: trialPlan.branchLimit,
+          invoiceLimit: trialPlan.invoiceLimit,
+        },
+        featureKeys: [],
+      }) as unknown as Prisma.JsonObject;
 
       const trialTenants = await tx.tenant.findMany({
         where: { isTrial: true },
@@ -2622,10 +2638,13 @@ export class SalesService {
             where: { id: sub.id },
             data: {
               planId: trialPlan.id,
+              termYears: 1,
+              planSnapshot: trialPlanSnapshot,
+              billingCycle: 'YEARLY',
               status: 'TRIAL',
               paymentStatus: PaymentStatus.PENDING,
               amountPaid: 0,
-            },
+            } as any,
           });
           updatedSubscriptions += 1;
         } else {
@@ -2635,13 +2654,16 @@ export class SalesService {
             data: {
               tenantId: tenant.id,
               planId: trialPlan.id,
+              termYears: 1,
+              planSnapshot: trialPlanSnapshot,
+              billingCycle: 'YEARLY',
               status: 'TRIAL',
               startDate: now,
               endDate,
               paymentStatus: PaymentStatus.PENDING,
               amountPaid: 0,
               autoRenew: false,
-            },
+            } as any,
           });
           createdSubscriptions += 1;
         }
@@ -2684,7 +2706,11 @@ export class SalesService {
       this.prisma.paymentRequest.findFirst({
         where: {
           status: {
-            in: [PaymentStatus.PENDING, PaymentStatus.PAID, PaymentStatus.VERIFIED],
+            in: [
+              PaymentStatus.PENDING,
+              PaymentStatus.PAID,
+              PaymentStatus.VERIFIED,
+            ],
           },
           AND: [
             { metadata: { path: ['type'], equals: 'TENANT_ONBOARDING' } },
@@ -2711,7 +2737,8 @@ export class SalesService {
 
     if (tenant) {
       const subscriptionStatus = tenant.subscription?.status || null;
-      const subscriptionPaymentStatus = tenant.subscription?.paymentStatus || null;
+      const subscriptionPaymentStatus =
+        tenant.subscription?.paymentStatus || null;
       const hasActivatedPlan =
         subscriptionStatus === SubscriptionStatus.ACTIVE ||
         subscriptionStatus === SubscriptionStatus.TRIAL ||
@@ -2723,7 +2750,8 @@ export class SalesService {
           state: 'ALREADY_ACTIVE',
           canCreatePaymentRequest: false,
           canActivateTenant: false,
-          message: 'GSTIN already exists. A plan is already activated for this GSTIN.',
+          message:
+            'GSTIN already exists. A plan is already activated for this GSTIN.',
           tenantId: tenant.id,
           tenantName: tenant.name,
           tenantStatus: tenant.status,
@@ -2753,7 +2781,8 @@ export class SalesService {
           state: 'ACTIVATION_PENDING',
           canCreatePaymentRequest: false,
           canActivateTenant: false,
-          message: 'Activation is pending for this GSTIN. Payment is already received.',
+          message:
+            'Activation is pending for this GSTIN. Payment is already received.',
           tenantId: tenant.id,
           tenantName: tenant.name,
           tenantStatus: tenant.status,
@@ -2839,7 +2868,8 @@ export class SalesService {
           state: 'ACTIVATION_PENDING',
           canCreatePaymentRequest: false,
           canActivateTenant: false,
-          message: 'Activation is pending for this GSTIN. Payment is already received.',
+          message:
+            'Activation is pending for this GSTIN. Payment is already received.',
           tenantId: null,
           tenantName: null,
           tenantStatus: null,
@@ -2946,8 +2976,19 @@ export class SalesService {
     return this.paymentService.markAsFailed(paymentRequestId, details);
   }
 
+  async markAsRefunded(
+    paymentRequestId: string,
+    details: { reason?: string; refundedBy: string; transactionId?: string },
+  ) {
+    return this.paymentService.markAsRefunded(paymentRequestId, details);
+  }
+
   async getPendingPayments() {
     return this.paymentService.getPendingPayments();
+  }
+
+  async getPaymentsForTenant(tenantId: string) {
+    return this.paymentService.getPaymentsForTenant(tenantId);
   }
 
   async cleanupDuplicateOnboardingPayments(

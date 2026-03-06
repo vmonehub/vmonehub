@@ -58,7 +58,9 @@ export function resolveGstStateCodeFromName(stateName: string): string {
 export async function getPincodeDetailsFromPostalApi(
   pincode: string,
 ): Promise<PostalPincodeDetails | null> {
-  const normalizedPincode = String(pincode || '').replace(/\D/g, '').slice(0, 6);
+  const normalizedPincode = String(pincode || '')
+    .replace(/\D/g, '')
+    .slice(0, 6);
   if (normalizedPincode.length !== 6) return null;
 
   try {
@@ -73,7 +75,9 @@ export async function getPincodeDetailsFromPostalApi(
     const status = String(result?.Status || '').toUpperCase();
     if (status !== 'SUCCESS') return null;
 
-    const postOffices = Array.isArray(result?.PostOffice) ? result.PostOffice : [];
+    const postOffices = Array.isArray(result?.PostOffice)
+      ? result.PostOffice
+      : [];
     const firstOffice = postOffices[0];
     if (!firstOffice) return null;
 

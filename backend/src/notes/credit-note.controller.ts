@@ -37,10 +37,7 @@ export class CreditNoteController {
   @Get('issued/:invoiceId')
   findIssuedByInvoice(@Param('invoiceId') invoiceId: string, @Request() req) {
     const tenantId = req.user.tenantId;
-    return this.notesService.findIssuedCreditNoteByInvoice(
-      tenantId,
-      invoiceId,
-    );
+    return this.notesService.findIssuedCreditNoteByInvoice(tenantId, invoiceId);
   }
 
   @Post('create')

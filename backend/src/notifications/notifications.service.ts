@@ -171,7 +171,8 @@ export class NotificationsService {
     payload: unknown,
     headers?: Record<string, string>,
   ) {
-    const timeoutMs = Number(this.getEnv('NOTIFICATIONS_REQUEST_TIMEOUT_MS')) || 10000;
+    const timeoutMs =
+      Number(this.getEnv('NOTIFICATIONS_REQUEST_TIMEOUT_MS')) || 10000;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -529,7 +530,8 @@ export class NotificationsService {
     contactPhone?: string | null;
   }) {
     const recipients = await this.resolveRecipientsForBroadcast(data.salesId);
-    const statusLabel = data.paymentStatus === 'VERIFIED' ? 'verified' : 'received';
+    const statusLabel =
+      data.paymentStatus === 'VERIFIED' ? 'verified' : 'received';
     await this.createForRecipients(recipients, {
       kind: NotificationKind.PAYMENT_RECEIVED,
       title: 'Payment Received',

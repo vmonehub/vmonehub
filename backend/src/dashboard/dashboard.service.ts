@@ -3,7 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 
 @Injectable()
 export class DashboardService {
-  constructor(private prisma: PrismaService) { }
+  constructor(private prisma: PrismaService) {}
 
   async getStats() {
     // 1. Tenant Stats - all categories
@@ -77,7 +77,8 @@ export class DashboardService {
         amountPaid: true,
       },
     });
-    const revenueThisMonth = revenueThisMonthResult._sum.amountPaid?.toNumber() || 0;
+    const revenueThisMonth =
+      revenueThisMonthResult._sum.amountPaid?.toNumber() || 0;
 
     const revenueLastMonthResult = await this.prisma.subscription.aggregate({
       where: {
@@ -91,11 +92,13 @@ export class DashboardService {
         amountPaid: true,
       },
     });
-    const revenueLastMonth = revenueLastMonthResult._sum.amountPaid?.toNumber() || 0;
+    const revenueLastMonth =
+      revenueLastMonthResult._sum.amountPaid?.toNumber() || 0;
 
     let growthPercentage = 0;
     if (revenueLastMonth > 0) {
-      growthPercentage = ((revenueThisMonth - revenueLastMonth) / revenueLastMonth) * 100;
+      growthPercentage =
+        ((revenueThisMonth - revenueLastMonth) / revenueLastMonth) * 100;
     } else if (revenueThisMonth > 0) {
       growthPercentage = 100; // 0 to something is 100% growth (effectively infinite, but cap at 100 for UI)
     }

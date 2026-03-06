@@ -3,11 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import {
-  AccountType,
-  JournalSourceType,
-  Prisma,
-} from '@prisma/client';
+import { AccountType, JournalSourceType, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 
 type TxClient = Prisma.TransactionClient;
@@ -339,7 +335,8 @@ export class AccountingService {
         description: payload?.description?.trim() || null,
         openingBalance: this.round2(this.toNumber(payload?.openingBalance)),
         openingBalanceType:
-          String(payload?.openingBalanceType || 'DEBIT').toUpperCase() === 'CREDIT'
+          String(payload?.openingBalanceType || 'DEBIT').toUpperCase() ===
+          'CREDIT'
             ? 'CREDIT'
             : 'DEBIT',
         isBankAccount: Boolean(payload?.isBankAccount),
@@ -389,7 +386,8 @@ export class AccountingService {
             : undefined,
         openingBalanceType:
           payload?.openingBalanceType !== undefined
-            ? String(payload.openingBalanceType).trim().toUpperCase() === 'CREDIT'
+            ? String(payload.openingBalanceType).trim().toUpperCase() ===
+              'CREDIT'
               ? 'CREDIT'
               : 'DEBIT'
             : undefined,
@@ -402,7 +400,9 @@ export class AccountingService {
             ? Boolean(payload.isCashAccount)
             : undefined,
         isActive:
-          payload?.isActive !== undefined ? Boolean(payload.isActive) : undefined,
+          payload?.isActive !== undefined
+            ? Boolean(payload.isActive)
+            : undefined,
       },
     });
   }
@@ -445,10 +445,14 @@ export class AccountingService {
         throw new BadRequestException('Account is required for each line');
       }
       if (debit <= 0 && credit <= 0) {
-        throw new BadRequestException('Each line must have debit or credit value');
+        throw new BadRequestException(
+          'Each line must have debit or credit value',
+        );
       }
       if (debit > 0 && credit > 0) {
-        throw new BadRequestException('A line cannot have both debit and credit');
+        throw new BadRequestException(
+          'A line cannot have both debit and credit',
+        );
       }
 
       return {
@@ -603,7 +607,9 @@ export class AccountingService {
     const sales = accounts.get('4000');
 
     if (!receivable || !sales) {
-      throw new BadRequestException('System accounts are not configured properly');
+      throw new BadRequestException(
+        'System accounts are not configured properly',
+      );
     }
 
     return this.createJournalEntry(
@@ -700,7 +706,9 @@ export class AccountingService {
     const sales = accounts.get('4000');
 
     if (!receivable || !sales) {
-      throw new BadRequestException('System accounts are not configured properly');
+      throw new BadRequestException(
+        'System accounts are not configured properly',
+      );
     }
 
     return this.createJournalEntry(
@@ -749,7 +757,9 @@ export class AccountingService {
     const salesReturns = accounts.get('4010');
     const outputGst = accounts.get('2100');
     if (!receivable || !salesReturns) {
-      throw new BadRequestException('System accounts are not configured properly');
+      throw new BadRequestException(
+        'System accounts are not configured properly',
+      );
     }
     if (gstAmount > 0 && !outputGst) {
       throw new BadRequestException('Output GST account missing');
@@ -864,7 +874,9 @@ export class AccountingService {
     const sales = accounts.get('4000');
     const outputGst = accounts.get('2100');
     if (!receivable || !sales) {
-      throw new BadRequestException('System accounts are not configured properly');
+      throw new BadRequestException(
+        'System accounts are not configured properly',
+      );
     }
     if (gstAmount > 0 && !outputGst) {
       throw new BadRequestException('Output GST account missing');
@@ -929,7 +941,9 @@ export class AccountingService {
     const purchaseReturns = accounts.get('5010') || accounts.get('5000');
     const inputGst = accounts.get('1150');
     if (!payable || !purchaseReturns) {
-      throw new BadRequestException('System accounts are not configured properly');
+      throw new BadRequestException(
+        'System accounts are not configured properly',
+      );
     }
     if (gstAmount > 0 && !inputGst) {
       throw new BadRequestException('Input GST account missing');
@@ -1012,10 +1026,7 @@ export class AccountingService {
           },
         },
       },
-      orderBy: [
-        { journalEntry: { date: 'asc' } },
-        { createdAt: 'asc' },
-      ],
+      orderBy: [{ journalEntry: { date: 'asc' } }, { createdAt: 'asc' }],
     });
 
     const totalsByAccount = new Map<
@@ -1029,13 +1040,12 @@ export class AccountingService {
     >();
 
     lines.forEach((line) => {
-      const bucket =
-        totalsByAccount.get(line.accountId) || {
-          debit: 0,
-          credit: 0,
-          beforeStartDebit: 0,
-          beforeStartCredit: 0,
-        };
+      const bucket = totalsByAccount.get(line.accountId) || {
+        debit: 0,
+        credit: 0,
+        beforeStartDebit: 0,
+        beforeStartCredit: 0,
+      };
 
       const debit = this.round2(this.toNumber(line.debit));
       const credit = this.round2(this.toNumber(line.credit));
@@ -1229,9 +1239,11 @@ export class AccountingService {
       };
 
       if (line.account.type === 'INCOME') {
-        existing.amount += this.toNumber(line.credit) - this.toNumber(line.debit);
+        existing.amount +=
+          this.toNumber(line.credit) - this.toNumber(line.debit);
       } else {
-        existing.amount += this.toNumber(line.debit) - this.toNumber(line.credit);
+        existing.amount +=
+          this.toNumber(line.debit) - this.toNumber(line.credit);
       }
 
       byAccount.set(line.accountId, existing);
@@ -1267,10 +1279,13 @@ export class AccountingService {
     const end = endDate ? new Date(endDate) : null;
     if (end) end.setHours(23, 59, 59, 999);
 
-    const { rows } = await this.computeAccountBalances(tenantId, { endDate: end });
+    const { rows } = await this.computeAccountBalances(tenantId, {
+      endDate: end,
+    });
 
     const assets: Array<{ code: string; name: string; amount: number }> = [];
-    const liabilities: Array<{ code: string; name: string; amount: number }> = [];
+    const liabilities: Array<{ code: string; name: string; amount: number }> =
+      [];
     const equity: Array<{ code: string; name: string; amount: number }> = [];
 
     let incomeBalance = 0;
@@ -1452,11 +1467,15 @@ export class AccountingService {
     }
 
     if (!account.isBankAccount && !account.isCashAccount) {
-      throw new BadRequestException('Selected account is not a bank/cash account');
+      throw new BadRequestException(
+        'Selected account is not a bank/cash account',
+      );
     }
 
     const data = rows.map((row: any, index: number) => {
-      const txnDate = new Date(row?.txnDate || row?.date || row?.valueDate || '');
+      const txnDate = new Date(
+        row?.txnDate || row?.date || row?.valueDate || '',
+      );
       if (Number.isNaN(txnDate.getTime())) {
         throw new BadRequestException(`Invalid txnDate at row ${index + 1}`);
       }
@@ -1466,7 +1485,9 @@ export class AccountingService {
         throw new BadRequestException(`Invalid amount at row ${index + 1}`);
       }
 
-      const directionRaw = String(row?.direction || '').trim().toUpperCase();
+      const directionRaw = String(row?.direction || '')
+        .trim()
+        .toUpperCase();
       const direction =
         directionRaw === 'CREDIT' || directionRaw === 'CR'
           ? 'CREDIT'
@@ -1566,8 +1587,12 @@ export class AccountingService {
             tenantId,
             status: 'POSTED',
             date: {
-              gte: new Date(statement.txnDate.getTime() - 5 * 24 * 60 * 60 * 1000),
-              lte: new Date(statement.txnDate.getTime() + 5 * 24 * 60 * 60 * 1000),
+              gte: new Date(
+                statement.txnDate.getTime() - 5 * 24 * 60 * 60 * 1000,
+              ),
+              lte: new Date(
+                statement.txnDate.getTime() + 5 * 24 * 60 * 60 * 1000,
+              ),
             },
           },
           ...(statement.direction === 'DEBIT'
@@ -1585,7 +1610,9 @@ export class AccountingService {
     }
 
     if (!matchedLineId) {
-      throw new BadRequestException('No matching journal line found for reconcile');
+      throw new BadRequestException(
+        'No matching journal line found for reconcile',
+      );
     }
 
     const line = await this.prisma.journalLine.findFirst({

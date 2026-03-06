@@ -3,7 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 
 @Injectable()
 export class SuppliersService {
-  constructor(private prisma: PrismaService) { }
+  constructor(private prisma: PrismaService) {}
 
   private normalizeSupplierInput(input: any) {
     const toNullableString = (value: any) => {
@@ -70,16 +70,25 @@ export class SuppliersService {
     return { nameMap, phoneMap, gstinMap };
   }
 
-  private findInLookup(lookup: { nameMap: Map<string, any>, phoneMap: Map<string, any>, gstinMap: Map<string, any> }, data: { name?: string; phone?: string; gstin?: string }) {
+  private findInLookup(
+    lookup: {
+      nameMap: Map<string, any>;
+      phoneMap: Map<string, any>;
+      gstinMap: Map<string, any>;
+    },
+    data: { name?: string; phone?: string; gstin?: string },
+  ) {
     // 1. Check GSTIN (Highest Priority)
     if (data.gstin) {
       const nGstin = data.gstin.toUpperCase().trim();
-      if (nGstin && lookup.gstinMap.has(nGstin)) return lookup.gstinMap.get(nGstin);
+      if (nGstin && lookup.gstinMap.has(nGstin))
+        return lookup.gstinMap.get(nGstin);
     }
 
     // 2. Check Phone
     const nPhone = this.normalizePhone(data.phone);
-    if (nPhone && lookup.phoneMap.has(nPhone)) return lookup.phoneMap.get(nPhone);
+    if (nPhone && lookup.phoneMap.has(nPhone))
+      return lookup.phoneMap.get(nPhone);
 
     // 3. Check Name
     const nName = this.normalizeName(data.name);
@@ -175,12 +184,15 @@ export class SuppliersService {
         createdCount++;
         // Update in-memory lookup to prevent duplicates in same batch
         const nName = this.normalizeName(created.name);
-        if (nName && !lookup.nameMap.has(nName)) lookup.nameMap.set(nName, created);
+        if (nName && !lookup.nameMap.has(nName))
+          lookup.nameMap.set(nName, created);
         const nPhone = this.normalizePhone(created.phone);
-        if (nPhone && !lookup.phoneMap.has(nPhone)) lookup.phoneMap.set(nPhone, created);
+        if (nPhone && !lookup.phoneMap.has(nPhone))
+          lookup.phoneMap.set(nPhone, created);
         if (created.gstin) {
           const nGstin = created.gstin.toUpperCase().trim();
-          if (nGstin && !lookup.gstinMap.has(nGstin)) lookup.gstinMap.set(nGstin, created);
+          if (nGstin && !lookup.gstinMap.has(nGstin))
+            lookup.gstinMap.set(nGstin, created);
         }
       }
     }

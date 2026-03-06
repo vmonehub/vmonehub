@@ -1,16 +1,27 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  CapabilitySource,
+  DEFAULT_CAPABILITY_KEYS,
+  PlanConfigShape,
+  getCapabilityMapFromConfig,
+  normalizePlanConfig,
+  resolveSubscriptionPricing,
+} from './subscription-config.util';
 
-type CapabilitySource = 'plan' | 'addon' | 'override' | 'none';
+type LimitKey = 'user' | 'branch' | 'invoice';
+
+type QuotaKey = 'einvoice' | 'eway';
 
 @Injectable()
 export class SubscriptionsService {
-  constructor(private prisma: PrismaService) {}
-
-  private getDbClient(tx?: Prisma.TransactionClient) {
-    return tx ?? this.prisma;
-  }
+  constructor(private prisma: PrismaService) { }
 
   private static readonly FEATURE_ALIAS_MAP: Record<string, string> = {
     basic_customer: 'contacts_basic',
@@ -30,22 +41,14 @@ export class SubscriptionsService {
     expenses_advanced: ['expenses_basic'],
     inventory_advanced: ['inventory_basic', 'inventory_bulk_import'],
     reports_advanced: ['reports_basic'],
+    billing_advanced: ['billing_basic'],
+    einvoice_advanced: ['einvoice_basic'],
+    eway_advanced: ['eway_basic'],
   };
 
-  private static readonly DEFAULT_CAPABILITY_KEYS = [
-    'contacts_basic',
-    'contacts_advanced',
-    'contacts_bulk_import',
-    'purchases_basic',
-    'purchases_advanced',
-    'expenses_basic',
-    'expenses_advanced',
-    'inventory_basic',
-    'inventory_advanced',
-    'inventory_bulk_import',
-    'reports_basic',
-    'reports_advanced',
-  ];
+  private getDbClient(tx?: Prisma.TransactionClient) {
+    return tx ?? this.prisma;
+  }
 
   private resolveFeatureKey(featureKey: string): string {
     const key = String(featureKey || '').trim();
@@ -70,9 +73,7 @@ export class SubscriptionsService {
     }
   }
 
-  private parseOverrideFeatures(
-    raw: unknown,
-  ): {
+  private parseOverrideFeatures(raw: unknown): {
     enabled: string[];
     disabled: string[];
   } {
@@ -80,7 +81,9 @@ export class SubscriptionsService {
 
     if (Array.isArray(raw)) {
       return {
-        enabled: raw.map((f) => this.resolveFeatureKey(String(f))).filter(Boolean),
+        enabled: raw
+          .map((f) => this.resolveFeatureKey(String(f)))
+          .filter(Boolean),
         disabled: [],
       };
     }
@@ -91,7 +94,7 @@ export class SubscriptionsService {
       for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
         const resolved = this.resolveFeatureKey(k);
         if (!resolved) continue;
-        if (Boolean(v)) enabled.push(resolved);
+        if (v) enabled.push(resolved);
         else disabled.push(resolved);
       }
       return { enabled, disabled };
@@ -100,8 +103,36 @@ export class SubscriptionsService {
     return { enabled: [], disabled: [] };
   }
 
-  private async loadTenantEntitlementContext(tenantId: string) {
-    const tenant = await this.prisma.tenant.findUnique({
+  private getOverrideLimits(raw: unknown) {
+    if (!raw || typeof raw !== 'object') return {} as Record<string, number>;
+
+    const normalized: Record<string, number> = {};
+    for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+      const n = Number(v);
+      if (Number.isFinite(n)) {
+        normalized[k] = n;
+      }
+    }
+    return normalized;
+  }
+
+  private isActiveTrial(tenant: {
+    isTrial?: boolean | null;
+    trialEndDate?: Date | null;
+    trialExpired?: boolean | null;
+  }) {
+    if (!tenant?.isTrial) return false;
+    if (tenant?.trialExpired) return false;
+    if (!tenant?.trialEndDate) return true;
+    return new Date(tenant.trialEndDate).getTime() >= Date.now();
+  }
+
+  private async loadTenantEntitlementContext(
+    tenantId: string,
+    tx?: Prisma.TransactionClient,
+  ) {
+    const db = this.getDbClient(tx);
+    const tenant = await db.tenant.findUnique({
       where: { id: tenantId },
       include: {
         overrides: true,
@@ -130,68 +161,284 @@ export class SubscriptionsService {
     return tenant;
   }
 
-  private isActiveTrial(tenant: {
-    isTrial?: boolean | null;
-    trialEndDate?: Date | null;
-    trialExpired?: boolean | null;
-  }) {
-    if (!tenant?.isTrial) return false;
-    if (tenant?.trialExpired) return false;
-    if (!tenant?.trialEndDate) return true;
-    return new Date(tenant.trialEndDate).getTime() >= Date.now();
+  private resolvePlanConfig(tenant: Awaited<
+    ReturnType<SubscriptionsService['loadTenantEntitlementContext']>
+  >): PlanConfigShape {
+    const plan = tenant.subscription?.plan;
+    const subscription = tenant.subscription as any;
+
+    const planFeatureKeys = (plan?.features || [])
+      .filter((row) => row.isEnabled)
+      .map((row) => row.featureKey);
+    const addonFeatureKeys = (subscription?.addOns || []).flatMap((row) =>
+      (row.addOn?.features || []).map((feature) => feature.featureKey),
+    );
+
+    const sourceConfig = this.isActiveTrial(tenant as any)
+      ? plan?.config ?? subscription?.planSnapshot
+      : subscription?.planSnapshot || plan?.config;
+
+    return normalizePlanConfig({
+      config: sourceConfig,
+      plan: plan
+        ? {
+          name: plan.name,
+          yearlyPrice: plan.yearlyPrice,
+          monthlyPrice: plan.monthlyPrice,
+          userLimit: plan.userLimit,
+          branchLimit: plan.branchLimit,
+          invoiceLimit: plan.invoiceLimit,
+        }
+        : undefined,
+      featureKeys: [...planFeatureKeys, ...addonFeatureKeys],
+    });
   }
 
-  async getCapabilities(tenantId: string) {
-    const tenant = await this.loadTenantEntitlementContext(tenantId);
-
-    const features: Record<string, boolean> = {};
-    const sources: Record<string, CapabilitySource> = {};
-
-    for (const key of SubscriptionsService.DEFAULT_CAPABILITY_KEYS) {
-      features[key] = false;
-      sources[key] = 'none';
-    }
-
-    // Trial tenants get full module access regardless of plan/add-ons.
+  private getResolvedLimitsFromTenant(
+    tenant: Awaited<ReturnType<SubscriptionsService['loadTenantEntitlementContext']>>,
+    config: PlanConfigShape,
+  ) {
     if (this.isActiveTrial(tenant as any)) {
-      for (const key of SubscriptionsService.DEFAULT_CAPABILITY_KEYS) {
-        features[key] = true;
-        sources[key] = 'override';
-      }
+      // Trial limits must follow admin plan config first, then fallback to legacy columns.
+      const plan = tenant.subscription?.plan;
       return {
-        features,
-        sources,
-        limits: {
-          userLimit: 50,
-          branchLimit: 20,
-          invoiceLimit: 100,
-        },
+        userLimit: Math.max(
+          1,
+          Math.floor(
+            Number(config.limits.users ?? plan?.userLimit ?? 1),
+          ),
+        ),
+        branchLimit: Math.max(
+          1,
+          Math.floor(
+            Number(config.limits.branches ?? plan?.branchLimit ?? 1),
+          ),
+        ),
+        invoiceLimit: Math.max(
+          1,
+          Math.floor(
+            Number(config.limits.invoicesPerYear ?? plan?.invoiceLimit ?? 100),
+          ),
+        ),
       };
-    }
-
-    for (const planFeature of tenant.subscription?.plan?.features || []) {
-      const key = this.resolveFeatureKey(planFeature.featureKey);
-      features[key] = Boolean(planFeature.isEnabled);
-      sources[key] = planFeature.isEnabled ? 'plan' : 'none';
     }
 
     const isEnterprisePlan =
       String(tenant.subscription?.plan?.name || '').toLowerCase() === 'enterprise';
+
     if (isEnterprisePlan) {
-      for (const key of SubscriptionsService.DEFAULT_CAPABILITY_KEYS) {
+      // Enterprise: unlimited invoices; user/branch from overrides or plan
+      const userOverride = tenant.overrides?.userLimit;
+      const branchOverride = tenant.overrides?.branchLimit;
+      return {
+        userLimit: Math.max(1, Math.floor(Number(userOverride ?? tenant.subscription?.plan?.userLimit ?? 5))),
+        branchLimit: Math.max(1, Math.floor(Number(branchOverride ?? tenant.subscription?.plan?.branchLimit ?? 5))),
+        invoiceLimit: 999999, // Unlimited for enterprise
+      };
+    }
+
+    const overrideLimits = this.getOverrideLimits(
+      (tenant.overrides as any)?.overrideLimits,
+    );
+
+    const userLimitFromOverride =
+      Number.isFinite(Number(tenant.overrides?.userLimit)) &&
+        tenant.overrides?.userLimit !== null
+        ? Number(tenant.overrides?.userLimit)
+        : undefined;
+
+    const branchLimitFromOverride =
+      Number.isFinite(Number(tenant.overrides?.branchLimit)) &&
+        tenant.overrides?.branchLimit !== null
+        ? Number(tenant.overrides?.branchLimit)
+        : undefined;
+
+    const invoiceLimitFromOverride =
+      Number.isFinite(Number(tenant.overrides?.invoiceLimit)) &&
+        tenant.overrides?.invoiceLimit !== null
+        ? Number(tenant.overrides?.invoiceLimit)
+        : undefined;
+
+    const userLimit = Math.max(
+      1,
+      Math.floor(
+        Number(
+          userLimitFromOverride ??
+          overrideLimits.users ??
+          config.limits.users ??
+          tenant.subscription?.plan?.userLimit ??
+          1,
+        ),
+      ),
+    );
+
+    const branchLimit = Math.max(
+      1,
+      Math.floor(
+        Number(
+          branchLimitFromOverride ??
+          overrideLimits.branches ??
+          config.limits.branches ??
+          tenant.subscription?.plan?.branchLimit ??
+          1,
+        ),
+      ),
+    );
+
+    const invoiceLimit = Math.max(
+      1,
+      Math.floor(
+        Number(
+          invoiceLimitFromOverride ??
+          overrideLimits.invoicesPerYear ??
+          config.limits.invoicesPerYear ??
+          tenant.subscription?.plan?.invoiceLimit ??
+          1,
+        ),
+      ),
+    );
+
+    return {
+      userLimit,
+      branchLimit,
+      invoiceLimit,
+    };
+  }
+
+  private getResolvedQuotasFromTenant(
+    tenant: Awaited<ReturnType<SubscriptionsService['loadTenantEntitlementContext']>>,
+    config: PlanConfigShape,
+  ) {
+    if (this.isActiveTrial(tenant as any)) {
+      return {
+        einvoice: 0,
+        eway: 0,
+      };
+    }
+
+    const overrideLimits = this.getOverrideLimits(
+      (tenant.overrides as any)?.overrideLimits,
+    );
+
+    const einvoiceLimit = config.modules.einvoice.enabled
+      ? Math.max(
+        0,
+        Math.floor(
+          Number(
+            overrideLimits.einvoiceMonthlyLimit ??
+            config.modules.einvoice.monthlyLimit ??
+            0,
+          ),
+        ),
+      )
+      : 0;
+
+    const ewayLimit = config.modules.eway.enabled
+      ? Math.max(
+        0,
+        Math.floor(
+          Number(
+            overrideLimits.ewayMonthlyLimit ??
+            config.modules.eway.monthlyLimit ??
+            0,
+          ),
+        ),
+      )
+      : 0;
+
+    return {
+      einvoice: einvoiceLimit,
+      eway: ewayLimit,
+    };
+  }
+
+  private buildDefaultCapabilityState() {
+    const features: Record<string, boolean> = {};
+    const sources: Record<string, CapabilitySource> = {};
+
+    for (const key of DEFAULT_CAPABILITY_KEYS) {
+      features[key] = false;
+      sources[key] = 'none';
+    }
+
+    return { features, sources };
+  }
+
+  async resolveTenantSubscription(tenantId: string) {
+    return this.getCapabilities(tenantId);
+  }
+
+  async getCapabilities(tenantId: string) {
+    const tenant = await this.loadTenantEntitlementContext(tenantId);
+    const { features, sources } = this.buildDefaultCapabilityState();
+    const config = this.resolvePlanConfig(tenant);
+
+    if (this.isActiveTrial(tenant as any)) {
+      for (const key of DEFAULT_CAPABILITY_KEYS) {
         features[key] = true;
-        if (sources[key] === 'none') {
-          sources[key] = 'plan';
-        }
+        sources[key] = 'override';
+      }
+
+      const limits = this.getResolvedLimitsFromTenant(tenant, config);
+
+      return {
+        plan: {
+          id: tenant.subscription?.plan?.id || null,
+          name: tenant.subscription?.plan?.name || 'TRIAL',
+          code: 'TRIAL',
+        },
+        subscription: {
+          status: tenant.subscription?.status || 'TRIAL',
+          termYears: Number((tenant.subscription as any)?.termYears || 1),
+        },
+        capabilities: Object.keys(features).filter((key) => features[key]),
+        features,
+        sources,
+        limits,
+        quotas: {
+          einvoice: 0,
+          eway: 0,
+        },
+        usage: {
+          einvoice: 0,
+          eway: 0,
+        },
+      };
+    }
+
+    const capabilityMap = getCapabilityMapFromConfig(config, 'plan');
+    Object.assign(features, capabilityMap.features);
+    Object.assign(sources, capabilityMap.sources);
+
+    // Backward compatibility for older plans that still rely on PlanFeature table.
+    for (const planFeature of tenant.subscription?.plan?.features || []) {
+      const key = this.resolveFeatureKey(planFeature.featureKey);
+      if (!key) continue;
+      if (planFeature.isEnabled) {
+        features[key] = true;
+        if (sources[key] === 'none') sources[key] = 'plan';
       }
     }
 
+    // Backward compatibility for legacy add-on-enabled tenants.
     for (const subscriptionAddon of tenant.subscription?.addOns || []) {
       for (const addOnFeature of subscriptionAddon.addOn?.features || []) {
         const key = this.resolveFeatureKey(addOnFeature.featureKey);
         if (!features[key]) {
           features[key] = true;
           sources[key] = 'addon';
+        }
+      }
+    }
+
+    const isEnterprisePlan =
+      String(tenant.subscription?.plan?.name || '').toLowerCase() ===
+      'enterprise';
+    if (isEnterprisePlan) {
+      for (const key of Object.keys(features)) {
+        features[key] = true;
+        if (sources[key] === 'none') {
+          sources[key] = 'plan';
         }
       }
     }
@@ -210,24 +457,54 @@ export class SubscriptionsService {
       sources[key] = 'override';
     }
 
-    const [userLimit, branchLimit, invoiceLimit] = await Promise.all([
-      this.getLimit(tenantId, 'user'),
-      this.getLimit(tenantId, 'branch'),
-      this.getLimit(tenantId, 'invoice'),
+    const limits = this.getResolvedLimitsFromTenant(tenant, config);
+    const quotas = this.getResolvedQuotasFromTenant(tenant, config);
+    const [einvoiceUsed, ewayUsed] = await Promise.all([
+      quotas.einvoice > 0 ? this.getQuotaUsage(tenantId, 'einvoice') : 0,
+      quotas.eway > 0 ? this.getQuotaUsage(tenantId, 'eway') : 0,
     ]);
+    const pricing = resolveSubscriptionPricing(
+      config,
+      Number((tenant.subscription as any)?.termYears || 1),
+    );
 
     return {
+      plan: {
+        id: tenant.subscription?.plan?.id || null,
+        name: tenant.subscription?.plan?.name || null,
+        code:
+          config.code ||
+          String(tenant.subscription?.plan?.name || '')
+            .trim()
+            .toUpperCase()
+            .replace(/\s+/g, '_') ||
+          null,
+      },
+      subscription: {
+        status: tenant.subscription?.status || null,
+        termYears: Number((tenant.subscription as any)?.termYears || 1),
+        startDate: tenant.subscription?.startDate || null,
+        endDate: tenant.subscription?.endDate || null,
+      },
+      capabilities: Object.keys(features).filter((key) => features[key]),
       features,
       sources,
-      limits: {
-        userLimit,
-        branchLimit,
-        invoiceLimit,
+      limits,
+      quotas,
+      usage: {
+        einvoice: einvoiceUsed,
+        eway: ewayUsed,
       },
+      pricing: {
+        yearlyBasePrice: pricing.yearlyBasePrice,
+        terms: pricing.terms,
+        termYears: pricing.termYears,
+        discountPercent: pricing.discountPercent,
+      },
+      config,
     };
   }
 
-  // 1. Core Feature Access Check
   async checkFeatureAccess(
     tenantId: string,
     featureKey: string,
@@ -237,77 +514,18 @@ export class SubscriptionsService {
     return Boolean(capabilities.features[resolved]);
   }
 
-  // 2. Core Limit Check (Users, Branches, Invoices)
   async getLimit(
     tenantId: string,
-    limitKey: 'user' | 'branch' | 'invoice',
+    limitKey: LimitKey,
     tx?: Prisma.TransactionClient,
   ): Promise<number> {
-    const db = this.getDbClient(tx);
-    const tenant = await db.tenant.findUnique({
-      where: { id: tenantId },
-      include: {
-        overrides: true,
-        subscription: {
-          include: {
-            plan: true,
-            addOns: {
-              include: {
-                addOn: true,
-              },
-            },
-          },
-        },
-      },
-    });
+    const tenant = await this.loadTenantEntitlementContext(tenantId, tx);
+    const config = this.resolvePlanConfig(tenant);
+    const limits = this.getResolvedLimitsFromTenant(tenant, config);
 
-    if (!tenant) throw new NotFoundException('Tenant not found');
-
-    if (this.isActiveTrial(tenant as any)) {
-      if (limitKey === 'user') return 50;
-      if (limitKey === 'branch') return 20;
-      return 100;
-    }
-
-    let limit = 0;
-
-    // Base Plan Limit
-    if (tenant.subscription?.plan) {
-      if (limitKey === 'user') limit = tenant.subscription.plan.userLimit;
-      if (limitKey === 'branch') limit = tenant.subscription.plan.branchLimit;
-      if (limitKey === 'invoice') limit = tenant.subscription.plan.invoiceLimit;
-    }
-
-    // Add-on Boosts (COUNT type add-ons)
-    if (tenant.subscription?.addOns) {
-      for (const sa of tenant.subscription.addOns) {
-        // Only process COUNT type add-ons
-        if (sa.addOn.type === 'COUNT') {
-          // Scale Pack adds +1 user and +1 branch per purchase
-          if (sa.addOn.name.includes('Scale Pack')) {
-            if (limitKey === 'user') limit += 1;
-            if (limitKey === 'branch') limit += 1;
-          }
-          // Invoice Booster packs
-          if (limitKey === 'invoice') {
-            if (sa.addOn.name.includes('+1000')) limit += 1000;
-            if (sa.addOn.name.includes('+5000')) limit += 5000;
-          }
-        }
-      }
-    }
-
-    // Override (Absolute, overrides everything)
-    if (tenant.overrides) {
-      if (limitKey === 'user' && tenant.overrides.userLimit !== null)
-        return tenant.overrides.userLimit;
-      if (limitKey === 'branch' && tenant.overrides.branchLimit !== null)
-        return tenant.overrides.branchLimit;
-      if (limitKey === 'invoice' && tenant.overrides.invoiceLimit !== null)
-        return tenant.overrides.invoiceLimit;
-    }
-
-    return limit;
+    if (limitKey === 'user') return limits.userLimit;
+    if (limitKey === 'branch') return limits.branchLimit;
+    return limits.invoiceLimit;
   }
 
   async getUsage(
@@ -329,9 +547,124 @@ export class SubscriptionsService {
     return { users, branches, invoices };
   }
 
+  async getQuotaLimit(tenantId: string, quotaKey: QuotaKey) {
+    const tenant = await this.loadTenantEntitlementContext(tenantId);
+    const config = this.resolvePlanConfig(tenant);
+    const quotas = this.getResolvedQuotasFromTenant(tenant, config);
+    return quotaKey === 'einvoice' ? quotas.einvoice : quotas.eway;
+  }
+
+  async getQuotaUsage(
+    tenantId: string,
+    quotaKey: QuotaKey,
+    tx?: Prisma.TransactionClient,
+  ) {
+    const db = this.getDbClient(tx);
+    const now = new Date();
+    const month = now.getMonth() + 1;
+    const year = now.getFullYear();
+    const featureKey = quotaKey === 'einvoice' ? 'einvoice_generate' : 'eway_generate';
+
+    const row = await db.featureUsageLog.findUnique({
+      where: {
+        tenantId_featureKey_month_year: {
+          tenantId,
+          featureKey,
+          month,
+          year,
+        },
+      },
+      select: {
+        usageCount: true,
+      },
+    });
+
+    return Number(row?.usageCount || 0);
+  }
+
+  async assertQuotaAvailable(
+    tenantId: string,
+    quotaKey: QuotaKey,
+    increment = 1,
+    tx?: Prisma.TransactionClient,
+  ) {
+    if (increment <= 0) {
+      return {
+        limit: await this.getQuotaLimit(tenantId, quotaKey),
+        usage: await this.getQuotaUsage(tenantId, quotaKey, tx),
+      };
+    }
+
+    const capabilities = await this.getCapabilities(tenantId);
+    const requiredCapability =
+      quotaKey === 'einvoice' ? 'einvoice_basic' : 'eway_basic';
+
+    if (!capabilities.features[requiredCapability]) {
+      throw new ForbiddenException(
+        `${quotaKey.toUpperCase()} is not enabled in your current subscription.`,
+      );
+    }
+
+    const [limit, usage] = await Promise.all([
+      this.getQuotaLimit(tenantId, quotaKey),
+      this.getQuotaUsage(tenantId, quotaKey, tx),
+    ]);
+
+    if (limit <= 0) {
+      throw new ForbiddenException(
+        `${quotaKey.toUpperCase()} quota is not configured for this plan.`,
+      );
+    }
+
+    const projected = usage + increment;
+    if (projected > limit) {
+      throw new ForbiddenException('QUOTA_EXCEEDED');
+    }
+
+    return { limit, usage, projected };
+  }
+
+  async recordQuotaUsage(
+    tenantId: string,
+    quotaKey: QuotaKey,
+    increment = 1,
+    tx?: Prisma.TransactionClient,
+  ) {
+    const db = this.getDbClient(tx);
+    const now = new Date();
+    const month = now.getMonth() + 1;
+    const year = now.getFullYear();
+    const featureKey = quotaKey === 'einvoice' ? 'einvoice_generate' : 'eway_generate';
+
+    if (increment <= 0) return;
+
+    await db.featureUsageLog.upsert({
+      where: {
+        tenantId_featureKey_month_year: {
+          tenantId,
+          featureKey,
+          month,
+          year,
+        },
+      },
+      update: {
+        usageCount: {
+          increment,
+        },
+      },
+      create: {
+        tenantId,
+        featureKey,
+        month,
+        year,
+        usageCount: increment,
+      },
+    });
+  }
+
   async assertLimitAvailable(
     tenantId: string,
-    limitKey: 'user' | 'branch' | 'invoice',
+    limitKey: LimitKey,
     increment = 1,
     tx?: Prisma.TransactionClient,
   ): Promise<{
@@ -361,7 +694,6 @@ export class SubscriptionsService {
           : usage.invoices;
     const projected = current + increment;
 
-    // Enterprise can be configured with very high limits. Treat >= 999999 as effectively unlimited.
     const isUnlimited = limit >= 999999;
     if (!isUnlimited && projected > limit) {
       const label =

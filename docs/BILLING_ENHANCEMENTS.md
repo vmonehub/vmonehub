@@ -142,7 +142,7 @@ balanceDue    Decimal @default(0)       // Balance remaining
 ## Files Modified
 
 ### Frontend:
-- `web/src/app/portal/billing/page.tsx`
+- `apps/vmbillx/src/app/portal/billing/page.tsx`
   - Added partial payment state
   - Added partial payment UI
   - Enhanced product search

@@ -27,8 +27,8 @@
 ## 3. Color Token Library
 
 Implemented in:
-- `web/src/app/globals.css`
-- `web/src/components/dashboard/premium/tokens.ts`
+- `apps/vmbillx/src/app/globals.css`
+- `apps/vmbillx/src/components/dashboard/premium/tokens.ts`
 
 Semantic tokens:
 - Positive: `#12B76A` (dark: `#3CCF8E`)
@@ -69,18 +69,18 @@ Usage:
 
 ## 7. Styled Components Delivered
 
-- Sidebar: `web/src/components/layout/Sidebar.tsx`
-- Top bar + search: `web/src/components/layout/Header.tsx`
-- KPI cards: `web/src/components/dashboard/premium/PremiumKpiCard.tsx`
-- Revenue/Collection and metric cards: `web/src/app/portal/dashboard/page.tsx`
-- Subscription card: `web/src/app/portal/dashboard/page.tsx`
+- Sidebar: `apps/vmbillx/src/components/layout/Sidebar.tsx`
+- Top bar + search: `apps/vmbillx/src/components/layout/Header.tsx`
+- KPI cards: `apps/vmbillx/src/components/dashboard/premium/PremiumKpiCard.tsx`
+- Revenue/Collection and metric cards: `apps/vmbillx/src/app/portal/dashboard/page.tsx`
+- Subscription card: `apps/vmbillx/src/app/portal/dashboard/page.tsx`
 - Chart panels:
-  - `web/src/components/charts/SalesTrendChart.tsx`
-  - `web/src/components/charts/OutstandingAgeingChart.tsx`
-  - `web/src/components/charts/ProductPerformanceChart.tsx`
-  - `web/src/components/charts/PaymentSplitChart.tsx`
-  - `web/src/components/charts/GSTSummaryChart.tsx`
-- Panel primitive: `web/src/components/dashboard/premium/PremiumPanel.tsx`
+  - `apps/vmbillx/src/components/charts/SalesTrendChart.tsx`
+  - `apps/vmbillx/src/components/charts/OutstandingAgeingChart.tsx`
+  - `apps/vmbillx/src/components/charts/ProductPerformanceChart.tsx`
+  - `apps/vmbillx/src/components/charts/PaymentSplitChart.tsx`
+  - `apps/vmbillx/src/components/charts/GSTSummaryChart.tsx`
+- Panel primitive: `apps/vmbillx/src/components/dashboard/premium/PremiumPanel.tsx`
 
 ## 8. Visual Hierarchy Guide
 

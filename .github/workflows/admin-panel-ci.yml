@@ -1,0 +1,38 @@
+name: Admin Panel CI
+
+on:
+  pull_request:
+    paths:
+      - "apps/admin-panel/**"
+      - ".github/workflows/admin-panel-ci.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "apps/admin-panel/**"
+      - ".github/workflows/admin-panel-ci.yml"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/admin-panel
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/admin-panel/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+        env:
+          NEXT_PUBLIC_API_URL: http://localhost:4000

@@ -15,12 +15,63 @@ import { ShareInvoiceDto } from './dto/share-invoice.dto';
 @Controller('invoices')
 @UseGuards(JwtAuthGuard)
 export class InvoicesController {
-  constructor(private readonly invoicesService: InvoicesService) { }
+  constructor(private readonly invoicesService: InvoicesService) {}
 
   @Post()
   create(@Body() body: any, @Request() req) {
     const tenantId = req.user.tenantId;
     return this.invoicesService.create(tenantId, body, req.user);
+  }
+
+  @Post('branch-stock/availability')
+  getBranchStockAvailability(@Body() body: any, @Request() req) {
+    const tenantId = req.user.tenantId;
+    return this.invoicesService.getBranchStockAvailability(
+      tenantId,
+      body || {},
+    );
+  }
+
+  @Post('branch-stock/routing')
+  getRoutingDecision(@Body() body: any, @Request() req) {
+    const tenantId = req.user.tenantId;
+    return this.invoicesService.getInvoiceRoutingDecision(
+      tenantId,
+      body || {},
+      req.user,
+    );
+  }
+
+  @Post('create-routed')
+  createRoutedInvoice(@Body() body: any, @Request() req) {
+    const tenantId = req.user.tenantId;
+    return this.invoicesService.createWithRouting(
+      tenantId,
+      body || {},
+      req.user,
+    );
+  }
+
+  @Get('stock-transfers')
+  listStockTransfers(@Request() req) {
+    const tenantId = req.user.tenantId;
+    return this.invoicesService.listStockTransfers(tenantId, req.query || {});
+  }
+
+  @Post('stock-transfers')
+  createStockTransfer(@Body() body: any, @Request() req) {
+    const tenantId = req.user.tenantId;
+    return this.invoicesService.createStockTransfer(
+      tenantId,
+      body || {},
+      req.user,
+    );
+  }
+
+  @Post('stock-transfers/:id/receive')
+  receiveStockTransfer(@Param('id') id: string, @Request() req) {
+    const tenantId = req.user.tenantId;
+    return this.invoicesService.receiveStockTransfer(tenantId, id, req.user);
   }
 
   @Get()

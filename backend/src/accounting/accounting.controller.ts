@@ -105,7 +105,11 @@ export class AccountingController {
     @Query('startDate') startDate?: string,
     @Query('endDate') endDate?: string,
   ) {
-    return this.accountingService.getCashFlow(req.user.tenantId, startDate, endDate);
+    return this.accountingService.getCashFlow(
+      req.user.tenantId,
+      startDate,
+      endDate,
+    );
   }
 
   @Post('bank-statements/import')
@@ -144,7 +148,10 @@ export class AccountingController {
 
   @Patch('bank-statements/:id/unreconcile')
   unreconcileBankStatement(@Request() req, @Param('id') id: string) {
-    return this.accountingService.unreconcileBankStatement(req.user.tenantId, id);
+    return this.accountingService.unreconcileBankStatement(
+      req.user.tenantId,
+      id,
+    );
   }
 
   @Get('bank-reconciliation')

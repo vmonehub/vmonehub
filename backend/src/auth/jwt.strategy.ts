@@ -1,6 +1,8 @@
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { PassportStrategy } from '@nestjs/passport';
 import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { Request } from 'express';
+import { TenantStatus, UserRole } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 
 @Injectable()
@@ -9,29 +11,101 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
-      secretOrKey:
-        process.env.JWT_SECRET || 'super-secret-key-change-in-production',
+      secretOrKey: process.env.JWT_SECRET || 'dev-jwt-secret-change-me',
+      passReqToCallback: true,
     });
   }
 
-  async validate(payload: any) {
+  private normalizeTenantId(tenantId: unknown) {
+    return String(tenantId || '').trim();
+  }
+
+  private pushTenantMembership(
+    map: Map<
+      string,
+      {
+        tenantId: string;
+        status: TenantStatus;
+        role: UserRole;
+        branchId: string | null;
+        isDefault: boolean;
+      }
+    >,
+    row: {
+      tenantId?: string | null;
+      tenant?: { status: TenantStatus } | null;
+      role: UserRole;
+      branchId?: string | null;
+      isDefault?: boolean;
+    },
+  ) {
+    const tenantId = this.normalizeTenantId(row.tenantId);
+    if (!tenantId || !row.tenant) return;
+
+    const existing = map.get(tenantId);
+    const next = {
+      tenantId,
+      status: row.tenant.status,
+      role: row.role,
+      branchId: row.branchId || null,
+      isDefault: Boolean(row.isDefault),
+    };
+
+    if (!existing) {
+      map.set(tenantId, next);
+      return;
+    }
+
+    map.set(tenantId, {
+      ...existing,
+      ...next,
+      isDefault: existing.isDefault || next.isDefault,
+      branchId: existing.branchId || next.branchId || null,
+    });
+  }
+
+  async validate(req: Request, payload: any) {
     if (process.env.DEBUG_AUTH_LOGS === 'true') {
       console.log('JWT Strategy payload:', {
         sub: payload?.sub,
         role: payload?.role,
         tenantId: payload?.tenantId ?? null,
         branchId: payload?.branchId ?? null,
+        tenantIds: payload?.tenantIds ?? [],
       });
     }
 
     // Dynamic Database Validation to enforce immediate logout on deletion
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
-      include: { salesProfile: true },
+      include: {
+        salesProfile: true,
+        tenant: {
+          select: {
+            id: true,
+            status: true,
+          },
+        },
+        tenantMemberships: {
+          include: {
+            tenant: {
+              select: {
+                id: true,
+                status: true,
+              },
+            },
+          },
+          orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
+        },
+      },
     });
 
     if (!user) {
       throw new UnauthorizedException('User account no longer exists.');
+    }
+
+    if (user.isActive === false) {
+      throw new UnauthorizedException('Your account has been paused.');
     }
 
     // Check Sales Executive Status
@@ -44,26 +118,97 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       }
     }
 
-    // Check Tenant Status
-    if (user.tenantId) {
-      const tenant = await this.prisma.tenant.findUnique({
-        where: { id: user.tenantId },
+    const membershipMap = new Map<
+      string,
+      {
+        tenantId: string;
+        status: TenantStatus;
+        role: UserRole;
+        branchId: string | null;
+        isDefault: boolean;
+      }
+    >();
+
+    if (
+      user.tenantId &&
+      (user.role === UserRole.TENANT_ADMIN || user.role === UserRole.TENANT_USER)
+    ) {
+      this.pushTenantMembership(membershipMap, {
+        tenantId: user.tenantId,
+        tenant: user.tenant || null,
+        role: user.role,
+        branchId: user.branchId || null,
+        isDefault: true,
       });
-      if (!tenant || tenant.status === 'REMOVED') {
-        throw new UnauthorizedException('Your business account has been removed.');
+    }
+
+    for (const row of user.tenantMemberships || []) {
+      this.pushTenantMembership(membershipMap, {
+        tenantId: row.tenantId,
+        tenant: row.tenant || null,
+        role: row.role,
+        branchId: row.branchId || null,
+        isDefault: Boolean(row.isDefault),
+      });
+    }
+
+    const allMemberships = Array.from(membershipMap.values());
+    const activeMemberships = allMemberships.filter(
+      (m) => m.status === TenantStatus.ACTIVE,
+    );
+
+    const isTenantUserRole =
+      user.role === UserRole.TENANT_ADMIN || user.role === UserRole.TENANT_USER;
+    if (isTenantUserRole && activeMemberships.length === 0) {
+      if (allMemberships.some((m) => m.status === TenantStatus.SUSPENDED)) {
+        throw new UnauthorizedException(
+          'All your tenant accounts are suspended.',
+        );
       }
-      if (tenant.status === 'SUSPENDED') {
-        throw new UnauthorizedException('Your business account is suspended.');
-      }
+      throw new UnauthorizedException('No active tenant access found.');
+    }
+
+    const requestedTenantHeader = this.normalizeTenantId(
+      req?.headers?.['x-tenant-id'],
+    );
+    const requestedTenantPayload = this.normalizeTenantId(payload?.tenantId);
+    const requestedTenantId = requestedTenantHeader || requestedTenantPayload;
+
+    let activeTenant =
+      (requestedTenantId
+        ? activeMemberships.find((m) => m.tenantId === requestedTenantId)
+        : null) ||
+      activeMemberships.find((m) => m.isDefault) ||
+      activeMemberships.find(
+        (m) => m.tenantId === this.normalizeTenantId(user.tenantId),
+      ) ||
+      activeMemberships[0] ||
+      null;
+
+    if (requestedTenantId && !activeTenant) {
+      throw new UnauthorizedException(
+        'You do not have access to the selected tenant.',
+      );
+    }
+
+    const tenantIds = activeMemberships.map((m) => m.tenantId);
+    const tenantRolesById: Record<string, string> = {};
+    for (const membership of activeMemberships) {
+      tenantRolesById[membership.tenantId] = membership.role;
     }
 
     return {
       id: payload.sub, // Ensuring req.user.id exists for Controllers
       userId: payload.sub,
-      email: payload.username,
-      role: payload.role,
-      tenantId: payload.tenantId,
-      branchId: payload.branchId ?? null,
+      email: payload.username || user.email,
+      role: user.role,
+      tenantId: activeTenant?.tenantId ?? null,
+      branchId: activeTenant?.branchId ?? null,
+      tenantIds,
+      tenantRolesById,
+      appAccess: Array.isArray(payload?.appAccess) ? payload.appAccess : [],
+      products: Array.isArray(payload?.products) ? payload.products : [],
+      globalAuth: Boolean(payload?.globalAuth),
     };
   }
 }

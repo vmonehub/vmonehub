@@ -1,0 +1,80 @@
+name: Platform Deploy
+
+on:
+  push:
+    branches:
+      - develop
+      - main
+    paths:
+      - "apps/**"
+      - "services/**"
+      - "infrastructure/**"
+      - "env/**"
+      - ".github/workflows/deploy.yml"
+
+jobs:
+  deploy-staging:
+    if: github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Start SSH agent
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.STAGING_SSH_KEY }}
+
+      - name: Deploy to staging server
+        env:
+          SSH_HOST: ${{ secrets.STAGING_SSH_HOST }}
+          SSH_USER: ${{ secrets.STAGING_SSH_USER }}
+          SSH_PORT: ${{ secrets.STAGING_SSH_PORT }}
+          DEPLOY_PATH: ${{ secrets.STAGING_DEPLOY_PATH }}
+          DISABLE_NGINX_AFTER_DEPLOY: ${{ vars.STAGING_DISABLE_NGINX_AFTER_DEPLOY }}
+        run: |
+          ssh -o StrictHostKeyChecking=no -p "${SSH_PORT:-22}" "${SSH_USER}@${SSH_HOST}" <<EOF
+          set -e
+          cd "${DEPLOY_PATH}"
+          git fetch origin
+          git checkout develop
+          git pull --ff-only origin develop
+          chmod +x infrastructure/scripts/remote/deploy-platform.sh
+          DISABLE_NGINX_AFTER_DEPLOY="${DISABLE_NGINX_AFTER_DEPLOY:-false}" \
+          ENABLE_NGINX_ROLLBACK_ON_FAILURE=true \
+          bash infrastructure/scripts/remote/deploy-platform.sh staging
+          EOF
+
+  deploy-production:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Start SSH agent
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.PRODUCTION_SSH_KEY }}
+
+      - name: Deploy to production server
+        env:
+          SSH_HOST: ${{ secrets.PRODUCTION_SSH_HOST }}
+          SSH_USER: ${{ secrets.PRODUCTION_SSH_USER }}
+          SSH_PORT: ${{ secrets.PRODUCTION_SSH_PORT }}
+          DEPLOY_PATH: ${{ secrets.PRODUCTION_DEPLOY_PATH }}
+          DISABLE_NGINX_AFTER_DEPLOY: ${{ vars.PRODUCTION_DISABLE_NGINX_AFTER_DEPLOY }}
+        run: |
+          ssh -o StrictHostKeyChecking=no -p "${SSH_PORT:-22}" "${SSH_USER}@${SSH_HOST}" <<EOF
+          set -e
+          cd "${DEPLOY_PATH}"
+          git fetch origin
+          git checkout main
+          git pull --ff-only origin main
+          chmod +x infrastructure/scripts/remote/deploy-platform.sh
+          DISABLE_NGINX_AFTER_DEPLOY="${DISABLE_NGINX_AFTER_DEPLOY:-false}" \
+          ENABLE_NGINX_ROLLBACK_ON_FAILURE=true \
+          bash infrastructure/scripts/remote/deploy-platform.sh production
+          EOF

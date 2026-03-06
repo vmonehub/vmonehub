@@ -65,7 +65,9 @@ describe('SubscriptionsService', () => {
         findUnique: jest.fn().mockResolvedValue(
           buildTenant({
             subscription: {
-              plan: { features: [{ featureKey: 'reports_basic', isEnabled: true }] },
+              plan: {
+                features: [{ featureKey: 'reports_basic', isEnabled: true }],
+              },
               addOns: [
                 {
                   addOn: {
@@ -96,7 +98,9 @@ describe('SubscriptionsService', () => {
               overrideFeatures: { reports_advanced: false },
             },
             subscription: {
-              plan: { features: [{ featureKey: 'reports_advanced', isEnabled: true }] },
+              plan: {
+                features: [{ featureKey: 'reports_advanced', isEnabled: true }],
+              },
               addOns: [],
             },
           }),

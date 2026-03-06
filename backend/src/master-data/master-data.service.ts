@@ -809,7 +809,10 @@ export class MasterDataService {
     id: string,
     data: { category?: string; description?: string },
   ) {
-    if (!data || (data.category === undefined && data.description === undefined)) {
+    if (
+      !data ||
+      (data.category === undefined && data.description === undefined)
+    ) {
       throw new BadRequestException(
         'At least one field is required: category or description',
       );
@@ -846,8 +849,10 @@ export class MasterDataService {
     const sheet = workbook.Sheets[sheetName];
     const data: any[] = xlsx.utils.sheet_to_json(sheet);
 
-    const validRecords: Array<{ category: string; description: string | null }> =
-      [];
+    const validRecords: Array<{
+      category: string;
+      description: string | null;
+    }> = [];
     const seen = new Set<string>();
 
     for (const row of data) {
@@ -889,7 +894,10 @@ export class MasterDataService {
       select: { id: true, category: true },
     });
     const existingMap = new Map(
-      existingRows.map((row) => [this.normalizeExpenseCategory(row.category).toLowerCase(), row]),
+      existingRows.map((row) => [
+        this.normalizeExpenseCategory(row.category).toLowerCase(),
+        row,
+      ]),
     );
 
     let created = 0;
@@ -914,7 +922,10 @@ export class MasterDataService {
             description: record.description,
           },
         });
-        existingMap.set(key, { id: createdRow.id, category: createdRow.category });
+        existingMap.set(key, {
+          id: createdRow.id,
+          category: createdRow.category,
+        });
         created += 1;
       }
     }

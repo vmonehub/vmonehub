@@ -23,7 +23,7 @@ type TenantPaymentConfig = {
   bankDetails: PaymentBankDetails;
 };
 
-type BranchPaymentConfig = {
+export type BranchPaymentConfig = {
   upiId?: string | null;
   upiPayeeName?: string | null;
   upiQrEnabled?: boolean | null;
@@ -46,7 +46,9 @@ const normalizeUpiId = (value: unknown) =>
 
 const normalizeBoolean = (value: unknown, fallback = true) => {
   if (typeof value === 'boolean') return value;
-  const normalized = String(value || '').trim().toLowerCase();
+  const normalized = String(value || '')
+    .trim()
+    .toLowerCase();
   if (normalized === 'false' || normalized === '0' || normalized === 'no') {
     return false;
   }
@@ -92,19 +94,19 @@ const isValidUpiId = (value: string) => {
 const hasAnyBankField = (details: PaymentBankDetails) =>
   Boolean(
     details.bankAccountName ||
-      details.bankAccountNumber ||
-      details.bankIFSC ||
-      details.bankName ||
-      details.bankBranch,
+    details.bankAccountNumber ||
+    details.bankIFSC ||
+    details.bankName ||
+    details.bankBranch,
   );
 
 export const isBankDetailsComplete = (details: PaymentBankDetails) =>
   Boolean(
     details.bankAccountName &&
-      details.bankAccountNumber &&
-      details.bankIFSC &&
-      details.bankName &&
-      details.bankBranch,
+    details.bankAccountNumber &&
+    details.bankIFSC &&
+    details.bankName &&
+    details.bankBranch,
   );
 
 export const normalizeTenantPaymentConfig = (
@@ -167,17 +169,19 @@ export const resolvePaymentProfile = (params: {
     bankAccountName:
       branchBankDetails.bankAccountName || tenant.bankDetails.bankAccountName,
     bankAccountNumber:
-      branchBankDetails.bankAccountNumber || tenant.bankDetails.bankAccountNumber,
+      branchBankDetails.bankAccountNumber ||
+      tenant.bankDetails.bankAccountNumber,
     bankIFSC: branchBankDetails.bankIFSC || tenant.bankDetails.bankIFSC,
     bankName: branchBankDetails.bankName || tenant.bankDetails.bankName,
     bankBranch: branchBankDetails.bankBranch || tenant.bankDetails.bankBranch,
   };
 
-  const source = hasBranchUpi || hasBranchBank
-    ? 'BRANCH'
-    : hasAnyBankField(tenant.bankDetails) || tenant.upiId
-      ? 'TENANT'
-      : 'NONE';
+  const source =
+    hasBranchUpi || hasBranchBank
+      ? 'BRANCH'
+      : hasAnyBankField(tenant.bankDetails) || tenant.upiId
+        ? 'TENANT'
+        : 'NONE';
   const isUpiComplete = isValidUpiId(effectiveUpiId);
   const qrEnabledPreference =
     branch?.upiQrEnabled === null || branch?.upiQrEnabled === undefined
@@ -192,6 +196,39 @@ export const resolvePaymentProfile = (params: {
     isUpiComplete,
     isBankDetailsComplete: isBankDetailsComplete(effectiveBankDetails),
     source,
+  };
+};
+
+export const resolveBranchOnlyPaymentProfile = (params: {
+  branch?: BranchPaymentConfig | null;
+  fallbackPayeeName?: string;
+}): ResolvedPaymentProfile => {
+  const branch = params.branch;
+  const upiId = normalizeUpiId(branch?.upiId);
+  const hasBranchUpi = Boolean(upiId);
+  const upiPayeeName = normalizeText(
+    branch?.upiPayeeName || params.fallbackPayeeName,
+  );
+
+  const bankDetails: PaymentBankDetails = {
+    bankAccountName: normalizeText(branch?.bankAccountName),
+    bankAccountNumber: normalizeText(branch?.bankAccountNumber),
+    bankIFSC: normalizeText(branch?.bankIFSC).toUpperCase(),
+    bankName: normalizeText(branch?.bankName),
+    bankBranch: normalizeText(branch?.bankBranch),
+  };
+  const hasBranchBank = hasAnyBankField(bankDetails);
+  const isUpiComplete = isValidUpiId(upiId);
+  const qrEnabledPreference = normalizeBoolean(branch?.upiQrEnabled, false);
+
+  return {
+    upiId,
+    upiPayeeName,
+    upiQrEnabled: isUpiComplete ? qrEnabledPreference : false,
+    bankDetails,
+    isUpiComplete,
+    isBankDetailsComplete: isBankDetailsComplete(bankDetails),
+    source: hasBranchUpi || hasBranchBank ? 'BRANCH' : 'NONE',
   };
 };
 

@@ -1,13 +1,33 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { AdjustmentType } from '@prisma/client';
+import { AdjustmentType, InventoryTxnType, Prisma } from '@prisma/client';
+import { BranchInventoryService } from '../branch-inventory/branch-inventory.service';
 
 @Injectable()
 export class StockAdjustmentService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private branchInventoryService: BranchInventoryService,
+  ) {}
+
+  private toNumber(value: unknown) {
+    const parsed = Number(value || 0);
+    if (!Number.isFinite(parsed)) return 0;
+    return parsed;
+  }
+
+  private roundQty(value: number) {
+    if (!Number.isFinite(value)) return 0;
+    return Math.round((value + Number.EPSILON) * 100) / 100;
+  }
 
   async create(data: any, tenantId: string) {
     const { itemId, type, quantity, reason, referenceNo, adjustedAt } = data;
+    const requestedBranchId = String(data?.branchId || '').trim();
 
     // Verify item exists and belongs to tenant
     const item = await this.prisma.item.findFirst({
@@ -18,25 +38,75 @@ export class StockAdjustmentService {
       throw new NotFoundException('Item not found');
     }
 
-    // Calculate new stock
-    let newStock = Number(item.stock);
-    const adjQty = Number(quantity);
-
-    if (type === AdjustmentType.ADDITION) {
-      newStock += adjQty;
-    } else if (
-      type === AdjustmentType.SUBTRACTION ||
-      type === AdjustmentType.DAMAGE ||
-      type === AdjustmentType.RETURN
-    ) {
-      newStock -= adjQty;
-    } else if (type === AdjustmentType.SET_ABSOLUTE) {
-      newStock = adjQty;
+    const adjQty = this.roundQty(this.toNumber(quantity));
+    if (adjQty < 0) {
+      throw new BadRequestException('Adjustment quantity cannot be negative');
     }
 
     // Use a transaction to ensure both records are updated
     return this.prisma.$transaction(async (tx) => {
-      // Update item stock
+      const branchId =
+        requestedBranchId ||
+        (await this.branchInventoryService.resolvePrimaryBranchId(
+          tenantId,
+          tx,
+        ));
+      await this.branchInventoryService.assertBranchBelongsToTenant(
+        tenantId,
+        branchId,
+        tx,
+      );
+
+      const currentGlobalStock = this.roundQty(this.toNumber(item.stock));
+      const currentBranchStock =
+        await this.branchInventoryService.getBranchItemQuantity(
+          tx,
+          tenantId,
+          branchId,
+          itemId,
+        );
+
+      let stockDelta = 0;
+      if (type === AdjustmentType.ADDITION) {
+        stockDelta = adjQty;
+      } else if (
+        type === AdjustmentType.SUBTRACTION ||
+        type === AdjustmentType.DAMAGE ||
+        type === AdjustmentType.RETURN
+      ) {
+        stockDelta = -adjQty;
+      } else if (type === AdjustmentType.SET_ABSOLUTE) {
+        stockDelta = this.roundQty(adjQty - currentBranchStock);
+      }
+
+      const newStock = this.roundQty(currentGlobalStock + stockDelta);
+      if (newStock < -0.00001) {
+        throw new BadRequestException(
+          'Adjustment would make total stock negative. Reduce quantity.',
+        );
+      }
+
+      if (stockDelta !== 0) {
+        await this.branchInventoryService.applyRequirementMovement(tx, {
+          tenantId,
+          branchId,
+          requirements: new Map([[itemId, Math.abs(stockDelta)]]),
+          direction: stockDelta > 0 ? 'IN' : 'OUT',
+          txnType:
+            stockDelta > 0
+              ? InventoryTxnType.ADJUSTMENT_IN
+              : InventoryTxnType.ADJUSTMENT_OUT,
+          referenceType: 'STOCK_ADJUSTMENT',
+          referenceId: referenceNo || null,
+          metadata: {
+            type,
+            reason: String(reason || '').trim() || null,
+            absoluteTargetQty:
+              type === AdjustmentType.SET_ABSOLUTE ? adjQty : undefined,
+          } as Prisma.InputJsonValue,
+        });
+      }
+
       await tx.item.update({
         where: { id: itemId },
         data: { stock: newStock },
@@ -47,6 +117,7 @@ export class StockAdjustmentService {
         data: {
           tenantId,
           itemId,
+          branchId,
           type,
           quantity: adjQty,
           reason,
@@ -65,6 +136,7 @@ export class StockAdjustmentService {
       where: { tenantId },
       include: {
         item: true,
+        branch: true,
       },
       orderBy: {
         adjustedAt: 'desc',
@@ -77,6 +149,7 @@ export class StockAdjustmentService {
       where: { itemId, tenantId },
       include: {
         item: true,
+        branch: true,
       },
       orderBy: {
         adjustedAt: 'desc',

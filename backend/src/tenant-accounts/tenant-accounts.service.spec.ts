@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
 import { TenantAccountsService } from './tenant-accounts.service';
 
@@ -13,6 +13,7 @@ describe('TenantAccountsService', () => {
         findUnique: jest.fn().mockResolvedValue({
           id: 'tenant-1',
           name: 'Tenant',
+          gstin: '33AAAAA0000A1Z5',
           street: null,
           city: null,
           state: null,
@@ -21,10 +22,19 @@ describe('TenantAccountsService', () => {
       },
       user: {
         findUnique: jest.fn(),
+        findFirst: jest.fn(),
+        findMany: jest.fn(),
+        count: jest.fn(),
+        update: jest.fn(),
+        delete: jest.fn(),
         create: jest.fn(),
       },
       branch: {
         findFirst: jest.fn(),
+        findMany: jest.fn(),
+        count: jest.fn(),
+        updateMany: jest.fn(),
+        create: jest.fn(),
       },
     };
 
@@ -32,10 +42,7 @@ describe('TenantAccountsService', () => {
       assertLimitAvailable: jest.fn(),
     };
 
-    service = new TenantAccountsService(
-      prismaMock as any,
-      subscriptionsMock as any,
-    );
+    service = new TenantAccountsService(prismaMock, subscriptionsMock);
   });
 
   it('blocks tenant users from billing with another branch', async () => {
@@ -123,6 +130,122 @@ describe('TenantAccountsService', () => {
     ).resolves.toMatchObject({
       id: 'new-admin-1',
       role: UserRole.TENANT_ADMIN,
+    });
+  });
+
+  it('allows creating branch when GSTIN matches tenant GSTIN', async () => {
+    prismaMock.branch.findFirst.mockResolvedValue(null);
+    prismaMock.branch.findMany
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        { id: 'branch-main', name: 'Main', gstin: '33AAAAA0000A1Z5' },
+      ]);
+    prismaMock.branch.count.mockResolvedValue(1);
+    prismaMock.branch.create.mockResolvedValue({
+      id: 'branch-2',
+      name: 'Branch 2',
+      code: 'BRANCH2',
+      gstin: '33AAAAA0000A1Z5',
+    });
+
+    await expect(
+      service.createBranch('tenant-1', {
+        name: 'Branch 2',
+        gstin: '33aaaaa0000a1z5',
+      } as any),
+    ).resolves.toMatchObject({
+      id: 'branch-2',
+      gstin: '33AAAAA0000A1Z5',
+    });
+
+    expect(prismaMock.branch.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          gstin: '33AAAAA0000A1Z5',
+        }),
+      }),
+    );
+  });
+
+  it('blocks creating branch with a different GSTIN', async () => {
+    prismaMock.branch.findFirst.mockResolvedValue(null);
+    prismaMock.branch.findMany.mockResolvedValueOnce([]);
+
+    await expect(
+      service.createBranch('tenant-1', {
+        name: 'Branch 2',
+        gstin: '29BBBBB1111B1Z6',
+      } as any),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('returns only assigned branch for tenant user branch listing', async () => {
+    prismaMock.branch.findFirst.mockResolvedValue({
+      id: 'branch-1',
+      name: 'Branch 1',
+      code: 'BR1',
+    });
+
+    await expect(
+      service.listBranches('tenant-1', {
+        actorRole: UserRole.TENANT_USER,
+        actorBranchId: 'branch-1',
+      }),
+    ).resolves.toEqual([
+      expect.objectContaining({ id: 'branch-1', name: 'Branch 1' }),
+    ]);
+  });
+
+  it('allows tenant admin to pause tenant user', async () => {
+    prismaMock.user.findFirst.mockResolvedValue({
+      id: 'user-2',
+      tenantId: 'tenant-1',
+      role: UserRole.TENANT_USER,
+      email: 'u@example.com',
+      phone: null,
+      branchId: 'branch-1',
+    });
+    prismaMock.user.update.mockResolvedValue({
+      id: 'user-2',
+      role: UserRole.TENANT_USER,
+      email: 'u@example.com',
+      isActive: false,
+      branch: null,
+    });
+
+    await expect(
+      service.updateTenantUser(
+        'tenant-1',
+        'user-2',
+        { isActive: false } as any,
+        {
+          actorRole: UserRole.TENANT_ADMIN,
+          actorUserId: 'admin-1',
+        },
+      ),
+    ).resolves.toMatchObject({
+      id: 'user-2',
+      isActive: false,
+    });
+  });
+
+  it('allows tenant admin to delete tenant user', async () => {
+    prismaMock.user.findFirst.mockResolvedValue({
+      id: 'user-2',
+      tenantId: 'tenant-1',
+      role: UserRole.TENANT_USER,
+      email: 'u@example.com',
+    });
+    prismaMock.user.delete.mockResolvedValue({ id: 'user-2' });
+
+    await expect(
+      service.deleteTenantUser('tenant-1', 'user-2', {
+        actorRole: UserRole.TENANT_ADMIN,
+        actorUserId: 'admin-1',
+      }),
+    ).resolves.toMatchObject({
+      success: true,
+      userId: 'user-2',
     });
   });
 });

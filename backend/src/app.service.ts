@@ -80,7 +80,9 @@ export class AppService {
         route: key,
         registered: routeKeys.has(key),
       })),
-      tenantRoutes: routes.filter((route) => route.path.startsWith('/tenants/')),
+      tenantRoutes: routes.filter((route) =>
+        route.path.startsWith('/tenants/'),
+      ),
     };
   }
 

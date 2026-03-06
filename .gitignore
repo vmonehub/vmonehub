@@ -5,11 +5,29 @@ node_modules
 .env.*
 !.env.example
 !.env.production.example
-!.env.supabase.example
+
+# Platform runtime env files (use template files for Git tracking)
+env/global/*.env
+env/services/*.env
+!env/global/*.example.env
+!env/services/*.example.env
+
+# Secret/cert artifacts
+*.pem
+*.p12
+*.pfx
+*.key
+*.crt
+*.cer
+acme.json
+.envrc
+.direnv/
 
 dist
 coverage
 .next
+.turbo
+.cache
 
 *.log
 
@@ -21,11 +39,15 @@ backend/uploads/*
 # Python / virtual envs
 **/.venv
 **/venv
-**/env
 **/__pycache__
 **/*.pyc
 **/.pytest_cache
 
 backend/.env
 
-web/.env.production
+
+# Google Antigravity & Gemini Cache
+.agent/
+.gemini/
+.antigravity/
+**/cache/antigravity/

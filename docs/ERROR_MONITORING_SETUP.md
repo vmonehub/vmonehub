@@ -8,7 +8,7 @@ This project now uses a provider switch for monitoring:
 You can switch to another platform later by replacing provider implementations in:
 
 - `backend/src/common/monitoring/monitoring.service.ts`
-- `web/src/lib/monitoring/client.ts`
+- `apps/vmbillx/src/lib/monitoring/client.ts`
 
 ## Backend env
 
@@ -35,7 +35,7 @@ NEXT_PUBLIC_SENTRY_TRACES_SAMPLE_RATE=0
 1. Install dependencies:
 ```bash
 cd backend && npm install
-cd ../web && npm install
+cd ../apps/vmbillx && npm install
 ```
 
 2. Set provider vars:

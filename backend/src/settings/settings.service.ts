@@ -172,14 +172,14 @@ export class SettingsService {
             action: 'GST_MASTER_UPDATED',
             entity: 'PlatformSetting',
             entityId: saved.id,
-            details: ({
+            details: {
               scope: settingScope,
               section,
               previous: previousData,
               next: normalizedData,
               syncedTenantCount: syncedTenants,
               changedAt: new Date().toISOString(),
-            } as unknown) as Prisma.InputJsonValue,
+            } as unknown as Prisma.InputJsonValue,
           },
         });
       }
@@ -319,7 +319,9 @@ export class SettingsService {
             ? details.previous
             : null,
         next:
-          details.next && typeof details.next === 'object' ? details.next : null,
+          details.next && typeof details.next === 'object'
+            ? details.next
+            : null,
         syncedTenantCount:
           typeof details.syncedTenantCount === 'number'
             ? details.syncedTenantCount

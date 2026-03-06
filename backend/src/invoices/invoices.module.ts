@@ -8,6 +8,7 @@ import { LedgerModule } from '../ledger/ledger.module';
 import { SubscriptionsModule } from '../subscriptions/subscriptions.module';
 import { TenantAccountsModule } from '../tenant-accounts/tenant-accounts.module';
 import { AccountingModule } from '../accounting/accounting.module';
+import { BranchInventoryModule } from '../branch-inventory/branch-inventory.module';
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { AccountingModule } from '../accounting/accounting.module';
     SubscriptionsModule,
     TenantAccountsModule,
     AccountingModule,
+    BranchInventoryModule,
   ],
   controllers: [InvoicesController, InvoicesPublicController],
   providers: [InvoicesService],

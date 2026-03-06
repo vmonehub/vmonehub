@@ -20,7 +20,7 @@ export class AuthController {
   constructor(
     private authService: AuthService,
     private settingsService: SettingsService,
-  ) { }
+  ) {}
 
   @Get('onboarding-flags')
   async onboardingFlags() {
@@ -37,11 +37,36 @@ export class AuthController {
 
   @Post('login')
   async login(@Body() req: any) {
-    const user = await this.authService.validateUser(req.email, req.password);
+    const user = await this.authService.validateUser(req.email, req.password, {
+      tenantId: req.tenantId,
+    });
     if (!user) {
       throw new UnauthorizedException('Invalid credentials');
     }
-    return this.authService.login(user);
+    return this.authService.login(user, {
+      tenantId: req.tenantId,
+      portal: req.portal,
+    });
+  }
+
+  @Post('switch-tenant')
+  @UseGuards(JwtAuthGuard)
+  async switchTenant(@Body() body: { tenantId: string; portal?: string }, @Req() req: any) {
+    const tenantId = String(body?.tenantId || '').trim();
+    if (!tenantId) {
+      throw new BadRequestException('tenantId is required');
+    }
+
+    return this.authService.loginByUserId(req.user?.id, {
+      tenantId,
+      portal: body?.portal,
+    });
+  }
+
+  @Get('session')
+  @UseGuards(JwtAuthGuard)
+  async session(@Req() req: any) {
+    return this.authService.getSession(req.user?.id);
   }
 
   @Post('register')
@@ -97,7 +122,12 @@ export class AuthController {
 
   @Post('forgot-password')
   async forgotPassword(
-    @Body() body: { email: string; scope?: 'sales' | 'tenant' | 'all'; portal?: string },
+    @Body()
+    body: {
+      email: string;
+      scope?: 'sales' | 'tenant' | 'all';
+      portal?: string;
+    },
   ) {
     if (!body.email) {
       throw new BadRequestException('Email is required');
@@ -109,9 +139,7 @@ export class AuthController {
   }
 
   @Post('reset-password')
-  async resetPassword(
-    @Body() body: { token: string; newPassword: string },
-  ) {
+  async resetPassword(@Body() body: { token: string; newPassword: string }) {
     if (!body.token || !body.newPassword) {
       throw new BadRequestException('Token and new password are required');
     }

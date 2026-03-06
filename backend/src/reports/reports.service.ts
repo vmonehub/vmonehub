@@ -21,7 +21,7 @@ type InventoryCostContext = {
 
 @Injectable()
 export class ReportsService {
-  constructor(private prisma: PrismaService) { }
+  constructor(private prisma: PrismaService) {}
 
   private roundMoney(value: number) {
     if (!Number.isFinite(value)) return 0;
@@ -68,7 +68,9 @@ export class ReportsService {
     if (refType === 'ADVANCE') return amount;
 
     // ADJUSTMENT should be treated as usable credit only when cancellation had payment.
-    const linkedInvoice = entry.refId ? invoiceById.get(entry.refId) : undefined;
+    const linkedInvoice = entry.refId
+      ? invoiceById.get(entry.refId)
+      : undefined;
     const paidAmount = Number(linkedInvoice?.amountPaid || 0);
     if (!Number.isFinite(paidAmount) || paidAmount <= 0) return 0;
     return Math.min(amount, paidAmount);
@@ -147,13 +149,13 @@ export class ReportsService {
     const itemRows =
       uniqueItemIds.length > 0
         ? await this.prisma.item.findMany({
-          where: { tenantId, id: { in: uniqueItemIds } },
-          select: {
-            id: true,
-            averageCost: true,
-            standardCost: true,
-          },
-        })
+            where: { tenantId, id: { in: uniqueItemIds } },
+            select: {
+              id: true,
+              averageCost: true,
+              standardCost: true,
+            },
+          })
         : [];
     const [tenant, latestCostByItemId] = await Promise.all([
       this.prisma.tenant.findUnique({
@@ -261,8 +263,8 @@ export class ReportsService {
     const costCoveragePercent =
       revenue > 0
         ? this.roundMoney(
-          Math.min(100, Math.max(0, (revenueWithKnownCost / revenue) * 100)),
-        )
+            Math.min(100, Math.max(0, (revenueWithKnownCost / revenue) * 100)),
+          )
         : 100;
 
     return {
@@ -441,7 +443,10 @@ export class ReportsService {
         0,
       );
       const invoiceById = new Map(
-        c.invoices.map((invoice) => [invoice.id, { amountPaid: invoice.amountPaid }]),
+        c.invoices.map((invoice) => [
+          invoice.id,
+          { amountPaid: invoice.amountPaid },
+        ]),
       );
       const credits = c.ledgerEntries.reduce(
         (acc, entry) =>
@@ -505,7 +510,10 @@ export class ReportsService {
           0,
         );
         const invoiceById = new Map(
-          c.invoices.map((invoice) => [invoice.id, { amountPaid: invoice.amountPaid }]),
+          c.invoices.map((invoice) => [
+            invoice.id,
+            { amountPaid: invoice.amountPaid },
+          ]),
         );
         const advanceCredits = c.ledgerEntries.reduce(
           (sum, entry) =>
@@ -620,21 +628,21 @@ export class ReportsService {
     const costContext =
       fallbackInvoices.length > 0
         ? await this.getInventoryCostContext(
-          tenantId,
-          fallbackInvoices.flatMap((invoice) =>
-            invoice.items
-              .map((item) => item.itemId)
-              .filter((itemId): itemId is string => Boolean(itemId)),
-          ),
-        )
+            tenantId,
+            fallbackInvoices.flatMap((invoice) =>
+              invoice.items
+                .map((item) => item.itemId)
+                .filter((itemId): itemId is string => Boolean(itemId)),
+            ),
+          )
         : {
-          method: 'MOVING_AVERAGE' as const,
-          itemCostById: new Map<
-            string,
-            { averageCost: number | null; standardCost: number | null }
-          >(),
-          latestCostByItemId: new Map<string, number>(),
-        };
+            method: 'MOVING_AVERAGE' as const,
+            itemCostById: new Map<
+              string,
+              { averageCost: number | null; standardCost: number | null }
+            >(),
+            latestCostByItemId: new Map<string, number>(),
+          };
 
     return invoices.map((i) => {
       const refundedAmount = (i.creditNotes || []).reduce(
@@ -645,7 +653,8 @@ export class ReportsService {
         0,
       );
       const grandTotal = Number(i.grandTotal || 0);
-      const isRefunded = refundedAmount > 0 && refundedAmount + 0.009 >= grandTotal;
+      const isRefunded =
+        refundedAmount > 0 && refundedAmount + 0.009 >= grandTotal;
       const latestSettledCreditNoteType = String(
         i.creditNotes?.[0]?.settlementType || '',
       ).toUpperCase();
@@ -689,6 +698,7 @@ export class ReportsService {
         refundedAmount,
         paymentStatus: i.paymentStatus,
         paymentMode: i.paymentMode,
+        taxMode: i.taxMode,
         irn: i.irn,
         ackNo: i.ackNo,
         documentType: i.documentType,
@@ -1210,6 +1220,7 @@ export class ReportsService {
         paymentMode: true,
         ackNo: true,
         branchId: true,
+        taxMode: true,
         cgstTotal: true,
         documentType: true,
         financialYear: true,

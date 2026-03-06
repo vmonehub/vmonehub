@@ -18,7 +18,7 @@ import { Feature } from '../common/decorators/feature.decorator';
 @Controller('customers')
 @UseGuards(JwtAuthGuard, FeatureGuard)
 export class CustomersController {
-  constructor(private readonly customersService: CustomersService) { }
+  constructor(private readonly customersService: CustomersService) {}
 
   @Feature('contacts_basic')
   @Post()
@@ -76,7 +76,10 @@ export class CustomersController {
   @Feature('contacts_basic')
   @Get(':id/invoices')
   getCustomerInvoices(@Param('id') id: string, @Request() req: any) {
-    console.log(`[DEBUG] GET /customers/${id}/invoices hit by user:`, req.user.email);
+    console.log(
+      `[DEBUG] GET /customers/${id}/invoices hit by user:`,
+      req.user.email,
+    );
     const tenantId = req.user.tenantId;
     try {
       return this.customersService.getCustomerInvoices(id, tenantId);

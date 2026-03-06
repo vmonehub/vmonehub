@@ -1,4 +1,8 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { Item, Prisma } from '@prisma/client';
 
@@ -41,12 +45,15 @@ export class ItemsService {
   async getStockHistory(tenantId: string, query: any, itemIdOverride?: string) {
     const pageRaw = Number(query?.page ?? 1);
     const limitRaw = Number(query?.limit ?? 50);
-    const page = Number.isFinite(pageRaw) && pageRaw > 0 ? Math.floor(pageRaw) : 1;
+    const page =
+      Number.isFinite(pageRaw) && pageRaw > 0 ? Math.floor(pageRaw) : 1;
     const limit = Number.isFinite(limitRaw)
       ? Math.min(200, Math.max(10, Math.floor(limitRaw)))
       : 50;
 
-    const search = String(query?.search || '').trim().toLowerCase();
+    const search = String(query?.search || '')
+      .trim()
+      .toLowerCase();
     const sourceFilter = String(query?.source || 'ALL')
       .trim()
       .toUpperCase();
@@ -63,11 +70,17 @@ export class ItemsService {
       throw new BadRequestException('Invalid source filter');
     }
 
-    const requestedItemId = String(itemIdOverride || query?.itemId || query?.item_id || '').trim();
+    const requestedItemId = String(
+      itemIdOverride || query?.itemId || query?.item_id || '',
+    ).trim();
     const itemId = requestedItemId || null;
 
-    const startDate = this.normalizeOptionalDate(query?.startDate ?? query?.start_date);
-    const endDate = this.normalizeOptionalDate(query?.endDate ?? query?.end_date);
+    const startDate = this.normalizeOptionalDate(
+      query?.startDate ?? query?.start_date,
+    );
+    const endDate = this.normalizeOptionalDate(
+      query?.endDate ?? query?.end_date,
+    );
     const dateRange = this.buildDateRange(startDate, endDate);
 
     let selectedItem: {
@@ -635,7 +648,10 @@ export class ItemsService {
 
   private buildItemDiscountFields(input: any) {
     const type = this.normalizeDiscountType(input?.defaultDiscountType);
-    const value = this.normalizeDiscountValue(input?.defaultDiscountValue, type);
+    const value = this.normalizeDiscountValue(
+      input?.defaultDiscountValue,
+      type,
+    );
     return {
       defaultDiscountType: value > 0 ? type : 'NONE',
       defaultDiscountValue: value > 0 ? value : 0,
@@ -667,7 +683,9 @@ export class ItemsService {
     fallback?: { averageCost: unknown; standardCost: unknown },
   ) {
     const averageCandidate =
-      input?.averageCost !== undefined ? input.averageCost : fallback?.averageCost;
+      input?.averageCost !== undefined
+        ? input.averageCost
+        : fallback?.averageCost;
     const standardCandidate =
       input?.standardCost !== undefined
         ? input.standardCost
@@ -778,7 +796,8 @@ export class ItemsService {
               defaultDiscountType:
                 data?.defaultDiscountType ?? (item as any).defaultDiscountType,
               defaultDiscountValue:
-                data?.defaultDiscountValue ?? (item as any).defaultDiscountValue,
+                data?.defaultDiscountValue ??
+                (item as any).defaultDiscountValue,
             })
           : {}),
         ...(data?.averageCost !== undefined || data?.standardCost !== undefined

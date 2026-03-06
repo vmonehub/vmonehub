@@ -1,0 +1,155 @@
+/**
+ * VM BillX - Typography System
+ * Modern, responsive typography scale
+ */
+
+/* === Font Import moved to globals.css === */
+
+/* === Base Typography === */
+body {
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: var(--leading-normal);
+    color: var(--text-primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+
+/* === Heading Styles === */
+.heading-1 {
+    font-size: 24px;
+    font-weight: var(--font-bold);
+    line-height: var(--leading-tight);
+    letter-spacing: -0.025em;
+    color: var(--text-primary);
+}
+
+.heading-2 {
+    font-size: 20px;
+    font-weight: var(--font-semibold);
+    line-height: var(--leading-tight);
+    letter-spacing: -0.0125em;
+    color: var(--text-primary);
+}
+
+.heading-3 {
+    font-size: 18px;
+    font-weight: var(--font-semibold);
+    line-height: var(--leading-normal);
+    color: var(--text-primary);
+}
+
+/* === Body Text Styles === */
+.body-large {
+    font-size: 16px;
+    font-weight: var(--font-normal);
+    line-height: var(--leading-normal);
+    color: var(--text-primary);
+}
+
+.body {
+    font-size: 14px;
+    font-weight: var(--font-normal);
+    line-height: var(--leading-normal);
+    color: var(--text-primary);
+}
+
+.body-small {
+    font-size: 13px;
+    font-weight: var(--font-normal);
+    line-height: var(--leading-normal);
+    color: var(--text-secondary);
+}
+
+.caption {
+    font-size: 12px;
+    font-weight: var(--font-medium);
+    line-height: var(--leading-tight);
+    color: var(--text-tertiary);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+/* === Responsive Typography === */
+@media (min-width: 1024px) {
+    .heading-1 {
+        font-size: 32px;
+    }
+
+    .heading-2 {
+        font-size: 24px;
+    }
+
+    .heading-3 {
+        font-size: 20px;
+    }
+
+    .body-large {
+        font-size: 18px;
+    }
+
+    .body {
+        font-size: 16px;
+    }
+
+    .body-small {
+        font-size: 14px;
+    }
+
+    .caption {
+        font-size: 13px;
+    }
+}
+
+/* === Utility Classes === */
+.text-primary {
+    color: var(--text-primary);
+}
+
+.text-secondary {
+    color: var(--text-secondary);
+}
+
+.text-tertiary {
+    color: var(--text-tertiary);
+}
+
+.text-inverse {
+    color: var(--text-inverse);
+}
+
+.font-normal {
+    font-weight: var(--font-normal);
+}
+
+.font-medium {
+    font-weight: var(--font-medium);
+}
+
+.font-semibold {
+    font-weight: var(--font-semibold);
+}
+
+.font-bold {
+    font-weight: var(--font-bold);
+}
+
+.truncate {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.line-clamp-2 {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.line-clamp-3 {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}

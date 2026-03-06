@@ -5,7 +5,7 @@ import { AuthModule } from './src/auth/auth.module';
 import { AuthService } from './src/auth/auth.service';
 
 // Mock ConfigService or similar if needed, but assuming default env/fallback works
-process.env.JWT_SECRET = 'super-secret-key-change-in-production';
+process.env.JWT_SECRET = 'dev-jwt-secret-change-me';
 
 async function generateToken() {
     const moduleRef = await Test.createTestingModule({

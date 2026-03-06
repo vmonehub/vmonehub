@@ -30,7 +30,11 @@ const normalizeMessage = ({ value }: { value: unknown }) => {
 const normalizeChannels = ({ value }: { value: unknown }) => {
   if (!Array.isArray(value)) return undefined;
   const channels = value
-    .map((entry) => String(entry || '').trim().toUpperCase())
+    .map((entry) =>
+      String(entry || '')
+        .trim()
+        .toUpperCase(),
+    )
     .filter(Boolean);
   return Array.from(new Set(channels));
 };

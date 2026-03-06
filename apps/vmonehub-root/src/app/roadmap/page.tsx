@@ -1,0 +1,47 @@
+import type { Metadata } from 'next';
+import {
+  domainBase,
+  launchLabel,
+  productUrl,
+  sortByLaunch,
+  statusLabel,
+  vmProducts,
+} from '@/lib/products';
+
+export const metadata: Metadata = {
+  title: 'Roadmap',
+  description:
+    'Track VMOneHub launch roadmap from 2026 to 2027 with monthly product rollout timeline.',
+};
+
+export default function RoadmapPage() {
+  const sortedProducts = sortByLaunch(vmProducts);
+
+  return (
+    <>
+      <section className="page-intro">
+        <p className="hero-eyebrow">Launch Plan</p>
+        <h1>VMOneHub Product Roadmap</h1>
+        <p className="hero-summary">
+          Monthly launch sequence for all current and upcoming apps in the VM ecosystem.
+        </p>
+      </section>
+
+      <section className="section-block">
+        <div className="timeline-list">
+          {sortedProducts.map((product) => (
+            <article className="timeline-item" key={product.key}>
+              <p className="timeline-date">{launchLabel(product)}</p>
+              <p className="timeline-text">
+                <strong>{product.name}</strong> - {product.category} - {statusLabel(product.status)}
+              </p>
+              <a href={productUrl(product.subdomain)} className="inline-link">
+                {product.subdomain}.{domainBase}
+              </a>
+            </article>
+          ))}
+        </div>
+      </section>
+    </>
+  );
+}

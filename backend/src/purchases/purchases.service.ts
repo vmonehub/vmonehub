@@ -5,6 +5,8 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { inflateRawSync, inflateSync } from 'node:zlib';
+import { InventoryTxnType, Prisma } from '@prisma/client';
+import { BranchInventoryService } from '../branch-inventory/branch-inventory.service';
 import { PrismaService } from '../prisma/prisma.service';
 
 type ExtractedPurchaseItemDraft = {
@@ -52,8 +54,26 @@ type OcrPipelineResult = {
   supplier?: { name?: string; gstin?: string; address?: string };
   recipient?: { name?: string; gstin?: string; address?: string };
   invoice?: { number?: string; date?: string; placeOfSupply?: string };
-  items?: Array<{ description?: string; hsn?: string; qty?: number; unit?: string; rate?: number; taxable?: number; cgst?: number; sgst?: number; igst?: number; total?: number }>;
-  summary?: { taxable?: number; cgst?: number; sgst?: number; igst?: number; total?: number; grandTotal?: number };
+  items?: Array<{
+    description?: string;
+    hsn?: string;
+    qty?: number;
+    unit?: string;
+    rate?: number;
+    taxable?: number;
+    cgst?: number;
+    sgst?: number;
+    igst?: number;
+    total?: number;
+  }>;
+  summary?: {
+    taxable?: number;
+    cgst?: number;
+    sgst?: number;
+    igst?: number;
+    total?: number;
+    grandTotal?: number;
+  };
   rawTables?: string[][][];
 };
 
@@ -68,7 +88,10 @@ type ExtractionQualityStatus = 'PASS' | 'REVIEW_REQUIRED';
 
 @Injectable()
 export class PurchasesService {
-  constructor(private prisma: PrismaService) { }
+  constructor(
+    private prisma: PrismaService,
+    private branchInventoryService: BranchInventoryService,
+  ) {}
 
   private roundMoney(value: number) {
     if (!Number.isFinite(value)) return 0;
@@ -80,7 +103,9 @@ export class PurchasesService {
     return Math.round((value + Number.EPSILON) * 1000) / 1000;
   }
 
-  private normalizePurchaseStatus(value: unknown): 'DRAFT' | 'PENDING' | 'PAID' | 'PARTIAL' | 'UNPAID' | 'OVERDUE' | null {
+  private normalizePurchaseStatus(
+    value: unknown,
+  ): 'DRAFT' | 'PENDING' | 'PAID' | 'PARTIAL' | 'UNPAID' | 'OVERDUE' | null {
     const normalized = String(value || '')
       .trim()
       .toUpperCase();
@@ -103,7 +128,11 @@ export class PurchasesService {
     explicitPaidAmount?: unknown;
     incrementalPaidAmount?: unknown;
     explicitStatus?: unknown;
-  }): { paidAmount: number; balanceDue: number; status: 'PAID' | 'PARTIAL' | 'UNPAID' } {
+  }): {
+    paidAmount: number;
+    balanceDue: number;
+    status: 'PAID' | 'PARTIAL' | 'UNPAID';
+  } {
     const totalAmountRaw = Number(params.totalAmount);
     const totalAmount = Number.isFinite(totalAmountRaw)
       ? Math.max(0, totalAmountRaw)
@@ -218,17 +247,17 @@ export class PurchasesService {
     const aliases: OcrItemAliasEntry[] = [];
     for (const raw of value) {
       if (!raw || typeof raw !== 'object') continue;
-      const alias = this.normalizeCellText((raw as any).alias || (raw as any).text);
-      const normalized = this.normalizeLookup((raw as any).normalized || alias);
-      const itemId = this.normalizeCellText((raw as any).itemId);
+      const alias = this.normalizeCellText(raw.alias || raw.text);
+      const normalized = this.normalizeLookup(raw.normalized || alias);
+      const itemId = this.normalizeCellText(raw.itemId);
       if (!alias || !normalized || !itemId) continue;
       aliases.push({
         alias,
         normalized,
         itemId,
-        hsnCode: this.normalizeCellText((raw as any).hsnCode || ''),
-        hits: Number((raw as any).hits || 0),
-        updatedAt: this.normalizeCellText((raw as any).updatedAt || ''),
+        hsnCode: this.normalizeCellText(raw.hsnCode || ''),
+        hits: Number(raw.hits || 0),
+        updatedAt: this.normalizeCellText(raw.updatedAt || ''),
       });
     }
     return aliases;
@@ -239,17 +268,17 @@ export class PurchasesService {
     const labels: OcrUnknownItemLabelEntry[] = [];
     for (const raw of value) {
       if (!raw || typeof raw !== 'object') continue;
-      const text = this.normalizeCellText((raw as any).text || (raw as any).alias);
-      const normalized = this.normalizeLookup((raw as any).normalized || text);
+      const text = this.normalizeCellText(raw.text || raw.alias);
+      const normalized = this.normalizeLookup(raw.normalized || text);
       if (!text || !normalized) continue;
       labels.push({
         text,
         normalized,
-        hsnCode: this.normalizeCellText((raw as any).hsnCode || ''),
-        supplierName: this.normalizeCellText((raw as any).supplierName || ''),
-        seenCount: Math.max(1, Number((raw as any).seenCount || 1)),
-        firstSeenAt: this.normalizeCellText((raw as any).firstSeenAt || ''),
-        lastSeenAt: this.normalizeCellText((raw as any).lastSeenAt || ''),
+        hsnCode: this.normalizeCellText(raw.hsnCode || ''),
+        supplierName: this.normalizeCellText(raw.supplierName || ''),
+        seenCount: Math.max(1, Number(raw.seenCount || 1)),
+        firstSeenAt: this.normalizeCellText(raw.firstSeenAt || ''),
+        lastSeenAt: this.normalizeCellText(raw.lastSeenAt || ''),
       });
     }
     return labels;
@@ -278,7 +307,8 @@ export class PurchasesService {
     for (const token of tokensA) {
       if (tokensB.has(token)) intersection += 1;
     }
-    const union = new Set([...Array.from(tokensA), ...Array.from(tokensB)]).size;
+    const union = new Set([...Array.from(tokensA), ...Array.from(tokensB)])
+      .size;
     return union > 0 ? intersection / union : 0;
   }
 
@@ -288,8 +318,14 @@ export class PurchasesService {
     aliases: OcrItemAliasEntry[],
   ): { items: ExtractedPurchaseItemDraft[]; unmatchedNames: string[] } {
     const byId = new Map(inventoryItems.map((item) => [item.id, item]));
-    const byName = new Map<string, Array<{ id: string; name: string; hsnCode: string | null }>>();
-    const byHsn = new Map<string, Array<{ id: string; name: string; hsnCode: string | null }>>();
+    const byName = new Map<
+      string,
+      Array<{ id: string; name: string; hsnCode: string | null }>
+    >();
+    const byHsn = new Map<
+      string,
+      Array<{ id: string; name: string; hsnCode: string | null }>
+    >();
     const aliasByNormalized = new Map<string, OcrItemAliasEntry>();
 
     for (const alias of aliases) {
@@ -317,13 +353,17 @@ export class PurchasesService {
       const normalizedName = this.normalizeLookup(item.name);
       const normalizedHsn = this.normalizeLookup(item.hsnCode || '');
 
-      let matchedItem:
-        | { id: string; name: string; hsnCode: string | null }
-        | null = null;
+      let matchedItem: {
+        id: string;
+        name: string;
+        hsnCode: string | null;
+      } | null = null;
       let matchReason: string | null = null;
       let matchScore = 0;
 
-      const aliasMatch = normalizedName ? aliasByNormalized.get(normalizedName) : null;
+      const aliasMatch = normalizedName
+        ? aliasByNormalized.get(normalizedName)
+        : null;
       if (aliasMatch) {
         const aliasItem = byId.get(aliasMatch.itemId);
         if (aliasItem) {
@@ -352,9 +392,8 @@ export class PurchasesService {
       }
 
       if (!matchedItem && item.name) {
-        let best:
-          | { id: string; name: string; hsnCode: string | null }
-          | null = null;
+        let best: { id: string; name: string; hsnCode: string | null } | null =
+          null;
         let bestScore = 0;
         for (const candidate of inventoryItems) {
           let score = this.nameSimilarityScore(item.name, candidate.name);
@@ -397,7 +436,12 @@ export class PurchasesService {
   private async applyOcrItemLearning(
     tx: any,
     tenantId: string,
-    rows: Array<{ name: string; hsnCode?: string; itemId: string | null; supplierName?: string | null }>,
+    rows: Array<{
+      name: string;
+      hsnCode?: string;
+      itemId: string | null;
+      supplierName?: string | null;
+    }>,
   ) {
     if (!rows || rows.length === 0) return;
 
@@ -418,11 +462,15 @@ export class PurchasesService {
       if (!rawName || !normalized) continue;
 
       if (row.itemId) {
-        const existingAlias = aliases.find((entry) => entry.normalized === normalized);
+        const existingAlias = aliases.find(
+          (entry) => entry.normalized === normalized,
+        );
         if (existingAlias) {
           existingAlias.itemId = row.itemId;
           existingAlias.alias = rawName;
-          existingAlias.hsnCode = this.normalizeCellText(row.hsnCode || existingAlias.hsnCode || '');
+          existingAlias.hsnCode = this.normalizeCellText(
+            row.hsnCode || existingAlias.hsnCode || '',
+          );
           existingAlias.hits = Math.max(1, Number(existingAlias.hits || 0) + 1);
           existingAlias.updatedAt = now;
         } else {
@@ -439,15 +487,22 @@ export class PurchasesService {
           if (unknowns[i].normalized === normalized) unknowns.splice(i, 1);
         }
       } else {
-        const existingUnknown = unknowns.find((entry) => entry.normalized === normalized);
+        const existingUnknown = unknowns.find(
+          (entry) => entry.normalized === normalized,
+        );
         if (existingUnknown) {
-          existingUnknown.seenCount = Math.max(1, Number(existingUnknown.seenCount || 1) + 1);
+          existingUnknown.seenCount = Math.max(
+            1,
+            Number(existingUnknown.seenCount || 1) + 1,
+          );
           existingUnknown.lastSeenAt = now;
           if (!existingUnknown.hsnCode && row.hsnCode) {
             existingUnknown.hsnCode = this.normalizeCellText(row.hsnCode);
           }
           if (!existingUnknown.supplierName && row.supplierName) {
-            existingUnknown.supplierName = this.normalizeCellText(row.supplierName);
+            existingUnknown.supplierName = this.normalizeCellText(
+              row.supplierName,
+            );
           }
         } else {
           unknowns.push({
@@ -472,11 +527,17 @@ export class PurchasesService {
       }
     }
 
-    const dedupUnknownByNormalized = new Map<string, OcrUnknownItemLabelEntry>();
+    const dedupUnknownByNormalized = new Map<
+      string,
+      OcrUnknownItemLabelEntry
+    >();
     for (const unknown of unknowns) {
       if (!unknown.normalized) continue;
       const existing = dedupUnknownByNormalized.get(unknown.normalized);
-      if (!existing || Number(unknown.seenCount || 0) >= Number(existing.seenCount || 0)) {
+      if (
+        !existing ||
+        Number(unknown.seenCount || 0) >= Number(existing.seenCount || 0)
+      ) {
         dedupUnknownByNormalized.set(unknown.normalized, unknown);
       }
     }
@@ -520,7 +581,8 @@ export class PurchasesService {
         .filter((num) => Number.isFinite(num));
       if (candidates.length === 0) return 0;
       parsed = candidates.reduce(
-        (best, current) => (Math.abs(current) > Math.abs(best) ? current : best),
+        (best, current) =>
+          Math.abs(current) > Math.abs(best) ? current : best,
         candidates[0],
       );
     }
@@ -582,7 +644,8 @@ export class PurchasesService {
     const parsed = this.parsePossibleDate(baseDate);
     if (!parsed) return null;
     const safeDays = Math.trunc(Number(days));
-    if (!Number.isFinite(safeDays) || safeDays <= 0 || safeDays > 180) return null;
+    if (!Number.isFinite(safeDays) || safeDays <= 0 || safeDays > 180)
+      return null;
     const result = new Date(parsed.getTime());
     result.setUTCDate(result.getUTCDate() + safeDays);
     return result.toISOString().split('T')[0];
@@ -604,9 +667,10 @@ export class PurchasesService {
       return days;
     };
 
-    const hasKeyword = /(payment\s*terms?|terms?\s*of\s*payment|credit\s*period|credit\s*days?|due\s*in|net\s*\d{1,3}|mode\/terms\s*of\s*payment)/i.test(
-      lowered,
-    );
+    const hasKeyword =
+      /(payment\s*terms?|terms?\s*of\s*payment|credit\s*period|credit\s*days?|due\s*in|net\s*\d{1,3}|mode\/terms\s*of\s*payment)/i.test(
+        lowered,
+      );
 
     const contextualPatterns = [
       /(?:payment\s*terms?|terms?\s*of\s*payment|credit\s*period|credit\s*days?|due\s*in|mode\/terms\s*of\s*payment)\s*[:\-]?\s*(\d{1,3})\s*(?:days?|d)\b/i,
@@ -631,7 +695,8 @@ export class PurchasesService {
     fullText: string;
     supplierText?: string | null;
   }): { dueDate: string | null; paymentTermDays: number | null } {
-    const invoiceDate = this.toIsoDate(params.invoiceDate || '') || params.invoiceDate;
+    const invoiceDate =
+      this.toIsoDate(params.invoiceDate || '') || params.invoiceDate;
     if (!invoiceDate) return { dueDate: null, paymentTermDays: null };
 
     const tryDays = (days: number | null) => {
@@ -656,13 +721,18 @@ export class PurchasesService {
       if (contextualResult) return contextualResult;
     }
 
-    const supplierDays = this.extractPaymentTermDaysFromText(params.supplierText || '');
+    const supplierDays = this.extractPaymentTermDaysFromText(
+      params.supplierText || '',
+    );
     const supplierResult = tryDays(supplierDays);
     if (supplierResult) return supplierResult;
 
-    const fullContextDays = this.extractPaymentTermDaysFromText(params.fullText, {
-      requireKeyword: true,
-    });
+    const fullContextDays = this.extractPaymentTermDaysFromText(
+      params.fullText,
+      {
+        requireKeyword: true,
+      },
+    );
     const fullContextResult = tryDays(fullContextDays);
     if (fullContextResult) return fullContextResult;
 
@@ -788,19 +858,31 @@ export class PurchasesService {
     // --- Step 1: Try to find the header row that contains item-table columns ---
     const headerRowIndex = rows.findIndex((row, index) => {
       if (index > 120) return false;
-      const cells = row.map((cell) => this.normalizeCellText(cell).toLowerCase());
+      const cells = row.map((cell) =>
+        this.normalizeCellText(cell).toLowerCase(),
+      );
       if (cells.length < 2) return false;
 
       const joined = cells.join(' ');
       // Must contain at least a description-like and a numeric-like header
       const hasDesc = cells.some((c) =>
-        ['description', 'particular', 'item', 'product', 'material', 'goods', 'service'].some((k) => c.includes(k)),
+        [
+          'description',
+          'particular',
+          'item',
+          'product',
+          'material',
+          'goods',
+          'service',
+        ].some((k) => c.includes(k)),
       );
       const hasQtyOrHsn = cells.some((c) =>
         ['qty', 'quantity', 'hsn', 'sac'].some((k) => c.includes(k)),
       );
       const hasPriceOrTotal = cells.some((c) =>
-        ['rate', 'price', 'unit', 'amount', 'total', 'value'].some((k) => c.includes(k)),
+        ['rate', 'price', 'unit', 'amount', 'total', 'value'].some((k) =>
+          c.includes(k),
+        ),
       );
       if (hasDesc && (hasQtyOrHsn || hasPriceOrTotal)) return true;
 
@@ -814,7 +896,9 @@ export class PurchasesService {
       // Try detecting pipe-delimited rows from EasyOCR/opencv-table output
       const pipeItems = this.extractFromPipeDelimitedRows(rows, warnings);
       if (pipeItems.length > 0) return pipeItems;
-      warnings.push('Could not auto-detect line-item columns from PDF extraction.');
+      warnings.push(
+        'Could not auto-detect line-item columns from PDF extraction.',
+      );
       return [];
     }
 
@@ -824,28 +908,68 @@ export class PurchasesService {
 
     // --- Step 2: Map columns with GST invoice awareness ---
     // GST invoice typically: SINo | Item Description | HSN Code | Quantity | Unit | Unit Price(Rs) | Discount | Taxable Amount | Tax Rate | Other Charges | Total
-    const siNoIdx = this.findValueByHeader(headerCells, ['sl', 'si', 'sr', 'sno', 's.no', '#']);
+    const siNoIdx = this.findValueByHeader(headerCells, [
+      'sl',
+      'si',
+      'sr',
+      'sno',
+      's.no',
+      '#',
+    ]);
     const nameIdx = this.findValueByHeader(headerCells, [
-      'item description', 'description', 'particular', 'item', 'product', 'material', 'name', 'goods', 'service',
+      'item description',
+      'description',
+      'particular',
+      'item',
+      'product',
+      'material',
+      'name',
+      'goods',
+      'service',
     ]);
     const hsnIdx = this.findValueByHeader(headerCells, ['hsn', 'sac']);
     const qtyIdx = this.findValueByHeader(headerCells, ['quantity', 'qty']);
     const unitIdx = this.findValueByHeader(headerCells, ['unit', 'uom']);
     const unitPriceIdx = this.findValueByHeader(headerCells, [
-      'unit price', 'unit price(rs)', 'rate', 'price',
+      'unit price',
+      'unit price(rs)',
+      'rate',
+      'price',
     ]);
     // GST invoices have "Taxable Amount" which is qty * unitPrice (before tax)
-    const taxableAmountIdx = this.findValueByHeader(headerCells, ['taxable amount', 'taxable', 'base amount', 'assessable']);
-    const gstIdx = this.findValueByHeader(headerCells, [
-      'tax rate', 'gst', 'tax %', 'gst rate', 'igst', 'rate (gst',
+    const taxableAmountIdx = this.findValueByHeader(headerCells, [
+      'taxable amount',
+      'taxable',
+      'base amount',
+      'assessable',
     ]);
-    const taxAmountIdx = this.findValueByHeader(headerCells, ['tax amount', 'cgst', 'sgst', 'igst amount']);
-    const totalIdx = this.findValueByHeader(headerCells, ['total', 'line total', 'amount', 'value']);
+    const gstIdx = this.findValueByHeader(headerCells, [
+      'tax rate',
+      'gst',
+      'tax %',
+      'gst rate',
+      'igst',
+      'rate (gst',
+    ]);
+    const taxAmountIdx = this.findValueByHeader(headerCells, [
+      'tax amount',
+      'cgst',
+      'sgst',
+      'igst amount',
+    ]);
+    const totalIdx = this.findValueByHeader(headerCells, [
+      'total',
+      'line total',
+      'amount',
+      'value',
+    ]);
 
     if (nameIdx < 0) {
       const pipeItems = this.extractFromPipeDelimitedRows(rows, warnings);
       if (pipeItems.length > 0) return pipeItems;
-      warnings.push('Extracted invoice table is missing required columns (item name).');
+      warnings.push(
+        'Extracted invoice table is missing required columns (item name).',
+      );
       return [];
     }
 
@@ -857,12 +981,18 @@ export class PurchasesService {
         .join(' ');
       if (this.isTotalsLikeRow(rowText)) break;
       // Skip summary/footer rows that look like tax summary
-      if (/tax.?able\s*amt|cgst\s*amt|sgst\s*amt|tot\s*inv/i.test(rowText)) break;
+      if (/tax.?able\s*amt|cgst\s*amt|sgst\s*amt|tot\s*inv/i.test(rowText))
+        break;
 
       const name = this.normalizeCellText(row[nameIdx]);
       if (!name || name.length < 2) continue;
       // Skip rows that are obviously table section headers or sub-headers
-      if (/^(sl\.?no|item|description|hsn|qty|quantity|rate|total|amount)$/i.test(name.trim())) continue;
+      if (
+        /^(sl\.?no|item|description|hsn|qty|quantity|rate|total|amount)$/i.test(
+          name.trim(),
+        )
+      )
+        continue;
 
       // --- Qty: prefer explicit qty column, otherwise default to 1 (common in services/supply invoices) ---
       const rawQty = qtyIdx >= 0 ? this.toAmount(row[qtyIdx]) : 0;
@@ -877,9 +1007,13 @@ export class PurchasesService {
       }
 
       // --- Unit price resolution ---
-      let unitPrice = unitPriceIdx >= 0 ? Math.max(0, this.toAmount(row[unitPriceIdx])) : 0;
+      let unitPrice =
+        unitPriceIdx >= 0 ? Math.max(0, this.toAmount(row[unitPriceIdx])) : 0;
       // Use taxable amount / qty if unit price is not directly available
-      const taxableAmount = taxableAmountIdx >= 0 ? Math.max(0, this.toAmount(row[taxableAmountIdx])) : 0;
+      const taxableAmount =
+        taxableAmountIdx >= 0
+          ? Math.max(0, this.toAmount(row[taxableAmountIdx]))
+          : 0;
       if (unitPrice <= 0 && taxableAmount > 0 && qty > 0) {
         unitPrice = this.roundMoney(taxableAmount / qty);
       }
@@ -893,11 +1027,13 @@ export class PurchasesService {
         taxRate = gstMatch ? Math.max(0, Number(gstMatch[1])) : 0;
       }
 
-      let taxAmount = taxAmountIdx >= 0 ? Math.max(0, this.toAmount(row[taxAmountIdx])) : 0;
+      let taxAmount =
+        taxAmountIdx >= 0 ? Math.max(0, this.toAmount(row[taxAmountIdx])) : 0;
       let total = totalIdx >= 0 ? Math.max(0, this.toAmount(row[totalIdx])) : 0;
 
       // Derive missing values
-      const base = taxableAmount > 0 ? taxableAmount : this.roundMoney(qty * unitPrice);
+      const base =
+        taxableAmount > 0 ? taxableAmount : this.roundMoney(qty * unitPrice);
       if (taxAmount <= 0 && base > 0 && taxRate > 0) {
         taxAmount = this.roundMoney((base * taxRate) / 100);
       }
@@ -949,21 +1085,32 @@ export class PurchasesService {
   ): ExtractedPurchaseItemDraft[] {
     const items: ExtractedPurchaseItemDraft[] = [];
     for (const row of rows) {
-      const rawLine = row.map((cell) => this.normalizeCellText(cell)).join(' | ');
+      const rawLine = row
+        .map((cell) => this.normalizeCellText(cell))
+        .join(' | ');
       if (!rawLine.includes('|')) continue;
-      const parts = rawLine.split('|').map((p) => p.trim()).filter(Boolean);
+      const parts = rawLine
+        .split('|')
+        .map((p) => p.trim())
+        .filter(Boolean);
       if (parts.length < 4) continue;
 
       // Skip header rows
       const joinedLower = parts.join(' ').toLowerCase();
       if (
-        (joinedLower.includes('description') || joinedLower.includes('particular') || joinedLower.includes('item name')) &&
-        (joinedLower.includes('hsn') || joinedLower.includes('qty') || joinedLower.includes('rate'))
-      ) continue;
+        (joinedLower.includes('description') ||
+          joinedLower.includes('particular') ||
+          joinedLower.includes('item name')) &&
+        (joinedLower.includes('hsn') ||
+          joinedLower.includes('qty') ||
+          joinedLower.includes('rate'))
+      )
+        continue;
 
       // Skip totals / footer rows
       if (this.isTotalsLikeRow(joinedLower)) continue;
-      if (/tax.?able\s*amt|cgst\s*amt|sgst\s*amt|tot\s*inv/i.test(joinedLower)) continue;
+      if (/tax.?able\s*amt|cgst\s*amt|sgst\s*amt|tot\s*inv/i.test(joinedLower))
+        continue;
 
       // --- Find the item description: first part that has meaningful text (letters + length > 4) ---
       // Skip pure serial-number parts (single number or "No." type text)
@@ -971,7 +1118,9 @@ export class PurchasesService {
         (p) =>
           p.length > 4 &&
           /[A-Za-z]/.test(p) &&
-          !/^(sl\.?\s*no\.?|s\.?no\.?|sr\.?|no\.?|\d+|hsn|sac|qty|quantity|rate|amount|total|unit|uom|per|description|particular)$/i.test(p.trim()),
+          !/^(sl\.?\s*no\.?|s\.?no\.?|sr\.?|no\.?|\d+|hsn|sac|qty|quantity|rate|amount|total|unit|uom|per|description|particular)$/i.test(
+            p.trim(),
+          ),
       );
       if (!namePart) continue;
       if (this.isTotalsLikeRow(namePart.toLowerCase())) continue;
@@ -995,10 +1144,10 @@ export class PurchasesService {
           digitCount: (p.match(/\d/g) || []).length,
           hasDecimal: p.includes('.'),
         }))
-        .filter((p) => !p.isHsn)                                           // exclude HSN cell
-        .filter((p) => !/^[A-Za-z]{1,5}$/.test(p.raw.trim()))              // exclude unit labels (MT, KG, NOS, OTH)
-        .filter((p) => p.val > 0)                                           // must be a positive number
-        .filter((p) => p.digitCount <= 10 || p.hasDecimal)                  // filter long id-like integers
+        .filter((p) => !p.isHsn) // exclude HSN cell
+        .filter((p) => !/^[A-Za-z]{1,5}$/.test(p.raw.trim())) // exclude unit labels (MT, KG, NOS, OTH)
+        .filter((p) => p.val > 0) // must be a positive number
+        .filter((p) => p.digitCount <= 10 || p.hasDecimal) // filter long id-like integers
         .filter((p) => this.isReasonableAmount(p.val));
 
       if (numericCandidates.length < 2) continue;
@@ -1019,17 +1168,23 @@ export class PurchasesService {
         const rest = numericCandidates.slice(2);
         const sortedRest = [...rest].sort((a, b) => b.val - a.val);
         total = sortedRest[0]?.val || 0;
-        const taxCandidate = rest.find((p) => p.val > 0 && p.val <= 60 && /^[\d.]+$/.test(p.raw.trim()));
+        const taxCandidate = rest.find(
+          (p) => p.val > 0 && p.val <= 60 && /^[\d.]+$/.test(p.raw.trim()),
+        );
         taxRate = taxCandidate?.val || 0;
       } else {
         // No HSN found — fall back to heuristic: largest = total, 2nd largest = taxable/price, smallest integer = qty
         const sorted = [...numericCandidates].sort((a, b) => b.val - a.val);
         total = sorted[0]?.val || 0;
         const taxable = sorted[1]?.val || 0;
-        const qtyCandidate = numericCandidates.find((p) => p.val > 0 && p.val < 500 && p.val === Math.floor(p.val));
+        const qtyCandidate = numericCandidates.find(
+          (p) => p.val > 0 && p.val < 500 && p.val === Math.floor(p.val),
+        );
         qty = qtyCandidate?.val || 1;
         unitPrice = qty > 0 ? this.roundMoney(taxable / qty) : taxable;
-        const taxCandidate = numericCandidates.find((p) => p.val > 0 && p.val <= 60 && /^[\d.]+$/.test(p.raw.trim()));
+        const taxCandidate = numericCandidates.find(
+          (p) => p.val > 0 && p.val <= 60 && /^[\d.]+$/.test(p.raw.trim()),
+        );
         taxRate = taxCandidate?.val || 0;
       }
 
@@ -1039,10 +1194,14 @@ export class PurchasesService {
       }
 
       const taxableBase = this.roundMoney(qty * unitPrice);
-      const taxAmount = taxRate > 0
-        ? this.roundMoney((taxableBase * taxRate) / 100)
-        : (total > taxableBase ? this.roundMoney(total - taxableBase) : 0);
-      const finalTotal = total > 0 ? total : this.roundMoney(taxableBase + taxAmount);
+      const taxAmount =
+        taxRate > 0
+          ? this.roundMoney((taxableBase * taxRate) / 100)
+          : total > taxableBase
+            ? this.roundMoney(total - taxableBase)
+            : 0;
+      const finalTotal =
+        total > 0 ? total : this.roundMoney(taxableBase + taxAmount);
 
       if (unitPrice <= 0 && finalTotal <= 0) continue;
       if (!this.isReasonableQty(qty)) continue;
@@ -1051,7 +1210,8 @@ export class PurchasesService {
       if (!this.isReasonableAmount(taxAmount)) continue;
       if (!this.isReasonableAmount(finalTotal)) continue;
       if (taxRate < 0 || taxRate > 60) continue;
-      if (finalTotal > taxableBase * 2.2 && finalTotal > taxableBase + 10) continue;
+      if (finalTotal > taxableBase * 2.2 && finalTotal > taxableBase + 10)
+        continue;
 
       items.push({
         name: namePart,
@@ -1066,7 +1226,10 @@ export class PurchasesService {
     return items;
   }
 
-  private extractAmountByKeyword(rows: unknown[][], keywords: string[]): number {
+  private extractAmountByKeyword(
+    rows: unknown[][],
+    keywords: string[],
+  ): number {
     for (const row of rows) {
       const cells = row.map((cell) => this.normalizeCellText(cell));
       if (cells.length === 0) continue;
@@ -1098,8 +1261,7 @@ export class PurchasesService {
   private decodePdfHexString(hexToken: string): string {
     const normalized = hexToken.replace(/\s+/g, '');
     if (!normalized) return '';
-    const evenHex =
-      normalized.length % 2 === 0 ? normalized : `${normalized}0`;
+    const evenHex = normalized.length % 2 === 0 ? normalized : `${normalized}0`;
     const bytes = Buffer.from(evenHex, 'hex');
 
     // UTF-16BE BOM
@@ -1286,7 +1448,8 @@ export class PurchasesService {
       if (!name || name.length < 2) continue;
 
       const numbers = selectedIndexes.map((idx) => this.toAmount(tokens[idx]));
-      if (numbers.some((num) => num <= 0 || !this.isReasonableAmount(num))) continue;
+      if (numbers.some((num) => num <= 0 || !this.isReasonableAmount(num)))
+        continue;
       let qty = 0;
       let unitPrice = 0;
       let taxRate = 0;
@@ -1334,26 +1497,45 @@ export class PurchasesService {
 
       if (qty <= 0 || (unitPrice <= 0 && total <= 0)) continue;
       if (!this.isReasonableQty(qty)) continue;
-      if (!this.isReasonableAmount(unitPrice) && !this.isReasonableAmount(total)) continue;
+      if (
+        !this.isReasonableAmount(unitPrice) &&
+        !this.isReasonableAmount(total)
+      )
+        continue;
       const baseAmount =
-        unitPrice > 0 ? this.roundMoney(qty * unitPrice) : this.roundMoney(total);
+        unitPrice > 0
+          ? this.roundMoney(qty * unitPrice)
+          : this.roundMoney(total);
       if (!this.isReasonableAmount(baseAmount)) continue;
 
       // Accept realistic GST percentage range (including OCR decimals like 17.99).
       const isRealisticTax = taxRate >= 0 && taxRate <= 60;
       const taxAmount =
-        (taxRate > 0 && isRealisticTax) ? this.roundMoney((baseAmount * taxRate) / 100) : 0;
+        taxRate > 0 && isRealisticTax
+          ? this.roundMoney((baseAmount * taxRate) / 100)
+          : 0;
 
       const finalTotal =
-        total > 0 ? this.roundMoney(total) : this.roundMoney(baseAmount + taxAmount);
+        total > 0
+          ? this.roundMoney(total)
+          : this.roundMoney(baseAmount + taxAmount);
       const resolvedRate =
-        unitPrice > 0 ? this.roundMoney(unitPrice) : this.roundMoney(baseAmount / qty);
-      if (!this.isReasonableAmount(finalTotal) || !this.isReasonableAmount(resolvedRate)) continue;
+        unitPrice > 0
+          ? this.roundMoney(unitPrice)
+          : this.roundMoney(baseAmount / qty);
+      if (
+        !this.isReasonableAmount(finalTotal) ||
+        !this.isReasonableAmount(resolvedRate)
+      )
+        continue;
 
       // Verify that the final total roughly matches Qty * Rate + Tax to discard garbage lines
       const computedTotal = baseAmount + taxAmount;
-      if (Math.abs(computedTotal - finalTotal) > finalTotal * 0.2 && finalTotal > 0) {
-        // If the numbers don't add up within a 20% margin of error, it's likely a misread 
+      if (
+        Math.abs(computedTotal - finalTotal) > finalTotal * 0.2 &&
+        finalTotal > 0
+      ) {
+        // If the numbers don't add up within a 20% margin of error, it's likely a misread
         // line (e.g. read the HSN as Qty). Skip adding to prevent garbage data.
         continue;
       }
@@ -1392,13 +1574,16 @@ export class PurchasesService {
     if (
       /\btotal\b/i.test(normalized) &&
       /(?:\d[\d,]*\.?\d*)/.test(normalized) &&
-      !/\b(?:description|item|product|material|service|goods)\b/i.test(normalized)
+      !/\b(?:description|item|product|material|service|goods)\b/i.test(
+        normalized,
+      )
     ) {
       return true;
     }
     if (letterCount < 3 && normalized.length >= 10) return true;
     const digitCount = (normalized.match(/\d/g) || []).length;
-    if (digitCount > 0 && digitCount / Math.max(1, normalized.length) > 0.55) return true;
+    if (digitCount > 0 && digitCount / Math.max(1, normalized.length) > 0.55)
+      return true;
     // Allow pure part numbers/codes to pass even if they lack letters
     // Just ensure they aren't composed entirely of a single repeated char or gibberish
     if (punctuationCount > Math.ceil(normalized.length * 0.35)) return true;
@@ -1428,9 +1613,13 @@ export class PurchasesService {
         continue;
       }
       const qty = this.roundQty(Math.max(0, Number(item.qty) || 0));
-      const unitPrice = this.roundMoney(Math.max(0, Number(item.unitPrice) || 0));
+      const unitPrice = this.roundMoney(
+        Math.max(0, Number(item.unitPrice) || 0),
+      );
       const taxRate = this.roundMoney(Math.max(0, Number(item.taxRate) || 0));
-      const taxAmount = this.roundMoney(Math.max(0, Number(item.taxAmount) || 0));
+      const taxAmount = this.roundMoney(
+        Math.max(0, Number(item.taxAmount) || 0),
+      );
       const total = this.roundMoney(Math.max(0, Number(item.total) || 0));
 
       if (qty <= 0 || (unitPrice <= 0 && total <= 0)) {
@@ -1441,7 +1630,11 @@ export class PurchasesService {
         dropped += 1;
         continue;
       }
-      if (!this.isReasonableAmount(unitPrice) || !this.isReasonableAmount(total) || !this.isReasonableAmount(taxAmount)) {
+      if (
+        !this.isReasonableAmount(unitPrice) ||
+        !this.isReasonableAmount(total) ||
+        !this.isReasonableAmount(taxAmount)
+      ) {
         dropped += 1;
         continue;
       }
@@ -1477,8 +1670,9 @@ export class PurchasesService {
       }
 
       const hsnCode = this.normalizeCellText(item.hsnCode);
-      const normalizedHsn =
-        /^\d{4,8}$/.test(hsnCode.replace(/\s/g, '')) ? hsnCode.replace(/\s/g, '') : '';
+      const normalizedHsn = /^\d{4,8}$/.test(hsnCode.replace(/\s/g, ''))
+        ? hsnCode.replace(/\s/g, '')
+        : '';
 
       sanitized.push({
         ...item,
@@ -1525,8 +1719,9 @@ export class PurchasesService {
     } = params;
     const normalizedText = pdfText || '';
     const textLength = normalizedText.length;
-    const weirdChars = (normalizedText.match(/[^A-Za-z0-9\s,.\-/:()&%#@₹]/g) || [])
-      .length;
+    const weirdChars = (
+      normalizedText.match(/[^A-Za-z0-9\s,.\-/:()&%#@₹]/g) || []
+    ).length;
     const weirdRatio = textLength > 0 ? weirdChars / textLength : 1;
 
     if (items.length === 0) {
@@ -1546,12 +1741,11 @@ export class PurchasesService {
     const suspiciousNames = items.filter((item) =>
       this.isSuspiciousItemName(item.name),
     ).length;
-    const suspiciousRatio = items.length > 0 ? suspiciousNames / items.length : 0;
+    const suspiciousRatio =
+      items.length > 0 ? suspiciousNames / items.length : 0;
     if (suspiciousRatio > 0.25) {
       score -= 0.35;
-      reasons.push(
-        'Many extracted item names look unreadable or corrupted.',
-      );
+      reasons.push('Many extracted item names look unreadable or corrupted.');
     }
     if (suspiciousRatio > 0.6) {
       hardFail = true;
@@ -1562,9 +1756,7 @@ export class PurchasesService {
     ).length;
     if (invalidGstCount > 0) {
       score -= 0.25;
-      reasons.push(
-        'Detected unrealistic GST percentages in extracted lines.',
-      );
+      reasons.push('Detected unrealistic GST percentages in extracted lines.');
     }
 
     if (subtotal <= 0 || totalAmount <= 0) {
@@ -1646,7 +1838,10 @@ export class PurchasesService {
     return hasInvoiceKeywords;
   }
 
-  private runPdfOcrPipeline(pdfBuffer: Buffer, fileExtension = 'pdf'): OcrPipelineResult {
+  private runPdfOcrPipeline(
+    pdfBuffer: Buffer,
+    fileExtension = 'pdf',
+  ): OcrPipelineResult {
     const fallback: OcrPipelineResult = {
       text: '',
       confidence: 0,
@@ -1658,9 +1853,16 @@ export class PurchasesService {
 
     const scriptCandidates = [
       resolve(process.cwd(), 'scripts', 'antigravity-ocr', 'run_pipeline.py'),
-      resolve(process.cwd(), 'backend', 'scripts', 'antigravity-ocr', 'run_pipeline.py'),
+      resolve(
+        process.cwd(),
+        'backend',
+        'scripts',
+        'antigravity-ocr',
+        'run_pipeline.py',
+      ),
     ];
-    const scriptPath = scriptCandidates.find((candidate) => existsSync(candidate)) || '';
+    const scriptPath =
+      scriptCandidates.find((candidate) => existsSync(candidate)) || '';
     if (!existsSync(scriptPath)) {
       fallback.warnings.push(
         'New OCR pipeline script not found (scripts/antigravity-ocr/run_pipeline.py). Skipping OCR engines.',
@@ -1679,10 +1881,27 @@ export class PurchasesService {
       const pythonCandidates = [
         process.env.PURCHASE_OCR_PYTHON || '',
         resolve(scriptDir, '.venv', 'bin', 'python3'),
-        resolve(process.cwd(), 'scripts', 'antigravity-ocr', '.venv', 'bin', 'python3'),
-        resolve(process.cwd(), 'backend', 'scripts', 'antigravity-ocr', '.venv', 'bin', 'python3'),
+        resolve(
+          process.cwd(),
+          'scripts',
+          'antigravity-ocr',
+          '.venv',
+          'bin',
+          'python3',
+        ),
+        resolve(
+          process.cwd(),
+          'backend',
+          'scripts',
+          'antigravity-ocr',
+          '.venv',
+          'bin',
+          'python3',
+        ),
       ].filter(Boolean);
-      const pythonBin = pythonCandidates.find((candidate) => existsSync(candidate)) || 'python3';
+      const pythonBin =
+        pythonCandidates.find((candidate) => existsSync(candidate)) ||
+        'python3';
       const run = spawnSync(pythonBin, [scriptPath, filePath], {
         encoding: 'utf-8',
         timeout: 240000,
@@ -1749,7 +1968,10 @@ export class PurchasesService {
     tenantId: string,
     supplierName: string | null,
     supplierGstin: string | null,
-  ): Promise<{ supplierId: string | null; supplierMatchReason: string | null }> {
+  ): Promise<{
+    supplierId: string | null;
+    supplierMatchReason: string | null;
+  }> {
     if (!supplierName && !supplierGstin) {
       return { supplierId: null, supplierMatchReason: null };
     }
@@ -1773,7 +1995,8 @@ export class PurchasesService {
     if (supplierName) {
       const normalizedDraftName = this.normalizeLookup(supplierName);
       const byName = suppliers.find(
-        (supplier) => this.normalizeLookup(supplier.name) === normalizedDraftName,
+        (supplier) =>
+          this.normalizeLookup(supplier.name) === normalizedDraftName,
       );
       if (byName) {
         return { supplierId: byName.id, supplierMatchReason: 'Name match' };
@@ -1793,9 +2016,20 @@ export class PurchasesService {
     const isPdfByMime = String(file.mimetype || '')
       .toLowerCase()
       .includes('pdf');
-    const isImageByName = ['jpg', 'jpeg', 'png', 'tiff', 'tif', 'bmp', 'webp'].includes(extension);
-    const isImageByMime = /image\/(jpeg|png|tiff|bmp|webp)/.test(String(file.mimetype || '').toLowerCase());
-    const isAccepted = isPdfByName || isPdfByMime || isImageByName || isImageByMime;
+    const isImageByName = [
+      'jpg',
+      'jpeg',
+      'png',
+      'tiff',
+      'tif',
+      'bmp',
+      'webp',
+    ].includes(extension);
+    const isImageByMime = /image\/(jpeg|png|tiff|bmp|webp)/.test(
+      String(file.mimetype || '').toLowerCase(),
+    );
+    const isAccepted =
+      isPdfByName || isPdfByMime || isImageByName || isImageByMime;
     if (!isAccepted) {
       throw new BadRequestException(
         'Upload must be a PDF invoice or an invoice image (JPG, PNG, TIFF).',
@@ -1839,9 +2073,10 @@ export class PurchasesService {
       );
     }
 
-
     if (!rows.length) {
-      throw new BadRequestException('Uploaded invoice file has no readable rows');
+      throw new BadRequestException(
+        'Uploaded invoice file has no readable rows',
+      );
     }
 
     const warnings: string[] = [];
@@ -1883,7 +2118,8 @@ export class PurchasesService {
     };
 
     let items = this.extractItemRows(rows, warnings);
-    let extractionMode: ItemExtractionMode = items.length > 0 ? 'TABLE' : 'NONE';
+    let extractionMode: ItemExtractionMode =
+      items.length > 0 ? 'TABLE' : 'NONE';
     let droppedLowConfidenceLines = 0;
 
     // If OCR strictly mapped structured items, use those explicitly
@@ -1898,9 +2134,12 @@ export class PurchasesService {
         const ocrIgst = Number(ocrItem.igst) || 0;
         const ocrRawTotal = Number(ocrItem.total) || 0;
         const ocrTaxAmount = ocrCgst + ocrSgst + ocrIgst;
-        const base = ocrTaxable > 0
-          ? this.roundMoney(ocrTaxable)
-          : (ocrQty > 0 && ocrRate > 0 ? this.roundMoney(ocrQty * ocrRate) : 0);
+        const base =
+          ocrTaxable > 0
+            ? this.roundMoney(ocrTaxable)
+            : ocrQty > 0 && ocrRate > 0
+              ? this.roundMoney(ocrQty * ocrRate)
+              : 0;
         if (ocrQty <= 0) {
           if (ocrRate > 0 && ocrTaxable > 0) {
             ocrQty = this.roundQty(ocrTaxable / ocrRate);
@@ -2058,39 +2297,44 @@ export class PurchasesService {
     const ocrSummaryTaxable = this.toAmount(ocrResult.summary?.taxable);
     const ocrSummaryTax = this.roundMoney(
       this.toAmount(ocrResult.summary?.cgst) +
-      this.toAmount(ocrResult.summary?.sgst) +
-      this.toAmount(ocrResult.summary?.igst),
+        this.toAmount(ocrResult.summary?.sgst) +
+        this.toAmount(ocrResult.summary?.igst),
     );
     const ocrSummaryGrandTotal = this.toAmount(
       ocrResult.summary?.grandTotal ?? ocrResult.summary?.total,
     );
 
-    const extractedSubtotal = ocrSummaryTaxable > 0
-      ? ocrSummaryTaxable
-      : this.extractAmountByKeyword(rows, ['subtotal']);
-    const extractedTax = ocrSummaryTax > 0
-      ? ocrSummaryTax
-      : this.extractAmountByKeyword(rows, [
-        'tax total',
-        'total tax',
-        'gst total',
-      ]);
-    const extractedGrandTotal = ocrSummaryGrandTotal > 0
-      ? ocrSummaryGrandTotal
-      : this.extractAmountByKeyword(rows, [
-        'grand total',
-        'net amount',
-        'total amount',
-      ]);
+    const extractedSubtotal =
+      ocrSummaryTaxable > 0
+        ? ocrSummaryTaxable
+        : this.extractAmountByKeyword(rows, ['subtotal']);
+    const extractedTax =
+      ocrSummaryTax > 0
+        ? ocrSummaryTax
+        : this.extractAmountByKeyword(rows, [
+            'tax total',
+            'total tax',
+            'gst total',
+          ]);
+    const extractedGrandTotal =
+      ocrSummaryGrandTotal > 0
+        ? ocrSummaryGrandTotal
+        : this.extractAmountByKeyword(rows, [
+            'grand total',
+            'net amount',
+            'total amount',
+          ]);
 
     const subtotal =
-      extractedSubtotal > 0 ? this.roundMoney(extractedSubtotal) : computedSubtotal;
+      extractedSubtotal > 0
+        ? this.roundMoney(extractedSubtotal)
+        : computedSubtotal;
     const taxAmount =
       extractedTax > 0
         ? this.roundMoney(extractedTax)
         : this.roundMoney(
-          Math.max(0, computedTax || computedTotal - computedSubtotal),
-        );
+            Math.max(0, computedTax || computedTotal - computedSubtotal),
+          );
     const totalAmount =
       extractedGrandTotal > 0
         ? this.roundMoney(extractedGrandTotal)
@@ -2196,10 +2440,14 @@ export class PurchasesService {
     }
     for (const item of items) {
       if (!item.name || !item.name.trim()) {
-        throw new BadRequestException('All line items must have a valid name/description.');
+        throw new BadRequestException(
+          'All line items must have a valid name/description.',
+        );
       }
       if (Number(item.qty) <= 0) {
-        throw new BadRequestException('All line items must have a quantity greater than 0.');
+        throw new BadRequestException(
+          'All line items must have a quantity greater than 0.',
+        );
       }
     }
 
@@ -2208,6 +2456,18 @@ export class PurchasesService {
     try {
       // Use a transaction to ensure atomicity: Create Purchase + Create Items + Update Stock
       return await this.prisma.$transaction(async (tx) => {
+        const purchaseBranchId = String(data?.branchId || '').trim()
+          ? String(data.branchId).trim()
+          : await this.branchInventoryService.resolvePrimaryBranchId(
+              tenantId,
+              tx,
+            );
+        await this.branchInventoryService.assertBranchBelongsToTenant(
+          tenantId,
+          purchaseBranchId,
+          tx,
+        );
+
         const supplierRecord = await tx.supplier.findUnique({
           where: { id: supplierId },
           select: { gstin: true },
@@ -2242,14 +2502,20 @@ export class PurchasesService {
         });
 
         // 2. Create Purchase Items and Update Stock
-        const learningRows: Array<{ name: string; hsnCode?: string; itemId: string | null }> = [];
+        const learningRows: Array<{
+          name: string;
+          hsnCode?: string;
+          itemId: string | null;
+        }> = [];
         for (const item of items) {
           const linkedItemId =
-            item.itemId && item.itemId !== 'MANUAL' ? String(item.itemId) : null;
+            item.itemId && item.itemId !== 'MANUAL'
+              ? String(item.itemId)
+              : null;
           const existingItem = linkedItemId
             ? await tx.item.findUnique({
-              where: { id: linkedItemId },
-            })
+                where: { id: linkedItemId },
+              })
             : null;
           if (linkedItemId && !existingItem) {
             console.warn(
@@ -2287,7 +2553,7 @@ export class PurchasesService {
             const currentStock = Number(existingItem.stock || 0);
             const currentAverageCost =
               existingItem.averageCost !== null &&
-                existingItem.averageCost !== undefined
+              existingItem.averageCost !== undefined
                 ? Number(existingItem.averageCost)
                 : Number(existingItem.price || 0);
             const nextAverageCost = this.calculateMovingAverageCost(
@@ -2305,6 +2571,18 @@ export class PurchasesService {
                   ? { averageCost: this.roundMoney(nextAverageCost) }
                   : {}),
               },
+            });
+            await this.branchInventoryService.applyRequirementMovement(tx, {
+              tenantId,
+              branchId: purchaseBranchId,
+              requirements: new Map([[linkedItemId, qty]]),
+              direction: 'IN',
+              txnType: InventoryTxnType.PURCHASE,
+              referenceType: 'PURCHASE',
+              referenceId: purchase.id,
+              metadata: {
+                purchaseInvoiceNo: invoiceNo,
+              } as Prisma.InputJsonValue,
             });
 
             // Create layer for FIFO/FEFO/Batch-Lot policies.
@@ -2330,7 +2608,9 @@ export class PurchasesService {
         await this.applyOcrItemLearning(tx, tenantId, learningRows);
 
         // 4. Create purchase payment row when initial paid amount is provided.
-        const initialPaidAmount = this.roundMoney(Math.max(0, Number(paidAmount) || 0));
+        const initialPaidAmount = this.roundMoney(
+          Math.max(0, Number(paidAmount) || 0),
+        );
         if (initialPaidAmount > 0) {
           await tx.purchasePayment.create({
             data: {
@@ -2389,13 +2669,21 @@ export class PurchasesService {
               ? { dueDate: data.dueDate ? new Date(data.dueDate) : null }
               : {}),
             ...(data.supplierGstin !== undefined
-              ? { supplierGstinSnapshot: this.normalizeOptionalText(data.supplierGstin) }
+              ? {
+                  supplierGstinSnapshot: this.normalizeOptionalText(
+                    data.supplierGstin,
+                  ),
+                }
               : {}),
           },
         });
 
-        const previousPaidAmount = this.roundMoney(Math.max(0, Number(currentM.paidAmount) || 0));
-        const paymentDelta = this.roundMoney(paymentSnapshot.paidAmount - previousPaidAmount);
+        const previousPaidAmount = this.roundMoney(
+          Math.max(0, Number(currentM.paidAmount) || 0),
+        );
+        const paymentDelta = this.roundMoney(
+          paymentSnapshot.paidAmount - previousPaidAmount,
+        );
         if (paymentDelta > 0) {
           await tx.purchasePayment.create({
             data: {
@@ -2415,10 +2703,14 @@ export class PurchasesService {
     // Validate items before full update
     for (const item of data.items) {
       if (!item.name || !item.name.trim()) {
-        throw new BadRequestException('All line items must have a valid name/description.');
+        throw new BadRequestException(
+          'All line items must have a valid name/description.',
+        );
       }
       if (Number(item.qty) <= 0) {
-        throw new BadRequestException('All line items must have a quantity greater than 0.');
+        throw new BadRequestException(
+          'All line items must have a quantity greater than 0.',
+        );
       }
     }
 
@@ -2430,7 +2722,20 @@ export class PurchasesService {
         include: { items: true },
       });
       if (!existingPurchase) throw new Error('Purchase not found');
-      const resolvedTenantId = String(data.tenantId || existingPurchase.tenantId);
+      const resolvedTenantId = String(
+        data.tenantId || existingPurchase.tenantId,
+      );
+      const purchaseBranchId = String(data?.branchId || '').trim()
+        ? String(data.branchId).trim()
+        : await this.branchInventoryService.resolvePrimaryBranchId(
+            resolvedTenantId,
+            tx,
+          );
+      await this.branchInventoryService.assertBranchBelongsToTenant(
+        resolvedTenantId,
+        purchaseBranchId,
+        tx,
+      );
 
       // 2. Revert Stock for OLD items
       for (const oldItem of existingPurchase.items) {
@@ -2438,6 +2743,21 @@ export class PurchasesService {
           await tx.item.update({
             where: { id: oldItem.itemId },
             data: { stock: { decrement: oldItem.qty } },
+          });
+          await this.branchInventoryService.applyRequirementMovement(tx, {
+            tenantId: resolvedTenantId,
+            branchId: purchaseBranchId,
+            requirements: new Map([
+              [oldItem.itemId, this.roundQty(Number(oldItem.qty) || 0)],
+            ]),
+            direction: 'OUT',
+            txnType: InventoryTxnType.PURCHASE_RETURN,
+            referenceType: 'PURCHASE',
+            referenceId: id,
+            metadata: {
+              reason: 'Purchase edit reversal',
+              purchaseId: id,
+            } as Prisma.InputJsonValue,
           });
         }
       }
@@ -2464,7 +2784,9 @@ export class PurchasesService {
       const supplierGstinSnapshot =
         this.normalizeOptionalText(data.supplierGstin) ||
         this.normalizeOptionalText(supplierRecord?.gstin) ||
-        this.normalizeOptionalText((existingPurchase as any).supplierGstinSnapshot) ||
+        this.normalizeOptionalText(
+          (existingPurchase as any).supplierGstinSnapshot,
+        ) ||
         null;
 
       const updatedPurchase = await tx.purchase.update({
@@ -2497,14 +2819,20 @@ export class PurchasesService {
         },
       });
 
-      const previousPaidAmount = this.roundMoney(Math.max(0, Number(existingPurchase.paidAmount) || 0));
-      const paymentDelta = this.roundMoney(paymentSnapshot.paidAmount - previousPaidAmount);
+      const previousPaidAmount = this.roundMoney(
+        Math.max(0, Number(existingPurchase.paidAmount) || 0),
+      );
+      const paymentDelta = this.roundMoney(
+        paymentSnapshot.paidAmount - previousPaidAmount,
+      );
       if (paymentDelta > 0) {
         await tx.purchasePayment.create({
           data: {
             purchaseId: id,
             amount: paymentDelta,
-            date: this.normalizeOptionalDate(data.paymentDate || data.date) || new Date(),
+            date:
+              this.normalizeOptionalDate(data.paymentDate || data.date) ||
+              new Date(),
             mode:
               (data.paymentMode !== undefined
                 ? this.normalizeOptionalText(data.paymentMode)
@@ -2518,14 +2846,18 @@ export class PurchasesService {
       }
 
       // 5. Create NEW Items & Apply New Stock
-      const learningRows: Array<{ name: string; hsnCode?: string; itemId: string | null }> = [];
+      const learningRows: Array<{
+        name: string;
+        hsnCode?: string;
+        itemId: string | null;
+      }> = [];
       for (const item of items) {
         const linkedItemId =
           item.itemId && item.itemId !== 'MANUAL' ? String(item.itemId) : null;
         const existingItem = linkedItemId
           ? await tx.item.findUnique({
-            where: { id: linkedItemId },
-          })
+              where: { id: linkedItemId },
+            })
           : null;
         if (linkedItemId && !existingItem) {
           console.warn(
@@ -2561,7 +2893,7 @@ export class PurchasesService {
           const currentStock = Number(existingItem.stock || 0);
           const currentAverageCost =
             existingItem.averageCost !== null &&
-              existingItem.averageCost !== undefined
+            existingItem.averageCost !== undefined
               ? Number(existingItem.averageCost)
               : Number(existingItem.price || 0);
           const nextAverageCost = this.calculateMovingAverageCost(
@@ -2579,6 +2911,19 @@ export class PurchasesService {
                 ? { averageCost: this.roundMoney(nextAverageCost) }
                 : {}),
             },
+          });
+          await this.branchInventoryService.applyRequirementMovement(tx, {
+            tenantId: resolvedTenantId,
+            branchId: purchaseBranchId,
+            requirements: new Map([[linkedItemId, qty]]),
+            direction: 'IN',
+            txnType: InventoryTxnType.PURCHASE,
+            referenceType: 'PURCHASE',
+            referenceId: id,
+            metadata: {
+              reason: 'Purchase edit re-apply',
+              purchaseId: id,
+            } as Prisma.InputJsonValue,
           });
 
           if (qty > 0) {
@@ -2701,10 +3046,12 @@ export class PurchasesService {
       monthlyMap.set(monthKey, prev);
     }
 
-    const monthlyTrend = Array.from(monthlyMap.entries()).map(([month, sums]) => ({
-      month,
-      ...sums,
-    }));
+    const monthlyTrend = Array.from(monthlyMap.entries()).map(
+      ([month, sums]) => ({
+        month,
+        ...sums,
+      }),
+    );
 
     return {
       summary: {

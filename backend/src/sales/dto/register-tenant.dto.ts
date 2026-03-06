@@ -3,8 +3,10 @@ import {
   IsArray,
   IsBoolean,
   IsEmail,
+  IsInt,
   IsIn,
   IsNotEmpty,
+  Min,
   IsOptional,
   IsString,
   Matches,
@@ -32,10 +34,10 @@ const normalizePhone = ({ value }: { value: unknown }) => {
 const normalizeBranchCode = ({ value }: { value: unknown }) =>
   typeof value === 'string'
     ? value
-      .trim()
-      .toUpperCase()
-      .replace(/[^A-Z0-9]/g, '')
-      .slice(0, 12)
+        .trim()
+        .toUpperCase()
+        .replace(/[^A-Z0-9]/g, '')
+        .slice(0, 12)
     : value;
 
 export class RegisterTenantBranchDto {
@@ -169,6 +171,12 @@ export class RegisterTenantDto {
   @IsOptional()
   @IsArray()
   addOnIds?: string[];
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  termYears?: number;
 
   @IsOptional()
   @IsArray()

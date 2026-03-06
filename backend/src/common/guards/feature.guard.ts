@@ -54,7 +54,12 @@ export class FeatureGuard implements CanActivate {
 
   private getModuleFromFeature(featureKey: string): string {
     const key = String(featureKey || '').toLowerCase();
-    if (key.includes('contact') || key.includes('customer') || key.includes('supplier')) return 'contacts';
+    if (
+      key.includes('contact') ||
+      key.includes('customer') ||
+      key.includes('supplier')
+    )
+      return 'contacts';
     if (key.includes('purchase')) return 'purchases';
     if (key.includes('expense')) return 'expenses';
     if (key.includes('inventory') || key.includes('stock')) return 'inventory';
@@ -65,17 +70,17 @@ export class FeatureGuard implements CanActivate {
   private getUpgradeHint(featureKey: string): string {
     const module = this.getModuleFromFeature(featureKey);
     if (module === 'contacts' && String(featureKey).includes('bulk')) {
-      return 'Upgrade to Advanced Contacts add-on to enable bulk import.';
+      return 'Upgrade to Standard or Premium plan to enable Contacts bulk import.';
     }
     if (module === 'inventory' && String(featureKey).includes('bulk')) {
-      return 'Upgrade to Advanced Inventory add-on to enable bulk import.';
+      return 'Upgrade to Standard or Premium plan to enable Inventory bulk import.';
     }
     if (module === 'reports') {
-      return 'Upgrade to Advanced Reports add-on to unlock this report.';
+      return 'Upgrade to Standard or Premium plan to unlock advanced reports.';
     }
     if (module === 'contacts') {
-      return 'Upgrade to Advanced Contacts add-on to unlock this feature.';
+      return 'Upgrade to Standard or Premium plan to unlock this feature.';
     }
-    return 'Upgrade your plan or add-ons to access this feature.';
+    return 'Upgrade your subscription plan to access this feature.';
   }
 }

@@ -1,0 +1,41 @@
+name: VMOneHub Root CI
+
+on:
+  pull_request:
+    paths:
+      - "apps/vmonehub-root/**"
+      - ".github/workflows/vmonehub-root-ci.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "apps/vmonehub-root/**"
+      - ".github/workflows/vmonehub-root-ci.yml"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/vmonehub-root
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
+
+      - name: Build
+        run: npm run build
+        env:
+          NEXT_PUBLIC_DOMAIN_BASE: vmonehub.com

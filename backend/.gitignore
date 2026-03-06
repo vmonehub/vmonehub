@@ -42,3 +42,11 @@ lerna-debug.log*
 .env
 .env.*
 .env.production
+!.env.example
+!.env.*.example
+
+# Google Antigravity & Gemini Cache
+.agent/
+.gemini/
+.antigravity/
+**/cache/antigravity/

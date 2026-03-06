@@ -15,13 +15,23 @@ import {
 } from '@prisma/client';
 import { Prisma } from '@prisma/client';
 import { NotificationsService } from '../notifications/notifications.service';
+import { normalizePlanConfig } from '../subscriptions/subscription-config.util';
+
+type OnboardingPaymentSource = 'SELF' | 'SALES' | 'ADMIN';
 
 @Injectable()
 export class PaymentService {
   constructor(
     private prisma: PrismaService,
     private notificationsService: NotificationsService,
-  ) {}
+  ) { }
+
+  private subscriptionFieldSupported(fieldName: string) {
+    const model = Prisma.dmmf.datamodel.models.find(
+      (entry) => entry.name === 'Subscription',
+    );
+    return Boolean(model?.fields?.some((field) => field.name === fieldName));
+  }
 
   private getScalarString(value: unknown) {
     if (
@@ -47,7 +57,9 @@ export class PaymentService {
   }
 
   private normalizeGstin(gstin: unknown) {
-    return String(gstin || '').trim().toUpperCase();
+    return String(gstin || '')
+      .trim()
+      .toUpperCase();
   }
 
   private getRazorpayConfig() {
@@ -69,6 +81,64 @@ export class PaymentService {
       status === SubscriptionStatus.TRIAL ||
       status === SubscriptionStatus.PAST_DUE
     );
+  }
+
+  private normalizeOnboardingPaymentSource(
+    value: unknown,
+  ): OnboardingPaymentSource | null {
+    const normalized = this.getScalarString(value).trim().toUpperCase();
+    if (
+      normalized === 'SELF' ||
+      normalized === 'SALES' ||
+      normalized === 'ADMIN'
+    ) {
+      return normalized as OnboardingPaymentSource;
+    }
+    return null;
+  }
+
+  private getOnboardingSourceFromMetadata(
+    metadata: Record<string, unknown>,
+    fallbackSalesId?: string | null,
+  ): OnboardingPaymentSource {
+    const fromMetadata = this.normalizeOnboardingPaymentSource(
+      metadata.onboardingSource,
+    );
+    if (fromMetadata) {
+      return fromMetadata;
+    }
+
+    const createdByRole = this.getScalarString(metadata.createdByRole)
+      .trim()
+      .toUpperCase();
+    if (createdByRole === 'SUPER_ADMIN' || createdByRole === 'ADMIN') {
+      return 'ADMIN';
+    }
+
+    if (fallbackSalesId) {
+      return 'SALES';
+    }
+
+    return 'SELF';
+  }
+
+  private resolveOnboardingSourceFromPayment(payment: {
+    metadata: unknown;
+    salesId?: string | null;
+  }): OnboardingPaymentSource {
+    const metadata =
+      payment.metadata && typeof payment.metadata === 'object'
+        ? (payment.metadata as Record<string, unknown>)
+        : {};
+
+    return this.getOnboardingSourceFromMetadata(metadata, payment.salesId);
+  }
+
+  private getOnboardingAllowedMethods(source: OnboardingPaymentSource) {
+    if (source === 'SELF') {
+      return ['ONLINE_GATEWAY'] as const;
+    }
+    return ['CASH', 'UPI_QR'] as const;
   }
 
   private normalizeAddOnIds(addOnIds: unknown): string[] {
@@ -99,6 +169,7 @@ export class PaymentService {
       planId?: string;
       region?: string;
       addOnIds: string[];
+      termYears?: number;
       totalAmount: number;
     },
   ) {
@@ -115,15 +186,16 @@ export class PaymentService {
 
     return (
       this.normalizeEmail(payment.contactEmail) ===
-        this.normalizeEmail(intent.contactEmail) &&
+      this.normalizeEmail(intent.contactEmail) &&
       this.normalizePhone(payment.contactPhone) ===
-        this.normalizePhone(intent.contactPhone) &&
+      this.normalizePhone(intent.contactPhone) &&
       this.getScalarString(metadata.type) === 'TENANT_ONBOARDING' &&
       this.getScalarString(metadata.planId) ===
-        this.getScalarString(intent.planId) &&
+      this.getScalarString(intent.planId) &&
       this.getScalarString(metadata.region) ===
-        this.getScalarString(intent.region) &&
+      this.getScalarString(intent.region) &&
       JSON.stringify(paymentAddOns) === JSON.stringify(intent.addOnIds) &&
+      Number(metadata.termYears || 1) === Number(intent.termYears || 1) &&
       sameAmount
     );
   }
@@ -145,6 +217,7 @@ export class PaymentService {
       planId: this.getScalarString(metadata.planId),
       region: this.getScalarString(metadata.region),
       addOnIds: this.normalizeAddOnIds(metadata.addOnIds),
+      termYears: Number(metadata.termYears || 1),
       totalAmount: Number(payment.totalAmount || 0).toFixed(2),
     });
   }
@@ -169,15 +242,32 @@ export class PaymentService {
       data.metadata && typeof data.metadata === 'object'
         ? (data.metadata as Record<string, unknown>)
         : {};
+    const isTenantOnboardingRequest =
+      this.getScalarString(incomingMetadata.type) === 'TENANT_ONBOARDING';
     const normalizedAddOns = this.normalizeAddOnIds(incomingMetadata.addOnIds);
+    const normalizedTermYears = Math.max(
+      1,
+      Math.floor(Number(incomingMetadata.termYears || 1)),
+    );
+    incomingMetadata.termYears = normalizedTermYears;
     const normalizedGstin = this.normalizeGstin(incomingMetadata.gstin);
     if (normalizedGstin) {
       incomingMetadata.gstin = normalizedGstin;
     }
 
+    if (isTenantOnboardingRequest) {
+      const onboardingSource = this.getOnboardingSourceFromMetadata(
+        incomingMetadata,
+        data.salesId || null,
+      );
+      incomingMetadata.onboardingSource = onboardingSource;
+      incomingMetadata.allowedPaymentMethods =
+        this.getOnboardingAllowedMethods(onboardingSource);
+    }
+
     // Idempotent payment intent for tenant onboarding:
     // do not create duplicate payment rows for same customer+plan combo.
-    if (this.getScalarString(incomingMetadata.type) === 'TENANT_ONBOARDING') {
+    if (isTenantOnboardingRequest) {
       if (normalizedGstin) {
         const existingTenant = await this.prisma.tenant.findFirst({
           where: {
@@ -197,7 +287,9 @@ export class PaymentService {
 
         if (existingTenant) {
           if (
-            this.isActivatedSubscriptionStatus(existingTenant.subscription?.status)
+            this.isActivatedSubscriptionStatus(
+              existingTenant.subscription?.status,
+            )
           ) {
             throw new BadRequestException(
               'GSTIN already exists. A plan is already activated for this GSTIN.',
@@ -206,7 +298,8 @@ export class PaymentService {
 
           if (
             existingTenant.subscription?.paymentStatus === PaymentStatus.PAID ||
-            existingTenant.subscription?.paymentStatus === PaymentStatus.VERIFIED
+            existingTenant.subscription?.paymentStatus ===
+            PaymentStatus.VERIFIED
           ) {
             throw new BadRequestException(
               'Activation is pending for this GSTIN. Payment is already received.',
@@ -252,6 +345,7 @@ export class PaymentService {
               ? this.getScalarString(incomingMetadata.region)
               : undefined,
             addOnIds: normalizedAddOns,
+            termYears: normalizedTermYears,
             totalAmount: Number(data.totalAmount || 0),
           }),
       );
@@ -286,6 +380,7 @@ export class PaymentService {
         metadata: {
           ...incomingMetadata,
           addOnIds: normalizedAddOns,
+          termYears: normalizedTermYears,
           ...(normalizedGstin ? { gstin: normalizedGstin } : {}),
         },
         status: PaymentStatus.PENDING,
@@ -359,15 +454,46 @@ export class PaymentService {
       throw new NotFoundException('Payment request not found');
     }
 
-    if (
-      payment.status === PaymentStatus.PAID ||
-      payment.status === PaymentStatus.VERIFIED
-    ) {
+    const metadata =
+      payment.metadata && typeof payment.metadata === 'object'
+        ? (payment.metadata as Record<string, unknown>)
+        : {};
+    const isTenantOnboarding =
+      this.getScalarString(metadata.type) === 'TENANT_ONBOARDING';
+    if (isTenantOnboarding) {
+      const source = this.resolveOnboardingSourceFromPayment(payment);
+      if (source !== 'SELF') {
+        throw new BadRequestException(
+          'Online gateway is disabled for sales/admin onboarding. Use Cash or VM BillX QR.',
+        );
+      }
+    }
+
+    if (payment.status === PaymentStatus.VERIFIED) {
       return {
         alreadyCompleted: true,
         paymentRequestId: payment.id,
         status: payment.status,
       };
+    }
+
+    if (payment.status === PaymentStatus.PAID) {
+      if (String(metadata.type || '').toUpperCase() === 'SUBSCRIPTION_UPGRADE') {
+        const verified = await this.verifyPayment(
+          payment.id,
+          'SYSTEM_AUTO_VERIFY',
+          payment.paymentMethod || 'UPI',
+          payment.transactionId || undefined,
+        );
+        return {
+          alreadyCompleted: true,
+          paymentRequestId: verified.id,
+          status: verified.status,
+        };
+      }
+      throw new BadRequestException(
+        'Payment is received but pending verification. Please contact support.',
+      );
     }
 
     const { keyId, keySecret } = this.getRazorpayConfig();
@@ -462,6 +588,19 @@ export class PaymentService {
       throw new NotFoundException('Payment request not found');
     }
 
+    const metadata =
+      payment.metadata && typeof payment.metadata === 'object'
+        ? (payment.metadata as Record<string, unknown>)
+        : {};
+    if (this.getScalarString(metadata.type) === 'TENANT_ONBOARDING') {
+      const source = this.resolveOnboardingSourceFromPayment(payment);
+      if (source !== 'SELF') {
+        throw new BadRequestException(
+          'Gateway confirmation is not allowed for sales/admin onboarding payments.',
+        );
+      }
+    }
+
     const orderId = String(data.razorpayOrderId || '').trim();
     const paymentId = String(data.razorpayPaymentId || '').trim();
     const signature = String(data.razorpaySignature || '').trim();
@@ -485,18 +624,13 @@ export class PaymentService {
       );
     }
 
-    const existingMetadata =
-      payment.metadata && typeof payment.metadata === 'object'
-        ? (payment.metadata as Record<string, unknown>)
-        : {};
-
     await this.prisma.paymentRequest.update({
       where: { id: paymentRequestId },
       data: {
         transactionId: paymentId,
         paymentMethod: 'ONLINE_GATEWAY',
         metadata: {
-          ...existingMetadata,
+          ...metadata,
           gatewayProvider: 'RAZORPAY',
           gatewayOrderId: orderId,
           gatewayPaymentId: paymentId,
@@ -534,14 +668,57 @@ export class PaymentService {
         return existing;
       }
 
+      const requestedMethod = String(paymentMethod || '').trim().toUpperCase();
+      const existingMetadata =
+        existing.metadata && typeof existing.metadata === 'object'
+          ? (existing.metadata as Record<string, unknown>)
+          : {};
+      const isTenantOnboarding =
+        this.getScalarString(existingMetadata.type) === 'TENANT_ONBOARDING';
+
+      let resolvedMethod = requestedMethod || String(existing.paymentMethod || '');
+      const normalizedResolved = resolvedMethod.trim().toUpperCase();
+
+      if (isTenantOnboarding) {
+        const source = this.resolveOnboardingSourceFromPayment(existing);
+        if (source === 'SELF') {
+          throw new BadRequestException(
+            'Self onboarding supports only online gateway payment.',
+          );
+        }
+
+        const allowedMethods = new Set(this.getOnboardingAllowedMethods(source));
+        const normalizedRequestedOnboardingMethod =
+          normalizedResolved === 'UPI' ||
+            normalizedResolved === 'QR' ||
+            normalizedResolved === 'UPI/QR'
+            ? 'UPI_QR'
+            : normalizedResolved;
+
+        if (normalizedRequestedOnboardingMethod) {
+          if (!allowedMethods.has(normalizedRequestedOnboardingMethod as any)) {
+            throw new BadRequestException(
+              'Only Cash or VM BillX QR payment methods are allowed for sales/admin onboarding.',
+            );
+          }
+          resolvedMethod = normalizedRequestedOnboardingMethod;
+        } else {
+          resolvedMethod = 'CASH';
+        }
+      } else {
+        resolvedMethod =
+          normalizedResolved ||
+          String(existing.paymentMethod || '').trim().toUpperCase() ||
+          'UPI';
+      }
+
       const payment = await this.prisma.paymentRequest.update({
         where: { id },
         data: {
           status: PaymentStatus.PAID,
           paidAt: new Date(),
           transactionId,
-          paymentMethod:
-            String(paymentMethod || '').trim() || existing.paymentMethod || 'UPI',
+          paymentMethod: resolvedMethod,
         },
       });
 
@@ -556,10 +733,7 @@ export class PaymentService {
           data: {
             paymentStatus: PaymentStatus.PAID,
             amountPaid: payment.totalAmount,
-            paymentMethod:
-              String(paymentMethod || '').trim() ||
-              payment.paymentMethod ||
-              'UPI',
+            paymentMethod: resolvedMethod || payment.paymentMethod || 'UPI',
             transactionId: transactionId || payment.transactionId || undefined,
           },
         });
@@ -620,15 +794,15 @@ export class PaymentService {
         existing.status === PaymentStatus.VERIFIED
           ? existing
           : await tx.paymentRequest.update({
-              where: { id },
-              data: {
-                status: PaymentStatus.VERIFIED,
-                verifiedAt: new Date(),
-                verifiedBy,
-                paymentMethod: paymentMethod || 'UPI',
-                transactionId: transactionId || undefined,
-              },
-            });
+            where: { id },
+            data: {
+              status: PaymentStatus.VERIFIED,
+              verifiedAt: new Date(),
+              verifiedBy,
+              paymentMethod: paymentMethod || 'UPI',
+              transactionId: transactionId || undefined,
+            },
+          });
 
       const metadata = (payment.metadata as any) || {};
       const isUpgradeFlow =
@@ -636,9 +810,143 @@ export class PaymentService {
 
       if (isUpgradeFlow) {
         const tenantId = String(metadata.tenantId);
+        const planId = String(metadata.planId || '').trim();
+        const termYears = Math.max(1, Math.floor(Number(metadata.termYears || 1)));
         const salesId =
           payment.salesId ||
           (metadata.salesId ? String(metadata.salesId) : null);
+
+        if (!planId) {
+          throw new BadRequestException(
+            'Plan is missing in upgrade payment metadata.',
+          );
+        }
+
+        const plan = await tx.plan.findUnique({
+          where: { id: planId },
+          include: {
+            features: true,
+          },
+        });
+        if (!plan) {
+          throw new NotFoundException('Upgrade plan not found');
+        }
+
+        const planSnapshot = normalizePlanConfig({
+          config: plan.config,
+          plan: {
+            name: plan.name,
+            yearlyPrice: plan.yearlyPrice,
+            monthlyPrice: plan.monthlyPrice,
+            userLimit: plan.userLimit,
+            branchLimit: plan.branchLimit,
+            invoiceLimit: plan.invoiceLimit,
+          },
+          featureKeys: plan.features
+            .filter((feature) => feature.isEnabled)
+            .map((feature) => feature.featureKey),
+        }) as unknown as Prisma.JsonObject;
+
+        const subscriptionStart = new Date();
+        const subscriptionEnd = new Date(subscriptionStart);
+        subscriptionEnd.setFullYear(subscriptionEnd.getFullYear() + termYears);
+
+        const existingSubscription = await tx.subscription.findUnique({
+          where: { tenantId },
+          select: { id: true },
+        });
+
+        const supportsTermYears = this.subscriptionFieldSupported('termYears');
+        const supportsPlanSnapshot =
+          this.subscriptionFieldSupported('planSnapshot');
+        const supportsBillingCycle =
+          this.subscriptionFieldSupported('billingCycle');
+
+        const commonSubscriptionData: Record<string, unknown> = {
+          status: SubscriptionStatus.ACTIVE,
+          startDate: subscriptionStart,
+          endDate: subscriptionEnd,
+          paymentStatus: PaymentStatus.VERIFIED,
+          amountPaid: payment.totalAmount,
+          paymentMethod: payment.paymentMethod || 'UPI',
+          transactionId: payment.transactionId || undefined,
+          autoRenew: false,
+        };
+
+        if (supportsBillingCycle) {
+          commonSubscriptionData.billingCycle = 'YEARLY';
+        }
+        if (supportsTermYears) {
+          commonSubscriptionData.termYears = termYears;
+        }
+        if (supportsPlanSnapshot) {
+          commonSubscriptionData.planSnapshot = planSnapshot;
+        }
+
+        if (existingSubscription) {
+          await tx.subscription.update({
+            where: { id: existingSubscription.id },
+            data: {
+              ...commonSubscriptionData,
+              plan: {
+                connect: { id: plan.id },
+              },
+            } as any,
+          });
+        } else {
+          await tx.subscription.create({
+            data: {
+              ...commonSubscriptionData,
+              tenant: {
+                connect: { id: tenantId },
+              },
+              plan: {
+                connect: { id: plan.id },
+              },
+            } as any,
+          });
+        }
+
+        const tenantRecord = await tx.tenant.findUnique({
+          where: { id: tenantId },
+          select: { businessConfig: true },
+        });
+
+        const existingBusinessConfig =
+          tenantRecord?.businessConfig &&
+            typeof tenantRecord.businessConfig === 'object'
+            ? (tenantRecord.businessConfig as Record<string, unknown>)
+            : {};
+
+        await tx.tenant.update({
+          where: { id: tenantId },
+          data: {
+            isTrial: false,
+            trialExpired: false,
+            trialEndDate: null,
+            trialStartDate: null,
+            onboardingChoice: 'SUBSCRIPTION',
+            businessConfig: {
+              ...existingBusinessConfig,
+              selectedPlanId: plan.id,
+              selectedPlanName: plan.name,
+            } as any,
+          },
+        });
+
+        await tx.paymentRequest.update({
+          where: { id: payment.id },
+          data: {
+            metadata: {
+              ...metadata,
+              type: 'SUBSCRIPTION_UPGRADE',
+              tenantId,
+              planId: plan.id,
+              termYears,
+              consumedAt: new Date().toISOString(),
+            },
+          },
+        });
 
         if (salesId) {
           const existingRenewalCommission = await tx.commission.findFirst({
@@ -673,13 +981,13 @@ export class PaymentService {
 
             const fallbackRule = subscription
               ? await tx.commissionRule.findUnique({
-                  where: {
-                    region_action: {
-                      region: subscription.region,
-                      action: 'RENEWAL',
-                    },
+                where: {
+                  region_action: {
+                    region: subscription.region,
+                    action: 'RENEWAL',
                   },
-                })
+                },
+              })
               : null;
 
             const commissionAmount =
@@ -766,6 +1074,104 @@ export class PaymentService {
         },
       },
     });
+  }
+
+  async markAsRefunded(
+    id: string,
+    details: { reason?: string; refundedBy: string; transactionId?: string },
+  ) {
+    const existing = await this.prisma.paymentRequest.findUnique({
+      where: { id },
+    });
+    if (!existing) {
+      throw new NotFoundException('Payment request not found');
+    }
+    // Only paid or verified payments can be refunded usually, 
+    // but in case of manual overrides we allow it if it's not already refunded.
+    if (existing.status === PaymentStatus.REFUNDED) {
+      return existing;
+    }
+
+    const existingMetadata =
+      existing.metadata && typeof existing.metadata === 'object'
+        ? (existing.metadata as Record<string, unknown>)
+        : {};
+
+    const updated = await this.prisma.paymentRequest.update({
+      where: { id },
+      data: {
+        status: PaymentStatus.REFUNDED,
+        metadata: {
+          ...existingMetadata,
+          refundReason: String(details.reason || '').trim() || null,
+          refundTransactionId: String(details.transactionId || '').trim() || null,
+          refundedBy: details.refundedBy,
+          refundedAt: new Date().toISOString(),
+        },
+      },
+    });
+
+    // Option: If this was tied to a tenant subscription, we might want to suspend the tenant.
+    // For now, we just track the refund status on the payment request.
+    return updated;
+  }
+
+
+  async getPaymentsForTenant(tenantIdInput: string) {
+    const tenantId = String(tenantIdInput || '').trim();
+    console.log(`[PaymentHistory] Searching for tenant: ${tenantId}`);
+
+    const tenant = await this.prisma.tenant.findUnique({
+      where: { id: tenantId },
+      include: { overrides: true },
+    });
+
+    if (!tenant) {
+      console.log(`[PaymentHistory] Tenant not found: ${tenantId}`);
+      throw new NotFoundException('Tenant not found');
+    }
+
+    const email = this.normalizeEmail(tenant.email || '');
+    const phone = this.normalizePhone(tenant.phone || '');
+    const name = (tenant.name || '').trim();
+    const ol = (tenant.overrides?.overrideLimits as any) || {};
+    const quotationNumber = ol.quotationNumber;
+
+    console.log(`[PaymentHistory] Tenant Info - Email: ${email}, Phone: ${phone}, Name: ${name}, QN: ${quotationNumber}`);
+
+    const payments = await this.prisma.paymentRequest.findMany({
+      where: {
+        OR: [
+          // 1. Explicitly linked via metadata.tenantId
+          {
+            metadata: {
+              path: ['tenantId'],
+              equals: tenantId,
+            },
+          },
+          // 2. Linked via the recorded quotation number in overrides
+          ...(quotationNumber ? [{ quotationNumber }] : []),
+          // 3. Match by email (case-insensitive)
+          ...(email ? [{ contactEmail: { contains: email, mode: 'insensitive' as const } }] : []),
+          // 4. Match by phone
+          ...(phone ? [{ contactPhone: { contains: phone } }] : []),
+          // 5. Match by business name (if it's a unique-ish name like Bala Stores)
+          ...(name.length > 3 ? [{ businessName: { contains: name, mode: 'insensitive' as const } }] : []),
+        ],
+      },
+      include: {
+        salesExecutive: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    console.log(`[PaymentHistory] Found ${payments.length} payments for ${tenantId}`);
+    return payments;
   }
 
   /**

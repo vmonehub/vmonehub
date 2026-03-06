@@ -18,7 +18,7 @@ import { Feature } from '../common/decorators/feature.decorator';
 @Controller('expenses')
 @UseGuards(JwtAuthGuard, FeatureGuard)
 export class ExpensesController {
-  constructor(private readonly expensesService: ExpensesService) { }
+  constructor(private readonly expensesService: ExpensesService) {}
 
   @Feature('expenses_basic')
   @Post()
@@ -66,7 +66,11 @@ export class ExpensesController {
     @Query('endDate') endDate?: string,
   ) {
     const tenantId = req.user.tenantId;
-    return this.expensesService.getAdvancedInsights(tenantId, startDate, endDate);
+    return this.expensesService.getAdvancedInsights(
+      tenantId,
+      startDate,
+      endDate,
+    );
   }
 
   @Feature('expenses_basic')

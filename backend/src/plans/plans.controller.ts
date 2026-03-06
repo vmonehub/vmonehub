@@ -7,7 +7,11 @@ import {
   Param,
   Post,
   Put,
+  Req,
+  UseGuards,
 } from '@nestjs/common';
+import { AuthGuard } from '@nestjs/passport';
+import { UserRole } from '@prisma/client';
 import { PlansService } from './plans.service';
 import { CreatePlanDto } from './dto/create-plan.dto';
 import { SettingsService } from '../settings/settings.service';
@@ -18,6 +22,12 @@ export class PlansController {
     private readonly plansService: PlansService,
     private readonly settingsService: SettingsService,
   ) {}
+
+  private assertSuperAdmin(req: any) {
+    if (req?.user?.role !== UserRole.SUPER_ADMIN) {
+      throw new ForbiddenException('Only super admin can manage plans');
+    }
+  }
 
   private async assertPlansEditable() {
     const [allowPlanEdits, readOnlyMode] = await Promise.all([
@@ -34,7 +44,9 @@ export class PlansController {
   }
 
   @Post()
-  async create(@Body() createPlanDto: CreatePlanDto) {
+  @UseGuards(AuthGuard('jwt'))
+  async create(@Body() createPlanDto: CreatePlanDto, @Req() req: any) {
+    this.assertSuperAdmin(req);
     await this.assertPlansEditable();
     return this.plansService.create(createPlanDto);
   }
@@ -45,13 +57,21 @@ export class PlansController {
   }
 
   @Put(':id')
-  async update(@Param('id') id: string, @Body() updatePlanDto: any) {
+  @UseGuards(AuthGuard('jwt'))
+  async update(
+    @Param('id') id: string,
+    @Body() updatePlanDto: any,
+    @Req() req: any,
+  ) {
+    this.assertSuperAdmin(req);
     await this.assertPlansEditable();
     return this.plansService.update(id, updatePlanDto);
   }
 
   @Delete(':id')
-  async remove(@Param('id') id: string) {
+  @UseGuards(AuthGuard('jwt'))
+  async remove(@Param('id') id: string, @Req() req: any) {
+    this.assertSuperAdmin(req);
     await this.assertPlansEditable();
     return this.plansService.remove(id);
   }

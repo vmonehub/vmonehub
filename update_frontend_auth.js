@@ -49,7 +49,6 @@ function injectGlobal401Check(filePath, logoutPath) {
     console.log(`Injected 401 interceptor into ${filePath}`);
 }
 
-injectGlobal401Check('web/src/app/sales/layout.tsx', '/sales/login');
-injectGlobal401Check('web/src/app/admin/layout.tsx', '/admin/login');
-injectGlobal401Check('web/src/app/portal/layout.tsx', '/auth/login');
-
+injectGlobal401Check('apps/sales-panel/src/app/sales/layout.tsx', '/sales/login');
+injectGlobal401Check('apps/admin-panel/src/app/admin/layout.tsx', '/admin/login');
+injectGlobal401Check('apps/vmbillx/src/app/portal/layout.tsx', '/auth/login');

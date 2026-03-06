@@ -15,7 +15,7 @@ import { MailModule } from '../mail/mail.module';
     MailModule,
     PassportModule,
     JwtModule.register({
-      secret: process.env.JWT_SECRET || 'super-secret-key-change-in-production',
+      secret: process.env.JWT_SECRET || 'dev-jwt-secret-change-me',
       signOptions: { expiresIn: '7d' },
     }),
   ],
@@ -23,4 +23,4 @@ import { MailModule } from '../mail/mail.module';
   controllers: [AuthController],
   exports: [AuthService],
 })
-export class AuthModule { }
+export class AuthModule {}

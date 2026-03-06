@@ -1,0 +1,70 @@
+
+> web@0.1.0 lint
+> eslint
+
+
+/Users/balamurugan/Workspace/vmoneplatform/web/check-storage.js
+  1:12  error  A `require()` style import is forbidden  @typescript-eslint/no-require-imports
+
+/Users/balamurugan/Workspace/vmoneplatform/web/enforce_all.js
+  1:12  error    A `require()` style import is forbidden                                @typescript-eslint/no-require-imports
+  2:14  error    A `require()` style import is forbidden                                @typescript-eslint/no-require-imports
+  8:9   warning  Expected an assignment or function call and instead saw an expression  @typescript-eslint/no-unused-expressions
+
+/Users/balamurugan/Workspace/vmoneplatform/web/enforce_decimals.js
+  1:12  error    A `require()` style import is forbidden                                @typescript-eslint/no-require-imports
+  2:14  error    A `require()` style import is forbidden                                @typescript-eslint/no-require-imports
+  8:9   warning  Expected an assignment or function call and instead saw an expression  @typescript-eslint/no-unused-expressions
+
+/Users/balamurugan/Workspace/vmoneplatform/web/fix_dates.js
+  1:12  error  A `require()` style import is forbidden  @typescript-eslint/no-require-imports
+  2:14  error  A `require()` style import is forbidden  @typescript-eslint/no-require-imports
+
+/Users/balamurugan/Workspace/vmoneplatform/web/fix_decimals.js
+  1:12  error    A `require()` style import is forbidden                                @typescript-eslint/no-require-imports
+  2:14  error    A `require()` style import is forbidden                                @typescript-eslint/no-require-imports
+  8:9   warning  Expected an assignment or function call and instead saw an expression  @typescript-eslint/no-unused-expressions
+
+/Users/balamurugan/Workspace/vmoneplatform/web/src/components/billing/steps/CustomerSelectionStep.tsx
+  235:9  warning  Unused eslint-disable directive (no problems were reported from 'react-hooks/exhaustive-deps')
+
+/Users/balamurugan/Workspace/vmoneplatform/web/src/components/system-alerts/SystemAlertModal.tsx
+  37:22  warning  Unused eslint-disable directive (no problems were reported from 'react-hooks/exhaustive-deps')
+  43:13  error    Error: Cannot access variable before it is declared
+
+`handleForceLogout` is accessed before it is declared, which prevents the earlier access from updating when this value changes over time.
+
+/Users/balamurugan/Workspace/vmoneplatform/web/src/components/system-alerts/SystemAlertModal.tsx:43:13
+  41 |         if (secondsLeft === null) return;
+  42 |         if (secondsLeft <= 0) {
+> 43 |             handleForceLogout();
+     |             ^^^^^^^^^^^^^^^^^ `handleForceLogout` accessed before it is declared
+  44 |             return;
+  45 |         }
+  46 |         const t = setTimeout(() => setSecondsLeft(s => (s ?? 1) - 1), 1000);
+
+/Users/balamurugan/Workspace/vmoneplatform/web/src/components/system-alerts/SystemAlertModal.tsx:50:5
+  48 |     }, [secondsLeft]); // eslint-disable-line react-hooks/exhaustive-deps
+  49 |
+> 50 |     const handleForceLogout = useCallback(() => {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+> 51 |         if (typeof window === 'undefined') return;
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+> 52 |         localStorage.removeItem('token');
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+> 53 |         localStorage.removeItem('user');
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+> 54 |         sessionStorage.clear();
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+> 55 |         window.location.href = '/auth/login?reason=maintenance';
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+> 56 |     }, []);
+     | ^^^^^^^^^^^^ `handleForceLogout` is declared here
+  57 |
+  58 |     const handleDismiss = () => {
+  59 |         setVisible(false);  react-hooks/immutability
+  48:24  warning  Unused eslint-disable directive (no problems were reported from 'react-hooks/exhaustive-deps')
+
+✖ 16 problems (10 errors, 6 warnings)
+  0 errors and 3 warnings potentially fixable with the `--fix` option.
+

@@ -1,111 +1,90 @@
-# Production Setup
+# Production Setup (VMOneHub Platform)
 
-This document describes the production-ready separation of web, API server, and database.
+Production runs with Traefik as the only edge proxy. Nginx must be removed only after route checks pass.
 
-For managed PostgreSQL with TLS at edge using Certbot, use:
+## 1. Required DNS Records
 
-1. `docs/PRODUCTION_SUPABASE_TLS.md`
+Point these records to production server IP:
 
-## 1. Architecture
+- `www.vmonehub.com`
+- `vmonehub.com`
+- `billx.vmonehub.com`
+- `admin.vmonehub.com`
+- `sales.vmonehub.com`
+- `erp.vmonehub.com`
+- `api.vmonehub.com`
 
-1. Public traffic enters `gateway` (`nginx`).
-2. `gateway` routes:
-   - `/` to `web` (Next.js)
-   - `/api/*` to `api` (NestJS)
-3. `api` talks to `db` (PostgreSQL) on an internal-only network.
-4. `db` is not exposed to host/public ports.
+## 2. Configure Production Environment
 
-## 2. Files Added for Production
+Update:
 
-1. `docker-compose.prod.yml`
-2. `infra/nginx/default.conf`
-3. `backend/Dockerfile`
-4. `backend/docker-entrypoint.sh`
-5. `web/Dockerfile`
-6. `.env.production.example`
-7. `backend/.env.example`
-8. `web/.env.example`
+- `env/global/global.production.env`
+- `env/services/*.env`
 
-## 3. One-Time Setup
-
-From repo root:
+If missing, copy from templates first:
 
 ```bash
-cp .env.production.example .env.production
+cp env/global/global.production.example.env env/global/global.production.env
+for f in env/services/*.example.env; do cp "$f" "${f%.example.env}.env"; done
 ```
 
-Set secure values in `.env.production`:
+Minimum:
 
-1. `POSTGRES_PASSWORD`
-2. `JWT_SECRET`
-3. `TENANT_MESSAGING_SECRET` (encrypts tenant WhatsApp/email credentials at rest)
-4. Sentry values if monitoring is enabled
-5. Notification provider keys if email/WhatsApp delivery is enabled
+- `DOMAIN_BASE=vmonehub.com`
+- rotated `POSTGRES_PASSWORD`
+- rotated `JWT_SECRET`
+- aligned waitlist key between ERP and root app
 
-## 4. Deploy Commands
+## 3. Deploy Production
 
-Start:
+From server:
 
 ```bash
-npm run prod:up
+bash infrastructure/scripts/remote/deploy-platform.sh production
 ```
 
-Check:
+From CI/CD:
+
+- push to `main`
+- `.github/workflows/deploy.yml` runs production deploy job
+
+## 4. Safe Nginx Removal
+
+Set GitHub Environment variable before production rollout:
+
+- `PRODUCTION_DISABLE_NGINX_AFTER_DEPLOY=true`
+
+The deploy script then:
+
+1. deploys containers
+2. validates Traefik routes
+3. stops/disables Nginx only after successful checks
+4. re-validates routes after disabling Nginx
+5. attempts rollback (`enable/start nginx`) if post-disable checks fail
+
+Manual fallback command:
 
 ```bash
-npm run prod:ps
-npm run prod:logs
+sudo systemctl enable nginx && sudo systemctl start nginx
 ```
 
-Stop:
+## 5. Post-Deploy Verification
 
 ```bash
-npm run prod:down
+curl -H "Host: www.vmonehub.com" http://127.0.0.1/
+curl -H "Host: billx.vmonehub.com" http://127.0.0.1/
+curl -H "Host: admin.vmonehub.com" http://127.0.0.1/
+curl -H "Host: sales.vmonehub.com" http://127.0.0.1/
+curl -H "Host: erp.vmonehub.com" http://127.0.0.1/health
 ```
 
-## 5. Migrations and Startup
+## 6. Database Migration for Waitlist
 
-The API container runs Prisma migrations on boot via `backend/docker-entrypoint.sh` when:
+Apply migrations before/with release:
 
-```env
-RUN_DB_MIGRATIONS=true
+```bash
+cd backend
+npm run prisma:migrate:deploy
 ```
 
-For zero-downtime multi-replica setups, run migrations as a separate release job and set:
-
-```env
-RUN_DB_MIGRATIONS=false
-```
-
-## 6. Network/Security Notes
-
-1. Only `gateway` publishes a host port.
-2. `db` is on internal network `app` only.
-3. API base URL for browser calls is injected at web build time via `NEXT_PUBLIC_API_URL` (default `/api`).
-4. Set TLS at your cloud load balancer/reverse proxy in front of `gateway`.
-
-## 7. Health Endpoints
-
-1. API health: `GET /health`
-2. Compose health checks are configured for `api`, `web`, and `db`.
-
-## 8. External Notification Channels
-
-In-app notifications are always persisted in DB. Optional external channels can be enabled:
-
-1. Email (`NOTIFICATIONS_EMAIL_ENABLED=true`)
-   - `resend` mode:
-     - `NOTIFICATIONS_EMAIL_MODE=resend`
-     - `NOTIFICATIONS_RESEND_API_KEY`
-     - `NOTIFICATIONS_EMAIL_FROM`
-   - `webhook` mode:
-     - `NOTIFICATIONS_EMAIL_MODE=webhook`
-     - `NOTIFICATIONS_EMAIL_WEBHOOK_URL`
-2. WhatsApp (`NOTIFICATIONS_WHATSAPP_ENABLED=true`)
-   - `meta` mode:
-     - `NOTIFICATIONS_WHATSAPP_MODE=meta`
-     - `NOTIFICATIONS_WHATSAPP_TOKEN`
-     - `NOTIFICATIONS_WHATSAPP_PHONE_NUMBER_ID`
-   - `webhook` mode:
-     - `NOTIFICATIONS_WHATSAPP_MODE=webhook`
-     - `NOTIFICATIONS_WHATSAPP_WEBHOOK_URL`
+This creates `ProductWaitlistLead` and persists root waitlist submissions centrally.

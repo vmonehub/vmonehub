@@ -32,35 +32,41 @@ model City {
 }
 
 model User {
-  id                    String            @id @default(uuid())
-  email                 String            @unique
-  passwordHash          String?
-  phone                 String?           @unique
-  role                  UserRole
-  createdAt             DateTime          @default(now())
-  updatedAt             DateTime          @updatedAt
-  tenantId              String?
-  createdById           String?
-  isVerified            Boolean           @default(false)
-  lastLogin             DateTime?
-  branchId              String?
-  resetPasswordToken    String?
-  resetPasswordExpires  DateTime?
-  auditLogs             AuditLog[]
-  updatedSettings       PlatformSetting[]
-  salesProfile          SalesExecutive?
-  createdTenants        Tenant[]          @relation("TenantCreator")
-  branch                Branch?           @relation(fields: [branchId], references: [id])
-  createdBy             User?             @relation("UserCreator", fields: [createdById], references: [id])
-  createdUsers          User[]            @relation("UserCreator")
-  tenant                Tenant?           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  appNotifications      AppNotification[]
-  createdJournalEntries JournalEntry[]
-  cancelledInvoices     Invoice[]         @relation("CancelledInvoices")
-  createdCreditNotes    CreditNote[]      @relation("CreditNoteCreator")
-  approvedCreditNotes   CreditNote[]      @relation("CreditNoteApprover")
-  createdDebitNotes     DebitNote[]       @relation("DebitNoteCreator")
-  approvedDebitNotes    DebitNote[]       @relation("DebitNoteApprover")
+  id                      String            @id @default(uuid())
+  email                   String            @unique
+  passwordHash            String?
+  phone                   String?           @unique
+  role                    UserRole
+  createdAt               DateTime          @default(now())
+  updatedAt               DateTime          @updatedAt
+  tenantId                String?
+  createdById             String?
+  isVerified              Boolean           @default(false)
+  isActive                Boolean           @default(true)
+  lastLogin               DateTime?
+  branchId                String?
+  resetPasswordToken      String?
+  resetPasswordExpires    DateTime?
+  auditLogs               AuditLog[]
+  updatedSettings         PlatformSetting[]
+  salesProfile            SalesExecutive?
+  createdTenants          Tenant[]          @relation("TenantCreator")
+  branch                  Branch?           @relation(fields: [branchId], references: [id])
+  createdBy               User?             @relation("UserCreator", fields: [createdById], references: [id])
+  createdUsers            User[]            @relation("UserCreator")
+  tenant                  Tenant?           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenantMemberships       TenantUser[]
+  appNotifications        AppNotification[]
+  createdJournalEntries   JournalEntry[]
+  cancelledInvoices       Invoice[]         @relation("CancelledInvoices")
+  createdCreditNotes      CreditNote[]      @relation("CreditNoteCreator")
+  approvedCreditNotes     CreditNote[]      @relation("CreditNoteApprover")
+  createdDebitNotes       DebitNote[]       @relation("DebitNoteCreator")
+  approvedDebitNotes      DebitNote[]       @relation("DebitNoteApprover")
+  initiatedStockTransfers StockTransfer[]   @relation("StockTransferInitiator")
+  receivedStockTransfers  StockTransfer[]   @relation("StockTransferReceiver")
+  createdImportLogs       ImportLog[]       @relation("ImportCreatedBy")
+  rollbackImportLogs      ImportLog[]       @relation("ImportRollbackBy")
 }
 
 model SalesExecutive {
@@ -190,64 +196,89 @@ model PlanPricing {
 }
 
 model Tenant {
-  id                String                 @id @default(uuid())
-  name              String
-  businessType      String?
-  address           String?
-  gstin             String?
-  phone             String?
-  businessConfig    Json?
-  defaultTaxMode    TaxMode                @default(GST)
-  createdAt         DateTime               @default(now())
-  updatedAt         DateTime               @updatedAt
-  city              String?
-  state             String?
-  stateCode         String?
-  street            String?
-  createdById       String?
-  email             String?
-  profileImageUrl   String?
-  status            TenantStatus           @default(ACTIVE)
-  canCreateInvoice  Boolean                @default(true)
-  isTrial           Boolean                @default(true)
-  onboardedAt       DateTime               @default(now())
-  onboardedBy       OnboardedBy            @default(TENANT)
-  onboardedById     String?
-  onboardingChoice  OnboardingChoice       @default(TRIAL)
-  trialEndDate      DateTime?
-  trialExpired      Boolean                @default(false)
-  trialStartDate    DateTime?
-  locality          String?
-  branches          Branch[]
-  customers         Customer[]
-  customerLedger    CustomerLedger[]
-  expenses          Expense[]
-  expenseMasterList TenantExpenseMaster[]
-  featureUsage      FeatureUsageLog[]
-  invoices          Invoice[]
-  invoiceSeries     InvoiceSeries[]
-  items             Item[]
-  purchases         Purchase[]
-  stockLayers       StockLayer[]
-  activation        SalesActivation?
-  stockAdjustments  StockAdjustment[]
-  subscription      Subscription?
-  subscriptionLogs  SubscriptionAuditLog[]
-  suppliers         Supplier[]
-  createdBy         User?                  @relation("TenantCreator", fields: [createdById], references: [id])
-  tenantAddons      TenantAddOn[]
-  overrides         TenantOverride?
-  users             User[]
-  pincode           String?
-  messagingConfig   TenantMessagingConfig?
-  invoiceShareLogs  InvoiceShareLog[]
-  accounts          Account[]
-  journalEntries    JournalEntry[]
-  bankStatements    BankStatementEntry[]
-  creditNotes       CreditNote[]
-  debitNotes        DebitNote[]
-  customerCredits   CustomerCredit[]
-  supplierCredits   SupplierCredit[]
+  id                      String                   @id @default(uuid())
+  name                    String
+  businessType            String?
+  address                 String?
+  gstin                   String?
+  phone                   String?
+  businessConfig          Json?
+  defaultTaxMode          TaxMode                  @default(GST)
+  isRuntimeTaxModeEnabled Boolean                  @default(false)
+  createdAt               DateTime                 @default(now())
+  updatedAt               DateTime                 @updatedAt
+  city                    String?
+  state                   String?
+  stateCode               String?
+  street                  String?
+  createdById             String?
+  email                   String?
+  profileImageUrl         String?
+  status                  TenantStatus             @default(ACTIVE)
+  canCreateInvoice        Boolean                  @default(true)
+  isTrial                 Boolean                  @default(true)
+  onboardedAt             DateTime                 @default(now())
+  onboardedBy             OnboardedBy              @default(TENANT)
+  onboardedById           String?
+  onboardingChoice        OnboardingChoice         @default(TRIAL)
+  trialEndDate            DateTime?
+  trialExpired            Boolean                  @default(false)
+  trialStartDate          DateTime?
+  locality                String?
+  branches                Branch[]
+  customers               Customer[]
+  customerLedger          CustomerLedger[]
+  expenses                Expense[]
+  expenseMasterList       TenantExpenseMaster[]
+  featureUsage            FeatureUsageLog[]
+  invoices                Invoice[]
+  invoiceSeries           InvoiceSeries[]
+  items                   Item[]
+  purchases               Purchase[]
+  stockLayers             StockLayer[]
+  activation              SalesActivation?
+  stockAdjustments        StockAdjustment[]
+  subscription            Subscription?
+  subscriptionLogs        SubscriptionAuditLog[]
+  suppliers               Supplier[]
+  createdBy               User?                    @relation("TenantCreator", fields: [createdById], references: [id])
+  tenantAddons            TenantAddOn[]
+  overrides               TenantOverride?
+  users                   User[]
+  tenantUsers             TenantUser[]
+  pincode                 String?
+  messagingConfig         TenantMessagingConfig?
+  invoiceShareLogs        InvoiceShareLog[]
+  accounts                Account[]
+  journalEntries          JournalEntry[]
+  bankStatements          BankStatementEntry[]
+  creditNotes             CreditNote[]
+  debitNotes              DebitNote[]
+  customerCredits         CustomerCredit[]
+  supplierCredits         SupplierCredit[]
+  branchInventoryBalances BranchInventoryBalance[]
+  inventoryLedgerEntries  InventoryLedger[]
+  stockTransfers          StockTransfer[]
+  importLogs              ImportLog[]
+  importRowLogs           ImportRowLog[]
+}
+
+model TenantUser {
+  id        String   @id @default(uuid())
+  tenantId  String
+  userId    String
+  role      UserRole
+  branchId  String?
+  isDefault Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  branch    Branch?  @relation(fields: [branchId], references: [id], onDelete: SetNull)
+
+  @@unique([tenantId, userId])
+  @@index([userId])
+  @@index([tenantId, role])
 }
 
 model TenantOverride {
@@ -257,6 +288,7 @@ model TenantOverride {
   branchLimit      Int?
   invoiceLimit     Int?
   overrideFeatures Json?
+  overrideLimits   Json?
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
   tenant           Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -303,6 +335,8 @@ model Subscription {
   id                     String              @id @default(uuid())
   tenantId               String              @unique
   planId                 String
+  termYears              Int                 @default(1)
+  planSnapshot           Json?
   status                 SubscriptionStatus  @default(ACTIVE)
   startDate              DateTime            @default(now())
   endDate                DateTime
@@ -414,12 +448,17 @@ model Customer {
   bankName                 String?
   contactPerson            String?
   ifscCode                 String?
+  importBatchId            String?
   tenant                   Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   ledgerEntries            CustomerLedger[]
   invoices                 Invoice[]
   creditNotes              CreditNote[]
   debitNotes               DebitNote[]
   creditBalances           CustomerCredit[]
+
+  @@index([tenantId, gstin])
+  @@index([tenantId, phone])
+  @@index([tenantId, name])
 }
 
 model AddOn {
@@ -478,33 +517,42 @@ model TenantAddOn {
 }
 
 model Item {
-  id                   String            @id @default(uuid())
-  tenantId             String
-  name                 String
-  sku                  String?
-  hsnCode              String?
-  price                Decimal           @db.Decimal(14, 2)
-  averageCost          Decimal?          @db.Decimal(14, 2)
-  standardCost         Decimal?          @db.Decimal(14, 2)
-  taxRate              Decimal           @default(0.0) @db.Decimal(14, 2)
-  unit                 String?
-  stock                Decimal           @default(0) @db.Decimal(14, 2)
-  createdAt            DateTime          @default(now())
-  updatedAt            DateTime          @updatedAt
-  conversionFactor     Decimal           @default(1.0) @db.Decimal(14, 2)
-  isActive             Boolean           @default(true)
-  lowStockThreshold    Decimal?          @db.Decimal(14, 2)
-  defaultDiscountType  String            @default("NONE")
-  defaultDiscountValue Decimal           @default(0) @db.Decimal(14, 2)
-  purchaseUnit         String?
-  salesUnit            String?
-  invoiceItems         InvoiceItem[]
-  tenant               Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  purchaseItems        PurchaseItem[]
-  stockLayers          StockLayer[]
-  stockAdjustments     StockAdjustment[]
-  creditNoteItems      CreditNoteItem[]
-  debitNoteItems       DebitNoteItem[]
+  id                      String                   @id @default(uuid())
+  tenantId                String
+  name                    String
+  sku                     String?
+  barcode                 String?
+  hsnCode                 String?
+  price                   Decimal                  @db.Decimal(14, 2)
+  averageCost             Decimal?                 @db.Decimal(14, 2)
+  standardCost            Decimal?                 @db.Decimal(14, 2)
+  taxRate                 Decimal                  @default(0.0) @db.Decimal(14, 2)
+  unit                    String?
+  stock                   Decimal                  @default(0) @db.Decimal(14, 2)
+  createdAt               DateTime                 @default(now())
+  updatedAt               DateTime                 @updatedAt
+  conversionFactor        Decimal                  @default(1.0) @db.Decimal(14, 2)
+  isActive                Boolean                  @default(true)
+  lowStockThreshold       Decimal?                 @db.Decimal(14, 2)
+  defaultDiscountType     String                   @default("NONE")
+  defaultDiscountValue    Decimal                  @default(0) @db.Decimal(14, 2)
+  purchaseUnit            String?
+  salesUnit               String?
+  importBatchId           String?
+  invoiceItems            InvoiceItem[]
+  tenant                  Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  purchaseItems           PurchaseItem[]
+  stockLayers             StockLayer[]
+  stockAdjustments        StockAdjustment[]
+  creditNoteItems         CreditNoteItem[]
+  debitNoteItems          DebitNoteItem[]
+  branchInventoryBalances BranchInventoryBalance[]
+  inventoryLedgerEntries  InventoryLedger[]
+  stockTransferItems      StockTransferItem[]
+
+  @@index([tenantId, sku])
+  @@index([tenantId, barcode])
+  @@index([tenantId, name, hsnCode])
 }
 
 model HSNMaster {
@@ -744,36 +792,36 @@ model BankStatementEntry {
 }
 
 model Purchase {
-  id               String            @id @default(uuid())
-  tenantId         String
-  supplierId       String
+  id                    String            @id @default(uuid())
+  tenantId              String
+  supplierId            String
   supplierGstinSnapshot String?
-  invoiceNo        String
-  date             DateTime
-  dueDate          DateTime?
-  status           PurchaseStatus    @default(UNPAID)
-  paymentMode      String?
-  paymentRef       String?
-  subtotal         Decimal           @db.Decimal(14, 2)
-  taxAmount        Decimal           @db.Decimal(14, 2)
-  cgst             Decimal           @default(0) @db.Decimal(14, 2)
-  sgst             Decimal           @default(0) @db.Decimal(14, 2)
-  igst             Decimal           @default(0) @db.Decimal(14, 2)
-  rounding         Decimal           @default(0) @db.Decimal(14, 2)
-  totalAmount      Decimal           @db.Decimal(14, 2)
-  paidAmount       Decimal           @default(0) @db.Decimal(14, 2)
-  balanceDue       Decimal           @default(0) @db.Decimal(14, 2)
-  notes            String?
-  attachmentUrl    String?
-  createdAt        DateTime          @default(now())
-  updatedAt        DateTime          @updatedAt
-  supplier         Supplier          @relation(fields: [supplierId], references: [id])
-  tenant           Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  items            PurchaseItem[]
-  stockLayers      StockLayer[]
-  payments         PurchasePayment[]
-  debitNotes       DebitNote[]
-  debitAdjustments DebitAdjustment[]
+  invoiceNo             String
+  date                  DateTime
+  dueDate               DateTime?
+  status                PurchaseStatus    @default(UNPAID)
+  paymentMode           String?
+  paymentRef            String?
+  subtotal              Decimal           @db.Decimal(14, 2)
+  taxAmount             Decimal           @db.Decimal(14, 2)
+  cgst                  Decimal           @default(0) @db.Decimal(14, 2)
+  sgst                  Decimal           @default(0) @db.Decimal(14, 2)
+  igst                  Decimal           @default(0) @db.Decimal(14, 2)
+  rounding              Decimal           @default(0) @db.Decimal(14, 2)
+  totalAmount           Decimal           @db.Decimal(14, 2)
+  paidAmount            Decimal           @default(0) @db.Decimal(14, 2)
+  balanceDue            Decimal           @default(0) @db.Decimal(14, 2)
+  notes                 String?
+  attachmentUrl         String?
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+  supplier              Supplier          @relation(fields: [supplierId], references: [id])
+  tenant                Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  items                 PurchaseItem[]
+  stockLayers           StockLayer[]
+  payments              PurchasePayment[]
+  debitNotes            DebitNote[]
+  debitAdjustments      DebitAdjustment[]
 
   @@index([tenantId])
   @@index([supplierId])
@@ -832,36 +880,42 @@ model PurchaseItem {
 }
 
 model CreditNote {
-  id             String                    @id @default(uuid())
-  tenantId       String
-  invoiceId      String
-  customerId     String
-  date           DateTime                  @default(now())
-  reason         String
-  subtotal       Decimal                   @default(0) @db.Decimal(14, 2)
-  totalAmount    Decimal                   @db.Decimal(14, 2)
-  gstAmount      Decimal                   @default(0) @db.Decimal(14, 2)
-  settlementType CreditNoteSettlementType?
-  status         CreditNoteStatus          @default(ISSUED)
-  metadata       Json?
-  createdById    String?
-  approvedById   String?
-  settledAt      DateTime?
-  createdAt      DateTime                  @default(now())
-  updatedAt      DateTime                  @updatedAt
-  tenant         Tenant                    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  invoice        Invoice                   @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
-  customer       Customer                  @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  createdBy      User?                     @relation("CreditNoteCreator", fields: [createdById], references: [id], onDelete: SetNull)
-  approvedBy     User?                     @relation("CreditNoteApprover", fields: [approvedById], references: [id], onDelete: SetNull)
-  items          CreditNoteItem[]
-  adjustments    CreditAdjustment[]
-  refunds        Refund[]
-  customerCredit CustomerCredit?
+  id                String                    @id @default(uuid())
+  tenantId          String
+  invoiceId         String
+  customerId        String
+  originalBranchId  String?
+  receivingBranchId String?
+  date              DateTime                  @default(now())
+  reason            String
+  subtotal          Decimal                   @default(0) @db.Decimal(14, 2)
+  totalAmount       Decimal                   @db.Decimal(14, 2)
+  gstAmount         Decimal                   @default(0) @db.Decimal(14, 2)
+  settlementType    CreditNoteSettlementType?
+  status            CreditNoteStatus          @default(ISSUED)
+  metadata          Json?
+  createdById       String?
+  approvedById      String?
+  settledAt         DateTime?
+  createdAt         DateTime                  @default(now())
+  updatedAt         DateTime                  @updatedAt
+  tenant            Tenant                    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  invoice           Invoice                   @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  customer          Customer                  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  originalBranch    Branch?                   @relation("CreditNoteOriginalBranch", fields: [originalBranchId], references: [id], onDelete: SetNull)
+  receivingBranch   Branch?                   @relation("CreditNoteReceivingBranch", fields: [receivingBranchId], references: [id], onDelete: SetNull)
+  createdBy         User?                     @relation("CreditNoteCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  approvedBy        User?                     @relation("CreditNoteApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  items             CreditNoteItem[]
+  adjustments       CreditAdjustment[]
+  refunds           Refund[]
+  customerCredit    CustomerCredit?
 
   @@index([tenantId, date])
   @@index([invoiceId])
   @@index([customerId, status])
+  @@index([originalBranchId])
+  @@index([receivingBranchId])
 }
 
 model DebitNote {
@@ -983,17 +1037,17 @@ model DebitAdjustment {
 }
 
 model Refund {
-  id           String      @id @default(uuid())
+  id           String   @id @default(uuid())
   creditNoteId String?
   debitNoteId  String?
-  amount       Decimal     @db.Decimal(14, 2)
+  amount       Decimal  @db.Decimal(14, 2)
   mode         String
   reference    String?
-  date         DateTime    @default(now())
-  createdAt    DateTime    @default(now())
-  
-  creditNote   CreditNote? @relation(fields: [creditNoteId], references: [id], onDelete: Cascade)
-  debitNote    DebitNote?  @relation(fields: [debitNoteId], references: [id], onDelete: Cascade)
+  date         DateTime @default(now())
+  createdAt    DateTime @default(now())
+
+  creditNote CreditNote? @relation(fields: [creditNoteId], references: [id], onDelete: Cascade)
+  debitNote  DebitNote?  @relation(fields: [debitNoteId], references: [id], onDelete: Cascade)
 
   @@index([creditNoteId])
   @@index([debitNoteId])
@@ -1078,6 +1132,7 @@ model Supplier {
   paymentDays    Int?
   stateCode      String?
   stateName      String?
+  importBatchId  String?
   expenses       Expense[]
   purchases      Purchase[]
   tenant         Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -1085,6 +1140,9 @@ model Supplier {
   creditBalances SupplierCredit[]
 
   @@index([tenantId])
+  @@index([tenantId, gstin])
+  @@index([tenantId, phone])
+  @@index([tenantId, name])
 }
 
 model Expense {
@@ -1110,6 +1168,63 @@ model Expense {
   @@index([category])
 }
 
+model ImportLog {
+  id            String           @id @default(uuid())
+  tenantId      String
+  entityType    ImportEntityType
+  fileName      String
+  filePath      String?
+  sheetName     String?
+  status        ImportStatus     @default(ANALYZED)
+  totalRows     Int              @default(0)
+  processedRows Int              @default(0)
+  successRows   Int              @default(0)
+  errorRows     Int              @default(0)
+  progress      Int              @default(0)
+  startedAt     DateTime?
+  completedAt   DateTime?
+  rolledBackAt  DateTime?
+  mapping       Json?
+  options       Json?
+  summary       Json?
+  createdById   String?
+  rollbackById  String?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  tenant        Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdBy     User?            @relation("ImportCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  rollbackBy    User?            @relation("ImportRollbackBy", fields: [rollbackById], references: [id], onDelete: SetNull)
+  rows          ImportRowLog[]
+
+  @@index([tenantId, entityType, createdAt])
+  @@index([tenantId, status, createdAt])
+  @@index([createdById])
+  @@index([rollbackById])
+}
+
+model ImportRowLog {
+  id             String          @id @default(uuid())
+  importLogId    String
+  tenantId       String
+  entityType     ImportEntityType
+  rowNumber      Int
+  action         ImportRowAction @default(SKIPPED)
+  errorCode      String?
+  errorMessage   String?
+  entityId       String?
+  rawData        Json?
+  normalizedData Json?
+  beforeData     Json?
+  afterData      Json?
+  createdAt      DateTime        @default(now())
+  importLog      ImportLog       @relation(fields: [importLogId], references: [id], onDelete: Cascade)
+  tenant         Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([importLogId, rowNumber])
+  @@index([tenantId, entityType, createdAt])
+  @@index([tenantId, errorCode, createdAt])
+}
+
 model PlatformSetting {
   id          String       @id @default(uuid())
   scope       SettingScope
@@ -1128,6 +1243,7 @@ model StockAdjustment {
   id          String         @id @default(uuid())
   tenantId    String
   itemId      String
+  branchId    String?
   type        AdjustmentType
   quantity    Decimal        @db.Decimal(14, 2)
   reason      String?
@@ -1136,40 +1252,127 @@ model StockAdjustment {
   createdAt   DateTime       @default(now())
   item        Item           @relation(fields: [itemId], references: [id], onDelete: Cascade)
   tenant      Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch      Branch?        @relation(fields: [branchId], references: [id], onDelete: SetNull)
 
   @@index([tenantId])
   @@index([itemId])
+  @@index([branchId])
 }
 
 model Branch {
-  id            String          @id @default(uuid())
-  tenantId      String
-  name          String
-  code          String
-  isMain        Boolean         @default(false)
-  taxMode       TaxMode?
-  nonGstBillingMode NonGstBillingMode @default(CUSTOMER_OPTIONAL)
-  gstin         String?
-  address       String?
-  phone         String?
-  email         String?
-  upiId         String?
-  upiPayeeName  String?
-  upiQrEnabled  Boolean?
-  bankAccountName String?
-  bankAccountNumber String?
-  bankIFSC      String?
-  bankName      String?
-  bankBranch    String?
-  createdAt     DateTime        @default(now())
-  updatedAt     DateTime        @updatedAt
-  tenant        Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  invoices      Invoice[]
-  invoiceSeries InvoiceSeries[]
-  users         User[]
+  id                     String                   @id @default(uuid())
+  tenantId               String
+  name                   String
+  code                   String
+  isMain                 Boolean                  @default(false)
+  taxMode                TaxMode?
+  nonGstBillingMode      NonGstBillingMode        @default(CUSTOMER_OPTIONAL)
+  isRuntimeTaxModeEnabled Boolean                  @default(false)
+  gstin                  String?
+  address                String?
+  phone                  String?
+  email                  String?
+  upiId                  String?
+  upiPayeeName           String?
+  upiQrEnabled           Boolean?
+  bankAccountName        String?
+  bankAccountNumber      String?
+  bankIFSC               String?
+  bankName               String?
+  bankBranch             String?
+  createdAt              DateTime                 @default(now())
+  updatedAt              DateTime                 @updatedAt
+  tenant                 Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  invoices               Invoice[]
+  invoiceSeries          InvoiceSeries[]
+  users                  User[]
+  tenantUsers            TenantUser[]
+  stockAdjustments       StockAdjustment[]
+  inventoryBalances      BranchInventoryBalance[]
+  inventoryLedgerEntries InventoryLedger[]
+  outboundStockTransfers StockTransfer[]          @relation("StockTransferFromBranch")
+  inboundStockTransfers  StockTransfer[]          @relation("StockTransferToBranch")
+  originalCreditNotes    CreditNote[]             @relation("CreditNoteOriginalBranch")
+  receivingCreditNotes   CreditNote[]             @relation("CreditNoteReceivingBranch")
 
   @@unique([tenantId, code])
   @@index([tenantId])
+}
+
+model BranchInventoryBalance {
+  id        String   @id @default(uuid())
+  tenantId  String
+  branchId  String
+  itemId    String
+  quantity  Decimal  @default(0) @db.Decimal(14, 2)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch    Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  item      Item     @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, branchId, itemId])
+  @@index([tenantId, itemId])
+  @@index([tenantId, branchId])
+}
+
+model InventoryLedger {
+  id            String           @id @default(uuid())
+  tenantId      String
+  branchId      String
+  itemId        String
+  txnType       InventoryTxnType
+  quantity      Decimal          @db.Decimal(14, 2)
+  referenceType String
+  referenceId   String?
+  metadata      Json?
+  createdAt     DateTime         @default(now())
+  tenant        Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch        Branch           @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  item          Item             @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, branchId, createdAt])
+  @@index([tenantId, itemId, createdAt])
+  @@index([tenantId, referenceType, referenceId])
+}
+
+model StockTransfer {
+  id            String              @id @default(uuid())
+  tenantId      String
+  transferNo    String
+  fromBranchId  String
+  toBranchId    String
+  status        StockTransferStatus @default(PENDING)
+  reason        String?
+  initiatedById String?
+  receivedById  String?
+  dispatchedAt  DateTime?
+  receivedAt    DateTime?
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+  tenant        Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  fromBranch    Branch              @relation("StockTransferFromBranch", fields: [fromBranchId], references: [id], onDelete: Restrict)
+  toBranch      Branch              @relation("StockTransferToBranch", fields: [toBranchId], references: [id], onDelete: Restrict)
+  initiatedBy   User?               @relation("StockTransferInitiator", fields: [initiatedById], references: [id], onDelete: SetNull)
+  receivedBy    User?               @relation("StockTransferReceiver", fields: [receivedById], references: [id], onDelete: SetNull)
+  items         StockTransferItem[]
+
+  @@unique([tenantId, transferNo])
+  @@index([tenantId, status, createdAt])
+  @@index([fromBranchId, toBranchId])
+}
+
+model StockTransferItem {
+  id              String        @id @default(uuid())
+  stockTransferId String
+  itemId          String
+  quantity        Decimal       @db.Decimal(14, 2)
+  createdAt       DateTime      @default(now())
+  stockTransfer   StockTransfer @relation(fields: [stockTransferId], references: [id], onDelete: Cascade)
+  item            Item          @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  @@index([stockTransferId])
+  @@index([itemId])
 }
 
 model InvoiceSeries {
@@ -1339,6 +1542,25 @@ enum AdjustmentType {
   RETURN
 }
 
+enum InventoryTxnType {
+  OPENING_BALANCE
+  PURCHASE
+  SALE
+  TRANSFER_OUT
+  TRANSFER_IN
+  SALE_RETURN
+  PURCHASE_RETURN
+  ADJUSTMENT_IN
+  ADJUSTMENT_OUT
+  INVOICE_CANCELLATION
+}
+
+enum StockTransferStatus {
+  PENDING
+  RECEIVED
+  CANCELLED
+}
+
 enum AccountType {
   ASSET
   LIABILITY
@@ -1429,6 +1651,28 @@ enum DeliveryStatus {
   FAILED
 }
 
+enum ImportEntityType {
+  INVENTORY
+  CUSTOMERS
+  SUPPLIERS
+}
+
+enum ImportStatus {
+  ANALYZED
+  READY
+  PROCESSING
+  COMPLETED
+  FAILED
+  ROLLED_BACK
+}
+
+enum ImportRowAction {
+  CREATED
+  UPDATED
+  SKIPPED
+  ERROR
+}
+
 enum TaxMode {
   GST
   NON_GST
@@ -1503,4 +1747,82 @@ model InvoiceShareLog {
   invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
 
   @@index([tenantId, invoiceId, createdAt])
+}
+
+enum AlertSeverity {
+  info
+  warning
+  critical
+}
+
+enum AlertDisplayType {
+  banner
+  popup
+  both
+}
+
+model SystemAlert {
+  id               String            @id @default(uuid())
+  title            String
+  message          String
+  severity         AlertSeverity
+  displayType      AlertDisplayType
+  forceLogout      Boolean           @default(false)
+  countdownMinutes Int?
+  startTime        DateTime?
+  endTime          DateTime?
+  targetProduct    String            @default("all")
+  targetTenants    String[]
+  isActive         Boolean           @default(false)
+  isDeleted        Boolean           @default(false)
+  createdByAdminId String
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  reads            SystemAlertRead[]
+
+  @@index([isActive, isDeleted, startTime, endTime])
+}
+
+model SystemAlertRead {
+  id       String      @id @default(uuid())
+  alertId  String
+  tenantId String
+  shownAt  DateTime    @default(now())
+  readAt   DateTime?
+  alert    SystemAlert @relation(fields: [alertId], references: [id], onDelete: Cascade)
+
+  @@unique([alertId, tenantId])
+  @@index([tenantId])
+}
+
+enum WaitlistLeadStatus {
+  NEW
+  CONTACTED
+  CONVERTED
+  ARCHIVED
+}
+
+model ProductWaitlistLead {
+  id              String             @id @default(uuid())
+  email           String
+  productKey      String
+  productName     String
+  name            String
+  company         String?
+  sourceApp       String             @default("vmonehub-root")
+  sourcePath      String?
+  referrer        String?
+  latestUserAgent String?
+  latestIpAddress String?
+  metadata        Json?
+  requestCount    Int                @default(1)
+  status          WaitlistLeadStatus @default(NEW)
+  firstSubmittedAt DateTime          @default(now())
+  lastSubmittedAt DateTime           @default(now())
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  @@unique([email, productKey])
+  @@index([status, lastSubmittedAt])
+  @@index([productKey, createdAt])
 }

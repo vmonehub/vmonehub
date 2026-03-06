@@ -13,7 +13,12 @@ import {
   UserRole,
 } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'crypto';
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHash,
+  randomBytes,
+} from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 import { CreateBranchDto } from './dto/create-branch.dto';
@@ -37,6 +42,58 @@ export class TenantAccountsService {
     return tx ?? this.prisma;
   }
 
+  private isTenantScopedRole(role: UserRole | string | null | undefined) {
+    return role === UserRole.TENANT_ADMIN || role === UserRole.TENANT_USER;
+  }
+
+  private async getTenantMembership(
+    tenantId: string,
+    userId: string,
+    tx?: Prisma.TransactionClient,
+  ) {
+    const db = this.getDbClient(tx);
+    const membership = await db.tenantUser.findUnique({
+      where: {
+        tenantId_userId: {
+          tenantId,
+          userId,
+        },
+      },
+    });
+
+    if (membership) {
+      return {
+        tenantId,
+        userId,
+        role: membership.role,
+        branchId: membership.branchId || null,
+      };
+    }
+
+    const legacy = await db.user.findFirst({
+      where: {
+        id: userId,
+        tenantId,
+      },
+      select: {
+        id: true,
+        role: true,
+        branchId: true,
+      },
+    });
+
+    if (!legacy || !this.isTenantScopedRole(legacy.role)) {
+      return null;
+    }
+
+    return {
+      tenantId,
+      userId: legacy.id,
+      role: legacy.role,
+      branchId: legacy.branchId || null,
+    };
+  }
+
   private normalizeEmail(email: string) {
     return (email || '').trim().toLowerCase();
   }
@@ -52,6 +109,12 @@ export class TenantAccountsService {
 
   private normalizeBranchName(name: string) {
     return (name || '').trim().replace(/\s+/g, ' ');
+  }
+
+  private normalizeGstin(gstin?: string | null) {
+    return String(gstin || '')
+      .trim()
+      .toUpperCase();
   }
 
   private sanitizeBranchCode(code?: string | null) {
@@ -75,12 +138,64 @@ export class TenantAccountsService {
     const db = this.getDbClient(tx);
     const tenant = await db.tenant.findUnique({
       where: { id: tenantId },
-      select: { id: true, name: true, street: true, city: true, state: true, address: true },
+      select: {
+        id: true,
+        name: true,
+        street: true,
+        city: true,
+        state: true,
+        address: true,
+        gstin: true,
+      },
     });
     if (!tenant) {
       throw new NotFoundException('Tenant not found');
     }
     return tenant;
+  }
+
+  private async assertTenantBranchGstinConsistency(
+    tenantId: string,
+    gstin: string | null | undefined,
+    options?: {
+      tx?: Prisma.TransactionClient;
+      excludeBranchId?: string;
+      tenantGstin?: string | null;
+    },
+  ) {
+    const normalizedGstin = this.normalizeGstin(gstin);
+    if (!normalizedGstin) return;
+
+    const db = this.getDbClient(options?.tx);
+    const normalizedTenantGstin = this.normalizeGstin(options?.tenantGstin);
+    if (normalizedTenantGstin && normalizedTenantGstin !== normalizedGstin) {
+      throw new BadRequestException(
+        `GSTIN '${normalizedGstin}' does not match tenant GSTIN '${normalizedTenantGstin}'. All branches must use the same GST number.`,
+      );
+    }
+
+    const existingBranchGstins = await db.branch.findMany({
+      where: {
+        tenantId,
+        ...(options?.excludeBranchId
+          ? { id: { not: options.excludeBranchId } }
+          : {}),
+        gstin: { not: null },
+      },
+      select: { id: true, name: true, gstin: true },
+    });
+
+    const conflictingBranch = existingBranchGstins.find((branch) => {
+      const existingGstin = this.normalizeGstin(branch.gstin);
+      return Boolean(existingGstin) && existingGstin !== normalizedGstin;
+    });
+
+    if (conflictingBranch) {
+      const existingGstin = this.normalizeGstin(conflictingBranch.gstin);
+      throw new BadRequestException(
+        `GSTIN '${normalizedGstin}' is not allowed. Branch '${conflictingBranch.name}' already uses GSTIN '${existingGstin}'. All branches must use the same GST number.`,
+      );
+    }
   }
 
   private async resolveUniqueBranchCode(
@@ -144,7 +259,9 @@ export class TenantAccountsService {
         where: { id: data.branchId, tenantId },
       });
       if (!branch) {
-        throw new BadRequestException('Selected branch does not belong to tenant');
+        throw new BadRequestException(
+          'Selected branch does not belong to tenant',
+        );
       }
       return branch;
     }
@@ -302,8 +419,24 @@ export class TenantAccountsService {
     };
   }
 
-  async listBranches(tenantId: string) {
+  async listBranches(
+    tenantId: string,
+    options?: { actorRole?: UserRole | string; actorBranchId?: string | null },
+  ) {
     await this.ensureTenantExists(tenantId);
+    const actorRole = String(options?.actorRole || '').toUpperCase();
+    if (actorRole === UserRole.TENANT_USER) {
+      const lockedBranchId = String(options?.actorBranchId || '').trim();
+      if (lockedBranchId) {
+        const assigned = await this.prisma.branch.findFirst({
+          where: { id: lockedBranchId, tenantId },
+        });
+        if (assigned) return [assigned];
+      }
+      const main = await this.ensureMainBranch(tenantId, { skipLimitCheck: true });
+      return [main];
+    }
+
     return this.prisma.branch.findMany({
       where: { tenantId },
       orderBy: [{ isMain: 'desc' }, { name: 'asc' }],
@@ -319,7 +452,7 @@ export class TenantAccountsService {
     },
   ) {
     const db = this.getDbClient(options?.tx);
-    await this.ensureTenantExists(tenantId, options?.tx);
+    const tenant = await this.ensureTenantExists(tenantId, options?.tx);
 
     if (!options?.skipLimitCheck) {
       await this.subscriptionsService.assertLimitAvailable(
@@ -348,12 +481,15 @@ export class TenantAccountsService {
       throw new BadRequestException(`Branch '${name}' already exists`);
     }
 
-    const code = await this.resolveUniqueBranchCode(
-      tenantId,
-      data.code,
-      name,
-      { tx: options?.tx },
-    );
+    const code = await this.resolveUniqueBranchCode(tenantId, data.code, name, {
+      tx: options?.tx,
+    });
+
+    const normalizedGstin = this.normalizeGstin(data.gstin);
+    await this.assertTenantBranchGstinConsistency(tenantId, normalizedGstin, {
+      tx: options?.tx,
+      tenantGstin: tenant.gstin,
+    });
 
     const existingCount = await db.branch.count({ where: { tenantId } });
     const isMain = data.isMain === true || existingCount === 0;
@@ -374,7 +510,7 @@ export class TenantAccountsService {
         address: data.address,
         phone: data.phone,
         email: data.email,
-        gstin: data.gstin,
+        gstin: normalizedGstin || null,
         taxMode:
           data.taxMode === undefined || data.taxMode === null
             ? null
@@ -450,7 +586,9 @@ export class TenantAccountsService {
         },
       });
       if (existingCode) {
-        throw new BadRequestException(`Branch code '${nextCode}' already exists`);
+        throw new BadRequestException(
+          `Branch code '${nextCode}' already exists`,
+        );
       }
       updateData.code = nextCode;
     }
@@ -458,7 +596,14 @@ export class TenantAccountsService {
     if (data.address !== undefined) updateData.address = data.address;
     if (data.phone !== undefined) updateData.phone = data.phone;
     if (data.email !== undefined) updateData.email = data.email;
-    if (data.gstin !== undefined) updateData.gstin = data.gstin;
+    if (data.gstin !== undefined) {
+      const normalizedGstin = this.normalizeGstin(data.gstin);
+      await this.assertTenantBranchGstinConsistency(tenantId, normalizedGstin, {
+        tx: options?.tx,
+        excludeBranchId: branchId,
+      });
+      updateData.gstin = normalizedGstin || null;
+    }
     if (data.taxMode !== undefined) {
       updateData.taxMode =
         data.taxMode === null
@@ -568,7 +713,7 @@ export class TenantAccountsService {
 
   async listUsers(tenantId: string) {
     await this.ensureTenantExists(tenantId);
-    const users = await this.prisma.user.findMany({
+    const memberships = await this.prisma.tenantUser.findMany({
       where: {
         tenantId,
         role: {
@@ -576,6 +721,7 @@ export class TenantAccountsService {
         },
       },
       include: {
+        user: true,
         branch: {
           select: {
             id: true,
@@ -588,7 +734,18 @@ export class TenantAccountsService {
       orderBy: [{ role: 'asc' }, { createdAt: 'asc' }],
     });
 
-    return users.map((user) => this.sanitizeUser(user));
+    return memberships.map((membership) => {
+      const safeUser = this.sanitizeUser(membership.user);
+      return {
+        ...safeUser,
+        role: membership.role,
+        tenantId: membership.tenantId,
+        branchId: membership.branchId || null,
+        branch: membership.branch || null,
+        isDefaultTenant:
+          membership.user?.tenantId === membership.tenantId,
+      };
+    });
   }
 
   async createTenantUser(
@@ -640,22 +797,7 @@ export class TenantAccountsService {
       throw new BadRequestException('Email is required');
     }
 
-    const existingEmail = await db.user.findUnique({ where: { email } });
-    if (existingEmail) {
-      throw new BadRequestException(`Email '${email}' is already registered`);
-    }
-
     const normalizedPhone = this.normalizePhone(data.phone);
-    if (normalizedPhone) {
-      const existingPhone = await db.user.findUnique({
-        where: { phone: normalizedPhone },
-      });
-      if (existingPhone) {
-        throw new BadRequestException(
-          `Phone number '${normalizedPhone}' is already registered`,
-        );
-      }
-    }
 
     let branch = await this.resolveBranchFromInput(
       tenantId,
@@ -669,9 +811,120 @@ export class TenantAccountsService {
       });
     }
 
+    const existingEmail = await db.user.findUnique({
+      where: { email },
+      include: {
+        branch: {
+          select: {
+            id: true,
+            name: true,
+            code: true,
+            isMain: true,
+          },
+        },
+      },
+    });
+
+    if (existingEmail) {
+      if (
+        existingEmail.role === UserRole.SUPER_ADMIN ||
+        existingEmail.role === UserRole.SALES_EXECUTIVE
+      ) {
+        throw new ForbiddenException(
+          'Super admin or sales accounts cannot be mapped as tenant users.',
+        );
+      }
+
+      const existingMembership = await this.getTenantMembership(
+        tenantId,
+        existingEmail.id,
+        options?.tx,
+      );
+      if (existingMembership) {
+        throw new BadRequestException(
+          `User '${email}' already has access to this tenant`,
+        );
+      }
+
+      const shouldSetPrimaryTenant = !existingEmail.tenantId;
+      const updateData: Prisma.UserUncheckedUpdateInput = {};
+      if (shouldSetPrimaryTenant) {
+        updateData.tenantId = tenantId;
+        updateData.role = role;
+        updateData.branchId = branch?.id || null;
+      }
+
+      if (normalizedPhone && !existingEmail.phone) {
+        const existingPhone = await db.user.findUnique({
+          where: { phone: normalizedPhone },
+        });
+        if (existingPhone && existingPhone.id !== existingEmail.id) {
+          throw new BadRequestException(
+            `Phone number '${normalizedPhone}' is already registered`,
+          );
+        }
+        updateData.phone = normalizedPhone;
+      }
+
+      const password = String(data.password || '').trim();
+      if (password) {
+        updateData.passwordHash = await bcrypt.hash(password, 10);
+      }
+
+      const linkedUser =
+        Object.keys(updateData).length > 0
+          ? await db.user.update({
+              where: { id: existingEmail.id },
+              data: updateData,
+              include: {
+                branch: {
+                  select: {
+                    id: true,
+                    name: true,
+                    code: true,
+                    isMain: true,
+                  },
+                },
+              },
+            })
+          : existingEmail;
+
+      await db.tenantUser.create({
+        data: {
+          tenantId,
+          userId: linkedUser.id,
+          role,
+          branchId: branch?.id || null,
+          isDefault: shouldSetPrimaryTenant,
+        },
+      });
+
+      return {
+        ...this.sanitizeUser(linkedUser),
+        role,
+        tenantId,
+        branchId: branch?.id || null,
+        branch: branch || null,
+        isDefaultTenant: shouldSetPrimaryTenant,
+      };
+    }
+
+    if (normalizedPhone) {
+      const existingPhone = await db.user.findUnique({
+        where: { phone: normalizedPhone },
+      });
+      if (existingPhone) {
+        throw new BadRequestException(
+          `Phone number '${normalizedPhone}' is already registered`,
+        );
+      }
+    }
+
     const password = String(data.password || '').trim();
     if (!password) {
-      throw new BadRequestException('Password is required');
+      throw new BadRequestException(
+        'Password is required for a new user account',
+      );
     }
 
     const passwordHash = await bcrypt.hash(password, 10);
@@ -698,7 +951,24 @@ export class TenantAccountsService {
       },
     });
 
-    return this.sanitizeUser(created);
+    await db.tenantUser.create({
+      data: {
+        tenantId,
+        userId: created.id,
+        role,
+        branchId: branch?.id || null,
+        isDefault: true,
+      },
+    });
+
+    return {
+      ...this.sanitizeUser(created),
+      role,
+      tenantId,
+      branchId: branch?.id || null,
+      branch: branch || null,
+      isDefaultTenant: true,
+    };
   }
 
   async updateTenantUser(
@@ -714,137 +984,15 @@ export class TenantAccountsService {
     const db = this.getDbClient(options?.tx);
     await this.ensureTenantExists(tenantId, options?.tx);
 
-    const target = await db.user.findFirst({
+    let targetMembership = await db.tenantUser.findUnique({
       where: {
-        id: userId,
-        tenantId,
-        role: {
-          in: [UserRole.TENANT_ADMIN, UserRole.TENANT_USER],
+        tenantId_userId: {
+          tenantId,
+          userId,
         },
       },
-    });
-    if (!target) {
-      throw new NotFoundException('Tenant user not found');
-    }
-
-    if (
-      options?.actorRole === UserRole.TENANT_ADMIN &&
-      target.role === UserRole.TENANT_ADMIN &&
-      options?.actorUserId !== target.id
-    ) {
-      throw new ForbiddenException(
-        'Tenant admin cannot modify another tenant admin account',
-      );
-    }
-
-    const updateData: Prisma.UserUncheckedUpdateInput = {};
-
-    if (data.email !== undefined) {
-      const nextEmail = this.normalizeEmail(data.email);
-      if (!nextEmail) {
-        throw new BadRequestException('Email cannot be empty');
-      }
-      if (nextEmail !== target.email) {
-        const existingEmail = await db.user.findUnique({
-          where: { email: nextEmail },
-        });
-        if (existingEmail) {
-          throw new BadRequestException(
-            `Email '${nextEmail}' is already registered`,
-          );
-        }
-      }
-      updateData.email = nextEmail;
-    }
-
-    if (data.phone !== undefined) {
-      const nextPhone = this.normalizePhone(data.phone);
-      if (nextPhone && nextPhone !== target.phone) {
-        const existingPhone = await db.user.findUnique({
-          where: { phone: nextPhone },
-        });
-        if (existingPhone) {
-          throw new BadRequestException(
-            `Phone number '${nextPhone}' is already registered`,
-          );
-        }
-      }
-      updateData.phone = nextPhone || null;
-    }
-
-    let nextRole = target.role;
-    if (data.role !== undefined) {
-      const role = data.role as UserRole;
-      if (role !== UserRole.TENANT_ADMIN && role !== UserRole.TENANT_USER) {
-        throw new BadRequestException(
-          'Only tenant admin/user roles are allowed',
-        );
-      }
-
-      if (
-        options?.actorRole === UserRole.TENANT_ADMIN &&
-        role === UserRole.TENANT_ADMIN &&
-        target.role !== UserRole.TENANT_ADMIN
-      ) {
-        throw new ForbiddenException(
-          'Tenant admin cannot promote a user to tenant admin',
-        );
-      }
-
-      if (target.role === UserRole.TENANT_ADMIN && role === UserRole.TENANT_USER) {
-        const remainingAdmins = await db.user.count({
-          where: {
-            tenantId,
-            role: UserRole.TENANT_ADMIN,
-            id: { not: target.id },
-          },
-        });
-        if (remainingAdmins === 0) {
-          throw new BadRequestException(
-            'At least one tenant admin account must remain',
-          );
-        }
-      }
-
-      updateData.role = role;
-      nextRole = role;
-    }
-
-    if (data.password !== undefined) {
-      const password = String(data.password || '').trim();
-      if (!password) {
-        throw new BadRequestException('Password cannot be empty');
-      }
-      updateData.passwordHash = await bcrypt.hash(password, 10);
-    }
-
-    if (data.isVerified !== undefined) {
-      updateData.isVerified = Boolean(data.isVerified);
-    }
-
-    let resolvedBranchId = target.branchId || null;
-    if (data.branchId !== undefined || data.branchCode !== undefined) {
-      const branch = await this.resolveBranchFromInput(
-        tenantId,
-        { branchId: data.branchId, branchCode: data.branchCode },
-        options?.tx,
-      );
-      resolvedBranchId = branch?.id || null;
-      updateData.branchId = resolvedBranchId;
-    }
-
-    if (nextRole === UserRole.TENANT_USER && !resolvedBranchId) {
-      const mainBranch = await this.ensureMainBranch(tenantId, {
-        tx: options?.tx,
-        skipLimitCheck: true,
-      });
-      updateData.branchId = mainBranch.id;
-    }
-
-    const updated = await db.user.update({
-      where: { id: userId },
-      data: updateData,
       include: {
+        user: true,
         branch: {
           select: {
             id: true,
@@ -856,7 +1004,397 @@ export class TenantAccountsService {
       },
     });
 
-    return this.sanitizeUser(updated);
+    if (!targetMembership) {
+      const legacyUser = await db.user.findFirst({
+        where: {
+          id: userId,
+          tenantId,
+          role: {
+            in: [UserRole.TENANT_ADMIN, UserRole.TENANT_USER],
+          },
+        },
+      });
+
+      if (legacyUser) {
+        await db.tenantUser.create({
+          data: {
+            tenantId,
+            userId: legacyUser.id,
+            role: legacyUser.role as UserRole,
+            branchId: legacyUser.branchId || null,
+            isDefault: true,
+          },
+        });
+        targetMembership = await db.tenantUser.findUnique({
+          where: {
+            tenantId_userId: {
+              tenantId,
+              userId,
+            },
+          },
+          include: {
+            user: true,
+            branch: {
+              select: {
+                id: true,
+                name: true,
+                code: true,
+                isMain: true,
+              },
+            },
+          },
+        });
+      }
+    }
+
+    if (!targetMembership) {
+      throw new NotFoundException('Tenant user not found');
+    }
+
+    if (
+      options?.actorRole === UserRole.TENANT_ADMIN &&
+      targetMembership.role === UserRole.TENANT_ADMIN &&
+      options?.actorUserId !== targetMembership.userId
+    ) {
+      throw new ForbiddenException(
+        'Tenant admin cannot modify another tenant admin account',
+      );
+    }
+
+    const userUpdateData: Prisma.UserUncheckedUpdateInput = {};
+    const membershipUpdateData: Prisma.TenantUserUncheckedUpdateInput = {};
+    const targetUser = targetMembership.user;
+
+    if (data.email !== undefined) {
+      const nextEmail = this.normalizeEmail(data.email);
+      if (!nextEmail) {
+        throw new BadRequestException('Email cannot be empty');
+      }
+      if (nextEmail !== targetUser.email) {
+        const existingEmail = await db.user.findUnique({
+          where: { email: nextEmail },
+        });
+        if (existingEmail && existingEmail.id !== targetUser.id) {
+          throw new BadRequestException(
+            `Email '${nextEmail}' is already registered`,
+          );
+        }
+      }
+      userUpdateData.email = nextEmail;
+    }
+
+    if (data.phone !== undefined) {
+      const nextPhone = this.normalizePhone(data.phone);
+      if (nextPhone && nextPhone !== targetUser.phone) {
+        const existingPhone = await db.user.findUnique({
+          where: { phone: nextPhone },
+        });
+        if (existingPhone && existingPhone.id !== targetUser.id) {
+          throw new BadRequestException(
+            `Phone number '${nextPhone}' is already registered`,
+          );
+        }
+      }
+      userUpdateData.phone = nextPhone || null;
+    }
+
+    let nextRole = targetMembership.role;
+    if (data.role !== undefined) {
+      const role = data.role as UserRole;
+      if (role !== UserRole.TENANT_ADMIN && role !== UserRole.TENANT_USER) {
+        throw new BadRequestException(
+          'Only tenant admin/user roles are allowed',
+        );
+      }
+
+      if (
+        options?.actorRole === UserRole.TENANT_ADMIN &&
+        role === UserRole.TENANT_ADMIN &&
+        targetMembership.role !== UserRole.TENANT_ADMIN
+      ) {
+        throw new ForbiddenException(
+          'Tenant admin cannot promote a user to tenant admin',
+        );
+      }
+
+      if (
+        targetMembership.role === UserRole.TENANT_ADMIN &&
+        role === UserRole.TENANT_USER
+      ) {
+        const remainingAdmins = await db.tenantUser.count({
+          where: {
+            tenantId,
+            role: UserRole.TENANT_ADMIN,
+            userId: { not: targetMembership.userId },
+          },
+        });
+        if (remainingAdmins === 0) {
+          throw new BadRequestException(
+            'At least one tenant admin account must remain',
+          );
+        }
+      }
+
+      membershipUpdateData.role = role;
+      if (targetUser.tenantId === tenantId) {
+        userUpdateData.role = role;
+      }
+      nextRole = role;
+    }
+
+    if (data.password !== undefined) {
+      const password = String(data.password || '').trim();
+      if (!password) {
+        throw new BadRequestException('Password cannot be empty');
+      }
+      userUpdateData.passwordHash = await bcrypt.hash(password, 10);
+    }
+
+    if (data.isVerified !== undefined) {
+      userUpdateData.isVerified = Boolean(data.isVerified);
+    }
+
+    if (data.isActive !== undefined) {
+      if (
+        targetMembership.role === UserRole.TENANT_ADMIN &&
+        !Boolean(data.isActive)
+      ) {
+        const remainingActiveAdmins = await db.tenantUser.count({
+          where: {
+            tenantId,
+            role: UserRole.TENANT_ADMIN,
+            userId: { not: targetMembership.userId },
+            user: {
+              isActive: true,
+            },
+          },
+        });
+        if (remainingActiveAdmins === 0) {
+          throw new BadRequestException(
+            'At least one active tenant admin account must remain',
+          );
+        }
+      }
+      userUpdateData.isActive = Boolean(data.isActive);
+    }
+
+    let resolvedBranchId = targetMembership.branchId || targetUser.branchId || null;
+    if (data.branchId !== undefined || data.branchCode !== undefined) {
+      const branch = await this.resolveBranchFromInput(
+        tenantId,
+        { branchId: data.branchId, branchCode: data.branchCode },
+        options?.tx,
+      );
+      resolvedBranchId = branch?.id || null;
+      membershipUpdateData.branchId = resolvedBranchId;
+      if (targetUser.tenantId === tenantId) {
+        userUpdateData.branchId = resolvedBranchId;
+      }
+    }
+
+    if (nextRole === UserRole.TENANT_USER && !resolvedBranchId) {
+      const mainBranch = await this.ensureMainBranch(tenantId, {
+        tx: options?.tx,
+        skipLimitCheck: true,
+      });
+      resolvedBranchId = mainBranch.id;
+      membershipUpdateData.branchId = resolvedBranchId;
+      if (targetUser.tenantId === tenantId) {
+        userUpdateData.branchId = resolvedBranchId;
+      }
+    }
+
+    if (Object.keys(userUpdateData).length > 0) {
+      await db.user.update({
+        where: { id: targetUser.id },
+        data: userUpdateData,
+      });
+    }
+
+    if (Object.keys(membershipUpdateData).length > 0) {
+      await db.tenantUser.update({
+        where: {
+          tenantId_userId: {
+            tenantId,
+            userId: targetMembership.userId,
+          },
+        },
+        data: membershipUpdateData,
+      });
+    }
+
+    const updatedMembership = await db.tenantUser.findUnique({
+      where: {
+        tenantId_userId: {
+          tenantId,
+          userId: targetMembership.userId,
+        },
+      },
+      include: {
+        user: true,
+        branch: {
+          select: {
+            id: true,
+            name: true,
+            code: true,
+            isMain: true,
+          },
+        },
+      },
+    });
+
+    if (!updatedMembership) {
+      throw new NotFoundException('Tenant user not found');
+    }
+
+    return {
+      ...this.sanitizeUser(updatedMembership.user),
+      role: updatedMembership.role,
+      tenantId: updatedMembership.tenantId,
+      branchId: updatedMembership.branchId || null,
+      branch: updatedMembership.branch || null,
+      isDefaultTenant: updatedMembership.user.tenantId === updatedMembership.tenantId,
+    };
+  }
+
+  async deleteTenantUser(
+    tenantId: string,
+    userId: string,
+    options?: {
+      tx?: Prisma.TransactionClient;
+      actorRole?: UserRole | string;
+      actorUserId?: string;
+    },
+  ) {
+    const db = this.getDbClient(options?.tx);
+    await this.ensureTenantExists(tenantId, options?.tx);
+
+    let target = await db.tenantUser.findUnique({
+      where: {
+        tenantId_userId: {
+          tenantId,
+          userId,
+        },
+      },
+      include: {
+        user: {
+          select: {
+            id: true,
+            role: true,
+            email: true,
+            tenantId: true,
+          },
+        },
+      },
+    });
+
+    if (!target) {
+      const legacyUser = await db.user.findFirst({
+        where: {
+          id: userId,
+          tenantId,
+          role: {
+            in: [UserRole.TENANT_ADMIN, UserRole.TENANT_USER],
+          },
+        },
+        select: { id: true, role: true, email: true, tenantId: true, branchId: true },
+      });
+
+      if (legacyUser) {
+        await db.tenantUser.create({
+          data: {
+            tenantId,
+            userId: legacyUser.id,
+            role: legacyUser.role as UserRole,
+            branchId: legacyUser.branchId || null,
+            isDefault: true,
+          },
+        });
+        target = await db.tenantUser.findUnique({
+          where: {
+            tenantId_userId: {
+              tenantId,
+              userId,
+            },
+          },
+          include: {
+            user: {
+              select: {
+                id: true,
+                role: true,
+                email: true,
+                tenantId: true,
+              },
+            },
+          },
+        });
+      }
+    }
+
+    if (!target) {
+      throw new NotFoundException('Tenant user not found');
+    }
+
+    if (
+      options?.actorRole === UserRole.TENANT_ADMIN &&
+      target.role !== UserRole.TENANT_USER
+    ) {
+      throw new ForbiddenException(
+        'Tenant admin can delete only tenant user accounts',
+      );
+    }
+
+    if (target.role === UserRole.TENANT_ADMIN) {
+      const remainingAdmins = await db.tenantUser.count({
+        where: {
+          tenantId,
+          role: UserRole.TENANT_ADMIN,
+          userId: { not: target.userId },
+        },
+      });
+      if (remainingAdmins === 0) {
+        throw new BadRequestException(
+          'At least one tenant admin account must remain',
+        );
+      }
+    }
+
+    await db.tenantUser.delete({
+      where: {
+        tenantId_userId: {
+          tenantId,
+          userId: target.userId,
+        },
+      },
+    });
+
+    const remainingMemberships = await db.tenantUser.findMany({
+      where: { userId: target.userId },
+      orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
+      take: 1,
+    });
+
+    const nextMembership = remainingMemberships[0] || null;
+    const userRole = target.user.role as UserRole;
+    const isTenantScoped = this.isTenantScopedRole(userRole);
+    const hadPrimaryTenant = target.user.tenantId === tenantId;
+
+    if (hadPrimaryTenant && nextMembership) {
+      await db.user.update({
+        where: { id: target.userId },
+        data: {
+          tenantId: nextMembership.tenantId,
+          branchId: nextMembership.branchId || null,
+          role: nextMembership.role,
+        },
+      });
+    } else if (hadPrimaryTenant && !nextMembership && isTenantScoped) {
+      await db.user.delete({ where: { id: target.userId } });
+    } else if (!hadPrimaryTenant && !nextMembership && isTenantScoped) {
+      await db.user.delete({ where: { id: target.userId } });
+    }
+
+    return { success: true, userId: target.userId, email: target.user.email };
   }
 
   async resolveBranchForBilling(
@@ -876,16 +1414,33 @@ export class TenantAccountsService {
       select: {
         id: true,
         role: true,
-        tenantId: true,
         branchId: true,
       },
     });
 
-    if (!actor || actor.tenantId !== tenantId) {
+    if (!actor) {
       throw new ForbiddenException(
         'You are not allowed to perform billing for this tenant',
       );
     }
+
+    const tenantMembership = await this.getTenantMembership(
+      tenantId,
+      actorUserId,
+      options?.tx,
+    );
+    const hasGlobalAccess =
+      actor.role === UserRole.SUPER_ADMIN ||
+      actor.role === UserRole.SALES_EXECUTIVE;
+
+    if (!tenantMembership && !hasGlobalAccess) {
+      throw new ForbiddenException(
+        'You are not allowed to perform billing for this tenant',
+      );
+    }
+
+    const effectiveRole = tenantMembership?.role || (actor.role as UserRole);
+    const effectiveBranchId = tenantMembership?.branchId || actor.branchId || null;
 
     const mainBranch = await this.ensureMainBranch(tenantId, {
       tx: options?.tx,
@@ -900,13 +1455,15 @@ export class TenantAccountsService {
         select: { id: true },
       });
       if (!requestedBranch) {
-        throw new BadRequestException('Selected branch does not belong to tenant');
+        throw new BadRequestException(
+          'Selected branch does not belong to tenant',
+        );
       }
     }
 
     // Tenant users are pinned to one branch.
-    if (actor.role === UserRole.TENANT_USER) {
-      const lockedBranchId = actor.branchId || mainBranch.id;
+    if (effectiveRole === UserRole.TENANT_USER) {
+      const lockedBranchId = effectiveBranchId || mainBranch.id;
       if (requestedBranchId && requestedBranchId !== lockedBranchId) {
         throw new ForbiddenException(
           'Tenant users can bill only from their assigned branch',
@@ -919,9 +1476,9 @@ export class TenantAccountsService {
       return requestedBranch.id;
     }
 
-    if (actor.branchId) {
+    if (effectiveBranchId) {
       const ownBranch = await db.branch.findFirst({
-        where: { id: actor.branchId, tenantId },
+        where: { id: effectiveBranchId, tenantId },
       });
       if (ownBranch) {
         return ownBranch.id;
@@ -1023,7 +1580,8 @@ export class TenantAccountsService {
         data.whatsappDefaultCountryCode || '91';
     }
     if (data.whatsappToken !== undefined) {
-      updateData.whatsappTokenEnc = this.encryptSecret(data.whatsappToken) || null;
+      updateData.whatsappTokenEnc =
+        this.encryptSecret(data.whatsappToken) || null;
     }
     if (data.clearWhatsappToken === true) {
       updateData.whatsappTokenEnc = null;

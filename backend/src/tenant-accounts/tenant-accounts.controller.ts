@@ -1,7 +1,7 @@
 import {
   Body,
   Controller,
-  ForbiddenException,
+  Delete,
   Get,
   Param,
   Patch,
@@ -18,6 +18,7 @@ import { UpdateBranchDto } from './dto/update-branch.dto';
 import { CreateTenantUserDto } from './dto/create-tenant-user.dto';
 import { UpdateTenantUserDto } from './dto/update-tenant-user.dto';
 import { UpdateTenantMessagingConfigDto } from './dto/update-tenant-messaging-config.dto';
+import { assertTenantAccess } from '../common/auth/tenant-access.util';
 
 @Controller('tenants/:tenantId')
 @UseGuards(JwtAuthGuard)
@@ -29,26 +30,16 @@ export class TenantAccountsController {
     tenantId: string,
     options?: { adminOnly?: boolean },
   ) {
-    const role = req.user?.role;
-    if (role === UserRole.SUPER_ADMIN || role === UserRole.SALES_EXECUTIVE) {
-      return;
-    }
-
-    if (!req.user?.tenantId || req.user.tenantId !== tenantId) {
-      throw new ForbiddenException('You are not allowed to access this tenant');
-    }
-
-    if (options?.adminOnly && role !== UserRole.TENANT_ADMIN) {
-      throw new ForbiddenException(
-        'Tenant admin access is required for this operation',
-      );
-    }
+    assertTenantAccess(req?.user, tenantId, options);
   }
 
   @Get('branches')
   async listBranches(@Param('tenantId') tenantId: string, @Req() req: any) {
     this.assertTenantScope(req, tenantId);
-    return this.tenantAccountsService.listBranches(tenantId);
+    return this.tenantAccountsService.listBranches(tenantId, {
+      actorRole: req.user?.role,
+      actorBranchId: req.user?.branchId ?? null,
+    });
   }
 
   @Post('branches')
@@ -108,8 +99,24 @@ export class TenantAccountsController {
     });
   }
 
+  @Delete('users/:userId')
+  async deleteTenantUser(
+    @Param('tenantId') tenantId: string,
+    @Param('userId') userId: string,
+    @Req() req: any,
+  ) {
+    this.assertTenantScope(req, tenantId, { adminOnly: true });
+    return this.tenantAccountsService.deleteTenantUser(tenantId, userId, {
+      actorRole: req.user?.role,
+      actorUserId: req.user?.id,
+    });
+  }
+
   @Get('messaging-config')
-  async getMessagingConfig(@Param('tenantId') tenantId: string, @Req() req: any) {
+  async getMessagingConfig(
+    @Param('tenantId') tenantId: string,
+    @Req() req: any,
+  ) {
     this.assertTenantScope(req, tenantId, { adminOnly: true });
     return this.tenantAccountsService.getMessagingConfig(tenantId);
   }

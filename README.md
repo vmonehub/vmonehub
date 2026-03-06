@@ -107,6 +107,12 @@ Validate compose:
 npm run platform:config:check
 ```
 
+Pre-push safety check (secrets + build + compose validation):
+
+```bash
+npm run validate:prepush
+```
+
 ## Local Dev
 
 Install dependencies for all separated web apps:

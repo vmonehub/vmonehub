@@ -17,7 +17,7 @@ import { Feature } from '../common/decorators/feature.decorator';
 @Controller('suppliers')
 @UseGuards(JwtAuthGuard, FeatureGuard)
 export class SuppliersController {
-  constructor(private readonly suppliersService: SuppliersService) { }
+  constructor(private readonly suppliersService: SuppliersService) {}
 
   @Feature('contacts_basic')
   @Post()

@@ -1,48 +1,123 @@
 import {
   Controller,
+  ForbiddenException,
   Get,
   Post,
   Patch,
   Body,
   Param,
   Query,
+  Req,
   UseGuards,
 } from '@nestjs/common';
 import { TenantsService } from './tenants.service';
 import { AuthGuard } from '@nestjs/passport';
 import { CreateTenantDto } from './dto/create-tenant.dto';
+import { UserRole } from '@prisma/client';
+import { assertTenantAccess } from '../common/auth/tenant-access.util';
 
 @Controller('tenants')
 export class TenantsController {
-  constructor(private readonly tenantsService: TenantsService) {}
+  constructor(private readonly tenantsService: TenantsService) { }
+
+  private assertTenantScope(
+    req: any,
+    tenantId: string,
+    options?: { adminOnly?: boolean },
+  ) {
+    assertTenantAccess(req?.user, tenantId, options);
+  }
 
   @Post()
-  create(@Body() body: CreateTenantDto) {
-    // In production, add a Guard to checking if user is SALES_EXECUTIVE or ADMIN
-    return this.tenantsService.create(body);
+  @UseGuards(AuthGuard('jwt'))
+  create(@Body() body: CreateTenantDto, @Req() req: any) {
+    const role = req?.user?.role as UserRole | undefined;
+    if (
+      role !== UserRole.SUPER_ADMIN &&
+      role !== UserRole.SALES_EXECUTIVE &&
+      role !== UserRole.TENANT_ADMIN
+    ) {
+      throw new ForbiddenException(
+        'Only super admin, sales executive, or tenant admin can create tenants',
+      );
+    }
+
+    const defaultOnboardedBy =
+      role === UserRole.SUPER_ADMIN
+        ? 'ADMIN'
+        : role === UserRole.SALES_EXECUTIVE
+          ? 'SALES'
+          : 'TENANT';
+
+    return this.tenantsService.create(
+      {
+        ...body,
+        onboardedBy: (body.onboardedBy || defaultOnboardedBy) as any,
+        onboardedById: body.onboardedById || req?.user?.id || null,
+      },
+      {
+        actorUserId: req?.user?.id,
+        actorRole: role,
+      },
+    );
   }
 
   @Get()
-  //@UseGuards(AuthGuard('jwt'))
-  findAll() {
-    return this.tenantsService.findAll();
+  @UseGuards(AuthGuard('jwt'))
+  findAll(@Req() req: any) {
+    return this.tenantsService.findAll({
+      actorRole: req?.user?.role,
+      tenantIds: Array.isArray(req?.user?.tenantIds) ? req.user.tenantIds : [],
+    });
   }
 
   @Get(':id')
-  findOne(@Param('id') id: string, @Query('branchId') branchId?: string) {
-    return this.tenantsService.findOne(id, branchId);
+  @UseGuards(AuthGuard('jwt'))
+  findOne(
+    @Param('id') id: string,
+    @Query('branchId') branchId: string | undefined,
+    @Req() req: any,
+  ) {
+    this.assertTenantScope(req, id);
+    return this.tenantsService.findOne(id, branchId, {
+      role: req.user?.role,
+      branchId: req.user?.branchId ?? null,
+    });
   }
 
   @Get(':id/payment-profile')
+  @UseGuards(AuthGuard('jwt'))
   getPaymentProfile(
     @Param('id') id: string,
     @Query('branchId') branchId?: string,
+    @Req() req?: any,
   ) {
-    return this.tenantsService.getResolvedPaymentProfile(id, branchId);
+    this.assertTenantScope(req, id);
+    const isTenantUser = req?.user?.role === UserRole.TENANT_USER;
+    const actorBranchId = req?.user?.branchId ?? null;
+    if (
+      isTenantUser &&
+      branchId &&
+      actorBranchId &&
+      branchId !== actorBranchId
+    ) {
+      throw new ForbiddenException(
+        'Tenant users can access only their assigned branch details',
+      );
+    }
+
+    const resolvedBranchId = isTenantUser
+      ? actorBranchId
+      : (branchId ?? actorBranchId);
+    return this.tenantsService.getResolvedPaymentProfile(id, resolvedBranchId, {
+      includeTenantFallback: !isTenantUser,
+    });
   }
 
   @Patch(':id')
-  update(@Param('id') id: string, @Body() body: any) {
+  @UseGuards(AuthGuard('jwt'))
+  update(@Param('id') id: string, @Body() body: any, @Req() req: any) {
+    this.assertTenantScope(req, id, { adminOnly: true });
     if (body.status) {
       return this.tenantsService.updateStatus(id, body.status);
     }
@@ -64,12 +139,38 @@ export class TenantsController {
   }
 
   @Post(':id/upgrade/preview')
-  upgradePreview(@Body() body: any) {
+  @UseGuards(AuthGuard('jwt'))
+  upgradePreview(@Param('id') id: string, @Body() body: any, @Req() req: any) {
+    this.assertTenantScope(req, id, { adminOnly: true });
     return this.tenantsService.upgradePreview(body);
   }
 
   @Post(':id/upgrade/initiate')
-  upgradeInitiate(@Param('id') id: string, @Body() body: any) {
+  @UseGuards(AuthGuard('jwt'))
+  upgradeInitiate(@Param('id') id: string, @Body() body: any, @Req() req: any) {
+    this.assertTenantScope(req, id, { adminOnly: true });
     return this.tenantsService.initiateUpgrade(id, body);
+  }
+
+  // ─── Enterprise Override Endpoints ─────────────────────────────────────────
+
+  @Get(':id/overrides')
+  @UseGuards(AuthGuard('jwt'))
+  getOverrides(@Param('id') id: string, @Req() req: any) {
+    const role = req?.user?.role;
+    if (role !== UserRole.SUPER_ADMIN) {
+      throw new ForbiddenException('Only super admin can view tenant overrides');
+    }
+    return this.tenantsService.getOverrides(id);
+  }
+
+  @Patch(':id/overrides')
+  @UseGuards(AuthGuard('jwt'))
+  setOverrides(@Param('id') id: string, @Body() body: any, @Req() req: any) {
+    const role = req?.user?.role;
+    if (role !== UserRole.SUPER_ADMIN) {
+      throw new ForbiddenException('Only super admin can set tenant overrides');
+    }
+    return this.tenantsService.setOverrides(id, body);
   }
 }

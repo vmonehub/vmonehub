@@ -1,18 +1,18 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  getCapabilityMapFromConfig,
+  normalizePlanConfig,
+} from '../subscriptions/subscription-config.util';
 
 @Injectable()
 export class PlansService {
-  constructor(private prisma: PrismaService) { }
+  constructor(private prisma: PrismaService) {}
 
   private normalizeFeatureKeys(features?: string[]): string[] {
     if (!Array.isArray(features)) return [];
     return Array.from(
-      new Set(
-        features
-          .map((f) => String(f || '').trim())
-          .filter(Boolean),
-      ),
+      new Set(features.map((f) => String(f || '').trim()).filter(Boolean)),
     );
   }
 
@@ -27,22 +27,44 @@ export class PlansService {
       }));
   }
 
+  private deriveFeatureKeysFromConfig(config: unknown) {
+    const normalized = normalizePlanConfig({ config });
+    const map = getCapabilityMapFromConfig(normalized, 'plan');
+    return Object.keys(map.features).filter((key) => map.features[key]);
+  }
+
   async create(data: any) {
-    const featureKeys = this.normalizeFeatureKeys(data.features);
+    const config = normalizePlanConfig({
+      config: data.config,
+      plan: {
+        name: data.name,
+        yearlyPrice: data.yearlyPrice || 0,
+        monthlyPrice: data.monthlyPrice || 0,
+        userLimit: data.userLimit || 1,
+        branchLimit: data.branchLimit || 1,
+        invoiceLimit: data.invoiceLimit || 500,
+      },
+      featureKeys: this.normalizeFeatureKeys(data.features),
+    });
+    const featureKeys = this.normalizeFeatureKeys(
+      data.features && data.features.length
+        ? data.features
+        : this.deriveFeatureKeysFromConfig(config),
+    );
     const pricingData = this.normalizePricing(data.pricing);
 
     return this.prisma.plan.create({
       data: {
         name: data.name,
         description: data.description,
-        monthlyPrice: data.monthlyPrice || 0,
-        yearlyPrice: data.yearlyPrice || 0,
-        userLimit: data.userLimit || 1,
-        branchLimit: data.branchLimit || 1,
-        invoiceLimit: data.invoiceLimit || 500,
+        monthlyPrice: 0,
+        yearlyPrice: config.pricing.yearlyBasePrice,
+        userLimit: config.limits.users,
+        branchLimit: config.limits.branches,
+        invoiceLimit: config.limits.invoicesPerYear,
         trialDays: data.trialDays || 14,
         isActive: data.isActive ?? true,
-        config: data.config || {},
+        config: config as any,
         features: {
           create: featureKeys.map((featureKey) => ({
             featureKey,
@@ -70,31 +92,81 @@ export class PlansService {
   }
 
   async update(id: string, data: any) {
-    const featureKeys =
+    const existingPlan = await this.prisma.plan.findUnique({
+      where: { id },
+      include: {
+        features: true,
+      },
+    });
+    if (!existingPlan) {
+      throw new NotFoundException('Plan not found');
+    }
+
+    const requestedFeatureKeys =
       data.features !== undefined
         ? this.normalizeFeatureKeys(data.features)
         : undefined;
+
+    const normalizedConfig = normalizePlanConfig({
+      config:
+        data.config !== undefined ? data.config : (existingPlan.config as any),
+      plan: {
+        name: data.name ?? existingPlan.name,
+        yearlyPrice:
+          data.yearlyPrice !== undefined
+            ? data.yearlyPrice
+            : Number(existingPlan.yearlyPrice || 0),
+        monthlyPrice:
+          data.monthlyPrice !== undefined
+            ? data.monthlyPrice
+            : Number(existingPlan.monthlyPrice || 0),
+        userLimit:
+          data.userLimit !== undefined
+            ? data.userLimit
+            : Number(existingPlan.userLimit || 1),
+        branchLimit:
+          data.branchLimit !== undefined
+            ? data.branchLimit
+            : Number(existingPlan.branchLimit || 1),
+        invoiceLimit:
+          data.invoiceLimit !== undefined
+            ? data.invoiceLimit
+            : Number(existingPlan.invoiceLimit || 500),
+      },
+      featureKeys:
+        requestedFeatureKeys ??
+        existingPlan.features
+          .filter((row) => row.isEnabled)
+          .map((row) => row.featureKey),
+    });
+
+    const featureKeys =
+      data.features !== undefined
+        ? requestedFeatureKeys
+        : undefined;
     const pricingData =
-      data.pricing !== undefined ? this.normalizePricing(data.pricing) : undefined;
+      data.pricing !== undefined
+        ? this.normalizePricing(data.pricing)
+        : undefined;
 
     const planData: any = {};
     const assignableFields = [
       'name',
       'description',
-      'monthlyPrice',
-      'yearlyPrice',
-      'userLimit',
-      'branchLimit',
-      'invoiceLimit',
       'trialDays',
       'isActive',
-      'config',
     ];
     for (const field of assignableFields) {
       if (data[field] !== undefined) {
         planData[field] = data[field];
       }
     }
+    planData.monthlyPrice = 0;
+    planData.yearlyPrice = normalizedConfig.pricing.yearlyBasePrice;
+    planData.userLimit = normalizedConfig.limits.users;
+    planData.branchLimit = normalizedConfig.limits.branches;
+    planData.invoiceLimit = normalizedConfig.limits.invoicesPerYear;
+    planData.config = normalizedConfig as any;
 
     return this.prisma.$transaction(async (tx) => {
       await tx.plan.update({
@@ -104,9 +176,12 @@ export class PlansService {
 
       if (featureKeys !== undefined) {
         await tx.planFeature.deleteMany({ where: { planId: id } });
-        if (featureKeys.length) {
+        const keysToPersist = featureKeys.length
+          ? featureKeys
+          : this.deriveFeatureKeysFromConfig(normalizedConfig);
+        if (keysToPersist.length) {
           await tx.planFeature.createMany({
-            data: featureKeys.map((featureKey) => ({
+            data: keysToPersist.map((featureKey) => ({
               planId: id,
               featureKey,
               isEnabled: true,

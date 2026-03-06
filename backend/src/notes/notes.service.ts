@@ -3,8 +3,9 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { InventoryTxnType, Prisma } from '@prisma/client';
 import { AccountingService } from '../accounting/accounting.service';
+import { BranchInventoryService } from '../branch-inventory/branch-inventory.service';
 import { LedgerService } from '../ledger/ledger.service';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -58,7 +59,8 @@ export class NotesService {
     private readonly prisma: PrismaService,
     private readonly accountingService: AccountingService,
     private readonly ledgerService: LedgerService,
-  ) { }
+    private readonly branchInventoryService: BranchInventoryService,
+  ) {}
 
   private roundMoney(value: number) {
     if (!Number.isFinite(value)) return 0;
@@ -120,7 +122,10 @@ export class NotesService {
   }
 
   async findIssuedCreditNoteByInvoice(tenantId: string, invoiceId: string) {
-    const normalizedInvoiceId = this.normalizeRequiredId(invoiceId, 'invoiceId');
+    const normalizedInvoiceId = this.normalizeRequiredId(
+      invoiceId,
+      'invoiceId',
+    );
     return this.prisma.creditNote.findFirst({
       where: {
         tenantId,
@@ -146,7 +151,8 @@ export class NotesService {
   async getCreditNoteRegister(tenantId: string, query: any) {
     const pageRaw = Number(query?.page ?? 1);
     const limitRaw = Number(query?.limit ?? 20);
-    const page = Number.isFinite(pageRaw) && pageRaw > 0 ? Math.floor(pageRaw) : 1;
+    const page =
+      Number.isFinite(pageRaw) && pageRaw > 0 ? Math.floor(pageRaw) : 1;
     const limit = Number.isFinite(limitRaw)
       ? Math.min(100, Math.max(5, Math.floor(limitRaw)))
       : 20;
@@ -164,15 +170,21 @@ export class NotesService {
     )
       .trim()
       .toUpperCase();
-    if (!['ALL', 'REFUND', 'ADJUST', 'CREDIT', 'PARTIAL'].includes(settlementType)) {
-      throw new BadRequestException('Invalid credit note settlement type filter');
+    if (
+      !['ALL', 'REFUND', 'ADJUST', 'CREDIT', 'PARTIAL'].includes(settlementType)
+    ) {
+      throw new BadRequestException(
+        'Invalid credit note settlement type filter',
+      );
     }
 
     const search = String(query?.search || '').trim();
     const startDate = this.normalizeOptionalDate(
       query?.startDate ?? query?.start_date,
     );
-    const endDate = this.normalizeOptionalDate(query?.endDate ?? query?.end_date);
+    const endDate = this.normalizeOptionalDate(
+      query?.endDate ?? query?.end_date,
+    );
     const endDateInclusive = endDate ? new Date(endDate) : null;
     if (endDateInclusive) {
       endDateInclusive.setHours(23, 59, 59, 999);
@@ -242,6 +254,20 @@ export class NotesService {
               id: true,
               name: true,
               phone: true,
+            },
+          },
+          originalBranch: {
+            select: {
+              id: true,
+              name: true,
+              code: true,
+            },
+          },
+          receivingBranch: {
+            select: {
+              id: true,
+              name: true,
+              code: true,
             },
           },
           createdBy: {
@@ -335,7 +361,10 @@ export class NotesService {
         note.refunds.reduce((sum, row) => sum + this.toNumber(row.amount), 0),
       );
       const adjustedAmount = this.roundMoney(
-        note.adjustments.reduce((sum, row) => sum + this.toNumber(row.amount), 0),
+        note.adjustments.reduce(
+          (sum, row) => sum + this.toNumber(row.amount),
+          0,
+        ),
       );
       const carryCreditAmount = this.roundMoney(
         this.toNumber(note.customerCredit?.balanceAmount),
@@ -359,6 +388,20 @@ export class NotesService {
         carryCreditAmount,
         itemCount: note.items.length,
         totalQty,
+        originalBranch: note.originalBranch
+          ? {
+              id: note.originalBranch.id,
+              name: note.originalBranch.name,
+              code: note.originalBranch.code,
+            }
+          : null,
+        receivingBranch: note.receivingBranch
+          ? {
+              id: note.receivingBranch.id,
+              name: note.receivingBranch.name,
+              code: note.receivingBranch.code,
+            }
+          : null,
         invoice: {
           id: note.invoice.id,
           number: note.invoice.number,
@@ -374,17 +417,17 @@ export class NotesService {
         },
         createdBy: note.createdBy
           ? {
-            id: note.createdBy.id,
-            name: note.createdBy.email || note.createdBy.phone || null,
-            email: note.createdBy.email || null,
-          }
+              id: note.createdBy.id,
+              name: note.createdBy.email || note.createdBy.phone || null,
+              email: note.createdBy.email || null,
+            }
           : null,
         approvedBy: note.approvedBy
           ? {
-            id: note.approvedBy.id,
-            name: note.approvedBy.email || note.approvedBy.phone || null,
-            email: note.approvedBy.email || null,
-          }
+              id: note.approvedBy.id,
+              name: note.approvedBy.email || note.approvedBy.phone || null,
+              email: note.approvedBy.email || null,
+            }
           : null,
         settledAt: note.settledAt,
         createdAt: note.createdAt,
@@ -403,12 +446,16 @@ export class NotesService {
       summary: {
         totalRecords: total,
         totalAmount: this.roundMoney(this.toNumber(amountAgg._sum.totalAmount)),
-        totalGstAmount: this.roundMoney(this.toNumber(amountAgg._sum.gstAmount)),
+        totalGstAmount: this.roundMoney(
+          this.toNumber(amountAgg._sum.gstAmount),
+        ),
         issuedCount: Number(statusCountMap.ISSUED || 0),
         settledCount: Number(statusCountMap.SETTLED || 0),
         cancelledCount: Number(statusCountMap.CANCELLED || 0),
         refundedAmount: this.roundMoney(this.toNumber(refundAgg._sum.amount)),
-        adjustedAmount: this.roundMoney(this.toNumber(adjustmentAgg._sum.amount)),
+        adjustedAmount: this.roundMoney(
+          this.toNumber(adjustmentAgg._sum.amount),
+        ),
         carryCreditAmount: this.roundMoney(
           this.toNumber(creditAgg._sum.balanceAmount),
         ),
@@ -452,6 +499,20 @@ export class NotesService {
             phone: true,
             email: true,
             gstin: true,
+          },
+        },
+        originalBranch: {
+          select: {
+            id: true,
+            name: true,
+            code: true,
+          },
+        },
+        receivingBranch: {
+          select: {
+            id: true,
+            name: true,
+            code: true,
           },
         },
         createdBy: {
@@ -543,19 +604,33 @@ export class NotesService {
         email: note.customer.email,
         gstin: note.customer.gstin,
       },
+      originalBranch: note.originalBranch
+        ? {
+            id: note.originalBranch.id,
+            name: note.originalBranch.name,
+            code: note.originalBranch.code,
+          }
+        : null,
+      receivingBranch: note.receivingBranch
+        ? {
+            id: note.receivingBranch.id,
+            name: note.receivingBranch.name,
+            code: note.receivingBranch.code,
+          }
+        : null,
       createdBy: note.createdBy
         ? {
-          id: note.createdBy.id,
-          name: note.createdBy.email || note.createdBy.phone || null,
-          email: note.createdBy.email || null,
-        }
+            id: note.createdBy.id,
+            name: note.createdBy.email || note.createdBy.phone || null,
+            email: note.createdBy.email || null,
+          }
         : null,
       approvedBy: note.approvedBy
         ? {
-          id: note.approvedBy.id,
-          name: note.approvedBy.email || note.approvedBy.phone || null,
-          email: note.approvedBy.email || null,
-        }
+            id: note.approvedBy.id,
+            name: note.approvedBy.email || note.approvedBy.phone || null,
+            email: note.approvedBy.email || null,
+          }
         : null,
       items: note.items.map((row) => ({
         id: row.id,
@@ -587,13 +662,13 @@ export class NotesService {
       })),
       customerCredit: note.customerCredit
         ? {
-          id: note.customerCredit.id,
-          balanceAmount: this.roundMoney(
-            this.toNumber(note.customerCredit.balanceAmount),
-          ),
-          createdAt: note.customerCredit.createdAt,
-          updatedAt: note.customerCredit.updatedAt,
-        }
+            id: note.customerCredit.id,
+            balanceAmount: this.roundMoney(
+              this.toNumber(note.customerCredit.balanceAmount),
+            ),
+            createdAt: note.customerCredit.createdAt,
+            updatedAt: note.customerCredit.updatedAt,
+          }
         : null,
     };
   }
@@ -632,7 +707,9 @@ export class NotesService {
   private buildInvoicePaymentState(grandTotal: number, amountPaid: number) {
     const safeGrandTotal = this.roundMoney(Math.max(0, grandTotal));
     const safeAmountPaid = this.roundMoney(Math.max(0, amountPaid));
-    const balanceDue = this.roundMoney(Math.max(0, safeGrandTotal - safeAmountPaid));
+    const balanceDue = this.roundMoney(
+      Math.max(0, safeGrandTotal - safeAmountPaid),
+    );
 
     if (balanceDue <= 0.009) {
       return {
@@ -713,7 +790,7 @@ export class NotesService {
     return this.roundMoney(
       (safeCurrentQty * safeCurrentUnitCost +
         safeIncomingQty * safeIncomingUnitCost) /
-      totalQty,
+        totalQty,
     );
   }
 
@@ -874,7 +951,9 @@ export class NotesService {
 
     return value
       .map((row: any) => {
-        const invoiceId = String(row?.invoice_id || row?.invoiceId || '').trim();
+        const invoiceId = String(
+          row?.invoice_id || row?.invoiceId || '',
+        ).trim();
         const amount = this.roundMoney(this.toNumber(row?.amount));
         if (!invoiceId || amount <= 0) return null;
         return { invoiceId, amount };
@@ -887,7 +966,9 @@ export class NotesService {
 
     return value
       .map((row: any) => {
-        const purchaseId = String(row?.purchase_id || row?.purchaseId || '').trim();
+        const purchaseId = String(
+          row?.purchase_id || row?.purchaseId || '',
+        ).trim();
         const amount = this.roundMoney(this.toNumber(row?.amount));
         if (!purchaseId || amount <= 0) return null;
         return { purchaseId, amount };
@@ -896,7 +977,9 @@ export class NotesService {
   }
 
   private sumAmounts(rows: Array<{ amount: number }>) {
-    return this.roundMoney(rows.reduce((sum, row) => sum + this.toNumber(row.amount), 0));
+    return this.roundMoney(
+      rows.reduce((sum, row) => sum + this.toNumber(row.amount), 0),
+    );
   }
 
   private async applyCreditAllocations(
@@ -932,7 +1015,9 @@ export class NotesService {
         );
       }
 
-      const nextAmountPaid = this.roundMoney(this.toNumber(invoice.amountPaid) + amount);
+      const nextAmountPaid = this.roundMoney(
+        this.toNumber(invoice.amountPaid) + amount,
+      );
       const nextState = this.buildInvoicePaymentState(
         this.toNumber(invoice.grandTotal),
         nextAmountPaid,
@@ -984,8 +1069,12 @@ export class NotesService {
         );
       }
 
-      const nextGrandTotal = this.roundMoney(this.toNumber(invoice.grandTotal) + amount);
-      const nextBalanceDue = this.roundMoney(this.toNumber(invoice.balanceDue) + amount);
+      const nextGrandTotal = this.roundMoney(
+        this.toNumber(invoice.grandTotal) + amount,
+      );
+      const nextBalanceDue = this.roundMoney(
+        this.toNumber(invoice.balanceDue) + amount,
+      );
       const paidAmount = this.roundMoney(this.toNumber(invoice.amountPaid));
 
       let status = 'UNPAID';
@@ -1050,7 +1139,9 @@ export class NotesService {
         );
       }
 
-      const nextPaidAmount = this.roundMoney(this.toNumber(purchase.paidAmount) + amount);
+      const nextPaidAmount = this.roundMoney(
+        this.toNumber(purchase.paidAmount) + amount,
+      );
       const nextState = this.buildPurchasePaymentState(
         this.toNumber(purchase.totalAmount),
         nextPaidAmount,
@@ -1080,6 +1171,7 @@ export class NotesService {
     tenantId: string,
     creditNoteId: string,
     lines: CreditNoteLine[],
+    branchId: string | null,
     adjustedAt: Date,
   ) {
     const stockLines = lines.filter((line) => line.productId && line.qty > 0);
@@ -1100,6 +1192,7 @@ export class NotesService {
     });
 
     const itemMap = new Map(items.map((item) => [item.id, item]));
+    const branchRequirements = new Map<string, number>();
 
     for (const line of stockLines) {
       const itemId = String(line.productId);
@@ -1133,12 +1226,34 @@ export class NotesService {
         data: {
           tenantId,
           itemId,
+          branchId,
           type: 'RETURN',
           quantity: this.roundMoney(line.qty),
           reason: `Sales return via credit note ${creditNoteId}`,
           referenceNo: creditNoteId,
           adjustedAt,
         },
+      });
+
+      const existingQty = this.toNumber(branchRequirements.get(itemId) || 0);
+      branchRequirements.set(
+        itemId,
+        this.roundMoney(existingQty + this.toNumber(line.qty)),
+      );
+    }
+
+    if (branchId && branchRequirements.size > 0) {
+      await this.branchInventoryService.applyRequirementMovement(tx, {
+        tenantId,
+        branchId,
+        requirements: branchRequirements,
+        direction: 'IN',
+        txnType: InventoryTxnType.SALE_RETURN,
+        referenceType: 'CREDIT_NOTE',
+        referenceId: creditNoteId,
+        metadata: {
+          reason: 'Customer sales return',
+        } as Prisma.InputJsonValue,
       });
     }
   }
@@ -1153,6 +1268,11 @@ export class NotesService {
   ) {
     const stockLines = lines.filter((line) => line.productId && line.qty > 0);
     if (stockLines.length === 0) return;
+    const branchRequirements = new Map<string, number>();
+    const branchId = await this.branchInventoryService.resolvePrimaryBranchId(
+      tenantId,
+      tx,
+    );
 
     for (const line of stockLines) {
       const itemId = String(line.productId);
@@ -1189,7 +1309,9 @@ export class NotesService {
 
       for (const layer of layers) {
         if (remaining <= 0) break;
-        const layerRemaining = this.roundMoney(this.toNumber(layer.remainingQty));
+        const layerRemaining = this.roundMoney(
+          this.toNumber(layer.remainingQty),
+        );
         if (layerRemaining <= 0) continue;
         const consume = this.roundMoney(Math.min(layerRemaining, remaining));
         if (consume <= 0) continue;
@@ -1230,6 +1352,7 @@ export class NotesService {
         data: {
           tenantId,
           itemId,
+          branchId,
           type: 'SUBTRACTION',
           quantity: qty,
           reason: `Purchase return via debit note ${debitNoteId}`,
@@ -1237,29 +1360,58 @@ export class NotesService {
           adjustedAt,
         },
       });
+
+      const existingQty = this.toNumber(branchRequirements.get(itemId) || 0);
+      branchRequirements.set(itemId, this.roundMoney(existingQty + qty));
+    }
+
+    if (branchRequirements.size > 0) {
+      await this.branchInventoryService.applyRequirementMovement(tx, {
+        tenantId,
+        branchId,
+        requirements: branchRequirements,
+        direction: 'OUT',
+        txnType: InventoryTxnType.PURCHASE_RETURN,
+        referenceType: 'DEBIT_NOTE',
+        referenceId: debitNoteId,
+        metadata: {
+          purchaseId,
+        } as Prisma.InputJsonValue,
+      });
     }
   }
 
   async getDebitNoteRegister(tenantId: string, query: any) {
     const pageRaw = Number(query?.page ?? 1);
     const limitRaw = Number(query?.limit ?? 20);
-    const page = Number.isFinite(pageRaw) && pageRaw > 0 ? Math.floor(pageRaw) : 1;
-    const limit = Number.isFinite(limitRaw) ? Math.min(100, Math.max(5, Math.floor(limitRaw))) : 20;
+    const page =
+      Number.isFinite(pageRaw) && pageRaw > 0 ? Math.floor(pageRaw) : 1;
+    const limit = Number.isFinite(limitRaw)
+      ? Math.min(100, Math.max(5, Math.floor(limitRaw)))
+      : 20;
     const skip = (page - 1) * limit;
 
-    const status = String(query?.status || 'ALL').trim().toUpperCase();
+    const status = String(query?.status || 'ALL')
+      .trim()
+      .toUpperCase();
     if (!['ALL', 'ISSUED', 'SETTLED', 'CANCELLED'].includes(status)) {
       throw new BadRequestException('Invalid debit note status filter');
     }
 
-    const sourceType = String(query?.sourceType || 'ALL').trim().toUpperCase();
+    const sourceType = String(query?.sourceType || 'ALL')
+      .trim()
+      .toUpperCase();
     if (!['ALL', 'SALES', 'PURCHASE'].includes(sourceType)) {
       throw new BadRequestException('Invalid debit note sourceType filter');
     }
 
     const search = String(query?.search || '').trim();
-    const startDate = this.normalizeOptionalDate(query?.startDate ?? query?.start_date);
-    const endDate = this.normalizeOptionalDate(query?.endDate ?? query?.end_date);
+    const startDate = this.normalizeOptionalDate(
+      query?.startDate ?? query?.start_date,
+    );
+    const endDate = this.normalizeOptionalDate(
+      query?.endDate ?? query?.end_date,
+    );
     const endDateInclusive = endDate ? new Date(endDate) : null;
     if (endDateInclusive) {
       endDateInclusive.setHours(23, 59, 59, 999);
@@ -1285,39 +1437,79 @@ export class NotesService {
       ];
     }
 
-    const [total, rows, amountAgg, statusGroups, adjustmentAgg] = await Promise.all([
-      this.prisma.debitNote.count({ where }),
-      this.prisma.debitNote.findMany({
-        where,
-        orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
-        skip,
-        take: limit,
-        include: {
-          invoice: { select: { id: true, number: true, grandTotal: true, status: true, paymentStatus: true, date: true } },
-          purchase: { select: { id: true, invoiceNo: true, totalAmount: true, status: true, date: true } },
-          customer: { select: { id: true, name: true, phone: true } },
-          supplier: { select: { id: true, name: true, phone: true } },
-          createdBy: { select: { id: true, email: true, phone: true } },
-          approvedBy: { select: { id: true, email: true, phone: true } },
-          items: { select: { id: true, qty: true, amount: true } },
-          adjustments: { select: { amount: true } },
-          supplierCredit: { select: { balanceAmount: true } },
-        },
-      }),
-      this.prisma.debitNote.aggregate({ where, _sum: { totalAmount: true, gstAmount: true } }),
-      this.prisma.debitNote.groupBy({ by: ['status'], where, _count: { _all: true } }),
-      this.prisma.debitAdjustment.aggregate({ where: { debitNote: where }, _sum: { amount: true } }),
-    ]);
+    const [total, rows, amountAgg, statusGroups, adjustmentAgg] =
+      await Promise.all([
+        this.prisma.debitNote.count({ where }),
+        this.prisma.debitNote.findMany({
+          where,
+          orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
+          skip,
+          take: limit,
+          include: {
+            invoice: {
+              select: {
+                id: true,
+                number: true,
+                grandTotal: true,
+                status: true,
+                paymentStatus: true,
+                date: true,
+              },
+            },
+            purchase: {
+              select: {
+                id: true,
+                invoiceNo: true,
+                totalAmount: true,
+                status: true,
+                date: true,
+              },
+            },
+            customer: { select: { id: true, name: true, phone: true } },
+            supplier: { select: { id: true, name: true, phone: true } },
+            createdBy: { select: { id: true, email: true, phone: true } },
+            approvedBy: { select: { id: true, email: true, phone: true } },
+            items: { select: { id: true, qty: true, amount: true } },
+            adjustments: { select: { amount: true } },
+            supplierCredit: { select: { balanceAmount: true } },
+          },
+        }),
+        this.prisma.debitNote.aggregate({
+          where,
+          _sum: { totalAmount: true, gstAmount: true },
+        }),
+        this.prisma.debitNote.groupBy({
+          by: ['status'],
+          where,
+          _count: { _all: true },
+        }),
+        this.prisma.debitAdjustment.aggregate({
+          where: { debitNote: where },
+          _sum: { amount: true },
+        }),
+      ]);
 
-    const statusCountMap = statusGroups.reduce((acc, row) => {
-      acc[row.status] = row._count._all;
-      return acc;
-    }, {} as Record<string, number>);
+    const statusCountMap = statusGroups.reduce(
+      (acc, row) => {
+        acc[row.status] = row._count._all;
+        return acc;
+      },
+      {} as Record<string, number>,
+    );
 
     const items = rows.map((note) => {
-      const adjustedAmount = this.roundMoney(note.adjustments.reduce((sum, row) => sum + this.toNumber(row.amount), 0));
-      const carryCreditAmount = this.roundMoney(this.toNumber(note.supplierCredit?.balanceAmount));
-      const totalQty = this.roundMoney(note.items.reduce((sum, row) => sum + this.toNumber(row.qty), 0));
+      const adjustedAmount = this.roundMoney(
+        note.adjustments.reduce(
+          (sum, row) => sum + this.toNumber(row.amount),
+          0,
+        ),
+      );
+      const carryCreditAmount = this.roundMoney(
+        this.toNumber(note.supplierCredit?.balanceAmount),
+      );
+      const totalQty = this.roundMoney(
+        note.items.reduce((sum, row) => sum + this.toNumber(row.qty), 0),
+      );
 
       return {
         id: note.id,
@@ -1334,26 +1526,58 @@ export class NotesService {
         carryCreditAmount,
         itemCount: note.items.length,
         totalQty,
-        invoice: note.invoice ? {
-          id: note.invoice.id,
-          number: note.invoice.number,
-          date: note.invoice.date,
-          grandTotal: this.roundMoney(this.toNumber(note.invoice.grandTotal)),
-          status: note.invoice.status,
-          paymentStatus: note.invoice.paymentStatus,
-        } : null,
-        purchase: note.purchase ? {
-          id: note.purchase.id,
-          invoiceNo: note.purchase.invoiceNo,
-          date: note.purchase.date,
-          totalAmount: this.roundMoney(this.toNumber(note.purchase.totalAmount)),
-          status: note.purchase.status,
-          paymentStatus: undefined,
-        } : null,
-        customer: note.customer ? { id: note.customer.id, name: note.customer.name, phone: note.customer.phone } : null,
-        supplier: note.supplier ? { id: note.supplier.id, name: note.supplier.name, phone: note.supplier.phone } : null,
-        createdBy: note.createdBy ? { id: note.createdBy.id, name: note.createdBy.email || note.createdBy.phone || null, email: note.createdBy.email || null } : null,
-        approvedBy: note.approvedBy ? { id: note.approvedBy.id, name: note.approvedBy.email || note.approvedBy.phone || null, email: note.approvedBy.email || null } : null,
+        invoice: note.invoice
+          ? {
+              id: note.invoice.id,
+              number: note.invoice.number,
+              date: note.invoice.date,
+              grandTotal: this.roundMoney(
+                this.toNumber(note.invoice.grandTotal),
+              ),
+              status: note.invoice.status,
+              paymentStatus: note.invoice.paymentStatus,
+            }
+          : null,
+        purchase: note.purchase
+          ? {
+              id: note.purchase.id,
+              invoiceNo: note.purchase.invoiceNo,
+              date: note.purchase.date,
+              totalAmount: this.roundMoney(
+                this.toNumber(note.purchase.totalAmount),
+              ),
+              status: note.purchase.status,
+              paymentStatus: undefined,
+            }
+          : null,
+        customer: note.customer
+          ? {
+              id: note.customer.id,
+              name: note.customer.name,
+              phone: note.customer.phone,
+            }
+          : null,
+        supplier: note.supplier
+          ? {
+              id: note.supplier.id,
+              name: note.supplier.name,
+              phone: note.supplier.phone,
+            }
+          : null,
+        createdBy: note.createdBy
+          ? {
+              id: note.createdBy.id,
+              name: note.createdBy.email || note.createdBy.phone || null,
+              email: note.createdBy.email || null,
+            }
+          : null,
+        approvedBy: note.approvedBy
+          ? {
+              id: note.approvedBy.id,
+              name: note.approvedBy.email || note.approvedBy.phone || null,
+              email: note.approvedBy.email || null,
+            }
+          : null,
         settledAt: note.settledAt,
         createdAt: note.createdAt,
       };
@@ -1366,14 +1590,20 @@ export class NotesService {
       summary: {
         totalRecords: total,
         totalAmount: this.roundMoney(this.toNumber(amountAgg._sum.totalAmount)),
-        totalGstAmount: this.roundMoney(this.toNumber(amountAgg._sum.gstAmount)),
+        totalGstAmount: this.roundMoney(
+          this.toNumber(amountAgg._sum.gstAmount),
+        ),
         issuedCount: Number(statusCountMap.ISSUED || 0),
         settledCount: Number(statusCountMap.SETTLED || 0),
         cancelledCount: Number(statusCountMap.CANCELLED || 0),
-        adjustedAmount: this.roundMoney(this.toNumber(adjustmentAgg._sum.amount)),
+        adjustedAmount: this.roundMoney(
+          this.toNumber(adjustmentAgg._sum.amount),
+        ),
       },
       appliedFilters: {
-        status, sourceType, search,
+        status,
+        sourceType,
+        search,
         startDate: startDate ? startDate.toISOString() : null,
         endDate: endDateInclusive ? endDateInclusive.toISOString() : null,
       },
@@ -1384,13 +1614,33 @@ export class NotesService {
     const note = await this.prisma.debitNote.findFirst({
       where: { id, tenantId },
       include: {
-        invoice: { select: { id: true, number: true, grandTotal: true, status: true, paymentStatus: true, date: true } },
-        purchase: { select: { id: true, invoiceNo: true, totalAmount: true, status: true, date: true } },
+        invoice: {
+          select: {
+            id: true,
+            number: true,
+            grandTotal: true,
+            status: true,
+            paymentStatus: true,
+            date: true,
+          },
+        },
+        purchase: {
+          select: {
+            id: true,
+            invoiceNo: true,
+            totalAmount: true,
+            status: true,
+            date: true,
+          },
+        },
         customer: { select: { id: true, name: true, phone: true } },
         supplier: { select: { id: true, name: true, phone: true } },
         createdBy: { select: { id: true, email: true, phone: true } },
         approvedBy: { select: { id: true, email: true, phone: true } },
-        items: { include: { product: { select: { id: true, name: true } } }, orderBy: { createdAt: 'asc' } },
+        items: {
+          include: { product: { select: { id: true, name: true } } },
+          orderBy: { createdAt: 'asc' },
+        },
         adjustments: { orderBy: { createdAt: 'asc' } },
         refunds: { orderBy: { createdAt: 'asc' } },
         supplierCredit: true,
@@ -1443,10 +1693,14 @@ export class NotesService {
         date: r.date,
         createdAt: r.createdAt,
       })),
-      supplierCredit: note.supplierCredit ? {
-        id: note.supplierCredit.id,
-        balanceAmount: this.roundMoney(this.toNumber(note.supplierCredit.balanceAmount)),
-      } : null,
+      supplierCredit: note.supplierCredit
+        ? {
+            id: note.supplierCredit.id,
+            balanceAmount: this.roundMoney(
+              this.toNumber(note.supplierCredit.balanceAmount),
+            ),
+          }
+        : null,
       invoice: note.invoice,
       purchase: note.purchase,
       customer: note.customer,
@@ -1455,7 +1709,6 @@ export class NotesService {
       approvedBy: note.approvedBy,
     };
   }
-
 
   async createCreditNote(tenantId: string, data: any, actor?: NoteActor) {
     const invoiceId = this.normalizeRequiredId(
@@ -1483,9 +1736,50 @@ export class NotesService {
         );
       }
 
-      if (['DRAFT', 'QUOTATION', 'CANCELLED'].includes(String(invoice.status || ''))) {
+      if (
+        ['DRAFT', 'QUOTATION', 'CANCELLED'].includes(
+          String(invoice.status || ''),
+        )
+      ) {
         throw new BadRequestException(
           `Credit note cannot be created for ${String(invoice.status || '').toLowerCase()} invoice`,
+        );
+      }
+
+      const requestedReceivingBranchId = String(
+        data?.receiving_branch_id ??
+          data?.receivingBranchId ??
+          data?.return_branch_id ??
+          data?.returnBranchId ??
+          '',
+      ).trim();
+      const returnToOriginalBranch = Boolean(
+        data?.return_to_original_branch ??
+        data?.returnToOriginalBranch ??
+        !requestedReceivingBranchId,
+      );
+      const originalBranchId = invoice.branchId || null;
+      let receivingBranchId: string | null = null;
+
+      if (returnToOriginalBranch && originalBranchId) {
+        receivingBranchId = originalBranchId;
+      } else if (requestedReceivingBranchId) {
+        receivingBranchId = requestedReceivingBranchId;
+      } else if (originalBranchId) {
+        receivingBranchId = originalBranchId;
+      } else {
+        receivingBranchId =
+          await this.branchInventoryService.resolvePrimaryBranchId(
+            tenantId,
+            tx,
+          );
+      }
+
+      if (receivingBranchId) {
+        await this.branchInventoryService.assertBranchBelongsToTenant(
+          tenantId,
+          receivingBranchId,
+          tx,
         );
       }
 
@@ -1498,21 +1792,24 @@ export class NotesService {
         invoice.id,
         invoiceItemIds,
       );
-      const invoiceItemMap = new Map(invoice.items.map((item) => [item.id, item]));
+      const invoiceItemMap = new Map(
+        invoice.items.map((item) => [item.id, item]),
+      );
 
-      const normalizedItemRequests = (fullCancel
-        ? invoice.items.map((line) => ({
-          itemId: line.id,
-          qty: this.roundMoney(
-            this.toNumber(line.quantity) -
-            this.toNumber(returnedQtyByItem.get(line.id) || 0),
-          ),
-        }))
-        : requestedItems.map((row: any) => ({
-          itemId: String(row?.item_id || row?.itemId || '').trim(),
-          qty: this.roundMoney(this.toNumber(row?.qty)),
-        })))
-        .filter((row: any) => row.itemId && row.qty > 0);
+      const normalizedItemRequests = (
+        fullCancel
+          ? invoice.items.map((line) => ({
+              itemId: line.id,
+              qty: this.roundMoney(
+                this.toNumber(line.quantity) -
+                  this.toNumber(returnedQtyByItem.get(line.id) || 0),
+              ),
+            }))
+          : requestedItems.map((row: any) => ({
+              itemId: String(row?.item_id || row?.itemId || '').trim(),
+              qty: this.roundMoney(this.toNumber(row?.qty)),
+            }))
+      ).filter((row: any) => row.itemId && row.qty > 0);
 
       const lineItems: CreditNoteLine[] = [];
 
@@ -1522,7 +1819,9 @@ export class NotesService {
           throw new BadRequestException(`Invalid invoice item: ${row.itemId}`);
         }
 
-        const originalQty = this.roundMoney(this.toNumber(invoiceItem.quantity));
+        const originalQty = this.roundMoney(
+          this.toNumber(invoiceItem.quantity),
+        );
         if (originalQty <= 0) {
           throw new BadRequestException(
             `Cannot credit note zero qty line: ${invoiceItem.description}`,
@@ -1532,7 +1831,9 @@ export class NotesService {
         const alreadyReturned = this.roundMoney(
           this.toNumber(returnedQtyByItem.get(invoiceItem.id) || 0),
         );
-        const availableQty = this.roundMoney(Math.max(0, originalQty - alreadyReturned));
+        const availableQty = this.roundMoney(
+          Math.max(0, originalQty - alreadyReturned),
+        );
 
         if (row.qty > availableQty + 0.009) {
           throw new BadRequestException(
@@ -1544,9 +1845,15 @@ export class NotesService {
         const taxableAmount = this.roundMoney(
           this.getInvoiceItemTaxableAmount(invoiceItem) * ratio,
         );
-        const cgstAmount = this.roundMoney(this.toNumber(invoiceItem.cgst) * ratio);
-        const sgstAmount = this.roundMoney(this.toNumber(invoiceItem.sgst) * ratio);
-        const igstAmount = this.roundMoney(this.toNumber(invoiceItem.igst) * ratio);
+        const cgstAmount = this.roundMoney(
+          this.toNumber(invoiceItem.cgst) * ratio,
+        );
+        const sgstAmount = this.roundMoney(
+          this.toNumber(invoiceItem.sgst) * ratio,
+        );
+        const igstAmount = this.roundMoney(
+          this.toNumber(invoiceItem.igst) * ratio,
+        );
         const gstAmount = this.roundMoney(cgstAmount + sgstAmount + igstAmount);
         const amount = this.roundMoney(taxableAmount + gstAmount);
 
@@ -1563,7 +1870,9 @@ export class NotesService {
           taxableAmount,
           gstAmount,
           amount,
-          costUnitPrice: this.roundMoney(this.toNumber(invoiceItem.costUnitPrice)),
+          costUnitPrice: this.roundMoney(
+            this.toNumber(invoiceItem.costUnitPrice),
+          ),
           meta: {
             invoiceQty: originalQty,
             creditedQty: row.qty,
@@ -1581,11 +1890,18 @@ export class NotesService {
         ),
       );
       const manualGstAmount = this.roundMoney(
-        this.toNumber(data?.manual_gst_amount ?? data?.manualGstAmount ?? data?.gst_amount ?? 0),
+        this.toNumber(
+          data?.manual_gst_amount ??
+            data?.manualGstAmount ??
+            data?.gst_amount ??
+            0,
+        ),
       );
 
       if (manualTaxableAmount < 0 || manualGstAmount < 0) {
-        throw new BadRequestException('Manual credit note amounts cannot be negative');
+        throw new BadRequestException(
+          'Manual credit note amounts cannot be negative',
+        );
       }
 
       if (manualTaxableAmount > 0 || manualGstAmount > 0) {
@@ -1616,7 +1932,10 @@ export class NotesService {
       }
 
       const subtotal = this.roundMoney(
-        lineItems.reduce((sum, row) => sum + this.toNumber(row.taxableAmount), 0),
+        lineItems.reduce(
+          (sum, row) => sum + this.toNumber(row.taxableAmount),
+          0,
+        ),
       );
       const gstAmount = this.roundMoney(
         lineItems.reduce((sum, row) => sum + this.toNumber(row.gstAmount), 0),
@@ -1624,7 +1943,9 @@ export class NotesService {
       const totalAmount = this.roundMoney(subtotal + gstAmount);
 
       if (totalAmount <= 0) {
-        throw new BadRequestException('Credit note amount must be greater than zero');
+        throw new BadRequestException(
+          'Credit note amount must be greater than zero',
+        );
       }
 
       const availableCapacity = await this.getInvoiceCreditCapacity(
@@ -1645,6 +1966,8 @@ export class NotesService {
           tenantId,
           invoiceId: invoice.id,
           customerId: invoice.customerId,
+          originalBranchId,
+          receivingBranchId,
           date: noteDate,
           reason,
           subtotal,
@@ -1669,7 +1992,14 @@ export class NotesService {
         },
       });
 
-      await this.addSalesReturnStock(tx, tenantId, creditNote.id, lineItems, noteDate);
+      await this.addSalesReturnStock(
+        tx,
+        tenantId,
+        creditNote.id,
+        lineItems,
+        receivingBranchId,
+        noteDate,
+      );
 
       await this.ledgerService.addEntryUsingTransaction(tx, {
         tenantId,
@@ -1714,6 +2044,20 @@ export class NotesService {
               phone: true,
             },
           },
+          originalBranch: {
+            select: {
+              id: true,
+              name: true,
+              code: true,
+            },
+          },
+          receivingBranch: {
+            select: {
+              id: true,
+              name: true,
+              code: true,
+            },
+          },
           items: true,
         },
       });
@@ -1753,7 +2097,9 @@ export class NotesService {
         );
       }
 
-      const totalAmount = this.roundMoney(this.toNumber(creditNote.totalAmount));
+      const totalAmount = this.roundMoney(
+        this.toNumber(creditNote.totalAmount),
+      );
       const requestedAdjustAmount = this.roundMoney(
         this.toNumber(data?.adjust_amount ?? data?.adjustAmount),
       );
@@ -1775,7 +2121,8 @@ export class NotesService {
           );
         }
 
-        const mode = String(data?.mode || data?.refund_mode || 'Bank').trim() || 'Bank';
+        const mode =
+          String(data?.mode || data?.refund_mode || 'Bank').trim() || 'Bank';
         const refundDate = this.normalizeOptionalDate(data?.date) || new Date();
 
         await tx.refund.create({
@@ -1809,7 +2156,6 @@ export class NotesService {
           },
           tx,
         );
-
       }
 
       if (settlementType === 'ADJUST' || settlementType === 'PARTIAL') {
@@ -1823,26 +2169,32 @@ export class NotesService {
         }
 
         if (settlementType === 'ADJUST' && targetAdjustAmount <= 0) {
-          throw new BadRequestException('Adjust amount must be greater than zero');
+          throw new BadRequestException(
+            'Adjust amount must be greater than zero',
+          );
         }
 
         if (targetAdjustAmount > totalAmount + 0.009) {
-          throw new BadRequestException('Adjust amount cannot exceed credit note amount');
+          throw new BadRequestException(
+            'Adjust amount cannot exceed credit note amount',
+          );
         }
 
         const allocations =
           allocationsInput.length > 0
             ? allocationsInput
             : await this.buildAutoInvoiceAllocations(
-              tx,
-              tenantId,
-              creditNote.customerId,
-              targetAdjustAmount,
-            );
+                tx,
+                tenantId,
+                creditNote.customerId,
+                targetAdjustAmount,
+              );
 
         const allocatedAmount = this.sumAmounts(allocations);
         if (Math.abs(allocatedAmount - targetAdjustAmount) > 0.009) {
-          throw new BadRequestException('Settlement amounts do not match requested adjust amount');
+          throw new BadRequestException(
+            'Settlement amounts do not match requested adjust amount',
+          );
         }
 
         await this.applyCreditAllocations(
@@ -1953,7 +2305,10 @@ export class NotesService {
           Math.max(0, invoiceValue + settledSalesDebitTotal),
         );
 
-        if (netCancelableValue > 0 && settledCreditTotal + 0.009 >= netCancelableValue) {
+        if (
+          netCancelableValue > 0 &&
+          settledCreditTotal + 0.009 >= netCancelableValue
+        ) {
           await tx.invoice.update({
             where: { id: creditNote.invoiceId },
             data: {
@@ -1964,7 +2319,8 @@ export class NotesService {
               cancelReason:
                 creditNote.invoice.cancelReason ||
                 `Cancelled via credit note settlement ${creditNote.id} (${settlementType})`,
-              cancelledById: actor?.id || creditNote.invoice.cancelledById || null,
+              cancelledById:
+                actor?.id || creditNote.invoice.cancelledById || null,
             },
           });
         }
@@ -1999,15 +2355,21 @@ export class NotesService {
   async createDebitNote(tenantId: string, data: any, actor?: NoteActor) {
     const reason = this.normalizeReason(data?.reason);
     const noteDate = this.normalizeOptionalDate(data?.date) || new Date();
-    const salesInvoiceId = String(data?.invoice_id ?? data?.invoiceId ?? '').trim();
-    const purchaseId = String(data?.purchase_id ?? data?.purchaseId ?? '').trim();
+    const salesInvoiceId = String(
+      data?.invoice_id ?? data?.invoiceId ?? '',
+    ).trim();
+    const purchaseId = String(
+      data?.purchase_id ?? data?.purchaseId ?? '',
+    ).trim();
 
     const isPurchaseSide = Boolean(purchaseId);
 
     return this.prisma.$transaction(async (tx) => {
       if (!isPurchaseSide) {
         if (!salesInvoiceId) {
-          throw new BadRequestException('invoice_id is required for sales-side debit note');
+          throw new BadRequestException(
+            'invoice_id is required for sales-side debit note',
+          );
         }
 
         const invoice = await tx.invoice.findFirst({
@@ -2025,10 +2387,16 @@ export class NotesService {
         }
 
         if (!invoice.customerId) {
-          throw new BadRequestException('Sales-side debit note needs an invoice customer');
+          throw new BadRequestException(
+            'Sales-side debit note needs an invoice customer',
+          );
         }
 
-        if (['DRAFT', 'QUOTATION', 'CANCELLED'].includes(String(invoice.status || ''))) {
+        if (
+          ['DRAFT', 'QUOTATION', 'CANCELLED'].includes(
+            String(invoice.status || ''),
+          )
+        ) {
           throw new BadRequestException(
             `Debit note cannot be created for ${String(invoice.status || '').toLowerCase()} invoice`,
           );
@@ -2045,18 +2413,26 @@ export class NotesService {
             ? data.additionalCharges
             : [];
 
-        const invoiceItemMap = new Map(invoice.items.map((line) => [line.id, line]));
+        const invoiceItemMap = new Map(
+          invoice.items.map((line) => [line.id, line]),
+        );
         const lines: DebitNoteLine[] = [];
 
         for (const row of increaseItems) {
-          const invoiceItemId = String(row?.item_id || row?.itemId || '').trim();
+          const invoiceItemId = String(
+            row?.item_id || row?.itemId || '',
+          ).trim();
           if (!invoiceItemId) {
-            throw new BadRequestException('increase_items[].item_id is required');
+            throw new BadRequestException(
+              'increase_items[].item_id is required',
+            );
           }
 
           const invoiceItem = invoiceItemMap.get(invoiceItemId);
           if (!invoiceItem) {
-            throw new BadRequestException(`Invalid invoice item: ${invoiceItemId}`);
+            throw new BadRequestException(
+              `Invalid invoice item: ${invoiceItemId}`,
+            );
           }
 
           const extraQty = this.roundMoney(
@@ -2067,15 +2443,25 @@ export class NotesService {
           );
 
           if (extraQty < 0 || rateChange < 0) {
-            throw new BadRequestException('extra_qty and rate_change must be >= 0');
+            throw new BadRequestException(
+              'extra_qty and rate_change must be >= 0',
+            );
           }
 
-          const originalQty = this.roundMoney(this.toNumber(invoiceItem.quantity));
-          const originalRate = this.roundMoney(this.toNumber(invoiceItem.unitPrice));
+          const originalQty = this.roundMoney(
+            this.toNumber(invoiceItem.quantity),
+          );
+          const originalRate = this.roundMoney(
+            this.toNumber(invoiceItem.unitPrice),
+          );
 
-          const quantityIncreaseValue = this.roundMoney(extraQty * originalRate);
+          const quantityIncreaseValue = this.roundMoney(
+            extraQty * originalRate,
+          );
           const rateIncreaseValue = this.roundMoney(originalQty * rateChange);
-          const taxableAmount = this.roundMoney(quantityIncreaseValue + rateIncreaseValue);
+          const taxableAmount = this.roundMoney(
+            quantityIncreaseValue + rateIncreaseValue,
+          );
 
           if (taxableAmount <= 0) continue;
 
@@ -2124,7 +2510,9 @@ export class NotesService {
             invoiceItemId: null,
             purchaseItemId: null,
             productId: null,
-            description: String(row?.name || 'Additional charge').trim() || 'Additional charge',
+            description:
+              String(row?.name || 'Additional charge').trim() ||
+              'Additional charge',
             qty: 1,
             rate: chargeAmount,
             gstRate,
@@ -2144,7 +2532,10 @@ export class NotesService {
         }
 
         const subtotal = this.roundMoney(
-          lines.reduce((sum, line) => sum + this.toNumber(line.taxableAmount), 0),
+          lines.reduce(
+            (sum, line) => sum + this.toNumber(line.taxableAmount),
+            0,
+          ),
         );
         const gstAmount = this.roundMoney(
           lines.reduce((sum, line) => sum + this.toNumber(line.gstAmount), 0),
@@ -2152,11 +2543,15 @@ export class NotesService {
         const totalAmount = this.roundMoney(subtotal + gstAmount);
 
         if (totalAmount <= 0) {
-          throw new BadRequestException('Debit note amount must be greater than zero');
+          throw new BadRequestException(
+            'Debit note amount must be greater than zero',
+          );
         }
 
         if (totalAmount > 100000000) {
-          throw new BadRequestException('Debit note amount exceeds logical max limit');
+          throw new BadRequestException(
+            'Debit note amount exceeds logical max limit',
+          );
         }
 
         const debitNote = await tx.debitNote.create({
@@ -2251,42 +2646,61 @@ export class NotesService {
 
       const returnItems = Array.isArray(data?.return_items)
         ? data.return_items
-        : Array.isArray(data?.items) && data.items.some((i: any) => i.purchase_item_id || i.purchaseItemId)
+        : Array.isArray(data?.items) &&
+            data.items.some((i: any) => i.purchase_item_id || i.purchaseItemId)
           ? data.items
           : [];
 
       const additionalCharges = Array.isArray(data?.additional_charges)
         ? data.additional_charges
-        : Array.isArray(data?.items) && data.items.some((i: any) => !i.purchase_item_id && !i.purchaseItemId)
-          ? data.items.filter((i: any) => !i.purchase_item_id && !i.purchaseItemId)
+        : Array.isArray(data?.items) &&
+            data.items.some(
+              (i: any) => !i.purchase_item_id && !i.purchaseItemId,
+            )
+          ? data.items.filter(
+              (i: any) => !i.purchase_item_id && !i.purchaseItemId,
+            )
           : [];
 
       if (returnItems.length === 0 && additionalCharges.length === 0) {
-        throw new BadRequestException('return_items or additional_charges are required for purchase-side debit note');
+        throw new BadRequestException(
+          'return_items or additional_charges are required for purchase-side debit note',
+        );
       }
 
-      const purchaseItemMap = new Map(purchase.items.map((line) => [line.id, line]));
-      const purchaseItemIds = purchase.items.map((line) => line.id);
-      const priorReturnedQtyByItem = await this.getPriorReturnedQtyByPurchaseItem(
-        tx,
-        tenantId,
-        purchase.id,
-        purchaseItemIds,
+      const purchaseItemMap = new Map(
+        purchase.items.map((line) => [line.id, line]),
       );
+      const purchaseItemIds = purchase.items.map((line) => line.id);
+      const priorReturnedQtyByItem =
+        await this.getPriorReturnedQtyByPurchaseItem(
+          tx,
+          tenantId,
+          purchase.id,
+          purchaseItemIds,
+        );
 
       const lines: DebitNoteLine[] = [];
 
       for (const row of returnItems) {
         const purchaseItemId = String(
-          row?.purchase_item_id || row?.purchaseItemId || row?.item_id || row?.itemId || '',
+          row?.purchase_item_id ||
+            row?.purchaseItemId ||
+            row?.item_id ||
+            row?.itemId ||
+            '',
         ).trim();
         if (!purchaseItemId) {
-          throw new BadRequestException('return_items[].purchase_item_id is required');
+          throw new BadRequestException(
+            'return_items[].purchase_item_id is required',
+          );
         }
 
         const purchaseItem = purchaseItemMap.get(purchaseItemId);
         if (!purchaseItem) {
-          throw new BadRequestException(`Invalid purchase item: ${purchaseItemId}`);
+          throw new BadRequestException(
+            `Invalid purchase item: ${purchaseItemId}`,
+          );
         }
 
         const qty = this.roundMoney(
@@ -2300,7 +2714,9 @@ export class NotesService {
         const alreadyReturned = this.roundMoney(
           this.toNumber(priorReturnedQtyByItem.get(purchaseItem.id) || 0),
         );
-        const availableQty = this.roundMoney(Math.max(0, originalQty - alreadyReturned));
+        const availableQty = this.roundMoney(
+          Math.max(0, originalQty - alreadyReturned),
+        );
 
         if (qty > availableQty + 0.009) {
           throw new BadRequestException(
@@ -2312,7 +2728,9 @@ export class NotesService {
         const taxableAmount = this.roundMoney(
           this.getPurchaseItemTaxableAmount(purchaseItem) * ratio,
         );
-        const gstAmount = this.roundMoney(this.toNumber(purchaseItem.taxAmount) * ratio);
+        const gstAmount = this.roundMoney(
+          this.toNumber(purchaseItem.taxAmount) * ratio,
+        );
         const amount = this.roundMoney(taxableAmount + gstAmount);
 
         lines.push({
@@ -2321,7 +2739,10 @@ export class NotesService {
           productId: purchaseItem.itemId || null,
           description: String(purchaseItem.name || 'Purchase return item'),
           qty,
-          rate: qty > 0 ? this.roundMoney(taxableAmount / qty) : this.roundMoney(this.toNumber(purchaseItem.unitPrice)),
+          rate:
+            qty > 0
+              ? this.roundMoney(taxableAmount / qty)
+              : this.roundMoney(this.toNumber(purchaseItem.unitPrice)),
           gstRate: this.roundMoney(this.toNumber(purchaseItem.taxRate)),
           taxableAmount,
           gstAmount,
@@ -2367,7 +2788,9 @@ export class NotesService {
       const totalAmount = this.roundMoney(subtotal + gstAmount);
 
       if (totalAmount <= 0) {
-        throw new BadRequestException('Debit note amount must be greater than zero');
+        throw new BadRequestException(
+          'Debit note amount must be greater than zero',
+        );
       }
 
       const debitNote = await tx.debitNote.create({
@@ -2483,18 +2906,26 @@ export class NotesService {
         this.toNumber(data?.refund_amount ?? data?.refundAmount),
       );
 
-      const invoiceAllocations = this.parseInvoiceAllocations(data?.adjustments);
-      const purchaseAllocations = this.parsePurchaseAllocations(data?.adjustments);
+      const invoiceAllocations = this.parseInvoiceAllocations(
+        data?.adjustments,
+      );
+      const purchaseAllocations = this.parsePurchaseAllocations(
+        data?.adjustments,
+      );
 
       let appliedAmount = 0;
       let pendingAmount = 0;
 
       if (debitNote.sourceType === 'SALES') {
         if (!debitNote.customerId) {
-          throw new BadRequestException('Sales-side debit note is missing customer context');
+          throw new BadRequestException(
+            'Sales-side debit note is missing customer context',
+          );
         }
 
-        if (!['ADD_TO_DUE', 'NEXT_INVOICE', 'PARTIAL'].includes(settlementType)) {
+        if (
+          !['ADD_TO_DUE', 'NEXT_INVOICE', 'PARTIAL'].includes(settlementType)
+        ) {
           throw new BadRequestException(
             'Invalid settlement type for sales-side debit note',
           );
@@ -2512,7 +2943,9 @@ export class NotesService {
                 ? [{ invoiceId: debitNote.invoiceId, amount: totalAmount }]
                 : [];
           if (allocations.length === 0) {
-            throw new BadRequestException('No invoice available for debit adjustment');
+            throw new BadRequestException(
+              'No invoice available for debit adjustment',
+            );
           }
         }
 
@@ -2530,10 +2963,17 @@ export class NotesService {
             invoiceAllocations.length > 0
               ? invoiceAllocations
               : debitNote.invoiceId
-                ? [{ invoiceId: debitNote.invoiceId, amount: targetAdjustAmount }]
+                ? [
+                    {
+                      invoiceId: debitNote.invoiceId,
+                      amount: targetAdjustAmount,
+                    },
+                  ]
                 : [];
           if (allocations.length === 0) {
-            throw new BadRequestException('No invoice available for partial adjustment');
+            throw new BadRequestException(
+              'No invoice available for partial adjustment',
+            );
           }
         }
 
@@ -2555,7 +2995,9 @@ export class NotesService {
         if (allocations.length > 0) {
           const totalAllocated = this.sumAmounts(allocations);
           if (Math.abs(totalAllocated - targetAdjustAmount) > 0.009) {
-            throw new BadRequestException('Settlement amounts must sum correctly');
+            throw new BadRequestException(
+              'Settlement amounts must sum correctly',
+            );
           }
 
           await this.applySalesDebitAllocations(
@@ -2568,27 +3010,46 @@ export class NotesService {
           appliedAmount = totalAllocated;
         }
 
-        pendingAmount = this.roundMoney(Math.max(0, totalAmount - appliedAmount));
+        pendingAmount = this.roundMoney(
+          Math.max(0, totalAmount - appliedAmount),
+        );
       } else {
         if (!debitNote.supplierId) {
-          throw new BadRequestException('Purchase-side debit note is missing supplier context');
+          throw new BadRequestException(
+            'Purchase-side debit note is missing supplier context',
+          );
         }
 
-        if (!['REDUCE_PAYABLE', 'SUPPLIER_CREDIT', 'ADD_TO_DUE', 'NEXT_INVOICE', 'PARTIAL'].includes(settlementType)) {
+        if (
+          ![
+            'REDUCE_PAYABLE',
+            'SUPPLIER_CREDIT',
+            'ADD_TO_DUE',
+            'NEXT_INVOICE',
+            'PARTIAL',
+          ].includes(settlementType)
+        ) {
           throw new BadRequestException(
             'Invalid settlement type for purchase-side debit note',
           );
         }
 
         if (settlementType === 'ADD_TO_DUE') {
-          const refundAmount = requestedRefundAmount > 0 ? requestedRefundAmount : totalAmount;
+          const refundAmount =
+            requestedRefundAmount > 0 ? requestedRefundAmount : totalAmount;
           if (Math.abs(refundAmount - totalAmount) > 0.009) {
-            throw new BadRequestException('Refund settlement must equal full debit note amount');
+            throw new BadRequestException(
+              'Refund settlement must equal full debit note amount',
+            );
           }
 
-          const mode = String(data?.mode || data?.refund_mode || 'Bank').trim() || 'Bank';
-          const refundDate = this.normalizeOptionalDate(data?.date) || new Date();
-          const reference = String(data?.refund_reference || data?.reference || '').trim() || null;
+          const mode =
+            String(data?.mode || data?.refund_mode || 'Bank').trim() || 'Bank';
+          const refundDate =
+            this.normalizeOptionalDate(data?.date) || new Date();
+          const reference =
+            String(data?.refund_reference || data?.reference || '').trim() ||
+            null;
 
           await tx.refund.create({
             data: {
@@ -2604,16 +3065,28 @@ export class NotesService {
           pendingAmount = 0;
         }
 
-        if (settlementType === 'NEXT_INVOICE' || settlementType === 'PARTIAL' || settlementType === 'REDUCE_PAYABLE') {
+        if (
+          settlementType === 'NEXT_INVOICE' ||
+          settlementType === 'PARTIAL' ||
+          settlementType === 'REDUCE_PAYABLE'
+        ) {
           let targetAdjustAmount = 0;
           if (purchaseAllocations.length > 0) {
             targetAdjustAmount = this.sumAmounts(purchaseAllocations);
             if (targetAdjustAmount > totalAmount + 0.009) {
-              throw new BadRequestException('Adjust amount cannot exceed debit note amount');
+              throw new BadRequestException(
+                'Adjust amount cannot exceed debit note amount',
+              );
             }
-          } else if (settlementType === 'REDUCE_PAYABLE' && debitNote.purchaseId) {
+          } else if (
+            settlementType === 'REDUCE_PAYABLE' &&
+            debitNote.purchaseId
+          ) {
             targetAdjustAmount = totalAmount;
-            purchaseAllocations.push({ purchaseId: debitNote.purchaseId, amount: totalAmount });
+            purchaseAllocations.push({
+              purchaseId: debitNote.purchaseId,
+              amount: totalAmount,
+            });
           } else {
             targetAdjustAmount = requestedAdjustAmount;
           }
@@ -2621,19 +3094,31 @@ export class NotesService {
           let targetRefundAmount = 0;
           if (settlementType === 'PARTIAL') {
             targetRefundAmount = requestedRefundAmount;
-            if (Math.abs(targetAdjustAmount + targetRefundAmount - totalAmount) > 0.009) {
-              throw new BadRequestException('Partial settlement allocations sum must match debit note total amount');
+            if (
+              Math.abs(targetAdjustAmount + targetRefundAmount - totalAmount) >
+              0.009
+            ) {
+              throw new BadRequestException(
+                'Partial settlement allocations sum must match debit note total amount',
+              );
             }
           } else if (settlementType === 'REDUCE_PAYABLE') {
             if (Math.abs(targetAdjustAmount - totalAmount) > 0.009) {
-              throw new BadRequestException('Settlement amounts must match debit note amount');
+              throw new BadRequestException(
+                'Settlement amounts must match debit note amount',
+              );
             }
           }
 
           if (targetRefundAmount > 0) {
-            const mode = String(data?.mode || data?.refund_mode || 'Bank').trim() || 'Bank';
-            const refundDate = this.normalizeOptionalDate(data?.date) || new Date();
-            const reference = String(data?.refund_reference || data?.reference || '').trim() || null;
+            const mode =
+              String(data?.mode || data?.refund_mode || 'Bank').trim() ||
+              'Bank';
+            const refundDate =
+              this.normalizeOptionalDate(data?.date) || new Date();
+            const reference =
+              String(data?.refund_reference || data?.reference || '').trim() ||
+              null;
             await tx.refund.create({
               data: {
                 debitNoteId: debitNote.id,

@@ -40,6 +40,7 @@ export class SettingsController {
     @Req() req: any,
   ) {
     const role = req?.user?.role;
+    const isTenantUser = role === UserRole.TENANT_USER;
     const canCrossTenantLookup =
       role === UserRole.SUPER_ADMIN || role === UserRole.SALES_EXECUTIVE;
     const tenantId = canCrossTenantLookup
@@ -50,8 +51,24 @@ export class SettingsController {
       throw new BadRequestException('tenantId is required for this request');
     }
 
-    const branchId = branchIdQuery ?? req?.user?.branchId ?? null;
-    return this.tenantsService.getResolvedPaymentProfile(tenantId, branchId);
+    const actorBranchId = req?.user?.branchId ?? null;
+    if (
+      isTenantUser &&
+      branchIdQuery &&
+      actorBranchId &&
+      branchIdQuery !== actorBranchId
+    ) {
+      throw new ForbiddenException(
+        'Tenant users can access only their assigned branch payment profile',
+      );
+    }
+
+    const branchId = isTenantUser
+      ? actorBranchId
+      : (branchIdQuery ?? actorBranchId);
+    return this.tenantsService.getResolvedPaymentProfile(tenantId, branchId, {
+      includeTenantFallback: !isTenantUser,
+    });
   }
 
   @Get(':scope/:section/audit-logs')

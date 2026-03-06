@@ -19,15 +19,15 @@ export type TaxModeContext = {
 };
 
 const asRecord = (value: unknown): Record<string, unknown> =>
-  value && typeof value === 'object'
-    ? (value as Record<string, unknown>)
-    : {};
+  value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
 
 export const normalizeTaxMode = (
   value: unknown,
   fallback: TaxMode = TaxMode.GST,
 ): TaxMode => {
-  const normalized = String(value || '').trim().toUpperCase();
+  const normalized = String(value || '')
+    .trim()
+    .toUpperCase();
   if (normalized === TaxMode.NON_GST) return TaxMode.NON_GST;
   if (normalized === TaxMode.GST) return TaxMode.GST;
   return fallback;
@@ -37,7 +37,9 @@ export const normalizeNonGstBillingMode = (
   value: unknown,
   fallback: NonGstBillingMode = NonGstBillingMode.CUSTOMER_OPTIONAL,
 ): NonGstBillingMode => {
-  const normalized = String(value || '').trim().toUpperCase();
+  const normalized = String(value || '')
+    .trim()
+    .toUpperCase();
   if (normalized === NonGstBillingMode.CUSTOMER_DISABLED) {
     return NonGstBillingMode.CUSTOMER_DISABLED;
   }

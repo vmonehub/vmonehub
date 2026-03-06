@@ -1,10 +1,10 @@
 const fs = require('fs');
 
 const files = [
-    'web/src/app/portal/reports/page.tsx',
-    'web/src/app/portal/subscription/page.tsx',
-    'web/src/app/portal/inventory/page.tsx',
-    'web/src/app/portal/purchases/ledger/page.tsx'
+    'apps/vmbillx/src/app/portal/reports/page.tsx',
+    'apps/vmbillx/src/app/portal/subscription/page.tsx',
+    'apps/vmbillx/src/app/portal/inventory/page.tsx',
+    'apps/vmbillx/src/app/portal/purchases/ledger/page.tsx'
 ];
 
 files.forEach(file => {

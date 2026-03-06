@@ -1,6 +1,6 @@
 import * as jwt from 'jsonwebtoken';
 
-const JWT_SECRET = "super-secret-key-change-in-production";
+const JWT_SECRET = "dev-jwt-secret-change-me";
 const payload = {
     sub: "055a10f8-0395-4032-91a0-b4d4c19f39e5", // Sathya user ID
     username: "sathya@gmail.com",

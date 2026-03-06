@@ -3,7 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 
 @Injectable()
 export class CustomersService {
-  constructor(private prisma: PrismaService) { }
+  constructor(private prisma: PrismaService) {}
 
   private roundMoney(value: number) {
     if (!Number.isFinite(value)) return 0;
@@ -49,11 +49,13 @@ export class CustomersService {
     };
 
     const toBoolean = (value: any, fallback = true) => {
-      if (value === null || value === undefined || value === '') return fallback;
+      if (value === null || value === undefined || value === '')
+        return fallback;
       if (typeof value === 'boolean') return value;
       const normalized = String(value).trim().toLowerCase();
       if (['1', 'true', 'yes', 'y', 'active'].includes(normalized)) return true;
-      if (['0', 'false', 'no', 'n', 'inactive'].includes(normalized)) return false;
+      if (['0', 'false', 'no', 'n', 'inactive'].includes(normalized))
+        return false;
       return fallback;
     };
 
@@ -80,7 +82,8 @@ export class CustomersService {
       paymentDays: toNullableInteger(input?.paymentDays),
       defaultBillDiscountType:
         defaultBillDiscountValue > 0 ? defaultBillDiscountType : 'NONE',
-      defaultBillDiscountValue: defaultBillDiscountValue > 0 ? defaultBillDiscountValue : 0,
+      defaultBillDiscountValue:
+        defaultBillDiscountValue > 0 ? defaultBillDiscountValue : 0,
       isActive: toBoolean(input?.isActive, true),
       contactPerson: toNullableString(input?.contactPerson),
       bankName: toNullableString(input?.bankName),
@@ -110,7 +113,9 @@ export class CustomersService {
     });
 
     // Sort by createdAt desc to pick most recent
-    const sorted = customers.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+    const sorted = customers.sort(
+      (a, b) => b.createdAt.getTime() - a.createdAt.getTime(),
+    );
 
     const nameMap = new Map<string, any>();
     const phoneMap = new Map<string, any>();
@@ -126,13 +131,17 @@ export class CustomersService {
     return { nameMap, phoneMap };
   }
 
-  private findInLookup(lookup: { nameMap: Map<string, any>, phoneMap: Map<string, any> }, data: { name?: string; phone?: string }) {
+  private findInLookup(
+    lookup: { nameMap: Map<string, any>; phoneMap: Map<string, any> },
+    data: { name?: string; phone?: string },
+  ) {
     const nPhone = this.normalizePhone(data.phone);
     if (nPhone && lookup.phoneMap.has(nPhone)) {
       const match = lookup.phoneMap.get(nPhone);
       // Double check name if it's a phone match to avoid wrong associations
       if (data.name) {
-        if (this.normalizeName(match.name) === this.normalizeName(data.name)) return match;
+        if (this.normalizeName(match.name) === this.normalizeName(data.name))
+          return match;
       } else {
         return match;
       }
@@ -199,9 +208,11 @@ export class CustomersService {
 
         // Update in-memory lookup to prevent duplicates in same batch
         const nName = this.normalizeName(created.name);
-        if (nName && !lookup.nameMap.has(nName)) lookup.nameMap.set(nName, created);
+        if (nName && !lookup.nameMap.has(nName))
+          lookup.nameMap.set(nName, created);
         const nPhone = this.normalizePhone(created.phone);
-        if (nPhone && !lookup.phoneMap.has(nPhone)) lookup.phoneMap.set(nPhone, created);
+        if (nPhone && !lookup.phoneMap.has(nPhone))
+          lookup.phoneMap.set(nPhone, created);
       }
     }
 
@@ -277,7 +288,8 @@ export class CustomersService {
       );
 
       const totalCreditBalance = (customer as any).creditBalances.reduce(
-        (sum: number, credit: any) => sum + parseFloat(credit.balanceAmount.toString() || '0'),
+        (sum: number, credit: any) =>
+          sum + parseFloat(credit.balanceAmount.toString() || '0'),
         0,
       );
       const ledgerTotals = ledgerTotalsByCustomer.get(customer.id) || {
@@ -296,7 +308,7 @@ export class CustomersService {
 
       const dueDates = customer.invoices
         .map((invoice) => invoice.dueDate || invoice.date)
-        .filter(Boolean) as Date[];
+        .filter(Boolean);
 
       const nextDueDate =
         dueDates.length > 0
@@ -356,7 +368,9 @@ export class CustomersService {
     });
 
     if (!customer) {
-      console.warn(`[DEBUG] getCustomerInvoices: Customer not found. id=${customerId}, tenantId=${tenantId}`);
+      console.warn(
+        `[DEBUG] getCustomerInvoices: Customer not found. id=${customerId}, tenantId=${tenantId}`,
+      );
       return {
         customer: null,
         invoices: [],
