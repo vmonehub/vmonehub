@@ -3,8 +3,6 @@ import { productUrl } from '@/lib/products';
 
 const navItems = [
   { href: '/', label: 'Home' },
-  { href: '/products', label: 'Products' },
-  { href: '/roadmap', label: 'Roadmap' },
   { href: '/about', label: 'About' },
   { href: '/contact', label: 'Contact' },
 ];
@@ -13,7 +11,7 @@ export function SiteHeader() {
   return (
     <header className="site-header">
       <Link href="/" className="brand-link" aria-label="VMOneHub Home">
-        <span className="brand-dot" aria-hidden="true" />
+        <span className="brand-logo" aria-hidden="true">VM</span>
         <span className="brand-text">VMOneHub</span>
       </Link>
 
@@ -25,8 +23,8 @@ export function SiteHeader() {
         ))}
       </nav>
 
-      <a className="header-cta" href={productUrl('billx')}>
-        Open BillX
+      <a className="header-cta" href={productUrl('billx')} id="header-open-billx">
+        Open BillX ↗
       </a>
     </header>
   );

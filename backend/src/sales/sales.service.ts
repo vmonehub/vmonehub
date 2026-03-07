@@ -108,35 +108,34 @@ export class SalesService {
       const pincodeDetails =
         await getPincodeDetailsFromPostalApi(normalizedPincode);
 
-      if (!pincodeDetails) {
-        throw new BadRequestException(
-          `Pincode ${normalizedPincode} was not found in Postal API`,
+      // Do not block onboarding when Postal API has gaps/timeouts.
+      // Enforce state consistency only when Postal API returns a valid mapping.
+      if (pincodeDetails) {
+        const pincodeStateCode = this.normalizeStateCode(
+          pincodeDetails.gstStateCode,
         );
-      }
 
-      const pincodeStateCode = this.normalizeStateCode(
-        pincodeDetails.gstStateCode,
-      );
-      if (!pincodeStateCode) {
-        throw new BadRequestException(
-          `Pincode ${normalizedPincode} could not be mapped to a GST state code from Postal API`,
-        );
-      }
+        if (pincodeStateCode) {
+          if (resolvedStateCode && resolvedStateCode !== pincodeStateCode) {
+            throw new BadRequestException(
+              `Selected state code (${resolvedStateCode}) does not match pincode state code (${pincodeStateCode})`,
+            );
+          }
 
-      if (resolvedStateCode && resolvedStateCode !== pincodeStateCode) {
-        throw new BadRequestException(
-          `Selected state code (${resolvedStateCode}) does not match pincode state code (${pincodeStateCode})`,
-        );
-      }
+          resolvedStateCode = pincodeStateCode;
+          data.stateCode = pincodeStateCode;
+        } else if (resolvedStateCode) {
+          data.stateCode = resolvedStateCode;
+        }
 
-      resolvedStateCode = pincodeStateCode;
-      data.stateCode = pincodeStateCode;
-
-      if (!String(data.state || '').trim() && pincodeDetails.stateName) {
-        data.state = String(pincodeDetails.stateName).trim();
-      }
-      if (!String(data.city || '').trim() && pincodeDetails.district) {
-        data.city = String(pincodeDetails.district).trim();
+        if (!String(data.state || '').trim() && pincodeDetails.stateName) {
+          data.state = String(pincodeDetails.stateName).trim();
+        }
+        if (!String(data.city || '').trim() && pincodeDetails.district) {
+          data.city = String(pincodeDetails.district).trim();
+        }
+      } else if (resolvedStateCode) {
+        data.stateCode = resolvedStateCode;
       }
     } else if (resolvedStateCode) {
       data.stateCode = resolvedStateCode;

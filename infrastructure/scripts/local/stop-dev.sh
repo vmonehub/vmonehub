@@ -16,6 +16,18 @@ is_killable_dev_command() {
   esac
 }
 
+is_ignorable_non_vm_process() {
+  local command="$1"
+  local port="$2"
+
+  # VS Code helper may keep a loopback listener on 4000; do not block restart for this case.
+  if [[ "$port" == "4000" && "$command" == Code* ]]; then
+    return 0
+  fi
+
+  return 1
+}
+
 kill_signal_pass() {
   local signal="$1"
   local port command pid
@@ -44,6 +56,8 @@ for port in "${PORTS[@]}"; do
     if is_killable_dev_command "$command"; then
       blocked=1
       echo "Port ${port} is still occupied by ${command} (PID ${pid})."
+    elif is_ignorable_non_vm_process "$command" "$port"; then
+      echo "Port ${port} has non-VMOneHub process ${command} (PID ${pid}) on loopback; ignoring."
     else
       blocked=1
       echo "Port ${port} is used by non-VMOneHub process: ${command} (PID ${pid})."

@@ -81,10 +81,14 @@ export default function LoginPage() {
                 }
 
                 // Normal Shop/Tenant Login
+                sessionStorage.removeItem('token');
+                sessionStorage.removeItem('user');
                 localStorage.setItem('token', data.access_token);
+                sessionStorage.setItem('token', data.access_token);
                 localStorage.setItem('user', JSON.stringify(data.user));
+                sessionStorage.setItem('user', JSON.stringify(data.user));
                 seedSessionIdentityFromToken();
-                router.push('/portal/dashboard');
+                router.replace('/portal/dashboard');
             } else {
                 const message = await parseSafeErrorMessage(res);
                 if (isConnectivityIssue(message) || res.status === 503) {

@@ -61,12 +61,16 @@ export default function AdminLoginPage() {
                     return;
                 }
 
+                sessionStorage.removeItem('token');
+                sessionStorage.removeItem('user');
                 localStorage.setItem('token', data.access_token);
+                sessionStorage.setItem('token', data.access_token);
                 localStorage.setItem('user', JSON.stringify(data.user));
+                sessionStorage.setItem('user', JSON.stringify(data.user));
                 localStorage.setItem('admin_token', data.access_token);
                 localStorage.setItem('admin_user', JSON.stringify(data.user));
                 seedSessionIdentityFromToken();
-                router.push('/admin/dashboard');
+                router.replace('/admin/dashboard');
             } else {
                 const message = await parseSafeErrorMessage(res);
                 if (isConnectivityIssue(message) || res.status === 503) {

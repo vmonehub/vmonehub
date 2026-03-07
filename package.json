@@ -28,7 +28,7 @@
     "prisma:migrate:reset": "npm --prefix backend run prisma:migrate:reset",
     "prisma:migrate:push": "npm --prefix backend run prisma:migrate:push",
     "prisma:migrate:save": "npm --prefix backend run prisma:migrate:save",
-    "db:isready": "pg_isready -h localhost -p 5432",
+    "db:isready": "pg_isready -h localhost -p 55432",
     "db:up": "docker compose up -d postgres redis",
     "db:down": "docker compose down",
     "platform:staging:up": "docker compose --env-file env/global/global.staging.env -f infrastructure/docker/docker-compose.yml up -d --build",

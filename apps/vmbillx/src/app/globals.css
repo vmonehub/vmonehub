@@ -1,9 +1,5 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 @import "tailwindcss";
-@import "../styles/theme.css";
-@import "../styles/typography.css";
-@import "../styles/animations.css";
-@import "../styles/mobile-utils.css";
 
 
 :root {
@@ -803,4 +799,28 @@ body {
 /* Prevent layout shift / scrollbar width differences (Windows issue) */
 html {
   scrollbar-gutter: stable;
+}
+
+/* ─── White CTA button on teal backgrounds ──────────────────── */
+.cta-white-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  background: #ffffff;
+  color: #0F766E;
+  font-size: 1.1rem;
+  font-weight: 800;
+  font-family: inherit;
+  padding: 1rem 2.5rem;
+  border-radius: 0.75rem;
+  border: none;
+  cursor: pointer;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.18);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.cta-white-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.24);
+  background: #f0fdfb;
 }
