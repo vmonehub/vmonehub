@@ -18,8 +18,7 @@ export class StockAdjustmentController {
     private readonly stockAdjustmentService: StockAdjustmentService,
   ) {}
 
-  @UseGuards(AuthGuard('jwt'))
-  @UseGuards(FeatureGuard)
+  @UseGuards(AuthGuard('jwt'), FeatureGuard)
   @Feature('inventory_advanced')
   @Post()
   create(@Body() body: any, @Request() req: any) {
@@ -27,8 +26,7 @@ export class StockAdjustmentController {
     return this.stockAdjustmentService.create(body, tenantId);
   }
 
-  @UseGuards(AuthGuard('jwt'))
-  @UseGuards(FeatureGuard)
+  @UseGuards(AuthGuard('jwt'), FeatureGuard)
   @Feature('inventory_advanced')
   @Get()
   findAll(@Request() req: any) {
@@ -36,8 +34,7 @@ export class StockAdjustmentController {
     return this.stockAdjustmentService.findAll(tenantId);
   }
 
-  @UseGuards(AuthGuard('jwt'))
-  @UseGuards(FeatureGuard)
+  @UseGuards(AuthGuard('jwt'), FeatureGuard)
   @Feature('inventory_advanced')
   @Get('item/:itemId')
   findByItem(@Param('itemId') itemId: string, @Request() req: any) {
