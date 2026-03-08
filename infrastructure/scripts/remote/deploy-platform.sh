@@ -168,6 +168,9 @@ compose config >/dev/null
 echo "[deploy] Starting/updating platform containers"
 compose up -d --build --remove-orphans
 
+echo "[deploy] Applying ERP Prisma migrations"
+compose run --rm erp-service npm run prisma:migrate:deploy
+
 echo "[deploy] Container status"
 compose ps
 

@@ -177,6 +177,11 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
     const [inventoryItems, setInventoryItems] = useState<any[]>([]);
     const [attachment, setAttachment] = useState<File | null>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
+    const importMenuRef = useRef<HTMLDivElement>(null);
+
+    // Import Modes
+    const [importMode, setImportMode] = useState<'EXTRACT' | 'UPLOAD' | null>(null);
+    const [showImportMenu, setShowImportMenu] = useState(false);
 
     // Payment State
     const [paymentStatus, setPaymentStatus] = useState<'PAID' | 'PARTIAL' | 'UNPAID'>(initialData?.status || 'UNPAID');
@@ -242,6 +247,17 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
     const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
 
     // Fetch Inventory Items
+    useEffect(() => {
+        const handleClickOutside = (event: MouseEvent) => {
+            if (!importMenuRef.current) return;
+            if (!importMenuRef.current.contains(event.target as Node)) {
+                setShowImportMenu(false);
+            }
+        };
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, []);
+
     useEffect(() => {
         const fetchItems = async () => {
             const token = localStorage.getItem('token');
@@ -339,7 +355,9 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
         if (items.length > 1) setItems(items.filter(i => i.id !== id));
     };
 
-    const handleImportDocClick = () => {
+    const handleImportDocClick = (mode: 'EXTRACT' | 'UPLOAD') => {
+        setImportMode(mode);
+        setShowImportMenu(false);
         fileInputRef.current?.click();
     };
 
@@ -353,11 +371,17 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
         if (!isAccepted) {
             alert('Upload a PDF or invoice image (JPG, PNG, TIFF, BMP, WEBP).');
             e.target.value = '';
+            setImportMode(null);
             return;
         }
         setAttachment(selectedFile);
         e.target.value = '';
-        await handleExtractInvoice(selectedFile);
+
+        if (importMode === 'EXTRACT') {
+            await handleExtractInvoice(selectedFile);
+        }
+
+        setImportMode(null);
     };
 
     const normalizeLookup = (value: unknown) =>
@@ -1278,16 +1302,37 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
                             <p className="text-xs text-[var(--text-secondary)]">{items.length} item(s) added</p>
                         </div>
                     </div>
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        className="bg-[var(--card-bg)] border border-[var(--card-border)] text-[var(--text-secondary)] text-xs"
-                        leftIcon={<Upload size={14} />}
-                        onClick={handleImportDocClick}
-                        disabled={isExtractingInvoice}
-                    >
-                        {isExtractingInvoice ? 'Processing...' : 'Import Doc'}
-                    </Button>
+                    <div className="relative" ref={importMenuRef}>
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            className="bg-[var(--card-bg)] border border-[var(--card-border)] text-[var(--text-secondary)] text-xs"
+                            leftIcon={<Upload size={14} />}
+                            onClick={() => setShowImportMenu(!showImportMenu)}
+                            disabled={isExtractingInvoice}
+                        >
+                            {isExtractingInvoice ? 'Processing...' : 'Import Doc'}
+                        </Button>
+
+                        {showImportMenu && (
+                            <div className="absolute top-full right-0 mt-2 w-48 bg-[var(--card-bg)] rounded-lg shadow-xl border border-[var(--card-border)] p-2 z-20">
+                                <button
+                                    onClick={() => handleImportDocClick('EXTRACT')}
+                                    className="block w-full text-left px-3 py-2 text-sm text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] rounded font-medium"
+                                    disabled={isExtractingInvoice}
+                                >
+                                    ✨ Extract Invoice (OCR)
+                                </button>
+                                <button
+                                    onClick={() => handleImportDocClick('UPLOAD')}
+                                    className="block w-full text-left px-3 py-2 text-sm text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] rounded"
+                                    disabled={isExtractingInvoice}
+                                >
+                                    📄 Upload Only (Manual)
+                                </button>
+                            </div>
+                        )}
+                    </div>
                     <input
                         type="file"
                         ref={fileInputRef}
