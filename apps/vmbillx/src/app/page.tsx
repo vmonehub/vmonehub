@@ -35,7 +35,7 @@ const features = [
     icon: '📱',
     color: 'orange',
     title: 'Mobile App for Owners',
-    body: 'Monitor daily sales, outstanding dues, and inventory health from your phone. The VM BillX mobile app gives you full visibility — even when you\'re away from your shop.',
+    body: 'Monitor daily sales, outstanding dues, and inventory health from your phone. The VmBillX mobile app gives you full visibility — even when you\'re away from your shop.',
     tags: ['iOS & Android', 'Offline Mode', 'Owner Dashboard'],
   },
   {
@@ -56,7 +56,7 @@ const features = [
     icon: '🤖',
     color: 'cyan',
     title: 'Automated Recurring Billing',
-    body: 'Set up automatic invoices for subscription or recurring customers. VM BillX generates and sends them on schedule without any manual intervention.',
+    body: 'Set up automatic invoices for subscription or recurring customers. VmBillX generates and sends them on schedule without any manual intervention.',
     tags: ['Recurring Invoices', 'Auto-Send', 'Subscription'],
   },
 ];
@@ -74,27 +74,27 @@ const industries = [
 
 const faqs = [
   {
-    q: 'What is VM BillX?',
-    a: 'VM BillX is a cloud-based GST billing and invoicing software designed for Indian small and medium businesses. It helps you create GST-compliant invoices, manage inventory, collect payments, and generate tax reports — all from a single platform accessible on web and mobile.',
+    q: 'What is VmBillX?',
+    a: 'VmBillX is a comprehensive cloud-based billing and invoicing platform designed for modern businesses. While it offers full GST compliance for the Indian market, its robust feature set—including automated recurring billing, inventory management, and multi-user control—is built to handle business operations worldwide with ease.',
   },
   {
-    q: 'Is VM BillX free to start?',
-    a: 'Yes! VM BillX offers a free trial with no setup cost and no credit card required. You can explore all features before choosing a plan that suits your business size.',
+    q: 'Is VmBillX free to start?',
+    a: 'Yes! VmBillX offers a free trial with no setup cost and no credit card required. You can explore all features before choosing a plan that suits your business size.',
   },
   {
-    q: 'Does VM BillX support GST e-invoicing and e-way bills?',
-    a: 'Absolutely. VM BillX is integrated with the GST portal for e-invoicing (for businesses with turnover above ₹5 crore) and supports e-way bill generation for inter-state goods movement.',
+    q: 'Does VmBillX support GST e-invoicing and e-way bills?',
+    a: 'Absolutely. VmBillX is integrated with the GST portal for e-invoicing (for businesses with turnover above ₹5 crore) and supports e-way bill generation for inter-state goods movement.',
   },
   {
-    q: 'Can I use VM BillX on my mobile phone?',
-    a: 'Yes. VM BillX is available as a mobile app for both iOS and Android. You can create invoices, check inventory, and monitor sales from anywhere with an internet connection.',
+    q: 'Can I use VmBillX on my mobile phone?',
+    a: 'Yes. VmBillX is available as a mobile app for both iOS and Android. You can create invoices, check inventory, and monitor sales from anywhere with an internet connection.',
   },
   {
     q: 'What is the difference between an invoice and a bill?',
     a: 'A bill is typically issued immediately at the point of sale (like a supermarket receipt). An invoice is issued after delivery and includes a payment due date — commonly used for B2B transactions, services, and businesses that extend credit to customers.',
   },
   {
-    q: 'Can multiple staff members use VM BillX?',
+    q: 'Can multiple staff members use VmBillX?',
     a: 'Yes. You can add staff members with specific roles and permissions. For example, your cashier can only raise invoices while your manager can access reports and inventory. Every action is logged in an audit trail.',
   },
 ];
@@ -133,7 +133,7 @@ export default function Home() {
               BX
             </div>
             <span className="text-xl font-black bg-clip-text text-transparent bg-gradient-to-r from-teal-600 to-emerald-600">
-              VM BillX
+              VmBillX
             </span>
           </div>
           <div className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-500">
@@ -169,15 +169,15 @@ export default function Home() {
               </div>
 
               <h1 className="text-5xl md:text-7xl font-black tracking-tight mb-6 leading-[1.05]">
-                Create GST Invoices<br />
+                Advanced Cloud Invoicing &<br />
                 <span className="text-transparent bg-clip-text bg-gradient-to-r from-teal-600 to-emerald-500">
-                  in 8 Seconds.
+                  GST Billing Software.
                 </span>
               </h1>
 
               <p className="text-xl md:text-2xl text-slate-500 mb-4 leading-relaxed max-w-3xl mx-auto">
-                India&apos;s fastest GST billing software built for small businesses.
-                Invoice, inventory, payments, and compliance — all in one place.
+                VmBillX is the fastest cloud-based billing platform built for modern businesses.
+                Scale globally with automated invoices, inventory, and GST compliance.
               </p>
 
               <p className="text-sm text-slate-400 mb-10">
@@ -227,10 +227,10 @@ export default function Home() {
             <div className="text-center mb-16">
               <span className="text-teal-600 font-bold uppercase tracking-widest text-xs mb-3 block">Everything You Need</span>
               <h2 className="text-4xl md:text-5xl font-black tracking-tight text-slate-900">
-                Powerful features.<br />Simple to use.
+                Professional Features for<br />Global Business Growth.
               </h2>
               <p className="text-slate-500 mt-4 text-lg max-w-2xl mx-auto">
-                VM BillX handles the heavy lifting so you can focus on running your business.
+                VmBillX handles the heavy lifting so you can focus on running your business.
               </p>
             </div>
 
@@ -314,7 +314,7 @@ export default function Home() {
               <span className="text-teal-600 font-bold uppercase tracking-widest text-xs mb-3 block">Works for Every Business</span>
               <h2 className="text-4xl font-black tracking-tight text-slate-900">Trusted Across Industries</h2>
               <p className="text-slate-500 mt-4 text-base max-w-xl mx-auto">
-                Whether you run a retail shop, a restaurant, or a logistics company — VM BillX adapts to your workflow.
+                Whether you run a retail shop, a restaurant, or a logistics company — VmBillX adapts to your workflow.
               </p>
             </div>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -335,12 +335,12 @@ export default function Home() {
         <section className="py-24 px-6 bg-white">
           <div className="max-w-4xl mx-auto">
             <div className="text-center mb-14">
-              <span className="text-teal-600 font-bold uppercase tracking-widest text-xs mb-3 block">Why Switch to VM BillX?</span>
-              <h2 className="text-4xl font-black tracking-tight text-slate-900">Old way vs. VM BillX</h2>
+              <span className="text-teal-600 font-bold uppercase tracking-widest text-xs mb-3 block">Why Switch to VmBillX?</span>
+              <h2 className="text-4xl font-black tracking-tight text-slate-900">Old way vs. VmBillX</h2>
             </div>
             <div className="grid grid-cols-2 gap-6">
               <div className="bg-red-50 border border-red-100 rounded-2xl p-8">
-                <h3 className="font-black text-red-700 mb-4 text-lg">❌ Without VM BillX</h3>
+                <h3 className="font-black text-red-700 mb-4 text-lg">❌ Without VmBillX</h3>
                 <ul className="space-y-3 text-sm text-slate-600">
                   {[
                     'Manual invoices in Excel / Word',
@@ -353,7 +353,7 @@ export default function Home() {
                 </ul>
               </div>
               <div className="bg-teal-50 border border-teal-200 rounded-2xl p-8">
-                <h3 className="font-black text-teal-700 mb-4 text-lg">✅ With VM BillX</h3>
+                <h3 className="font-black text-teal-700 mb-4 text-lg">✅ With VmBillX</h3>
                 <ul className="space-y-3 text-sm text-slate-600">
                   {[
                     'GST invoice in 8 seconds',
@@ -376,7 +376,7 @@ export default function Home() {
               <span className="text-teal-600 font-bold uppercase tracking-widest text-xs mb-3 block">Got Questions?</span>
               <h2 className="text-4xl font-black tracking-tight text-slate-900">Frequently Asked Questions</h2>
               <p className="text-slate-500 mt-3 text-base">
-                Quick answers about GST billing, invoicing, and VM BillX.
+                Quick answers about GST billing, invoicing, and VmBillX.
               </p>
             </div>
             <div className="space-y-4">
@@ -404,7 +404,7 @@ export default function Home() {
               Ready to simplify<br />your billing?
             </h2>
             <p className="text-slate-500 text-lg mb-10 leading-relaxed">
-              Join thousands of Indian businesses using VM BillX.
+              Join thousands of Indian businesses using VmBillX.
               Start today — no setup cost, no complexity, no long-term contract.
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
@@ -430,7 +430,7 @@ export default function Home() {
             <div className="max-w-xs">
               <div className="flex items-center gap-2.5 mb-4">
                 <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-teal-400 to-emerald-500 flex items-center justify-center text-white text-xs font-black">BX</div>
-                <span className="text-white font-black text-lg">VM BillX</span>
+                <span className="text-white font-black text-lg">VmBillX</span>
               </div>
               <p className="text-sm leading-relaxed">
                 India&apos;s fastest GST billing software. Built for small businesses that want to move fast and stay compliant.
@@ -464,7 +464,7 @@ export default function Home() {
             </div>
           </div>
           <div className="border-t border-slate-800 pt-6 flex flex-col md:flex-row justify-between items-center gap-4 text-xs">
-            <p>© {new Date().getFullYear()} VM BillX · VMOneHub. All rights reserved.</p>
+            <p>© {new Date().getFullYear()} VmBillX · VMOneHub. All rights reserved.</p>
             <p>Built for Bharat 🇮🇳</p>
           </div>
         </div>

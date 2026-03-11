@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { CartItem, Product, Customer, DiscountType, DiscountSource } from '../types';
 import { Button } from '@/components/ui/Button';
+import { Switch } from '@/components/ui/Switch';
 import { useShop } from '@/context/ShopContext';
 import {
     buildGstRateOptions,
@@ -48,6 +49,8 @@ interface AddLineItemsStepProps {
     isEdit?: boolean;
     roundOff: boolean;
     onRoundOffChange: (val: boolean) => void;
+    isBillDiscountEnabled: boolean;
+    onIsBillDiscountEnabledChange: (val: boolean) => void;
 }
 
 export function AddLineItemsStep({
@@ -69,7 +72,9 @@ export function AddLineItemsStep({
     hideFooter = false,
     isEdit = false,
     roundOff,
-    onRoundOffChange
+    onRoundOffChange,
+    isBillDiscountEnabled,
+    onIsBillDiscountEnabledChange
 }: AddLineItemsStepProps) {
     const { shopDetails } = useShop();
     const isGstMode = String(shopDetails.taxMode || 'GST').toUpperCase() !== 'NON_GST';
@@ -364,11 +369,11 @@ export function AddLineItemsStep({
             shopGstin &&
             customer.gstin.substring(0, 2) !== shopGstin.substring(0, 2),
         );
-        const normalizedBillDiscountType = normalizeDiscountType(billDiscountType);
-        const normalizedBillDiscountValue = normalizeDiscountValue(
+        const normalizedBillDiscountType = isBillDiscountEnabled ? normalizeDiscountType(billDiscountType) : 'NONE';
+        const normalizedBillDiscountValue = isBillDiscountEnabled ? normalizeDiscountValue(
             billDiscountValue,
             normalizedBillDiscountType,
-        );
+        ) : 0;
 
         if (!isGstMode) {
             cart.forEach(item => {
@@ -1002,7 +1007,7 @@ export function AddLineItemsStep({
                                                             disabled={isEdit}
                                                         />
                                                         <div className="flex items-center gap-2 px-2">
-                                                            <span className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider">SKU</span>
+                                                            <span className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider">Material Code</span>
                                                             <input
                                                                 type="text"
                                                                 value={item.sku || ''}
@@ -1149,7 +1154,7 @@ export function AddLineItemsStep({
                                                                     onChange={(e) => handleItemDiscountChange(item, e.target.value)}
                                                                     onFocus={handleFocusReplace}
                                                                     disabled={(item.itemDiscountType || 'NONE') === 'NONE' || isEdit}
-                                                                    className={`h-9 w-full rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] pr-3 text-right text-xs font-bold text-[var(--text-primary)] outline-none focus:border-[var(--primary)] shadow-sm ${item.itemDiscountType !== 'NONE' ? 'pl-6' : 'pl-3'} ${(item.itemDiscountType === 'NONE' || isEdit) ? 'opacity-50 cursor-not-allowed' : ''}`}
+                                                                    className={`h-9 w-full rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] pr-3 text-right text-xs font-bold text-[var(--text-primary)] outline-none focus:border-[var(--primary)] shadow-sm ${item.itemDiscountType !== 'NONE' ? 'pl-7' : 'pl-3'} ${(item.itemDiscountType === 'NONE' || isEdit) ? 'opacity-50 cursor-not-allowed' : ''}`}
                                                                     placeholder="0"
                                                                 />
                                                             </div>
@@ -1199,67 +1204,81 @@ export function AddLineItemsStep({
                                 </div>
 
                                 <div className="rounded-lg border border-[var(--card-border)] p-3 space-y-2 bg-[var(--bg-secondary)]/30">
-                                    <div className="space-y-2">
-                                        <label className="text-xs font-semibold text-[var(--text-secondary)]">
-                                            Bill Discount
-                                        </label>
-                                        <div className="grid grid-cols-2 gap-2">
-                                            <div className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                                                Type
-                                            </div>
-                                            <div className="text-right text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                                                Value
-                                            </div>
-                                            <select
-                                                value={billDiscountType}
-                                                onChange={(e) => onBillDiscountTypeChange(e.target.value as any)}
-                                                className={`h-8 rounded-md border border-[var(--card-border)] bg-[var(--card-bg)] px-2 text-xs font-bold text-[var(--text-secondary)] outline-none focus:border-[var(--primary)] ${isEdit ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
-                                                disabled={isEdit}
-                                            >
-                                                <option value="NONE">No Disc</option>
-                                                <option value="PERCENT">Percent</option>
-                                                <option value="AMOUNT">Amount</option>
-                                            </select>
-                                            <div className="relative">
-                                                {billDiscountType === 'AMOUNT' && (
-                                                    <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-[var(--text-muted)]">₹</span>
-                                                )}
-                                                {billDiscountType === 'PERCENT' && (
-                                                    <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-[var(--text-muted)]">%</span>
-                                                )}
-                                                <input
-                                                    type="text"
-                                                    inputMode="decimal"
-                                                    value={Number(billDiscountValue) > 0 ? String(Number(billDiscountValue)) : ''}
-                                                    onChange={(e) => handleBillDiscountChange(e.target.value)}
-                                                    onFocus={handleFocusReplace}
-                                                    disabled={billDiscountType === 'NONE' || isEdit}
-                                                    className={`h-8 w-full rounded-md border border-[var(--card-border)] bg-[var(--card-bg)] pr-2 text-right text-xs font-bold text-[var(--text-primary)] outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)] no-spinner ${billDiscountType === 'AMOUNT' ? 'pl-5' : 'pl-2'} ${(billDiscountType === 'NONE' || isEdit) ? 'opacity-50 cursor-not-allowed' : ''}`}
-                                                    placeholder="0"
-                                                />
-                                            </div>
+                                    <div className="flex items-center justify-between">
+                                        <div className="flex flex-col">
+                                            <span className="text-sm font-bold text-[var(--text-primary)]">Bill Discount</span>
+                                            <span className="text-[10px] text-[var(--text-secondary)]">Apply discount to entire bill</span>
                                         </div>
+                                        <Switch
+                                            checked={isBillDiscountEnabled}
+                                            onChange={onIsBillDiscountEnabledChange}
+                                            ariaLabel="Toggle bill discount"
+                                        />
                                     </div>
-                                    {billDiscountSource === 'customer' && (
-                                        <p className="text-[10px] text-amber-600">
-                                            Customer default bill discount applied. You can change it.
-                                        </p>
+
+                                    {isBillDiscountEnabled && (
+                                        <div className="space-y-3 pt-3 border-t border-[var(--card-border)]/50 mt-1">
+                                            <div className="grid grid-cols-2 gap-2">
+                                                <div className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                                                    Type
+                                                </div>
+                                                <div className="text-right text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                                                    Value
+                                                </div>
+                                                <select
+                                                    value={billDiscountType}
+                                                    onChange={(e) => onBillDiscountTypeChange(e.target.value as any)}
+                                                    className={`h-8 rounded-md border border-[var(--card-border)] bg-[var(--card-bg)] px-2 text-xs font-bold text-[var(--text-secondary)] outline-none focus:border-[var(--primary)] ${isEdit ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
+                                                    disabled={isEdit}
+                                                >
+                                                    <option value="NONE">No Disc</option>
+                                                    <option value="PERCENT">Percent</option>
+                                                    <option value="AMOUNT">Amount</option>
+                                                </select>
+                                                <div className="relative">
+                                                    {billDiscountType === 'AMOUNT' && (
+                                                        <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[10px] font-bold text-[var(--text-muted)]">₹</span>
+                                                    )}
+                                                    {billDiscountType === 'PERCENT' && (
+                                                        <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[10px] font-bold text-[var(--text-muted)]">%</span>
+                                                    )}
+                                                    <input
+                                                        type="text"
+                                                        inputMode="decimal"
+                                                        value={Number(billDiscountValue) > 0 ? String(Number(billDiscountValue)) : ''}
+                                                        onChange={(e) => handleBillDiscountChange(e.target.value)}
+                                                        onFocus={handleFocusReplace}
+                                                        disabled={billDiscountType === 'NONE' || isEdit}
+                                                        className={`h-8 w-full rounded-md border border-[var(--card-border)] bg-[var(--card-bg)] pr-2 text-right text-xs font-bold text-[var(--text-primary)] outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)] no-spinner ${billDiscountType !== 'NONE' ? 'pl-7' : 'pl-2'} ${(billDiscountType === 'NONE' || isEdit) ? 'opacity-50 cursor-not-allowed' : ''}`}
+                                                        placeholder="0"
+                                                    />
+                                                </div>
+                                            </div>
+
+                                            {billDiscountSource === 'customer' && (
+                                                <p className="text-[10px] text-amber-600 italic">
+                                                    Customer default bill discount applied.
+                                                </p>
+                                            )}
+                                        </div>
                                     )}
-                                    {inventoryDefaultDiscountLines > 0 && (
-                                        <p className="text-[10px] text-amber-600">
-                                            {inventoryDefaultDiscountLines} line item(s) have inventory default discounts.
-                                        </p>
+                                </div>
+
+                                <div className="space-y-1 py-1">
+                                    {totals.itemDiscountAmount > 0 && (
+                                        <div className="flex justify-between text-[11px]">
+                                            <span className="text-[var(--text-secondary)]">Item Discounts</span>
+                                            <span className="font-bold text-red-500">-₹{totals.itemDiscountAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                                        </div>
                                     )}
-                                    <div className="flex justify-between text-sm">
-                                        <span className="text-[var(--text-secondary)]">Item Discounts</span>
-                                        <span className="font-bold text-red-500">-₹{totals.itemDiscountAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                                    </div>
-                                    <div className="flex justify-between text-sm">
-                                        <span className="text-[var(--text-secondary)]">Bill Discount</span>
-                                        <span className="font-bold text-red-500">-₹{totals.billDiscountAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                                    </div>
-                                    <div className="flex justify-between text-sm">
-                                        <span className="text-[var(--text-secondary)]">{isGstMode ? 'Taxable Value' : 'Net Value'}</span>
+                                    {isBillDiscountEnabled && totals.billDiscountAmount > 0 && (
+                                        <div className="flex justify-between text-[11px]">
+                                            <span className="text-[var(--text-secondary)]">Bill Discount</span>
+                                            <span className="font-bold text-red-500">-₹{totals.billDiscountAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                                        </div>
+                                    )}
+                                    <div className="flex justify-between text-[11px]">
+                                        <span className="text-[var(--text-secondary)] tracking-tight">{isGstMode ? 'Taxable Value' : 'Net Value'}</span>
                                         <span className="font-bold text-[var(--text-primary)]">₹{totals.taxableAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                                     </div>
                                 </div>
@@ -1287,19 +1306,16 @@ export function AddLineItemsStep({
                                     </div>
                                 )}
 
-                                <div className="flex items-center justify-between py-4 border-t border-b border-[var(--card-border)]">
+                                <div className="flex items-center justify-between py-2 border-t border-b border-[var(--card-border)]">
                                     <div className="flex flex-col">
                                         <span className="text-sm font-bold text-[var(--text-primary)]">Round-off Total</span>
                                         <span className="text-[10px] text-[var(--text-secondary)]">Apply mathematical rounding</span>
                                     </div>
-                                    <button
-                                        onClick={() => onRoundOffChange(!roundOff)}
-                                        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all border ${roundOff
-                                            ? 'bg-[var(--bg-secondary)] text-[var(--primary)] border-[var(--card-border)]'
-                                            : 'bg-[var(--bg-secondary)] text-[var(--text-muted)] border-[var(--card-border)]'}`}
-                                    >
-                                        {roundOff ? 'ENABLED' : 'DISABLED'}
-                                    </button>
+                                    <Switch
+                                        checked={roundOff}
+                                        onChange={onRoundOffChange}
+                                        ariaLabel="Toggle round off total"
+                                    />
                                 </div>
 
                                 {roundOff && Math.abs(totals.grandTotal - (totals.taxableAmount + totals.taxAmount)) > 0.01 && (

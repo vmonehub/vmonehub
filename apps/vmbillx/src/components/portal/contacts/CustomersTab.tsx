@@ -473,15 +473,9 @@ export default function CustomersTab({ canBulkImport = true }: { canBulkImport?:
         }
 
         const gstRegex = /^\d{2}[A-Z]{5}\d{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
-        if (isGstMode) {
-            if (!gstin) {
-                alert("GSTIN is required");
-                return;
-            }
-            if (!gstRegex.test(gstin)) {
-                alert("Invalid GSTIN Format. Example: 22AAAAA0000A1Z5");
-                return;
-            }
+        if (gstin && !gstRegex.test(gstin)) {
+            alert("Invalid GSTIN Format. Example: 22AAAAA0000A1Z5");
+            return;
         }
 
         const panRegex = /^[A-Z]{5}\d{4}[A-Z]{1}$/;
@@ -889,7 +883,9 @@ export default function CustomersTab({ canBulkImport = true }: { canBulkImport?:
                                 </div>
                                 {isGstMode && (
                                     <div>
-                                        <label className="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1">GSTIN *</label>
+                                        <label className="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1">
+                                            GSTIN <span className="text-[var(--text-muted)] font-normal normal-case">(Optional)</span>
+                                        </label>
                                         <input
                                             className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 outline-none focus:border-emerald-500 uppercase text-[var(--text-primary)]"
                                             value={formData.gstin}

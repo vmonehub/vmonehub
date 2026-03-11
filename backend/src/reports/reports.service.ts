@@ -21,7 +21,7 @@ type InventoryCostContext = {
 
 @Injectable()
 export class ReportsService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService) { }
 
   private roundMoney(value: number) {
     if (!Number.isFinite(value)) return 0;
@@ -149,13 +149,13 @@ export class ReportsService {
     const itemRows =
       uniqueItemIds.length > 0
         ? await this.prisma.item.findMany({
-            where: { tenantId, id: { in: uniqueItemIds } },
-            select: {
-              id: true,
-              averageCost: true,
-              standardCost: true,
-            },
-          })
+          where: { tenantId, id: { in: uniqueItemIds } },
+          select: {
+            id: true,
+            averageCost: true,
+            standardCost: true,
+          },
+        })
         : [];
     const [tenant, latestCostByItemId] = await Promise.all([
       this.prisma.tenant.findUnique({
@@ -263,8 +263,8 @@ export class ReportsService {
     const costCoveragePercent =
       revenue > 0
         ? this.roundMoney(
-            Math.min(100, Math.max(0, (revenueWithKnownCost / revenue) * 100)),
-          )
+          Math.min(100, Math.max(0, (revenueWithKnownCost / revenue) * 100)),
+        )
         : 100;
 
     return {
@@ -569,6 +569,7 @@ export class ReportsService {
         subtotal: true,
         taxTotal: true,
         grandTotal: true,
+        dueDate: true,
         status: true,
         paymentStatus: true,
         amountPaid: true,
@@ -628,21 +629,21 @@ export class ReportsService {
     const costContext =
       fallbackInvoices.length > 0
         ? await this.getInventoryCostContext(
-            tenantId,
-            fallbackInvoices.flatMap((invoice) =>
-              invoice.items
-                .map((item) => item.itemId)
-                .filter((itemId): itemId is string => Boolean(itemId)),
-            ),
-          )
+          tenantId,
+          fallbackInvoices.flatMap((invoice) =>
+            invoice.items
+              .map((item) => item.itemId)
+              .filter((itemId): itemId is string => Boolean(itemId)),
+          ),
+        )
         : {
-            method: 'MOVING_AVERAGE' as const,
-            itemCostById: new Map<
-              string,
-              { averageCost: number | null; standardCost: number | null }
-            >(),
-            latestCostByItemId: new Map<string, number>(),
-          };
+          method: 'MOVING_AVERAGE' as const,
+          itemCostById: new Map<
+            string,
+            { averageCost: number | null; standardCost: number | null }
+          >(),
+          latestCostByItemId: new Map<string, number>(),
+        };
 
     return invoices.map((i) => {
       const refundedAmount = (i.creditNotes || []).reduce(
@@ -682,7 +683,8 @@ export class ReportsService {
         customer: i.customer?.name || 'Walk-in',
         customerEmail: i.customer?.email || null,
         customerPhone: i.customer?.phone || null,
-        amount: i.grandTotal,
+        grandTotal: i.grandTotal,
+        dueDate: i.dueDate,
         amountPaid: i.amountPaid,
         balanceDue: i.balanceDue,
         discountPercent: i.discountPercent,
@@ -782,9 +784,9 @@ export class ReportsService {
       }
       const branch = branchId
         ? await this.prisma.branch.findFirst({
-            where: { id: branchId, tenantId },
-            select: { taxMode: true, nonGstBillingMode: true },
-          })
+          where: { id: branchId, tenantId },
+          select: { taxMode: true, nonGstBillingMode: true },
+        })
         : null;
       const taxContext = resolveTaxModeContext({
         tenant,

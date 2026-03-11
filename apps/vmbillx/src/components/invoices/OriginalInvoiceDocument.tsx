@@ -55,6 +55,7 @@ type InvoiceView = {
     placeOfSupply?: string | null;
     placeOfDelivery?: string | null;
     paymentDays?: number | null;
+    dueDate?: string | Date | null;
 };
 
 type InvoiceShopDetails = {
@@ -195,13 +196,15 @@ export function OriginalInvoiceDocument({
     });
     const showPaymentDays = Boolean(effectiveShopDetails.showPaymentDays ?? shopDetails.showPaymentDays);
     const paymentDays = invoice?.paymentDays ?? null;
-    const dueDateDisplay = (showPaymentDays && paymentDays && paymentDays > 0)
-        ? (() => {
-            const d = new Date(invoiceDate);
-            d.setDate(d.getDate() + paymentDays);
-            return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-        })()
-        : null;
+    const dueDateDisplay = invoice?.dueDate
+        ? new Date(invoice.dueDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+        : (showPaymentDays && paymentDays && paymentDays > 0)
+            ? (() => {
+                const d = new Date(invoiceDate);
+                d.setDate(d.getDate() + paymentDays);
+                return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+            })()
+            : null;
     const isGstMode =
         String(invoice?.taxMode || shopDetails?.taxMode || 'GST')
             .trim()

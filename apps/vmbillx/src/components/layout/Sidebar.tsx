@@ -36,6 +36,7 @@ interface SidebarProps {
     logoutAction?: () => void;
     isOpen?: boolean;
     onToggle?: () => void;
+    children?: React.ReactNode;
 }
 
 export const Sidebar: React.FC<SidebarProps & { isCollapsed?: boolean; onToggleCollapse?: () => void }> = ({
@@ -46,7 +47,8 @@ export const Sidebar: React.FC<SidebarProps & { isCollapsed?: boolean; onToggleC
     isOpen = true,
     onToggle,
     isCollapsed = false,
-    onToggleCollapse
+    onToggleCollapse,
+    children
 }) => {
     const pathname = usePathname();
     const [internalCollapsed, setInternalCollapsed] = useState(false);
@@ -207,7 +209,7 @@ export const Sidebar: React.FC<SidebarProps & { isCollapsed?: boolean; onToggleC
                                                             <button
                                                                 key={sub.href}
                                                                 onClick={() => sub.onLockedClick?.()}
-                                                            className="flex w-full items-center gap-2 rounded-[12px] px-3 py-1.5 text-left text-xs text-amber-500/80"
+                                                                className="flex w-full items-center gap-2 rounded-[12px] px-3 py-1.5 text-left text-xs text-amber-500/80"
                                                                 title={sub.lockReason || sub.label}
                                                             >
                                                                 {sub.label} <Lock size={11} />
@@ -271,6 +273,13 @@ export const Sidebar: React.FC<SidebarProps & { isCollapsed?: boolean; onToggleC
                         );
                     })}
                 </nav>
+
+                {/* Additional Content (like Trial Banner) */}
+                {children && !collapsed && (
+                    <div className="px-3 pb-3">
+                        {children}
+                    </div>
+                )}
 
                 {/* Footer / Logout */}
                 <div className="p-3 border-t border-white/[0.04]">

@@ -96,14 +96,7 @@ export default function AboutPage() {
 
       {/* ── Mission ──────────────────────────────────────────────────── */}
       <section className="section-block">
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: '1fr 1fr',
-            gap: '2.5rem',
-            alignItems: 'center',
-          }}
-        >
+        <div className="about-mission-layout">
           <div>
             <span className="eyebrow-label">Our Mission</span>
             <h2 style={{ margin: '0.5rem 0 1rem', fontSize: 'clamp(1.4rem, 3vw, 2rem)', fontWeight: 900, letterSpacing: '-0.5px', lineHeight: 1.15 }}>
@@ -187,7 +180,7 @@ export default function AboutPage() {
           </div>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '1rem' }}>
+        <div className="about-steps-grid">
           {[
             {
               step: '01',
@@ -250,16 +243,12 @@ export default function AboutPage() {
           </div>
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0', position: 'relative' }}>
+        <div className="about-journey-list">
           {milestones.map((m, i) => (
             <div
               key={m.year}
-              style={{
-                display: 'grid',
-                gridTemplateColumns: '6rem 1px 1fr',
-                gap: '0 1.5rem',
-                paddingBottom: i < milestones.length - 1 ? '2rem' : 0,
-              }}
+              className="about-journey-row"
+              style={{ paddingBottom: i < milestones.length - 1 ? '2rem' : 0 }}
             >
               {/* Year */}
               <div style={{ textAlign: 'right', paddingTop: '0.1rem' }}>

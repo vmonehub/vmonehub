@@ -280,15 +280,7 @@ function PortalLayoutContent({ children }: { children: React.ReactNode }) {
                 onToggle={() => setIsMobileMenuOpen(false)}
                 isCollapsed={isSidebarCollapsed}
                 onToggleCollapse={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
-            />
-
-            {/* Main Content Area */}
-            <div className={`admin-premium-content flex-1 flex flex-col min-w-0 min-h-0 transition-all duration-300 print:pl-0 ${isSidebarCollapsed ? 'md:pl-24' : 'md:pl-64'
-                }`}>
-
-                {/* System Alert Banner */}
-                <SystemAlertBanner alerts={bannerAlerts} onDismiss={dismissBanner} />
-
+            >
                 {/* Trial Banner */}
                 {shopDetails?.isTrial && shopDetails.trialEndDate && !isTrialExpired && (
                     <TrialBanner
@@ -296,6 +288,14 @@ function PortalLayoutContent({ children }: { children: React.ReactNode }) {
                         trialEndDate={shopDetails.trialEndDate}
                     />
                 )}
+            </Sidebar>
+
+            {/* Main Content Area */}
+            <div className={`admin-premium-content flex-1 flex flex-col min-w-0 min-h-0 transition-all duration-300 print:pl-0 ${isSidebarCollapsed ? 'md:pl-24' : 'md:pl-64'
+                }`}>
+
+                {/* System Alert Banner */}
+                <SystemAlertBanner alerts={bannerAlerts} onDismiss={dismissBanner} />
 
                 <Header
                     onMenuToggle={() => setIsMobileMenuOpen(true)}

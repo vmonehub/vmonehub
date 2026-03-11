@@ -1,13 +1,43 @@
+# Dependencies
 node_modules
-npm-debug.log
-Dockerfile
-docker-compose*.yml
-.git
-.gitignore
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+*.log
+
+# Environment
 .env
 .env.*
+
+# Build output
 dist
 coverage
+
+# Uploads / runtime data
 uploads
-*.log
+
+# Git
+.git
+.gitignore
+
+# Docker files
+Dockerfile
+docker-compose*.yml
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Documentation
 *.md
+
+# IDE
+.vscode
+.idea
+
+# Cache
+.cache
+tmp
+temp

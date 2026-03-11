@@ -4,7 +4,7 @@ import { GlassTable } from '@/components/ui/GlassTable';
 import { Button } from '@/components/ui/Button';
 import { useState, useEffect } from 'react';
 import { useSystemState } from '@/context/SystemStateContext';
-import { Eye, Download, Search, Filter, X, Mail, MessageCircle, Wallet, Ban, Plus, Edit2 } from 'lucide-react';
+import { Eye, Download, Search, Filter, X, Mail, MessageCircle, Wallet, Ban, Plus, Edit2, Printer } from 'lucide-react';
 import { PortalModal } from '@/components/ui/PortalModal';
 import { ErrorState } from '@/components/system-states/ErrorState';
 import { EmptyState } from '@/components/system-states/EmptyState';
@@ -16,6 +16,7 @@ import { IssueDebitNoteModal } from '@/components/billing/modals/IssueDebitNoteM
 import { EditInvoiceModal } from '@/components/billing/modals/EditInvoiceModal';
 
 const BILLING_INVOICE_PRINT_ROOT_ID = 'billing-invoice-print-root';
+const BILLING_BULK_PRINT_ROOT_ID = 'billing-bulk-print-root';
 type InvoiceStatusFilter = 'ALL' | 'PAID' | 'UNPAID' | 'CANCELLED';
 const STATUS_FILTERS: Array<{ id: InvoiceStatusFilter; label: string }> = [
     { id: 'ALL', label: 'All' },
@@ -77,6 +78,8 @@ export default function SalesInvoiceList() {
     const [debitNoteInvoice, setDebitNoteInvoice] = useState<any>(null);
     const [showEditModal, setShowEditModal] = useState(false);
     const [editInvoice, setEditInvoice] = useState<any>(null);
+    const [isBulkPrinting, setIsBulkPrinting] = useState(false);
+    const [bulkPrintInvoices, setBulkPrintInvoices] = useState<any[]>([]);
 
     const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
 
@@ -145,6 +148,53 @@ export default function SalesInvoiceList() {
             setShowInvoiceModal(true);
         }
         return data;
+    };
+
+    const handleBulkPrint = async () => {
+        if (!filteredData || filteredData.length === 0) {
+            appNotify('No invoices available to print.', 'info');
+            return;
+        }
+
+        if (filteredData.length > 50) {
+            const confirmed = await appConfirm(`You are about to process ${filteredData.length} invoices. This might take a while. Do you want to continue?`, {
+                title: 'High Volume Print',
+                confirmLabel: 'Yes, Continue',
+            });
+            if (!confirmed) return;
+        }
+
+        setIsBulkPrinting(true);
+        appNotify(`Preparing ${filteredData.length} invoices...`, 'info');
+
+        try {
+            const fullInvoices = [];
+            const batchSize = 10;
+            for (let i = 0; i < filteredData.length; i += batchSize) {
+                const batch = filteredData.slice(i, i + batchSize);
+                const batchPromises = batch.map(inv => fetchInvoiceDetails(inv.id).then(res => res || inv).catch(() => inv));
+                const batchResults = await Promise.all(batchPromises);
+                fullInvoices.push(...batchResults);
+            }
+
+            setBulkPrintInvoices(fullInvoices);
+
+            setTimeout(() => {
+                const printed = printElementById(BILLING_BULK_PRINT_ROOT_ID, {
+                    title: `Bulk_Sales_Invoices_${new Date().toISOString().split('T')[0]}`,
+                });
+                if (!printed) {
+                    appNotify('Unable to generate print preview. Please retry.', 'error');
+                }
+                setIsBulkPrinting(false);
+                setBulkPrintInvoices([]);
+            }, 1500);
+        } catch (error) {
+            console.error('Bulk print error:', error);
+            appNotify('Failed to prepare invoices.', 'error');
+            setIsBulkPrinting(false);
+            setBulkPrintInvoices([]);
+        }
     };
 
     const handlePrintInvoice = async (invoiceId: string) => {
@@ -1046,6 +1096,15 @@ export default function SalesInvoiceList() {
                     >
                         Apply Filters
                     </Button>
+                    <Button
+                        variant="ghost"
+                        leftIcon={<Printer size={16} />}
+                        onClick={handleBulkPrint}
+                        className="w-full lg:w-auto lg:justify-center border border-[var(--card-border)] bg-[var(--card-bg)] hover:bg-[var(--bg-secondary)]"
+                        disabled={filteredData.length === 0 || isBulkPrinting}
+                    >
+                        {isBulkPrinting ? 'Prepping...' : 'Download / Print All'}
+                    </Button>
                 </div>
             </div>
 
@@ -1088,6 +1147,10 @@ export default function SalesInvoiceList() {
                         data={filteredData}
                         columns={[
                             { header: 'Date', render: (r) => new Date(r.date).toLocaleDateString() },
+                            {
+                                header: 'Due Date',
+                                render: (r) => r.dueDate ? new Date(r.dueDate).toLocaleDateString() : '-'
+                            },
                             { header: 'Invoice #', accessorKey: 'number', className: 'font-mono font-bold' },
                             { header: 'Customer', accessorKey: 'customer' },
                             {
@@ -1329,6 +1392,42 @@ export default function SalesInvoiceList() {
                 invoice={editInvoice}
                 onUpdate={fetchInvoices}
             />
+
+            {/* Hidden container for bulk print rendering */}
+            {bulkPrintInvoices.length > 0 && (
+                <div className="hidden print:block print:w-full print:m-0 print:p-0 absolute top-0 left-0 -z-50 opacity-0 bg-white min-h-screen pointer-events-none">
+                    <div id={BILLING_BULK_PRINT_ROOT_ID} className="flex flex-col bg-white">
+                        <style dangerouslySetInnerHTML={{
+                            __html: `
+                            @media print {
+                                body * {
+                                    visibility: hidden;
+                                }
+                                #${BILLING_BULK_PRINT_ROOT_ID}, #${BILLING_BULK_PRINT_ROOT_ID} * {
+                                    visibility: visible;
+                                }
+                                #${BILLING_BULK_PRINT_ROOT_ID} {
+                                    position: absolute;
+                                    left: 0;
+                                    top: 0;
+                                    width: 100%;
+                                }
+                                .print-page-break {
+                                    page-break-after: always;
+                                }
+                                .print-page-break:last-child {
+                                    page-break-after: auto;
+                                }
+                            }
+                        `}} />
+                        {bulkPrintInvoices.map((bulkInv, idx) => (
+                            <div key={bulkInv.id || idx} className="print-page-break print:w-full bg-white mb-0 print:mb-0">
+                                <OriginalInvoiceDocument invoice={bulkInv} />
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

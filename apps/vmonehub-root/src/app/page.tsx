@@ -102,14 +102,7 @@ export default function HomePage() {
           </div>
         </div>
 
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: '1fr 1fr',
-            gap: '1.5rem',
-            alignItems: 'center',
-          }}
-        >
+        <div className="home-live-grid">
           <div>
             <p style={{ margin: '0 0 1rem', color: 'var(--text-muted)', lineHeight: 1.7, fontSize: '0.95rem' }}>
               VM BillX is our flagship GST billing and invoicing platform built specifically for growing

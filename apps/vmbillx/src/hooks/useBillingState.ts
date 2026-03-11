@@ -111,7 +111,9 @@ export function useBillingState() {
     const [billDiscountType, setBillDiscountTypeState] = useState<DiscountType>('NONE');
     const [billDiscountValue, setBillDiscountValueState] = useState<number>(0);
     const [billDiscountSource, setBillDiscountSourceState] = useState<DiscountSource>('none');
+    const [isBillDiscountEnabled, setIsBillDiscountEnabled] = useState(false);
     const [paymentRef, setPaymentRef] = useState('');
+    const [dueDate, setDueDateState] = useState<Date | null>(null);
 
     useEffect(() => {
         if (!defaultPlaceOfSupply) return;
@@ -226,11 +228,11 @@ export function useBillingState() {
                 shopDetails,
             )
             : false;
-        const normalizedBillDiscountType = normalizeDiscountType(billDiscountType);
-        const normalizedBillDiscountValue = normalizeDiscountValue(
+        const normalizedBillDiscountType = isBillDiscountEnabled ? normalizeDiscountType(billDiscountType) : 'NONE';
+        const normalizedBillDiscountValue = isBillDiscountEnabled ? normalizeDiscountValue(
             billDiscountValue,
             normalizedBillDiscountType,
-        );
+        ) : 0;
 
         if (!isGstMode) {
             cart.forEach((item) => {
@@ -358,6 +360,7 @@ export function useBillingState() {
         customer?.gstin,
         transportDetails.placeOfSupply,
         shopDetails,
+        isBillDiscountEnabled,
         roundOff,
     ]);
 
@@ -400,9 +403,11 @@ export function useBillingState() {
         setBillDiscountTypeState('NONE');
         setBillDiscountValueState(0);
         setBillDiscountSourceState('none');
+        setIsBillDiscountEnabled(false);
         setPaymentRef('');
         setBillingTaxMode(taxMode);
         setNonGstSubMode('WITH_CUSTOMER');
+        setDueDateState(null);
     }, [defaultPlaceOfSupply, taxMode]);
 
     const setBillDiscountType = useCallback((type: DiscountType) => {
@@ -426,6 +431,10 @@ export function useBillingState() {
             return;
         }
         setCreditsUsedState(roundMoney(parsed));
+    }, []);
+
+    const setDueDate = useCallback((date: Date | null) => {
+        setDueDateState(date);
     }, []);
 
     const setCustomer = (c: Customer) => {
@@ -464,10 +473,20 @@ export function useBillingState() {
             setBillDiscountTypeState(customerDiscountType);
             setBillDiscountValueState(customerDiscountValue);
             setBillDiscountSourceState('customer');
+            setIsBillDiscountEnabled(true);
         } else {
             setBillDiscountTypeState('NONE');
             setBillDiscountValueState(0);
             setBillDiscountSourceState('none');
+            setIsBillDiscountEnabled(false);
+        }
+
+        if (c.paymentDays && c.paymentDays > 0) {
+            const date = new Date();
+            date.setDate(date.getDate() + c.paymentDays);
+            setDueDateState(date);
+        } else {
+            setDueDateState(null);
         }
     };
 
@@ -511,8 +530,11 @@ export function useBillingState() {
         setCart(loadedItems);
 
         // Global settings
-        setBillDiscountTypeState(normalizeDiscountType(inv.billDiscountType || inv.discountType));
-        setBillDiscountValueState(Number(inv.billDiscountValue || inv.discountValue || inv.discountPercent || 0));
+        const loadedDiscountType = normalizeDiscountType(inv.billDiscountType || inv.discountType);
+        const loadedDiscountValue = Number(inv.billDiscountValue || inv.discountValue || inv.discountPercent || 0);
+        setBillDiscountTypeState(loadedDiscountType);
+        setBillDiscountValueState(loadedDiscountValue);
+        setIsBillDiscountEnabled(loadedDiscountType !== 'NONE' && loadedDiscountValue > 0);
         setRoundOff(inv.roundOff ?? true);
 
         // Transport/Order details
@@ -528,6 +550,7 @@ export function useBillingState() {
         const invTaxMode = String(inv.taxMode || 'GST').toUpperCase() === 'NON_GST' ? 'NON_GST' : 'GST';
         setBillingTaxMode(invTaxMode);
         setBillingType(inv.status === 'QUOTATION' ? 'Quotation' : 'Invoice');
+        setDueDateState(inv.dueDate ? new Date(inv.dueDate) : null);
     }, [defaultPlaceOfSupply]);
 
     return {
@@ -546,6 +569,7 @@ export function useBillingState() {
         billDiscountType,
         billDiscountValue,
         billDiscountSource,
+        isBillDiscountEnabled,
         gstMode,
         taxMode,
         billingTaxMode,
@@ -554,6 +578,8 @@ export function useBillingState() {
         paymentRef,
         roundOff, // Added roundOff
         setRoundOff, // Added setRoundOff
+        dueDate,
+        setDueDate,
 
         setCustomer,
         setPaymentMode,
@@ -566,6 +592,7 @@ export function useBillingState() {
         setTandc,
         setBillDiscountType,
         setBillDiscountValue,
+        setIsBillDiscountEnabled,
         setPaymentRef,
         setBillingTaxMode,
         setNonGstSubMode,

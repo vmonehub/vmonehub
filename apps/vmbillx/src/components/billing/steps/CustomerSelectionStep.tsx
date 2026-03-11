@@ -1,6 +1,7 @@
 import React, { useState, Fragment, useEffect } from 'react';
 import { Customer } from '../types';
 import { Button } from '@/components/ui/Button';
+import { Switch } from '@/components/ui/Switch';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { PortalModal } from '@/components/ui/PortalModal';
 import { useCustomers } from '@/context/CustomerContext';
@@ -11,6 +12,12 @@ import { appNotify } from '@/lib/appDialog';
 
 const INDIAN_PHONE_REGEX = /^[6-9]\d{9}$/;
 const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
+const sanitizeGstinInput = (value: string) => value.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 15);
+const getGstinValidationError = (value: string) => {
+    if (!value) return '';
+    if (!GSTIN_REGEX.test(value)) return 'Enter a valid 15-character GSTIN';
+    return '';
+};
 
 import { BillingTaxMode, NonGstSubMode } from '../types';
 
@@ -135,7 +142,7 @@ export function CustomerSelectionStep({
     const handleCreateCustomer = async () => {
         const normalizedName = newCustomerName.trim();
         const normalizedPhone = newCustomerPhone.replace(/\D/g, '').slice(0, 10);
-        const normalizedGstin = newCustomerGstin.trim().toUpperCase();
+        const normalizedGstin = sanitizeGstinInput(newCustomerGstin.trim());
         const normalizedPan = newCustomerPan.trim().toUpperCase();
         const paymentDaysNumber = parseInt(newCustomerPaymentDays, 10);
         const normalizedBillingAddress = newCustomerBillingAddress.trim();
@@ -148,12 +155,8 @@ export function CustomerSelectionStep({
         } else if (!INDIAN_PHONE_REGEX.test(normalizedPhone)) {
             modalErrors.phone = 'Enter a valid 10-digit mobile number';
         }
-        if (isGstMode) {
-            if (!normalizedGstin) {
-                modalErrors.gstin = 'GSTIN is required';
-            } else if (!GSTIN_REGEX.test(normalizedGstin)) {
-                modalErrors.gstin = 'Enter a valid 15-character GSTIN';
-            }
+        if (normalizedGstin && !GSTIN_REGEX.test(normalizedGstin)) {
+            modalErrors.gstin = 'Enter a valid 15-character GSTIN';
         }
         const panRegex = /^[A-Z]{5}\d{4}[A-Z]{1}$/;
         if (normalizedPan && !panRegex.test(normalizedPan)) {
@@ -176,7 +179,7 @@ export function CustomerSelectionStep({
             const customerData = {
                 name: normalizedName,
                 phone: normalizedPhone,
-                gstin: isGstMode ? normalizedGstin : '',
+                gstin: normalizedGstin || '',
                 pan: normalizedPan || undefined,
                 paymentDays: isNaN(paymentDaysNumber) ? undefined : paymentDaysNumber,
                 billingAddress: normalizedBillingAddress,
@@ -210,11 +213,16 @@ export function CustomerSelectionStep({
     };
 
     const handleFieldChange = (field: keyof Customer, value: any) => {
-        const updates: Partial<Customer> = { [field]: value };
+        const normalizedValue =
+            field === 'gstin' && typeof value === 'string'
+                ? sanitizeGstinInput(value)
+                : value;
+
+        const updates: Partial<Customer> = { [field]: normalizedValue };
 
         // Auto-populate Place of Supply from GSTIN
-        if (isGstMode && field === 'gstin' && typeof value === 'string' && value.length >= 2) {
-            const stateCode = value.substring(0, 2);
+        if (isGstMode && field === 'gstin' && typeof normalizedValue === 'string' && normalizedValue.length >= 2) {
+            const stateCode = normalizedValue.substring(0, 2);
             const matchedState = getStateFromCode(stateCode);
             if (matchedState) {
                 updates.placeOfSupply = matchedState;
@@ -239,6 +247,23 @@ export function CustomerSelectionStep({
         }
     };
 
+    const handleGstinBlur = () => {
+        if (!isGstMode) return;
+        const normalizedGstin = sanitizeGstinInput(String(customer.gstin || ''));
+        const gstinError = getGstinValidationError(normalizedGstin);
+
+        setErrors(prev => {
+            if (!gstinError && !prev.gstin) return prev;
+            const nextErrors = { ...prev };
+            if (gstinError) {
+                nextErrors.gstin = gstinError;
+            } else {
+                delete nextErrors.gstin;
+            }
+            return nextErrors;
+        });
+    };
+
     const shouldCollectRuntimePhone =
         Boolean(customer.isWalkin) || (!customer.id && Boolean(customer.name?.trim()));
     const requirePhoneForBill = customer.requirePhoneForBill !== false;
@@ -254,6 +279,13 @@ export function CustomerSelectionStep({
         const normalizedPhone = String(customer.phone || '').replace(/\D/g, '').slice(0, 10);
 
         if (!customer.name) newErrors.name = 'Required';
+
+        if (isGstMode) {
+            const normalizedGstin = sanitizeGstinInput(String(customer.gstin || '').trim());
+            const gstinError = getGstinValidationError(normalizedGstin);
+            if (gstinError) newErrors.gstin = gstinError;
+        }
+
         if (shouldCollectRuntimePhone && requirePhoneForBill && !normalizedPhone) {
             newErrors.phone = 'Phone is required for this bill';
         }
@@ -262,13 +294,16 @@ export function CustomerSelectionStep({
         }
         if (!customer.isWalkin && !customer.billingAddress) newErrors.billingAddress = 'Required';
 
-        if (!isConfirmed) {
-            appNotify('Please confirm that all details are verified before continuing.', 'warning');
+        if (Object.keys(newErrors).length > 0) {
+            setErrors(newErrors);
+            if (!isConfirmed) {
+                appNotify('Please fix highlighted fields and confirm details before continuing.', 'warning');
+            }
             return;
         }
 
-        if (Object.keys(newErrors).length > 0) {
-            setErrors(newErrors);
+        if (!isConfirmed) {
+            appNotify('Please confirm that all details are verified before continuing.', 'warning');
             return;
         }
 
@@ -503,10 +538,13 @@ export function CustomerSelectionStep({
                                             <input
                                                 type="text"
                                                 value={customer.gstin || ''}
-                                                placeholder="Optional (15 digits)"
-                                                onChange={(e) => handleFieldChange('gstin', e.target.value.toUpperCase())}
-                                                className="w-full px-4 py-3 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-[var(--primary)]"
+                                                placeholder="Optional (15-character GSTIN)"
+                                                maxLength={15}
+                                                onChange={(e) => handleFieldChange('gstin', e.target.value)}
+                                                onBlur={handleGstinBlur}
+                                                className={`w-full px-4 py-3 rounded-xl border bg-[var(--card-bg)] text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-[var(--primary)] uppercase ${errors.gstin ? 'border-red-500' : 'border-[var(--card-border)]'}`}
                                             />
+                                            {errors.gstin && <p className="text-[10px] text-red-500 mt-1">{errors.gstin}</p>}
                                         </div>
                                     )}
                                 </div>
@@ -524,7 +562,19 @@ export function CustomerSelectionStep({
                                         {errors.billingAddress && <p className="text-[10px] text-red-500 mt-1">{errors.billingAddress}</p>}
                                     </div>
                                     <div>
-                                        <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider mb-1.5">Delivery Address</label>
+                                        <div className="flex items-center justify-between gap-2 mb-1.5">
+                                            <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider">Delivery Address</label>
+                                            <div className="ml-auto inline-flex items-center gap-1.5 whitespace-nowrap leading-none shrink-0">
+                                                <span className="text-[10px] font-bold text-[var(--text-secondary)]">Different?</span>
+                                                <Switch
+                                                    checked={!customer.sameAsBilling}
+                                                    onChange={(checked) => handleFieldChange('sameAsBilling', !checked)}
+                                                    ariaLabel="Toggle separate delivery address"
+                                                    size="sm"
+                                                    className="align-middle"
+                                                />
+                                            </div>
+                                        </div>
                                         <textarea
                                             value={customer.shippingAddress || (customer.sameAsBilling ? customer.billingAddress : '') || ''}
                                             onChange={(e) => handleFieldChange('shippingAddress', e.target.value)}
@@ -552,7 +602,7 @@ export function CustomerSelectionStep({
                                         </select>
                                     </div>
                                     <div>
-                                        <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider mb-1.5">Supply Place</label>
+                                        <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider mb-1.5">Place of Supply</label>
                                         <select
                                             value={customer.placeOfSupply || '33 - Tamil Nadu'}
                                             onChange={(e) => handleFieldChange('placeOfSupply', e.target.value)}
@@ -581,23 +631,26 @@ export function CustomerSelectionStep({
                                         />
                                     </div>
                                 </div>
+                            </div>
 
-                                {/* Runtime Phone Capture: Walk-in + Ad-hoc typed customer */}
+                            {/* Runtime Phone & Verification Row */}
+                            <div className={`mt-6 flex flex-col md:flex-row gap-4 border-t border-[var(--card-border)] pt-5 ${shouldCollectRuntimePhone ? 'items-stretch' : 'items-center justify-end'}`}>
                                 {shouldCollectRuntimePhone && (
-                                    <div className="p-3 rounded-xl bg-blue-50/30 dark:bg-blue-900/10 border border-blue-100 dark:border-blue-900/20 space-y-3">
-                                        <div className="flex items-center justify-between gap-3">
+                                    <div className="w-full md:w-1/2 p-3 rounded-xl bg-blue-50/30 dark:bg-blue-900/10 border border-blue-100 dark:border-blue-900/20 flex flex-col justify-center">
+                                        <div className="flex items-center justify-between gap-3 mb-2 flex-nowrap">
                                             <label className="text-[10px] font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider whitespace-nowrap">
                                                 {customer.isWalkin ? 'Walk-in Mobile:' : 'Customer Mobile:'}
                                             </label>
-                                            <label className="flex items-center gap-2 text-[10px] font-semibold text-blue-700 dark:text-blue-300">
-                                                <input
-                                                    type="checkbox"
+                                            <div className="ml-auto inline-flex items-center gap-1.5 whitespace-nowrap leading-none shrink-0">
+                                                <span className="text-[10px] font-semibold text-blue-700 dark:text-blue-300">Require phone</span>
+                                                <Switch
                                                     checked={requirePhoneForBill}
-                                                    onChange={(e) => handleFieldChange('requirePhoneForBill', e.target.checked)}
-                                                    className="w-3.5 h-3.5 rounded border-blue-300 text-blue-600 focus:ring-blue-500"
+                                                    onChange={(checked) => handleFieldChange('requirePhoneForBill', checked)}
+                                                    ariaLabel="Require phone for billing"
+                                                    size="sm"
+                                                    className="align-middle"
                                                 />
-                                                Require phone for this bill
-                                            </label>
+                                            </div>
                                         </div>
                                         <input
                                             type="tel"
@@ -607,43 +660,30 @@ export function CustomerSelectionStep({
                                                 handleFieldChange('phone', val);
                                             }}
                                             placeholder="10-digit mobile number"
-                                            className="w-full px-3 py-2 rounded-lg border border-blue-200 dark:border-blue-800 bg-[var(--card-bg)] text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+                                            className="w-full px-3 py-2.5 rounded-lg border border-blue-200 dark:border-blue-800 bg-[var(--card-bg)] text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-blue-500 text-sm"
                                         />
                                         {!requirePhoneForBill && (
-                                            <p className="text-[10px] text-blue-600 dark:text-blue-300">
+                                            <p className="text-[10px] text-blue-600 dark:text-blue-300 mt-1.5">
                                                 Phone collection is optional for this bill.
                                             </p>
                                         )}
-                                        {errors.phone && <p className="text-[10px] text-red-500">{errors.phone}</p>}
+                                        {errors.phone && <p className="text-[10px] text-red-500 mt-1">{errors.phone}</p>}
                                     </div>
                                 )}
-                            </div>
 
-                            {/* Toggles & Verification */}
-                            {/* Toggles & Verification - Compact Version */}
-                            <div className="mt-6 flex flex-wrap gap-4 items-center justify-between border-t border-[var(--card-border)] pt-5">
-                                <div className="flex items-center gap-3">
-                                    <label className="relative inline-flex items-center cursor-pointer scale-90">
+                                <div className={`w-full flex ${shouldCollectRuntimePhone ? 'md:w-1/2 items-stretch' : 'justify-end'}`}>
+                                    <label className={`flex flex-1 items-center gap-3 cursor-pointer group p-4 rounded-xl transition-all border ${isConfirmed ? 'bg-emerald-50/50 dark:bg-emerald-900/10 border-emerald-500' : 'bg-[var(--bg-secondary)] border-[var(--card-border)] hover:border-[var(--primary)]'}`}>
                                         <input
                                             type="checkbox"
-                                            checked={!customer.sameAsBilling}
-                                            onChange={(e) => handleFieldChange('sameAsBilling', !e.target.checked)}
-                                            className="sr-only peer"
+                                            checked={isConfirmed}
+                                            onChange={(e) => setIsConfirmed(e.target.checked)}
+                                            className="w-5 h-5 rounded border-[var(--card-border)] text-[var(--primary)] focus:ring-[var(--primary)] shrink-0"
                                         />
-                                        <div className="w-10 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-gray-600 peer-checked:bg-emerald-500"></div>
+                                        <span className={`text-sm font-bold transition-colors ${isConfirmed ? 'text-emerald-700 dark:text-emerald-400' : 'text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]'}`}>
+                                            I confirm all details are verified & correct.
+                                        </span>
                                     </label>
-                                    <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400">Different Delivery Address?</span>
                                 </div>
-
-                                <label className="flex items-center gap-2 cursor-pointer group">
-                                    <input
-                                        type="checkbox"
-                                        checked={isConfirmed}
-                                        onChange={(e) => setIsConfirmed(e.target.checked)}
-                                        className="w-4 h-4 rounded border-[var(--card-border)] text-[var(--primary)] focus:ring-[var(--primary)]"
-                                    />
-                                    <span className="text-[11px] font-bold text-[var(--text-secondary)] group-hover:text-[var(--text-primary)] transition-colors">I confirm all details are verified and correct.</span>
-                                </label>
                             </div>
                         </div>
                     </div>
@@ -714,16 +754,16 @@ export function CustomerSelectionStep({
                             {newCustomerErrors.phone && <p className="text-[10px] text-red-500">{newCustomerErrors.phone}</p>}
                         </div>
                         <div className="space-y-1">
-                            <label className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider">GSTIN *</label>
+                            <label className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider">GSTIN <span className="text-[var(--text-muted)] font-normal normal-case">(Optional)</span></label>
                             <input
                                 type="text"
                                 value={newCustomerGstin}
                                 onChange={(e) => {
-                                    setNewCustomerGstin(e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 15));
+                                    setNewCustomerGstin(sanitizeGstinInput(e.target.value));
                                     clearNewCustomerError('gstin');
                                 }}
                                 className="w-full px-4 py-2.5 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-[var(--primary)] text-sm uppercase"
-                                placeholder="15 Digit GSTIN"
+                                placeholder="15 Digit GSTIN (Optional)"
                             />
                             {newCustomerErrors.gstin && <p className="text-[10px] text-red-500">{newCustomerErrors.gstin}</p>}
                         </div>

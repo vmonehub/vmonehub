@@ -114,4 +114,5 @@ export interface BillingState {
     paymentRef: string;
     billingTaxMode: BillingTaxMode;
     nonGstSubMode: NonGstSubMode;
+    dueDate: Date | null;
 }

@@ -298,6 +298,7 @@ export function BillingWizard() {
                     transportMode: billing.transportDetails.transportMode,
                     placeOfSupply: isGstMode ? billing.transportDetails.placeOfSupply : undefined,
                     placeOfDelivery: billing.transportDetails.placeOfDelivery,
+                    dueDate: billing.dueDate ? billing.dueDate.toISOString() : undefined,
                     billDiscountType: billing.billDiscountType,
                     billDiscountValue: billing.billDiscountValue,
                     discountPercent: billing.totals.discountPercent,
@@ -454,6 +455,8 @@ export function BillingWizard() {
                             onBack={billing.prevStep}
                             roundOff={billing.roundOff}
                             onRoundOffChange={billing.setRoundOff}
+                            isBillDiscountEnabled={billing.isBillDiscountEnabled}
+                            onIsBillDiscountEnabledChange={billing.setIsBillDiscountEnabled}
                         />
                     </div>
                 )}
@@ -479,6 +482,8 @@ export function BillingWizard() {
                             canOverrideNegativeStock={canOverrideNegativeStock}
                             stockOverrideEnabled={stockOverrideEnabled}
                             stockOverrideReason={stockOverrideReason}
+                            dueDate={billing.dueDate}
+                            onDueDateChange={billing.setDueDate}
                             onPaymentMethodChange={billing.setPaymentMethod}
                             onPartialAmountChange={billing.setPartialAmount}
                             onPartialPaymentModeChange={billing.setPartialPaymentMode}

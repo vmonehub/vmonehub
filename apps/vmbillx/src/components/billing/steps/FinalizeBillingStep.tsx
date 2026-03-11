@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { Customer, CartItem, TransportDetails, BillingTotals, TransportMode, PaymentMethod, BillingType } from '../types';
 import { Button } from '@/components/ui/Button';
+import { Switch } from '@/components/ui/Switch';
 import { useShop } from '@/context/ShopContext';
 import { OriginalInvoiceDocument } from '@/components/invoices/OriginalInvoiceDocument';
 import {
@@ -38,6 +39,8 @@ interface FinalizeBillingStepProps {
     canOverrideNegativeStock: boolean;
     stockOverrideEnabled: boolean;
     stockOverrideReason: string;
+    dueDate: Date | null;
+    onDueDateChange: (date: Date | null) => void;
     onPaymentMethodChange: (method: PaymentMethod) => void;
     onPartialAmountChange: (val: string) => void;
     onPartialPaymentModeChange: (val: string) => void;
@@ -83,6 +86,8 @@ export function FinalizeBillingStep({
     onTransportDetailsChange,
     onStockOverrideEnabledChange,
     onStockOverrideReasonChange,
+    dueDate,
+    onDueDateChange,
     onGenerate,
     onBack,
     onEditDetails
@@ -332,6 +337,7 @@ export function FinalizeBillingStep({
         paymentMode: previewPaymentMode,
         placeOfSupply,
         placeOfDelivery,
+        dueDate: dueDate ? dueDate.toISOString() : null,
         paymentDays: customer.paymentDays ? Number(customer.paymentDays) : null,
     };
     return (
@@ -499,6 +505,33 @@ export function FinalizeBillingStep({
                                     />
                                 </div>
                             </div>
+                        </div>
+                    </div>
+
+                    {/* Invoice Due Date */}
+                    <div>
+                        <label className="text-[10px] font-black text-[var(--text-muted)] uppercase tracking-[0.2em] mb-4 block">Invoice Due Date</label>
+                        <div className="relative group">
+                            <input
+                                type="date"
+                                value={dueDate ? dueDate.toISOString().split('T')[0] : ''}
+                                onChange={e => {
+                                    const val = e.target.value;
+                                    onDueDateChange(val ? new Date(val) : null);
+                                }}
+                                required
+                                className="w-full bg-[var(--input-bg)] text-[var(--text-primary)] border border-[var(--input-border)] rounded-xl px-4 py-3 text-sm font-medium outline-none transition-all focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--primary)] shadow-sm"
+                            />
+                            {!dueDate && (
+                                <p className="text-[10px] text-red-500 mt-1 font-bold animate-pulse">
+                                    Due date is mandatory for this invoice.
+                                </p>
+                            )}
+                            {dueDate && (
+                                <p className="text-[10px] text-[var(--text-muted)] mt-1">
+                                    Calculated or selected payment deadline.
+                                </p>
+                            )}
                         </div>
                     </div>
 
@@ -718,14 +751,14 @@ export function FinalizeBillingStep({
                                 <span className="text-[9px] text-[var(--text-secondary)] font-medium mt-1">Default business terms</span>
                             </div>
                         </div>
-                        <button
-                            onClick={() => onTandcChange(!tandc)}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all border ${tandc
-                                ? 'bg-[var(--bg-secondary)] text-[var(--primary)] border-[var(--card-border)]'
-                                : 'bg-[var(--card-bg)] text-[var(--text-muted)] border-[var(--card-border)]'}`}
-                        >
-                            {tandc ? 'ENABLED' : 'DISABLED'}
-                        </button>
+                        <div className="flex items-center gap-2">
+                            <Switch
+                                checked={tandc}
+                                onChange={onTandcChange}
+                                ariaLabel="Toggle standard terms and conditions"
+                                size="sm"
+                            />
+                        </div>
                     </div>
 
                     {/* Credit Limit Override */}
@@ -745,11 +778,12 @@ export function FinalizeBillingStep({
                             </div>
                             <label className="flex items-center gap-2 cursor-pointer group">
                                 <span className="text-[10px] font-bold text-red-700 dark:text-red-400 group-hover:text-red-500 transition-colors">AUTHORIZE OVERRIDE</span>
-                                <input
-                                    type="checkbox"
+                                <Switch
                                     checked={creditLimitOverride}
-                                    onChange={(e) => setCreditLimitOverride(e.target.checked)}
-                                    className="w-4 h-4 rounded border-red-200 text-red-500 focus:ring-red-500"
+                                    onChange={setCreditLimitOverride}
+                                    ariaLabel="Authorize credit limit override"
+                                    size="sm"
+                                    tone="danger"
                                 />
                             </label>
                         </div>

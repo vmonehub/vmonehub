@@ -24,8 +24,46 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "vmbillx",
-  description: "vmbillx billing platform",
+  title: "VmBillX - Advanced GST Billing & Invoicing Software",
+  description: "VmBillX is an all-in-one cloud-based GST billing and invoicing platform designed for businesses of all sizes. Manage invoices, customers, inventory, and GST compliance with ease.",
+  keywords: [
+    "GST Billing",
+    "Invoicing Software",
+    "Business Management",
+    "GST Compliance",
+    "Inventory Management",
+    "VmBillX",
+    "Cloud Billing",
+    "India GST",
+    "POS Software",
+    "Digital Invoicing",
+    "Accounts Receivable"
+  ],
+  authors: [{ name: "VMOneHub" }],
+  creator: "VMOneHub",
+  publisher: "VMOneHub",
+  formatDetection: {
+    email: false,
+    address: false,
+    telephone: false,
+  },
+  openGraph: {
+    title: "VmBillX - Advanced GST Billing & Invoicing Software",
+    description: "Empowering businesses with fast, compliant, and professional GST billing solutions.",
+    url: "https://vmbillx.com",
+    siteName: "VmBillX",
+    locale: "en_IN",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "VmBillX - Advanced GST Billing & Invoicing Software",
+    description: "Fast, compliant, and professional GST billing for your business.",
+  },
+  robots: {
+    index: true,
+    follow: true,
+  },
 };
 
 const authStorageIsolationScript = `
