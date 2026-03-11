@@ -204,6 +204,8 @@ export function EditInvoiceModal({ isOpen, onClose, invoice, onUpdate }: EditInv
                                     isEdit={true}
                                     roundOff={billing.roundOff}
                                     onRoundOffChange={billing.setRoundOff}
+                                    isBillDiscountEnabled={billing.isBillDiscountEnabled}
+                                    onIsBillDiscountEnabledChange={billing.setIsBillDiscountEnabled}
                                 />
                             </div>
                         )}
