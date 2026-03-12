@@ -34,12 +34,14 @@ interface FinalizeBillingStepProps {
     transportDetails: TransportDetails;
     totals: BillingTotals;
     invoiceId: string;
+    invoiceNumber?: string;
     gstMode: string;
     allowNegativeStockSetting: boolean;
     canOverrideNegativeStock: boolean;
     stockOverrideEnabled: boolean;
     stockOverrideReason: string;
     dueDate: Date | null;
+    invoiceNote: string;
     onDueDateChange: (date: Date | null) => void;
     onPaymentMethodChange: (method: PaymentMethod) => void;
     onPartialAmountChange: (val: string) => void;
@@ -71,6 +73,7 @@ export function FinalizeBillingStep({
     transportDetails,
     totals,
     invoiceId,
+    invoiceNumber,
     gstMode,
     allowNegativeStockSetting,
     canOverrideNegativeStock,
@@ -87,6 +90,7 @@ export function FinalizeBillingStep({
     onStockOverrideEnabledChange,
     onStockOverrideReasonChange,
     dueDate,
+    invoiceNote,
     onDueDateChange,
     onGenerate,
     onBack,
@@ -124,14 +128,14 @@ export function FinalizeBillingStep({
     const roundedCreditsUsed = roundMoney(creditsUsed);
     const cashPaidForSummary = paymentMethod === 'Partial'
         ? Number(partialAmount) || 0
-        : paymentMethod === 'Credit'
+        : paymentMethod === 'Due'
             ? 0
             : totals.grandTotal - roundedCreditsUsed;
     const totalPaidForSummary = roundMoney(Math.max(0, cashPaidForSummary + roundedCreditsUsed));
     const balanceDueForSummary = roundMoney(Math.max(0, totals.grandTotal - totalPaidForSummary));
 
     // Credit Limit calculations based on the new invoice total and amount paid
-    const cashPaidAmount = paymentMethod === 'Credit' ? 0 :
+    const cashPaidAmount = paymentMethod === 'Due' ? 0 :
         paymentMethod === 'Partial' ? (Number(partialAmount) || 0) :
             totals.grandTotal;
 
@@ -232,7 +236,7 @@ export function FinalizeBillingStep({
         { method: 'UPI/QR', icon: <QrCode size={20} />, sub: 'Instant verification' },
         { method: 'Bank Transfer', icon: <CreditCard size={20} />, sub: 'IMPS / NEFT Enabled' },
         { method: 'Partial', icon: <CreditCard size={20} />, sub: 'Split payment' },
-        { method: 'Credit', icon: <FileText size={20} />, sub: 'Full amount due' }
+        { method: 'Due', icon: <FileText size={20} />, sub: 'Full amount due' }
     ];
 
     const normalizeDiscountType = (value: unknown) => {
@@ -313,9 +317,10 @@ export function FinalizeBillingStep({
     const previewPaymentMode = paymentMethod === 'Partial'
         ? `Partial (${partialPaymentMode || 'Cash'})`
         : paymentMethod;
+    const resolvedPreviewInvoiceNumber = String(invoiceNumber || '').trim() || String(invoiceId || '').trim() || 'DRAFT';
     const previewInvoice = {
         id: invoiceId,
-        number: invoiceId,
+        number: resolvedPreviewInvoiceNumber,
         date: new Date(),
         status: billingType === 'Quotation' ? 'QUOTATION' : 'DRAFT',
         taxMode: isGstMode ? 'GST' : 'NON_GST',
@@ -339,6 +344,10 @@ export function FinalizeBillingStep({
         placeOfDelivery,
         dueDate: dueDate ? dueDate.toISOString() : null,
         paymentDays: customer.paymentDays ? Number(customer.paymentDays) : null,
+        invoiceNote,
+        billDiscountAmount: totals.billDiscountAmount,
+        roundOffAmount: totals.roundOff ? (totals.grandTotal - (totals.taxableAmount + totals.totalTax)) : 0,
+        itemDiscountAmount: totals.itemDiscountAmount,
     };
     return (
         <div className="flex h-full min-h-0 bg-[var(--bg-primary)] text-[var(--text-primary)] overflow-hidden print:overflow-visible print:h-auto print:block">

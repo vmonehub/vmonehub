@@ -11,7 +11,7 @@ interface ExpenseFormProps {
     initialData?: any;
 }
 
-const PAYMENT_MODES = ['Cash', 'UPI', 'Bank', 'Credit'];
+const PAYMENT_MODES = ['Cash', 'UPI', 'Bank', 'Due'];
 
 export function ExpenseForm({ onClose, initialData }: ExpenseFormProps) {
     const { suppliers } = useSuppliers();

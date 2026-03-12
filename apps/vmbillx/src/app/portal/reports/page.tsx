@@ -305,8 +305,23 @@ function ReportsPageContent() {
     };
 
     // Format Currency
-    const fmt = (val: number) => `₹ ${(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-    const toNumber = (val: unknown) => Number(val || 0);
+    const toNumber = (val: unknown) => {
+        const parsed = Number(val);
+        return Number.isFinite(parsed) ? parsed : 0;
+    };
+    const fmt = (val: unknown) => `₹ ${toNumber(val).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    const getSalesInvoiceAmount = (row: any) => {
+        const directAmount = toNumber(row?.amount);
+        if (directAmount > 0) return directAmount;
+
+        const grandTotal = toNumber(row?.grandTotal);
+        if (grandTotal > 0) return grandTotal;
+
+        const paidPlusDue = toNumber(row?.amountPaid) + toNumber(row?.balanceDue);
+        if (paidPlusDue > 0) return paidPlusDue;
+
+        return 0;
+    };
     const fmtProfit = (val: number) => {
         const normalized = toNumber(val);
         const prefix = normalized >= 0 ? '+ ' : '- ';
@@ -548,7 +563,7 @@ function ReportsPageContent() {
                                                 );
                                             }
                                         },
-                                        { header: "Amount", accessorKey: "amount", className: "text-right font-bold", render: (r) => fmt(r.amount) },
+                                        { header: "Amount", accessorKey: "amount", className: "text-right font-bold", render: (r) => fmt(getSalesInvoiceAmount(r)) },
                                         {
                                             header: "Tax Mode",
                                             accessorKey: "taxMode",
@@ -1225,7 +1240,7 @@ function ReportsPageContent() {
                         <div>
                             <label className="text-[10px] font-black text-[var(--text-muted)] uppercase tracking-widest block mb-2">Payment Mode</label>
                             <div className="grid grid-cols-2 gap-2">
-                                {['Cash', 'UPI/QR', 'Bank Transfer', 'Credit'].map(mode => (
+                                {['Cash', 'UPI/QR', 'Bank Transfer', 'Due'].map(mode => (
                                     <button
                                         key={mode}
                                         onClick={() => setPaymentData(prev => ({ ...prev, paymentMode: mode }))}
@@ -1261,7 +1276,7 @@ function ReportsPageContent() {
                                             setPaymentData(prev => ({
                                                 ...prev,
                                                 creditsUsed: val,
-                                                amountPaid: prev.paymentMode === 'Credit'
+                                                amountPaid: prev.paymentMode === 'Due'
                                                     ? ''
                                                     : Math.max(0, (quotationToConvert?.amount || 0) - val).toString()
                                             }));
@@ -1273,7 +1288,7 @@ function ReportsPageContent() {
                             </div>
                         )}
 
-                        {paymentData.paymentMode !== 'Credit' && (
+                        {paymentData.paymentMode !== 'Due' && (
                             <div>
                                 <label className="text-[10px] font-black text-[var(--text-muted)] uppercase tracking-widest block mb-2">
                                     {paymentData.creditsUsed > 0 ? 'Remaining Cash/Online to Pay' : 'Amount Paid'}
@@ -1327,7 +1342,7 @@ function ReportsPageContent() {
                                         },
                                         body: JSON.stringify({
                                             paymentMode: paymentData.paymentMode,
-                                            amountPaid: paymentData.paymentMode === 'Credit' ? 0 : Number(paymentData.amountPaid),
+                                            amountPaid: paymentData.paymentMode === 'Due' ? 0 : Number(paymentData.amountPaid),
                                             creditsUsed: Number(paymentData.creditsUsed || 0),
                                             paymentRef: paymentData.paymentRef
                                         })

@@ -140,7 +140,7 @@ export default function HomePage() {
           <div
             style={{
               background: 'linear-gradient(135deg, var(--brand-soft) 0%, rgba(20, 184, 166, 0.06) 100%)',
-              border: '1px solid var(--surface-border)',
+              border: '1px solid var(--sun-glow)',
               borderRadius: '1.25rem',
               padding: '2rem',
               display: 'flex',
@@ -154,7 +154,7 @@ export default function HomePage() {
                   width: '3rem',
                   height: '3rem',
                   borderRadius: '0.85rem',
-                  background: 'linear-gradient(135deg, var(--brand) 0%, var(--brand-vivid) 100%)',
+                  background: 'linear-gradient(135deg, var(--brand) 0%, var(--sun) 100%)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',

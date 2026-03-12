@@ -8,7 +8,7 @@ import { Item, Prisma } from '@prisma/client';
 
 @Injectable()
 export class ItemsService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService) { }
 
   private toNumber(value: unknown): number {
     const parsed = Number(value || 0);
@@ -610,12 +610,12 @@ export class ItemsService {
       },
       selectedItem: selectedItem
         ? {
-            id: selectedItem.id,
-            name: selectedItem.name,
-            sku: selectedItem.sku,
-            unit: selectedItem.unit,
-            currentStock: this.roundQty(this.toNumber(selectedItem.stock)),
-          }
+          id: selectedItem.id,
+          name: selectedItem.name,
+          sku: selectedItem.sku,
+          unit: selectedItem.unit,
+          currentStock: this.roundQty(this.toNumber(selectedItem.stock)),
+        }
         : null,
       appliedFilters: {
         source: sourceFilter,
@@ -690,9 +690,12 @@ export class ItemsService {
       input?.standardCost !== undefined
         ? input.standardCost
         : fallback?.standardCost;
+    const standardCost = this.normalizeCostValue(standardCandidate);
+    const averageCost = this.normalizeCostValue(averageCandidate) ?? standardCost;
+
     return {
-      averageCost: this.normalizeCostValue(averageCandidate),
-      standardCost: this.normalizeCostValue(standardCandidate),
+      averageCost,
+      standardCost,
     };
   }
 
@@ -791,20 +794,20 @@ export class ItemsService {
           ? { taxRate: this.resolveItemTaxRate(data.taxRate, defaultGstRate) }
           : {}),
         ...(data?.defaultDiscountType !== undefined ||
-        data?.defaultDiscountValue !== undefined
+          data?.defaultDiscountValue !== undefined
           ? this.buildItemDiscountFields({
-              defaultDiscountType:
-                data?.defaultDiscountType ?? (item as any).defaultDiscountType,
-              defaultDiscountValue:
-                data?.defaultDiscountValue ??
-                (item as any).defaultDiscountValue,
-            })
+            defaultDiscountType:
+              data?.defaultDiscountType ?? (item as any).defaultDiscountType,
+            defaultDiscountValue:
+              data?.defaultDiscountValue ??
+              (item as any).defaultDiscountValue,
+          })
           : {}),
         ...(data?.averageCost !== undefined || data?.standardCost !== undefined
           ? this.buildItemCostFields(data, {
-              averageCost: (item as any).averageCost,
-              standardCost: (item as any).standardCost,
-            })
+            averageCost: (item as any).averageCost,
+            standardCost: (item as any).standardCost,
+          })
           : {}),
       },
     });
@@ -859,22 +862,22 @@ export class ItemsService {
                   ? this.resolveItemTaxRate(item.taxRate, defaultGstRate)
                   : existingItem.taxRate,
               ...(item.defaultDiscountType !== undefined ||
-              item.defaultDiscountValue !== undefined
+                item.defaultDiscountValue !== undefined
                 ? this.buildItemDiscountFields({
-                    defaultDiscountType:
-                      item.defaultDiscountType ??
-                      (existingItem as any).defaultDiscountType,
-                    defaultDiscountValue:
-                      item.defaultDiscountValue ??
-                      (existingItem as any).defaultDiscountValue,
-                  })
+                  defaultDiscountType:
+                    item.defaultDiscountType ??
+                    (existingItem as any).defaultDiscountType,
+                  defaultDiscountValue:
+                    item.defaultDiscountValue ??
+                    (existingItem as any).defaultDiscountValue,
+                })
                 : {}),
               ...(item.averageCost !== undefined ||
-              item.standardCost !== undefined
+                item.standardCost !== undefined
                 ? this.buildItemCostFields(item, {
-                    averageCost: (existingItem as any).averageCost,
-                    standardCost: (existingItem as any).standardCost,
-                  })
+                  averageCost: (existingItem as any).averageCost,
+                  standardCost: (existingItem as any).standardCost,
+                })
                 : {}),
             },
           });

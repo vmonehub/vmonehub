@@ -331,7 +331,8 @@ export default function SuppliersTab({ canBulkImport = true }: { canBulkImport?:
         const paymentDays = formData.paymentDays.trim();
 
         if (!name) { alert("Supplier Name is required"); return; }
-        if (phone && !/^\d{10}$/.test(phone)) {
+        if (!phone) { alert("Phone number is required"); return; }
+        if (!/^\d{10}$/.test(phone)) {
             alert("Phone number must be exactly 10 digits");
             return;
         }
@@ -637,11 +638,13 @@ export default function SuppliersTab({ canBulkImport = true }: { canBulkImport?:
                             </div>
                             <div className="grid grid-cols-2 gap-4">
                                 <div>
-                                    <label className="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1">Phone</label>
+                                    <label className="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1">Phone *</label>
                                     <input
                                         className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 outline-none focus:border-indigo-500 text-[var(--text-primary)]"
                                         value={formData.phone}
-                                        onChange={e => setFormData({ ...formData, phone: e.target.value })}
+                                        maxLength={10}
+                                        onChange={e => setFormData({ ...formData, phone: e.target.value.replace(/[^0-9]/g, '').slice(0, 10) })}
+                                        placeholder="10-digit number"
                                     />
                                 </div>
                                 <div>

@@ -19,6 +19,14 @@ type InventoryCostContext = {
   latestCostByItemId: Map<string, number>;
 };
 
+type InvoiceAttachmentMeta = {
+  name: string;
+  size: number;
+  type?: string;
+  lastModified?: number;
+  url?: string;
+};
+
 @Injectable()
 export class ReportsService {
   constructor(private prisma: PrismaService) { }
@@ -154,6 +162,7 @@ export class ReportsService {
             id: true,
             averageCost: true,
             standardCost: true,
+            price: true,
           },
         })
         : [];
@@ -177,6 +186,33 @@ export class ReportsService {
       string,
       { averageCost: number | null; standardCost: number | null }
     >();
+
+    const itemsToFix = itemRows.filter((item) => {
+      const avg = this.normalizeUnitCost(item.averageCost);
+      const std = this.normalizeUnitCost(item.standardCost);
+      const prc = this.normalizeUnitCost(item.price);
+      // If average cost is missing but standard cost exists, fix it.
+      if (avg === null && std !== null) return true;
+      // If average cost seems mis-initialized to sales price but standard cost is different.
+      if (avg !== null && std !== null && avg === prc && avg !== std) return true;
+      return false;
+    });
+
+    if (itemsToFix.length > 0) {
+      await Promise.all(
+        itemsToFix.map((item) =>
+          this.prisma.item.update({
+            where: { id: item.id },
+            data: { averageCost: item.standardCost },
+          })
+        )
+      );
+      // Update local itemRows to reflect changes
+      itemsToFix.forEach((item) => {
+        item.averageCost = item.standardCost;
+      });
+    }
+
     itemRows.forEach((item) => {
       itemCostById.set(item.id, {
         averageCost: this.normalizeUnitCost(item.averageCost),
@@ -202,17 +238,21 @@ export class ReportsService {
       context.latestCostByItemId.get(itemId),
     );
 
-    if (context.method === 'STANDARD_COST') {
-      if (standardCost !== null) {
+    // If we have average cost, it's the most accurate for moving average or as a second fallback for standard cost
+    if (averageCost !== null) {
+      // For standard cost method, we still prefer standard cost if available
+      if (context.method === 'STANDARD_COST' && standardCost !== null) {
         return { unitCost: standardCost, hasResolvedCost: true };
       }
-      if (averageCost !== null) {
-        return { unitCost: averageCost, hasResolvedCost: true };
-      }
-    } else if (averageCost !== null) {
       return { unitCost: averageCost, hasResolvedCost: true };
     }
 
+    // Fallback to standard cost if average is missing
+    if (standardCost !== null) {
+      return { unitCost: standardCost, hasResolvedCost: true };
+    }
+
+    // Finally fallback to latest purchase cost
     if (latestCost !== null) {
       return { unitCost: latestCost, hasResolvedCost: true };
     }
@@ -220,11 +260,67 @@ export class ReportsService {
     return { unitCost: 0, hasResolvedCost: false };
   }
 
+  private normalizeInvoiceAttachment(value: unknown): InvoiceAttachmentMeta | null {
+    if (!value || typeof value !== 'object') return null;
+    const row = value as Record<string, unknown>;
+    const name = String(row.name || '').trim();
+    const size = Number(row.size || 0);
+    if (!name) return null;
+    return {
+      name,
+      size: Number.isFinite(size) && size >= 0 ? size : 0,
+      type: String(row.type || '').trim() || undefined,
+      lastModified: Number.isFinite(Number(row.lastModified))
+        ? Number(row.lastModified)
+        : undefined,
+      url: String(row.url || '').trim() || undefined,
+    };
+  }
+
+  private parseInvoiceAttachments(
+    explicitAttachments: unknown,
+    paymentTerms: unknown,
+  ): InvoiceAttachmentMeta[] {
+    if (Array.isArray(explicitAttachments)) {
+      return explicitAttachments
+        .map((row) => this.normalizeInvoiceAttachment(row))
+        .filter((row): row is InvoiceAttachmentMeta => Boolean(row));
+    }
+
+    const rawPaymentTerms = String(paymentTerms || '').trim();
+    if (!rawPaymentTerms) return [];
+
+    try {
+      const parsed = JSON.parse(rawPaymentTerms);
+      if (Array.isArray(parsed)) {
+        return parsed
+          .map((row) => this.normalizeInvoiceAttachment(row))
+          .filter((row): row is InvoiceAttachmentMeta => Boolean(row));
+      }
+      if (
+        parsed &&
+        typeof parsed === 'object' &&
+        Array.isArray((parsed as any).invoiceAttachments)
+      ) {
+        return (parsed as any).invoiceAttachments
+          .map((row: unknown) => this.normalizeInvoiceAttachment(row))
+          .filter((row: InvoiceAttachmentMeta | null): row is InvoiceAttachmentMeta =>
+            Boolean(row),
+          );
+      }
+    } catch {
+      return [];
+    }
+
+    return [];
+  }
+
   private getInvoiceProfitMetrics(
     invoice: {
       subtotal: unknown;
       items: Array<{
         itemId: string | null;
+        description: string | null;
         quantity: unknown;
         total: unknown;
         cgst: unknown;
@@ -235,18 +331,34 @@ export class ReportsService {
     costContext: InventoryCostContext,
   ) {
     const revenue = this.roundMoney(Number(invoice.subtotal || 0));
+    let inventoryRevenue = 0;
     let estimatedCost = 0;
     let revenueWithKnownCost = 0;
 
     invoice.items.forEach((line) => {
-      const lineRevenue = this.getLineTaxableAmount(line);
-      if (!line.itemId) return;
+      const description = String(line.description || '').toLowerCase();
+
+      // Explicitly skip delivery/service charges
+      const isCharge =
+        !line.itemId ||
+        line.itemId === '' ||
+        description.includes('delivery') ||
+        description.includes('handling') ||
+        description.includes('shipping') ||
+        description.includes('service charge');
+
+      if (isCharge) return;
 
       const resolvedCost = this.resolveUnitCostForItem(
-        line.itemId,
+        line.itemId as unknown as string,
         costContext,
       );
+      // If we don't have cost data for an item, exclude its revenue from profit calculation too
+      // to avoid treating the entire revenue as profit.
       if (!resolvedCost.hasResolvedCost) return;
+
+      const lineRevenue = this.getLineTaxableAmount(line);
+      inventoryRevenue += lineRevenue;
 
       const quantity = Number(line.quantity || 0);
       if (!Number.isFinite(quantity) || quantity <= 0) return;
@@ -257,13 +369,14 @@ export class ReportsService {
     });
 
     const roundedEstimatedCost = this.roundMoney(estimatedCost);
-    const profitAmount = this.roundMoney(revenue - roundedEstimatedCost);
+    // Profit = Revenue from inventory items - Cost of inventory items
+    const profitAmount = this.roundMoney(inventoryRevenue - roundedEstimatedCost);
     const profitMarginPercent =
-      revenue > 0 ? this.roundMoney((profitAmount / revenue) * 100) : 0;
+      inventoryRevenue > 0 ? this.roundMoney((profitAmount / inventoryRevenue) * 100) : 0;
     const costCoveragePercent =
-      revenue > 0
+      inventoryRevenue > 0
         ? this.roundMoney(
-          Math.min(100, Math.max(0, (revenueWithKnownCost / revenue) * 100)),
+          Math.min(100, Math.max(0, (revenueWithKnownCost / inventoryRevenue) * 100)),
         )
         : 100;
 
@@ -296,15 +409,35 @@ export class ReportsService {
   }
 
   private shouldRecalculateProfitSnapshot(invoice: {
+    subtotal: unknown;
     costTotal: unknown;
     profitAmount: unknown;
     profitMarginPercent: unknown;
     profitCostCoveragePercent: unknown;
     profitIsEstimated: unknown;
   }) {
-    if (invoice.profitIsEstimated) {
+    // Force recalculate if estimated or if it's a suspicious "100% profit" snapshot (often old corrupted data)
+    if (Boolean(invoice.profitIsEstimated) || String(invoice.profitIsEstimated) === 'true') {
       return true;
     }
+
+    const profit = Number(invoice.profitAmount || 0);
+    const subtotal = Number(invoice.subtotal || 0);
+    const coverage = Number(invoice.profitCostCoveragePercent || 0);
+
+    // If coverage is 100 but profit equals subtotal and subtotal > 0, it's highly suspicious (missing costs)
+    if (coverage >= 100 && profit === subtotal && subtotal > 0) {
+      return true;
+    }
+
+    const costTotal = Number(invoice.costTotal || 0);
+
+    // Suspect if 100% profit but subtotal > 0 (usually means costs were missing during first save)
+    if (profit > 0 && costTotal === 0 && subtotal > 0) return true;
+
+    // Suspect if profit exactly matches subtotal (same as above)
+    if (profit === subtotal && subtotal > 0) return true;
+
     return !this.hasStoredProfitSnapshot(invoice);
   }
 
@@ -570,6 +703,8 @@ export class ReportsService {
         taxTotal: true,
         grandTotal: true,
         dueDate: true,
+        deliveryNote: true,
+        paymentTerms: true,
         status: true,
         paymentStatus: true,
         amountPaid: true,
@@ -601,8 +736,13 @@ export class ReportsService {
         items: {
           select: {
             itemId: true,
+            description: true,
             quantity: true,
             total: true,
+            unitPrice: true,
+            discountAmount: true,
+            discountType: true,
+            discountValue: true,
             cgst: true,
             sgst: true,
             igst: true,
@@ -645,7 +785,7 @@ export class ReportsService {
           latestCostByItemId: new Map<string, number>(),
         };
 
-    return invoices.map((i) => {
+    const results = invoices.map((i) => {
       const refundedAmount = (i.creditNotes || []).reduce(
         (sum, note) =>
           note.settlementType === 'REFUND'
@@ -653,7 +793,11 @@ export class ReportsService {
             : sum,
         0,
       );
-      const grandTotal = Number(i.grandTotal || 0);
+      const storedGrandTotal = Number(i.grandTotal || 0);
+      const fallbackGrandTotal = this.roundMoney(
+        Number(i.subtotal || 0) + Number(i.taxTotal || 0),
+      );
+      const grandTotal = storedGrandTotal > 0 ? storedGrandTotal : fallbackGrandTotal;
       const isRefunded =
         refundedAmount > 0 && refundedAmount + 0.009 >= grandTotal;
       const latestSettledCreditNoteType = String(
@@ -673,17 +817,25 @@ export class ReportsService {
         displayStatus = 'CN_CREDIT';
       }
 
+      const profitMetrics = this.shouldRecalculateProfitSnapshot(i)
+        ? this.getInvoiceProfitMetrics(i, costContext)
+        : this.getStoredProfitSnapshot(i);
+
       return {
-        ...(this.shouldRecalculateProfitSnapshot(i)
-          ? this.getInvoiceProfitMetrics(i, costContext)
-          : this.getStoredProfitSnapshot(i)),
+        ...profitMetrics,
         id: i.id,
         date: i.date,
         number: i.number,
         customer: i.customer?.name || 'Walk-in',
         customerEmail: i.customer?.email || null,
         customerPhone: i.customer?.phone || null,
-        grandTotal: i.grandTotal,
+        invoiceNote: i.deliveryNote || null,
+        invoiceAttachments: this.parseInvoiceAttachments(
+          null,
+          i.paymentTerms,
+        ),
+        grandTotal,
+        amount: grandTotal,
         dueDate: i.dueDate,
         amountPaid: i.amountPaid,
         balanceDue: i.balanceDue,
@@ -708,6 +860,29 @@ export class ReportsService {
         cancelReason: i.cancelReason,
       };
     });
+
+    // Background: Persist recalculated snapshots to the database
+    const invoicesToSync = results.filter((r, idx) =>
+      this.shouldRecalculateProfitSnapshot(invoices[idx])
+    );
+
+    if (invoicesToSync.length > 0) {
+      // Fire and forget (optional but safe here as we have the result for the frontend)
+      Promise.all(invoicesToSync.map(inv =>
+        this.prisma.invoice.update({
+          where: { id: inv.id },
+          data: {
+            costTotal: inv.estimatedCostAmount,
+            profitAmount: inv.profitAmount,
+            profitMarginPercent: inv.profitMarginPercent,
+            profitCostCoveragePercent: inv.profitCostCoveragePercent,
+            profitIsEstimated: inv.profitIsEstimated
+          }
+        }).catch(e => console.error(`Failed to sync profit for invoice ${inv.id}:`, e))
+      )).catch(() => { });
+    }
+
+    return results;
   }
 
   async getCustomerInvoices(tenantId: string, customerId: string) {
@@ -1276,10 +1451,17 @@ export class ReportsService {
     });
 
     if (!invoice) return null;
+    const invoiceAttachments = this.parseInvoiceAttachments(
+      null,
+      invoice.paymentTerms,
+    );
+    const invoiceNote = invoice.deliveryNote || null;
 
     if (!this.shouldRecalculateProfitSnapshot(invoice)) {
       return {
         ...invoice,
+        invoiceNote,
+        invoiceAttachments,
         ...this.getStoredProfitSnapshot(invoice),
         items: invoice.items.map((item) => ({
           ...item,
@@ -1304,6 +1486,8 @@ export class ReportsService {
 
     return {
       ...invoice,
+      invoiceNote,
+      invoiceAttachments,
       ...this.getInvoiceProfitMetrics(invoice, costContext),
       items: invoice.items.map((item, index) => ({
         ...item,

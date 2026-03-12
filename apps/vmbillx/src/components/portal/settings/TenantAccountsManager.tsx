@@ -1007,9 +1007,11 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
                                     const configEdit = branchConfigEdits[branch.id] || {};
                                     const localTaxMode = configEdit.taxMode ?? (branch.taxMode || '');
                                     const localNonGstBillingMode = configEdit.nonGstBillingMode ?? (branch.nonGstBillingMode || 'CUSTOMER_OPTIONAL');
+                                    const tenantDefaultTaxMode = tenantDetails?.defaultTaxMode || 'GST';
+                                    const resolvedTaxModeForEdit = (localTaxMode || tenantDefaultTaxMode) as 'GST' | 'NON_GST';
                                     const localUpiId = configEdit.upiId ?? (branch.upiId || (branch.isMain ? tenantDetails?.upiId : '') || '');
                                     const localUpiPayeeName = configEdit.upiPayeeName ?? (branch.upiPayeeName || (branch.isMain ? tenantDetails?.upiPayeeName : '') || '');
-                                    const taxModeLabel = localTaxMode || (branch.isMain ? (tenantDetails?.defaultTaxMode || 'GST') : 'INHERIT');
+                                    const taxModeLabel = localTaxMode || (branch.isMain ? tenantDefaultTaxMode : 'INHERIT');
                                     const taxModeTone = taxModeLabel === 'NON_GST'
                                         ? { borderColor: 'rgba(245,158,11,0.35)', color: '#b45309', backgroundColor: 'rgba(245,158,11,0.12)' }
                                         : taxModeLabel === 'GST'
@@ -1154,6 +1156,61 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
                                                     <div className="rounded-xl border p-3 space-y-2.5" style={{ borderColor: 'var(--glass-border)', backgroundColor: 'var(--glass-bg)' }}>
                                                         <div className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
                                                             Payment & Tax Overrides
+                                                        </div>
+                                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                                                            <label className="text-[11px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                                                                Branch Tax Mode
+                                                                <p className="text-[10px] font-normal mb-1" style={{ color: 'var(--text-muted)' }}>
+                                                                    Inherit follows tenant mode: {tenantDefaultTaxMode}.
+                                                                </p>
+                                                                <select
+                                                                    value={localTaxMode || 'INHERIT'}
+                                                                    onChange={(e) => {
+                                                                        const value = e.target.value as 'INHERIT' | 'GST' | 'NON_GST';
+                                                                        setBranchConfigEdits(prev => ({
+                                                                            ...prev,
+                                                                            [branch.id]: {
+                                                                                ...configEdit,
+                                                                                taxMode: value === 'INHERIT' ? null : value,
+                                                                            },
+                                                                        }));
+                                                                    }}
+                                                                    disabled={isSavingConfig || !canManage}
+                                                                    className={`${INPUT_CLASS} mt-1`}
+                                                                    style={INPUT_STYLE}
+                                                                >
+                                                                    <option value="INHERIT">Inherit Tenant Setting</option>
+                                                                    <option value="GST">GST</option>
+                                                                    <option value="NON_GST">Non-GST</option>
+                                                                </select>
+                                                            </label>
+                                                            {resolvedTaxModeForEdit === 'NON_GST' && (
+                                                                <label className="text-[11px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                                                                    Non-GST Billing Flow
+                                                                    <p className="text-[10px] font-normal mb-1" style={{ color: 'var(--text-muted)' }}>
+                                                                        Choose whether customer details are required for non-GST billing.
+                                                                    </p>
+                                                                    <select
+                                                                        value={localNonGstBillingMode}
+                                                                        onChange={(e) => {
+                                                                            const value = e.target.value as 'CUSTOMER_OPTIONAL' | 'CUSTOMER_DISABLED';
+                                                                            setBranchConfigEdits(prev => ({
+                                                                                ...prev,
+                                                                                [branch.id]: {
+                                                                                    ...configEdit,
+                                                                                    nonGstBillingMode: value,
+                                                                                },
+                                                                            }));
+                                                                        }}
+                                                                        disabled={isSavingConfig || !canManage}
+                                                                        className={`${INPUT_CLASS} mt-1`}
+                                                                        style={INPUT_STYLE}
+                                                                    >
+                                                                        <option value="CUSTOMER_OPTIONAL">Allow customer selection</option>
+                                                                        <option value="CUSTOMER_DISABLED">No customer selection</option>
+                                                                    </select>
+                                                                </label>
+                                                            )}
                                                         </div>
                                                         <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                                                         <label className="text-[11px] font-medium" style={{ color: 'var(--text-secondary)' }}>

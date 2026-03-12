@@ -24,6 +24,7 @@
     "validate:prepush": "npm run security:scan && npm run platform:config:check && npm run build",
     "prisma:migrate:status": "npm --prefix backend run prisma:migrate:status",
     "prisma:migrate:deploy": "npm --prefix backend run prisma:migrate:deploy",
+    "prisma:seed:demo": "npm --prefix backend run prisma:seed:demo",
     "prisma:migrate:dev": "npm --prefix backend run prisma:migrate:dev",
     "prisma:migrate:reset": "npm --prefix backend run prisma:migrate:reset",
     "prisma:migrate:push": "npm --prefix backend run prisma:migrate:push",

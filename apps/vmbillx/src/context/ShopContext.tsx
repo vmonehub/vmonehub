@@ -350,7 +350,10 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
                     const nonGstBillingMode = normalizeNonGstBillingMode(
                         data.nonGstBillingMode
                     );
-                    const isRuntimeTaxModeEnabled = Boolean(data.isRuntimeTaxModeEnabled);
+                    const isRuntimeTaxModeEnabled = Boolean(
+                        data.isRuntimeTaxModeEnabled
+                        ?? data.businessConfig?.isRuntimeTaxModeEnabled
+                    );
                     const actorRole = String(authContext?.role || '').toUpperCase();
                     const isTenantUser = actorRole === 'TENANT_USER';
                     const branchContactOverrides = data.selectedBranch?.contactOverrides || null;
@@ -563,10 +566,14 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
                         state: normalizedMerged.state,
                         stateCode: normalizedMerged.stateCode,
                         defaultTaxMode: normalizedMerged.defaultTaxMode,
+                        isRuntimeTaxModeEnabled: Boolean(normalizedMerged.isRuntimeTaxModeEnabled),
                         businessConfig: {
                             lowStockThreshold: normalizedMerged.lowStockThreshold,
                             gstMode: normalizedMerged.gstMode,
                             defaultTaxMode: normalizedMerged.defaultTaxMode,
+                            isRuntimeTaxModeEnabled: Boolean(
+                                normalizedMerged.isRuntimeTaxModeEnabled
+                            ),
                             paperSize: normalizedMerged.paperSize,
                             deliveryCharge: normalizedMerged.defaultDeliveryCharge,
                             handlingCharge: normalizedMerged.defaultHandlingCharge,

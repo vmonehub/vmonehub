@@ -21,7 +21,7 @@ export default async function ContactPage({ searchParams }: ContactPageProps) {
       <section className="page-intro">
         <p className="hero-eyebrow">Contact and Waitlist</p>
         <h1>Talk to Sales or Join Product Waitlist</h1>
-        <p className="hero-summary">
+        <p style={{ margin: '0.8rem 0 0', color: 'var(--text-muted)', fontSize: 'clamp(0.94rem, 1.5vw, 1.06rem)', lineHeight: 1.7, maxWidth: '64ch' }}>
           For planned products, use this form to register interest. For enterprise plans, include your
           company details and team size in your message after submission.
         </p>

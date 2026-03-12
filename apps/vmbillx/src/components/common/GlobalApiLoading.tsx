@@ -59,7 +59,17 @@ function shouldTrackRequest(
     let isApi = false;
     try {
         const parsed = new URL(requestUrl, window.location.origin);
-        isApi = parsed.origin === apiOrigin;
+        if (apiOrigin.startsWith('/')) {
+            const normalizedBase = apiOrigin.endsWith('/')
+                ? apiOrigin.slice(0, -1)
+                : apiOrigin;
+            isApi =
+                parsed.origin === window.location.origin &&
+                (parsed.pathname === normalizedBase ||
+                    parsed.pathname.startsWith(`${normalizedBase}/`));
+        } else {
+            isApi = parsed.origin === apiOrigin;
+        }
     } catch {
         isApi = false;
     }

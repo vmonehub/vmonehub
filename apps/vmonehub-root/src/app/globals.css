@@ -37,6 +37,11 @@
   --shadow-soft: 0 16px 54px rgba(6, 90, 82, 0.1);
   --shadow-card: 0 10px 30px rgba(8, 102, 92, 0.14);
   --shadow-hero: 0 30px 72px rgba(6, 114, 102, 0.2);
+
+  --sun: #fcd34d;
+  --sun-deep: #f59e0b;
+  --sun-soft: rgba(252, 211, 77, 0.16);
+  --sun-glow: rgba(245, 158, 11, 0.3);
 }
 
 * {
@@ -56,7 +61,7 @@ body {
   font-feature-settings: 'ss01' on, 'cv01' on;
   background:
     radial-gradient(1300px 620px at 0% -20%, rgba(15, 158, 142, 0.22), transparent 58%),
-    radial-gradient(1000px 560px at 100% -20%, rgba(46, 196, 165, 0.18), transparent 58%),
+    radial-gradient(1000px 560px at 100% -20%, rgba(252, 211, 77, 0.12), transparent 58%),
     radial-gradient(880px 500px at 88% 16%, var(--iris-soft), transparent 58%),
     radial-gradient(980px 620px at 50% 120%, rgba(99, 194, 127, 0.14), transparent 58%),
     linear-gradient(180deg, var(--bg-top), var(--bg-mid) 55%, var(--bg-bottom));
@@ -139,7 +144,7 @@ a {
   width: 1.95rem;
   height: 1.95rem;
   border-radius: 0.62rem;
-  background: linear-gradient(140deg, var(--brand) 0%, var(--brand-vivid) 100%);
+  background: linear-gradient(140deg, var(--brand) 0%, var(--brand-vivid) 50%, var(--sun) 100%);
   box-shadow: 0 8px 22px var(--brand-glow);
   display: flex;
   align-items: center;
@@ -205,7 +210,7 @@ a {
   overflow: hidden;
   border-radius: 1.25rem;
   border: 1px solid rgba(255, 255, 255, 0.12);
-  background: linear-gradient(140deg, #067c6f 0%, #0f9e8e 52%, #14b78d 100%);
+  background: linear-gradient(140deg, #067c6f 0%, #0f9e8e 60%, #138e72 85%, rgba(245, 158, 11, 0.45) 100%);
   box-shadow: 0 26px 64px rgba(5, 101, 91, 0.34);
   padding: clamp(1.2rem, 2.3vw, 2rem);
 }
@@ -271,7 +276,7 @@ a {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #8ff5de;
+  background: var(--sun);
   animation: pulse-dot 2s ease-in-out infinite;
 }
 
@@ -297,7 +302,7 @@ a {
 }
 
 .hero-panel h1 .highlight {
-  background: linear-gradient(130deg, #dffff6, #9ff7df);
+  background: linear-gradient(130deg, #dffff6, #fcd34d);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;

@@ -104,7 +104,7 @@ export const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
                     <div className="space-y-2">
                         <label className="text-[10px] font-black text-[var(--text-muted)] uppercase tracking-widest pl-1">Payment Method</label>
                         <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
-                            {['Cash', 'UPI', 'Bank Transfer', 'Cheque', 'Credit'].map((m) => {
+                            {['Cash', 'UPI', 'Bank Transfer', 'Cheque', 'Due'].map((m) => {
                                 const isActive = method === m;
                                 const Icon = m === 'Cash' ? Banknote : m === 'UPI' ? QrCode : CreditCard;
                                 return (
@@ -113,8 +113,8 @@ export const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
                                         type="button"
                                         onClick={() => setMethod(m)}
                                         className={`flex flex-col items-center justify-center p-3 rounded-2xl border transition-all gap-2 ${isActive
-                                                ? 'bg-[var(--primary)] border-[var(--primary)] text-white shadow-lg shadow-[var(--primary)]/20'
-                                                : 'bg-[var(--card-bg)] border-[var(--card-border)] text-[var(--text-secondary)] hover:border-[var(--primary)]'
+                                            ? 'bg-[var(--primary)] border-[var(--primary)] text-white shadow-lg shadow-[var(--primary)]/20'
+                                            : 'bg-[var(--card-bg)] border-[var(--card-border)] text-[var(--text-secondary)] hover:border-[var(--primary)]'
                                             }`}
                                     >
                                         <Icon size={18} />

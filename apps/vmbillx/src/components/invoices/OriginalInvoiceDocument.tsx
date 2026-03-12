@@ -54,13 +54,28 @@ type InvoiceView = {
     paymentMode?: string | null;
     placeOfSupply?: string | null;
     placeOfDelivery?: string | null;
+    deliveryNote?: string | null;
+    paymentTerms?: string | null;
+    invoiceAttachments?: Array<{
+        name?: string;
+        size?: number;
+        type?: string;
+        lastModified?: number;
+        url?: string;
+    }> | null;
     paymentDays?: number | null;
     dueDate?: string | Date | null;
+    invoiceNote?: string | null;
+    billDiscountAmount?: number | string;
+    roundOffAmount?: number | string;
+    itemDiscountAmount?: number | string;
 };
 
 type InvoiceShopDetails = {
     name?: string;
     address?: string;
+    phone?: string;
+    email?: string;
     gstin?: string;
     stateCode?: string;
     profileImageUrl?: string;
@@ -103,6 +118,25 @@ const formatInr = (value: unknown) =>
         maximumFractionDigits: 2,
     })}`;
 const QR_INVOICE_MAX_AMOUNT = 100000;
+
+const parseInvoiceAttachments = (value: unknown) => {
+    if (Array.isArray(value)) return value;
+    if (typeof value !== 'string' || !value.trim()) return [];
+    try {
+        const parsed = JSON.parse(value);
+        if (Array.isArray(parsed)) return parsed;
+        if (
+            parsed &&
+            typeof parsed === 'object' &&
+            Array.isArray((parsed as any).invoiceAttachments)
+        ) {
+            return (parsed as any).invoiceAttachments;
+        }
+    } catch {
+        return [];
+    }
+    return [];
+};
 
 const resolveDocumentLabel = (invoice: InvoiceView, isGstMode: boolean) => {
     if (String(invoice?.status || '').toUpperCase() === 'QUOTATION') return 'QUOTATION';
@@ -274,6 +308,10 @@ export function OriginalInvoiceDocument({
         && grandTotal > 0
         && grandTotal < QR_INVOICE_MAX_AMOUNT,
     );
+    const invoiceNote = String(invoice?.invoiceNote || invoice?.deliveryNote || '').trim();
+    const invoiceAttachments = Array.isArray(invoice?.invoiceAttachments)
+        ? invoice.invoiceAttachments
+        : parseInvoiceAttachments(invoice?.paymentTerms);
 
     if (isThermalPrint) {
         return (
@@ -309,6 +347,10 @@ export function OriginalInvoiceDocument({
                     {dueDateDisplay && (
                         <p className="text-[10px] text-slate-600">Due: {dueDateDisplay} (Net {paymentDays})</p>
                     )}
+                    <div className="mt-1 flex flex-wrap justify-center gap-x-2 text-[9px] text-slate-500">
+                        {effectiveShopDetails.phone && <span>Ph: {effectiveShopDetails.phone}</span>}
+                        {effectiveShopDetails.email && <span>Email: {effectiveShopDetails.email}</span>}
+                    </div>
                 </div>
 
                 <div className="py-3 border-b border-dashed border-slate-300 text-[11px] space-y-1">
@@ -330,14 +372,19 @@ export function OriginalInvoiceDocument({
                     <div className="space-y-2">
                         {lines.map((line, idx) => {
                             const qty = toNumber(line.quantity);
+                            const rate = toNumber(line.unitPrice);
                             const lineTax = toNumber(line.cgst) + toNumber(line.sgst) + toNumber(line.igst);
                             const lineTotal = toNumber(line.total);
                             const lineTaxable = Math.max(0, lineTotal - lineTax);
                             return (
-                                <div key={`${line.description || 'line'}-${idx}`} className="grid grid-cols-[1fr_auto_auto] gap-2 text-[11px]">
-                                    <span className="font-medium">{line.description || '-'}</span>
-                                    <span className="text-center">{qty.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</span>
-                                    <span className="text-right font-semibold">{formatInr(lineTaxable)}</span>
+                                <div key={`${line.description || 'line'}-${idx}`} className="text-[11px] border-b border-slate-50 pb-1 last:border-0 last:pb-0">
+                                    <div className="flex justify-between font-medium">
+                                        <span>{line.description || '-'} {line.hsnCode ? <span className="text-[9px] text-slate-500">({line.hsnCode})</span> : ''}</span>
+                                    </div>
+                                    <div className="flex justify-between text-[10px] text-slate-600 mt-0.5">
+                                        <span>{formatInr(rate)} x {qty.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</span>
+                                        <span className="font-semibold text-slate-900">{formatInr(lineTotal)}</span>
+                                    </div>
                                 </div>
                             );
                         })}
@@ -349,6 +396,18 @@ export function OriginalInvoiceDocument({
                         <span className="text-slate-600">Subtotal</span>
                         <span>{formatInr(subtotal)}</span>
                     </div>
+                    {toNumber(invoice?.itemDiscountAmount) > 0 && (
+                        <div className="flex justify-between text-red-600">
+                            <span className="">Item Discount</span>
+                            <span>-{formatInr(invoice.itemDiscountAmount)}</span>
+                        </div>
+                    )}
+                    {toNumber(invoice?.billDiscountAmount) > 0 && (
+                        <div className="flex justify-between text-red-600">
+                            <span className="">Bill Discount</span>
+                            <span>-{formatInr(invoice.billDiscountAmount)}</span>
+                        </div>
+                    )}
                     {isGstMode && (!isInterState ? (
                         <>
                             <div className="flex justify-between">
@@ -366,6 +425,12 @@ export function OriginalInvoiceDocument({
                             <span>{formatInr(igstTotal)}</span>
                         </div>
                     ))}
+                    {toNumber(invoice?.roundOffAmount) !== 0 && (
+                        <div className="flex justify-between italic text-slate-500">
+                            <span>Round-off</span>
+                            <span>{toNumber(invoice?.roundOffAmount) > 0 ? '+' : ''}{formatInr(invoice?.roundOffAmount)}</span>
+                        </div>
+                    )}
                     <div className="flex justify-between border-t border-slate-200 pt-2 text-sm font-black">
                         <span>{isGstMode ? 'Total' : 'Net Total'}</span>
                         <span>{formatInr(grandTotal)}</span>
@@ -411,6 +476,45 @@ export function OriginalInvoiceDocument({
                 )}
                 <div className="mt-4 pt-2 border-t border-slate-200 text-center text-[8px] text-slate-500 italic">
                     software developed by: VM TechLabs. for software contact: 9442317887
+                </div>
+
+                {(invoiceNote || invoiceAttachments.length > 0) && (
+                    <div className="mt-3 border-t border-dashed border-slate-300 pt-3 text-[9px] text-slate-600">
+                        {invoiceNote && (
+                            <div className="italic">
+                                <p className="font-bold text-slate-700 not-italic uppercase tracking-tighter mb-1">Note:</p>
+                                {invoiceNote}
+                            </div>
+                        )}
+                        {invoiceAttachments.length > 0 && (
+                            <div className={invoiceNote ? 'mt-2' : ''}>
+                                <p className="font-bold text-slate-700 uppercase tracking-tighter mb-1">Attachments ({invoiceAttachments.length})</p>
+                                <ul className="space-y-0.5">
+                                    {invoiceAttachments.map((file: any, index: number) => (
+                                        <li key={`${String(file?.name || 'attachment')}-${index}`} className="truncate" title={String(file?.name || '')}>
+                                            {String(file?.url || '').trim() ? (
+                                                <a
+                                                    href={String(file.url)}
+                                                    target="_blank"
+                                                    rel="noreferrer"
+                                                    className="text-emerald-700 underline"
+                                                >
+                                                    {String(file?.name || `Attachment ${index + 1}`)}
+                                                </a>
+                                            ) : (
+                                                String(file?.name || `Attachment ${index + 1}`)
+                                            )}
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        )}
+                    </div>
+                )}
+
+                <div className="mt-6 pt-6 border-t border-slate-100 flex flex-col items-center">
+                    <div className="w-32 border-b border-slate-300 mb-1"></div>
+                    <p className="text-[9px] font-bold uppercase tracking-widest text-slate-500">Authorized Signatory</p>
                 </div>
             </div>
         );
@@ -687,6 +791,46 @@ export function OriginalInvoiceDocument({
                                         </div>
                                     )}
                                 </div>
+                            </div>
+                        )}
+
+                        {(invoiceNote || invoiceAttachments.length > 0) && (
+                            <div className="p-4 print:p-2 rounded-2xl bg-[var(--bg-secondary)]/40 border border-[var(--card-border)] print:border-none print:bg-transparent print:p-0">
+                                {invoiceNote && (
+                                    <div>
+                                        <p className="text-[10px] font-black text-[var(--text-muted)] uppercase tracking-[0.2em] mb-1">Invoice Note</p>
+                                        <p className="text-xs text-[var(--text-secondary)] whitespace-pre-wrap leading-relaxed">{invoiceNote}</p>
+                                    </div>
+                                )}
+                                {invoiceAttachments.length > 0 && (
+                                    <div className={invoiceNote ? 'mt-3' : ''}>
+                                        <p className="text-[10px] font-black text-[var(--text-muted)] uppercase tracking-[0.2em] mb-1">
+                                            Attachments ({invoiceAttachments.length})
+                                        </p>
+                                        <ul className="space-y-1">
+                                            {invoiceAttachments.map((file: any, index: number) => (
+                                                <li
+                                                    key={`${String(file?.name || 'attachment')}-${index}`}
+                                                    className="text-xs text-[var(--text-secondary)] truncate"
+                                                    title={String(file?.name || '')}
+                                                >
+                                                    {String(file?.url || '').trim() ? (
+                                                        <a
+                                                            href={String(file.url)}
+                                                            target="_blank"
+                                                            rel="noreferrer"
+                                                            className="text-[var(--primary)] underline"
+                                                        >
+                                                            {String(file?.name || `Attachment ${index + 1}`)}
+                                                        </a>
+                                                    ) : (
+                                                        String(file?.name || `Attachment ${index + 1}`)
+                                                    )}
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                )}
                             </div>
                         )}
 

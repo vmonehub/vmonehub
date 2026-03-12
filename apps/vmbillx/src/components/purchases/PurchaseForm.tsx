@@ -205,6 +205,8 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
         gstinKey: string;
     } | null>(null);
     const [activeRawLineIndex, setActiveRawLineIndex] = useState<number | null>(null);
+    const [qtyDrafts, setQtyDrafts] = useState<Record<string, string>>({});
+    const [priceDrafts, setPriceDrafts] = useState<Record<string, string>>({});
     const rawTextPaneRef = useRef<HTMLDivElement>(null);
 
 
@@ -336,7 +338,79 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
     };
 
     const removeItem = (id: number) => {
-        if (items.length > 1) setItems(items.filter(i => i.id !== id));
+        if (items.length > 1) {
+            setItems(items.filter(i => i.id !== id));
+            setQtyDrafts(prev => {
+                const next = { ...prev };
+                delete next[String(id)];
+                return next;
+            });
+            setPriceDrafts(prev => {
+                const next = { ...prev };
+                delete next[String(id)];
+                return next;
+            });
+        }
+    };
+
+    const handleQtyChange = (id: number, rawValue: string) => {
+        const key = String(id);
+        const sanitized = rawValue.replace(/[^0-9.]/g, '');
+
+        setQtyDrafts(prev => ({ ...prev, [key]: sanitized }));
+
+        if (!sanitized || sanitized.endsWith('.')) return;
+
+        const val = Number(sanitized);
+        if (!Number.isNaN(val)) {
+            updateItem(id, 'qty', val);
+        }
+    };
+
+    const handleQtyBlur = (id: number) => {
+        const key = String(id);
+        const draft = qtyDrafts[key];
+        if (draft === undefined) return;
+
+        const finalized = draft.endsWith('.') ? draft.slice(0, -1) : draft;
+        const val = Number(finalized) || 0;
+
+        updateItem(id, 'qty', val);
+        setQtyDrafts(prev => {
+            const next = { ...prev };
+            delete next[key];
+            return next;
+        });
+    };
+
+    const handlePriceChange = (id: number, rawValue: string) => {
+        const key = String(id);
+        const sanitized = rawValue.replace(/[^0-9.]/g, '');
+
+        setPriceDrafts(prev => ({ ...prev, [key]: sanitized }));
+
+        if (!sanitized || sanitized.endsWith('.')) return;
+
+        const val = Number(sanitized);
+        if (!Number.isNaN(val)) {
+            updateItem(id, 'price', val);
+        }
+    };
+
+    const handlePriceBlur = (id: number) => {
+        const key = String(id);
+        const draft = priceDrafts[key];
+        if (draft === undefined) return;
+
+        const finalized = draft.endsWith('.') ? draft.slice(0, -1) : draft;
+        const val = Number(finalized) || 0;
+
+        updateItem(id, 'price', val);
+        setPriceDrafts(prev => {
+            const next = { ...prev };
+            delete next[key];
+            return next;
+        });
     };
 
     const handleImportDocClick = () => {
@@ -387,7 +461,11 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
             alert('Supplier name is required.');
             return;
         }
-        if (phone && !/^\d{10}$/.test(phone)) {
+        if (!phone) {
+            alert('Phone number is required.');
+            return;
+        }
+        if (!/^\d{10}$/.test(phone)) {
             alert('Phone number must be exactly 10 digits.');
             return;
         }
@@ -1397,7 +1475,7 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
                                                                 itemId: String(prod.id),
                                                                 description: prod.name,
                                                                 hsn: prod.hsn || '',
-                                                                price: Number(prod.purchasePrice ?? prod.unitPrice ?? prod.price ?? 0).toFixed(2),
+                                                                price: Number(prod.standardCost ?? prod.purchasePrice ?? prod.price ?? 0).toFixed(2),
                                                                 gst: Number(prod.gst ?? prod.taxRate ?? prod.gstRate ?? defaultGstRate)
                                                             });
                                                         }
@@ -1417,23 +1495,27 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
                                         <td className="px-6 py-5">
                                             <input
                                                 className="w-full min-w-[88px] h-10 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-md px-3 outline-none text-base font-bold focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all text-[var(--text-primary)] no-spinner"
-                                                type="number"
-                                                value={item.qty}
-                                                onChange={e => updateItem(item.id, 'qty', e.target.value)}
+                                                type="text"
+                                                inputMode="decimal"
+                                                value={qtyDrafts[String(item.id)] ?? (item.qty > 0 ? String(item.qty) : (item.qty === 0 ? '0' : ''))}
+                                                onChange={e => handleQtyChange(item.id, e.target.value)}
+                                                onBlur={() => handleQtyBlur(item.id)}
                                                 onWheel={(e) => e.currentTarget.blur()}
-                                                step={0.001}
                                             />
                                         </td>
                                         <td className="px-6 py-5">
-                                            <input
-                                                className="w-full h-10 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-md px-3 outline-none text-base font-bold focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all text-[var(--text-primary)] text-right"
-                                                type="text"
-                                                inputMode="decimal"
-                                                value={item.price}
-                                                onChange={e => updateItem(item.id, 'price', e.target.value)}
-                                                onBlur={() => updateItem(item.id, 'price', Number(item.price || 0).toFixed(2))}
-                                                placeholder="0.00"
-                                            />
+                                            <div className="relative">
+                                                <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[var(--text-muted)] text-[10px]">₹</span>
+                                                <input
+                                                    className="w-full h-10 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-md pl-6 pr-3 outline-none text-base font-bold focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all text-[var(--text-primary)] text-right"
+                                                    type="text"
+                                                    inputMode="decimal"
+                                                    value={priceDrafts[String(item.id)] ?? (item.price > 0 ? String(item.price) : (item.price === 0 ? '0' : ''))}
+                                                    onChange={e => handlePriceChange(item.id, e.target.value)}
+                                                    onBlur={() => handlePriceBlur(item.id)}
+                                                    placeholder="0.00"
+                                                />
+                                            </div>
                                         </td>
                                         <td className="px-6 py-5">
                                             <select
@@ -2066,22 +2148,23 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
                                 placeholder="22AAAAA0000A1Z5"
                             />
                         </div>
-                        <div className="space-y-1">
-                            <label className="text-xs font-bold text-[var(--text-secondary)] uppercase">Phone</label>
+                        <div>
+                            <label className="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1">Phone *</label>
                             <input
-                                className="w-full bg-[var(--bg-secondary)] border border-[var(--card-border)] rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[var(--primary)]"
+                                className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 outline-none focus:border-indigo-500 text-[var(--text-primary)]"
                                 value={newSupplierPhone}
-                                onChange={(e) => setNewSupplierPhone(e.target.value)}
-                                placeholder="10 digit phone"
+                                maxLength={10}
+                                onChange={e => setNewSupplierPhone(e.target.value.replace(/[^0-9]/g, '').slice(0, 10))}
+                                placeholder="10-digit number"
                             />
                         </div>
-                        <div className="space-y-1 md:col-span-2">
-                            <label className="text-xs font-bold text-[var(--text-secondary)] uppercase">Email</label>
+                        <div>
+                            <label className="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1">Email</label>
                             <input
-                                className="w-full bg-[var(--bg-secondary)] border border-[var(--card-border)] rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[var(--primary)]"
+                                className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 outline-none focus:border-indigo-500 text-[var(--text-primary)]"
                                 value={newSupplierEmail}
-                                onChange={(e) => setNewSupplierEmail(e.target.value)}
-                                placeholder="supplier@example.com"
+                                onChange={e => setNewSupplierEmail(e.target.value)}
+                                placeholder="email@example.com"
                             />
                         </div>
                         <div className="space-y-1 md:col-span-2">

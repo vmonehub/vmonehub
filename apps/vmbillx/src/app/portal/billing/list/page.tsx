@@ -4,7 +4,7 @@ import { GlassTable } from '@/components/ui/GlassTable';
 import { Button } from '@/components/ui/Button';
 import { useState, useEffect } from 'react';
 import { useSystemState } from '@/context/SystemStateContext';
-import { Eye, Download, Search, Filter, X, Mail, MessageCircle, Wallet, Ban, Plus, Edit2, Printer } from 'lucide-react';
+import { Eye, Download, Search, Filter, X, Mail, MessageCircle, Wallet, Ban, Plus, Edit2, Printer, ArrowUpRight, ArrowDownRight } from 'lucide-react';
 import { PortalModal } from '@/components/ui/PortalModal';
 import { ErrorState } from '@/components/system-states/ErrorState';
 import { EmptyState } from '@/components/system-states/EmptyState';
@@ -36,6 +36,9 @@ const formatCurrency = (value: unknown) =>
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
     })}`;
+
+const fmt = formatCurrency;
+const toNumber = (v: any) => Number(v || 0);
 
 const buildInvoiceWhatsappMessage = (invoice: any, invoiceLink: string) => {
     const invoiceDate = new Date(invoice?.date || '');
@@ -970,11 +973,13 @@ export default function SalesInvoiceList() {
     const filteredData = salesData.filter((invoice) => {
         const invoiceNumber = String(invoice?.number || '').toLowerCase();
         const customerName = String(invoice?.customer || '').toLowerCase();
+        const invoiceNote = String(invoice?.invoiceNote || '').toLowerCase();
         const searchTerm = search.trim().toLowerCase();
         const matchesSearch =
             searchTerm.length === 0 ||
             invoiceNumber.includes(searchTerm) ||
-            customerName.includes(searchTerm);
+            customerName.includes(searchTerm) ||
+            invoiceNote.includes(searchTerm);
 
         const status = normalizeInvoiceStatus(invoice?.status);
         const matchesStatus =
@@ -991,6 +996,31 @@ export default function SalesInvoiceList() {
 
     const fmt = (val: number) => `₹ ${(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     const toNumber = (val: unknown) => Number(val || 0);
+    const parseInvoiceAttachments = (value: unknown) => {
+        if (Array.isArray(value)) return value;
+        if (typeof value === 'string' && value.trim()) {
+            try {
+                const parsed = JSON.parse(value);
+                if (Array.isArray(parsed)) return parsed;
+                if (
+                    parsed &&
+                    typeof parsed === 'object' &&
+                    Array.isArray((parsed as any).invoiceAttachments)
+                ) {
+                    return (parsed as any).invoiceAttachments;
+                }
+            } catch {
+                return [];
+            }
+        }
+        return [];
+    };
+    const truncateText = (value: unknown, max = 40) => {
+        const normalized = String(value || '').trim();
+        if (!normalized) return '-';
+        if (normalized.length <= max) return normalized;
+        return `${normalized.slice(0, max)}...`;
+    };
     const fmtProfit = (val: number) => {
         const normalized = toNumber(val);
         const prefix = normalized >= 0 ? '+ ' : '- ';
@@ -1143,61 +1173,66 @@ export default function SalesInvoiceList() {
                     </div>
                 ) : (
                     <GlassTable
-                        variant="fresh"
                         data={filteredData}
+                        isLoading={loading}
                         columns={[
-                            { header: 'Date', render: (r) => new Date(r.date).toLocaleDateString() },
                             {
-                                header: 'Due Date',
-                                render: (r) => r.dueDate ? new Date(r.dueDate).toLocaleDateString() : '-'
-                            },
-                            { header: 'Invoice #', accessorKey: 'number', className: 'font-mono font-bold' },
-                            { header: 'Customer', accessorKey: 'customer' },
-                            {
-                                header: 'Discount %',
-                                className: 'text-right',
-                                render: (r) => `${toNumber(r.discountPercent).toFixed(2)}%`
+                                header: 'Date', render: (r) => (
+                                    <span className="text-xs font-semibold text-[var(--text-secondary)]">
+                                        {new Date(r.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+                                    </span>
+                                )
                             },
                             {
-                                header: 'Discount',
-                                className: 'text-right font-semibold text-red-500',
-                                render: (r) => `- ${fmt(toNumber(r.discountAmount))}`
-                            },
-                            {
-                                header: 'Status',
-                                render: (r) => {
-                                    const status = String(r.status || '').toUpperCase();
-                                    const displayStatus = getDisplayStatus(r);
-                                    const displayLabel = getDisplayStatusLabel(r);
-                                    const statusClass =
-                                        displayStatus === 'REFUNDED'
-                                            ? 'bg-orange-100 text-orange-700'
-                                            : displayStatus === 'CN_ADJUSTED'
-                                                ? 'bg-sky-100 text-sky-700'
-                                                : displayStatus === 'CN_PARTIAL'
-                                                    ? 'bg-amber-100 text-amber-700'
-                                                    : displayStatus === 'CN_CREDIT'
-                                                        ? 'bg-indigo-100 text-indigo-700'
-                                                        : status === 'PAID'
-                                                            ? 'bg-emerald-100 text-emerald-700'
-                                                            : status === 'PARTIAL'
-                                                                ? 'bg-amber-100 text-amber-700'
-                                                                : status === 'CANCELLED'
-                                                                    ? 'bg-rose-100 text-rose-700'
-                                                                    : 'bg-slate-100 text-slate-700';
-                                    const paidToCredit =
-                                        status === 'CANCELLED' &&
-                                        displayStatus === 'CANCELLED' &&
-                                        !isRefundedInvoice(r) &&
-                                        Number(r.amountPaid || 0) > 0;
-                                    return (
-                                        <div className="flex flex-col items-start gap-1">
-                                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${statusClass}`}>
-                                                {displayLabel || displayStatus || status}
+                                header: 'Invoice #',
+                                className: 'font-mono font-bold',
+                                render: (r) => (
+                                    <div className="flex flex-col gap-0.5">
+                                        <span
+                                            className="font-bold text-emerald-400 cursor-pointer hover:underline underline-offset-4 decoration-emerald-400/30"
+                                            onClick={() => handleViewInvoice(r.id)}
+                                        >
+                                            {r.number}
+                                        </span>
+                                        {r.isRefunded && (
+                                            <span className="text-[10px] font-bold tracking-widest bg-red-500/10 text-red-400 px-1.5 py-0.5 rounded-full w-fit uppercase border border-red-500/20">
+                                                Refunded
                                             </span>
-                                            {paidToCredit && (
-                                                <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 text-[9px] font-bold uppercase tracking-wide">
-                                                    Paid to Credit
+                                        )}
+                                    </div>
+                                )
+                            },
+                            {
+                                header: 'Customer',
+                                render: (r) => (
+                                    <div className="flex flex-col">
+                                        <span className="font-bold text-[var(--text-primary)]">{r.customer}</span>
+                                        {r.customerPhone && <span className="text-[10px] text-[var(--text-muted)]">{r.customerPhone}</span>}
+                                    </div>
+                                )
+                            },
+                            {
+                                header: 'Payment Status',
+                                render: (r) => {
+                                    const status = String(r.paymentStatus || 'UNPAID').toUpperCase();
+                                    const isPaid = status === 'PAID';
+                                    const isPartial = status === 'PARTIAL';
+                                    const isUnpaid = status === 'UNPAID' || status === 'DUE';
+
+                                    const badgeClass = isPaid
+                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-100'
+                                        : isPartial
+                                            ? 'bg-amber-50 text-amber-700 border-amber-100'
+                                            : 'bg-rose-50 text-rose-700 border-rose-100';
+
+                                    return (
+                                        <div className="flex flex-col gap-1">
+                                            <span className={`px-2 py-1 rounded-md text-[10px] font-bold border ${badgeClass}`}>
+                                                {status}
+                                            </span>
+                                            {Number(r.balanceDue || 0) > 0 && (
+                                                <span className="text-[9px] font-medium text-rose-500 text-center">
+                                                    Due: {fmt(toNumber(r.balanceDue))}
                                                 </span>
                                             )}
                                         </div>
@@ -1205,54 +1240,57 @@ export default function SalesInvoiceList() {
                                 }
                             },
                             {
-                                header: 'Payment Method',
-                                render: (r) => (
-                                    <span className="text-xs font-medium text-[var(--text-secondary)]">
-                                        {r.paymentMode || r.paymentMethod || '-'}
-                                    </span>
-                                )
-                            },
-                            {
-                                header: 'Tax Mode',
-                                render: (r) => (
-                                    <span className="text-xs font-medium text-[var(--text-secondary)]">
-                                        {r.taxMode || '-'}
-                                    </span>
-                                )
-                            },
-                            { header: 'Amount', accessorKey: 'amount', className: 'text-right font-bold', render: (r) => fmt(toNumber(r.amount)) },
-                            {
-                                header: 'Profit (Est.)',
-                                className: 'text-right',
+                                header: 'Amount',
+                                className: 'text-right font-bold',
                                 render: (r) => (
                                     <div className="text-right">
-                                        <div className={`font-bold ${getProfitColor(toNumber(r.profitAmount))}`}>
-                                            {fmtProfit(toNumber(r.profitAmount))}
+                                        <div className="text-[var(--text-primary)]">
+                                            {fmt(toNumber(r.grandTotal || r.amount))}
                                         </div>
-                                        <div className="text-[10px] text-[var(--text-muted)]">
-                                            {toNumber(r.profitMarginPercent).toFixed(1)}% margin
-                                        </div>
-                                        {Boolean(r.profitIsEstimated) && (
-                                            <div className="text-[10px] text-amber-600">
-                                                Cost data {toNumber(r.profitCostCoveragePercent).toFixed(0)}%
+                                        {toNumber(r.amountPaid) > 0 && (
+                                            <div className="text-[9px] text-emerald-600 font-medium">
+                                                Paid: {fmt(toNumber(r.amountPaid))}
                                             </div>
                                         )}
                                     </div>
                                 )
                             },
                             {
+                                header: 'Profit (Est.)',
+                                className: 'text-right',
+                                render: (r) => {
+                                    const profitVal = toNumber(r.profitAmount);
+                                    const isPositive = profitVal >= 0;
+                                    const marginVal = toNumber(r.profitMarginPercent);
+
+                                    return (
+                                        <div className="text-right flex flex-col items-end">
+                                            <div className={`font-bold text-sm flex items-center gap-1 ${getProfitColor(profitVal)}`}>
+                                                <span>{isPositive ? '▲' : '▼'}</span>
+                                                {fmt(profitVal)}
+                                            </div>
+                                            <div className="flex items-center gap-1.5 mt-0.5">
+                                                <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded border ${isPositive
+                                                        ? 'bg-emerald-50 text-emerald-600 border-emerald-100'
+                                                        : 'bg-rose-50 text-rose-600 border-rose-100'
+                                                    }`}>
+                                                    {marginVal.toFixed(1)}% margin
+                                                </span>
+                                                {toNumber(r.profitCostCoveragePercent) < 100 && (
+                                                    <span className="text-[10px] font-medium bg-amber-50 text-amber-600 px-1.5 py-0.5 rounded border border-amber-100" title="Based on partial cost data">
+                                                        {toNumber(r.profitCostCoveragePercent).toFixed(0)}% coverage
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </div>
+                                    );
+                                }
+                            },
+                            {
                                 header: 'Actions',
                                 className: 'text-right',
                                 render: (r) => (
-                                    <div className="flex justify-end gap-2">
-                                        <button
-                                            onClick={() => handleViewInvoice(r.id)}
-                                            className="p-1.5 hover:bg-emerald-50 text-emerald-600 rounded-lg transition-colors flex items-center gap-1"
-                                            title="View Invoice"
-                                        >
-                                            <Eye size={16} />
-                                            <span className="text-[10px] font-bold uppercase">View</span>
-                                        </button>
+                                    <div className="flex justify-end gap-1.5">
                                         {!r.gstr1Filed && String(r.status || '').toUpperCase() !== 'CANCELLED' && (
                                             <button
                                                 onClick={async () => {
@@ -1262,7 +1300,7 @@ export default function SalesInvoiceList() {
                                                         setShowEditModal(true);
                                                     }
                                                 }}
-                                                className="p-1.5 hover:bg-amber-50 text-amber-600 rounded-lg transition-colors"
+                                                className="p-2 hover:bg-amber-100 text-amber-600 rounded-lg transition-all"
                                                 title="Edit Invoice"
                                             >
                                                 <Edit2 size={16} />
@@ -1270,7 +1308,7 @@ export default function SalesInvoiceList() {
                                         )}
                                         <button
                                             onClick={() => handlePrintInvoice(r.id)}
-                                            className="p-1.5 hover:bg-blue-50 text-blue-600 rounded-lg transition-colors"
+                                            className="p-2 hover:bg-blue-100 text-blue-600 rounded-lg transition-all"
                                             title="Print / Download"
                                         >
                                             <Download size={16} />
@@ -1278,7 +1316,7 @@ export default function SalesInvoiceList() {
                                         <button
                                             onClick={() => handleShareInvoice(r, 'EMAIL')}
                                             disabled={sharingInvoiceId === r.id}
-                                            className="p-1.5 hover:bg-cyan-50 text-cyan-600 rounded-lg transition-colors disabled:opacity-50"
+                                            className="p-2 hover:bg-cyan-100 text-cyan-600 rounded-lg transition-all disabled:opacity-50"
                                             title="Share via Email"
                                         >
                                             <Mail size={16} />
@@ -1286,7 +1324,7 @@ export default function SalesInvoiceList() {
                                         <button
                                             onClick={() => handleShareInvoice(r, 'WHATSAPP')}
                                             disabled={sharingInvoiceId === r.id}
-                                            className="p-1.5 hover:bg-emerald-50 text-emerald-600 rounded-lg transition-colors disabled:opacity-50"
+                                            className="p-2 hover:bg-emerald-100 text-emerald-600 rounded-lg transition-all disabled:opacity-50"
                                             title="Share via WhatsApp"
                                         >
                                             <MessageCircle size={16} />
@@ -1296,7 +1334,7 @@ export default function SalesInvoiceList() {
                                                 <button
                                                     onClick={() => handleRecordPayment(r)}
                                                     disabled={actionInvoiceId === r.id}
-                                                    className="p-1.5 hover:bg-violet-50 text-violet-600 rounded-lg transition-colors disabled:opacity-50"
+                                                    className="p-2 hover:bg-violet-100 text-violet-600 rounded-lg transition-all disabled:opacity-50"
                                                     title="Record payment"
                                                 >
                                                     <Wallet size={16} />
@@ -1306,7 +1344,7 @@ export default function SalesInvoiceList() {
                                             <button
                                                 onClick={() => handleCancelSettlementAction(r)}
                                                 disabled={actionInvoiceId === r.id}
-                                                className="p-1.5 hover:bg-rose-50 text-rose-600 rounded-lg transition-colors disabled:opacity-50"
+                                                className="p-2 hover:bg-rose-100 text-rose-600 rounded-lg transition-all disabled:opacity-50"
                                                 title="Cancel / refund / adjust / customer credit"
                                             >
                                                 <Ban size={16} />
@@ -1318,7 +1356,7 @@ export default function SalesInvoiceList() {
                                                     setDebitNoteInvoice(r);
                                                     setShowDebitNoteModal(true);
                                                 }}
-                                                className="p-1.5 hover:bg-orange-50 text-orange-600 rounded-lg transition-colors disabled:opacity-50"
+                                                className="p-2 hover:bg-orange-100 text-orange-600 rounded-lg transition-all disabled:opacity-50"
                                                 title="Issue Debit Note (Price increase / Extra charges)"
                                             >
                                                 <Plus size={16} />

@@ -91,7 +91,7 @@ export class PurchasesService {
   constructor(
     private prisma: PrismaService,
     private branchInventoryService: BranchInventoryService,
-  ) {}
+  ) { }
 
   private roundMoney(value: number) {
     if (!Number.isFinite(value)) return 0;
@@ -2297,8 +2297,8 @@ export class PurchasesService {
     const ocrSummaryTaxable = this.toAmount(ocrResult.summary?.taxable);
     const ocrSummaryTax = this.roundMoney(
       this.toAmount(ocrResult.summary?.cgst) +
-        this.toAmount(ocrResult.summary?.sgst) +
-        this.toAmount(ocrResult.summary?.igst),
+      this.toAmount(ocrResult.summary?.sgst) +
+      this.toAmount(ocrResult.summary?.igst),
     );
     const ocrSummaryGrandTotal = this.toAmount(
       ocrResult.summary?.grandTotal ?? ocrResult.summary?.total,
@@ -2312,18 +2312,18 @@ export class PurchasesService {
       ocrSummaryTax > 0
         ? ocrSummaryTax
         : this.extractAmountByKeyword(rows, [
-            'tax total',
-            'total tax',
-            'gst total',
-          ]);
+          'tax total',
+          'total tax',
+          'gst total',
+        ]);
     const extractedGrandTotal =
       ocrSummaryGrandTotal > 0
         ? ocrSummaryGrandTotal
         : this.extractAmountByKeyword(rows, [
-            'grand total',
-            'net amount',
-            'total amount',
-          ]);
+          'grand total',
+          'net amount',
+          'total amount',
+        ]);
 
     const subtotal =
       extractedSubtotal > 0
@@ -2333,8 +2333,8 @@ export class PurchasesService {
       extractedTax > 0
         ? this.roundMoney(extractedTax)
         : this.roundMoney(
-            Math.max(0, computedTax || computedTotal - computedSubtotal),
-          );
+          Math.max(0, computedTax || computedTotal - computedSubtotal),
+        );
     const totalAmount =
       extractedGrandTotal > 0
         ? this.roundMoney(extractedGrandTotal)
@@ -2459,9 +2459,9 @@ export class PurchasesService {
         const purchaseBranchId = String(data?.branchId || '').trim()
           ? String(data.branchId).trim()
           : await this.branchInventoryService.resolvePrimaryBranchId(
-              tenantId,
-              tx,
-            );
+            tenantId,
+            tx,
+          );
         await this.branchInventoryService.assertBranchBelongsToTenant(
           tenantId,
           purchaseBranchId,
@@ -2514,8 +2514,8 @@ export class PurchasesService {
               : null;
           const existingItem = linkedItemId
             ? await tx.item.findUnique({
-                where: { id: linkedItemId },
-              })
+              where: { id: linkedItemId },
+            })
             : null;
           if (linkedItemId && !existingItem) {
             console.warn(
@@ -2553,9 +2553,12 @@ export class PurchasesService {
             const currentStock = Number(existingItem.stock || 0);
             const currentAverageCost =
               existingItem.averageCost !== null &&
-              existingItem.averageCost !== undefined
+                existingItem.averageCost !== undefined
                 ? Number(existingItem.averageCost)
-                : Number(existingItem.price || 0);
+                : existingItem.standardCost !== null &&
+                  existingItem.standardCost !== undefined
+                  ? Number(existingItem.standardCost)
+                  : Number(existingItem.price || 0);
             const nextAverageCost = this.calculateMovingAverageCost(
               currentStock,
               currentAverageCost,
@@ -2567,6 +2570,7 @@ export class PurchasesService {
               where: { id: linkedItemId },
               data: {
                 stock: { increment: qty },
+                standardCost: this.roundMoney(unitPrice),
                 ...(nextAverageCost !== null
                   ? { averageCost: this.roundMoney(nextAverageCost) }
                   : {}),
@@ -2670,10 +2674,10 @@ export class PurchasesService {
               : {}),
             ...(data.supplierGstin !== undefined
               ? {
-                  supplierGstinSnapshot: this.normalizeOptionalText(
-                    data.supplierGstin,
-                  ),
-                }
+                supplierGstinSnapshot: this.normalizeOptionalText(
+                  data.supplierGstin,
+                ),
+              }
               : {}),
           },
         });
@@ -2728,9 +2732,9 @@ export class PurchasesService {
       const purchaseBranchId = String(data?.branchId || '').trim()
         ? String(data.branchId).trim()
         : await this.branchInventoryService.resolvePrimaryBranchId(
-            resolvedTenantId,
-            tx,
-          );
+          resolvedTenantId,
+          tx,
+        );
       await this.branchInventoryService.assertBranchBelongsToTenant(
         resolvedTenantId,
         purchaseBranchId,
@@ -2856,8 +2860,8 @@ export class PurchasesService {
           item.itemId && item.itemId !== 'MANUAL' ? String(item.itemId) : null;
         const existingItem = linkedItemId
           ? await tx.item.findUnique({
-              where: { id: linkedItemId },
-            })
+            where: { id: linkedItemId },
+          })
           : null;
         if (linkedItemId && !existingItem) {
           console.warn(
@@ -2893,9 +2897,12 @@ export class PurchasesService {
           const currentStock = Number(existingItem.stock || 0);
           const currentAverageCost =
             existingItem.averageCost !== null &&
-            existingItem.averageCost !== undefined
+              existingItem.averageCost !== undefined
               ? Number(existingItem.averageCost)
-              : Number(existingItem.price || 0);
+              : existingItem.standardCost !== null &&
+                existingItem.standardCost !== undefined
+                ? Number(existingItem.standardCost)
+                : Number(existingItem.price || 0);
           const nextAverageCost = this.calculateMovingAverageCost(
             currentStock,
             currentAverageCost,
@@ -2907,6 +2914,7 @@ export class PurchasesService {
             where: { id: linkedItemId },
             data: {
               stock: { increment: qty },
+              standardCost: this.roundMoney(unitPrice),
               ...(nextAverageCost !== null
                 ? { averageCost: this.roundMoney(nextAverageCost) }
                 : {}),

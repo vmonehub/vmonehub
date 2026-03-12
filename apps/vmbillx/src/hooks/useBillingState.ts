@@ -12,6 +12,7 @@ import {
     DiscountSource,
     BillingTaxMode,
     NonGstSubMode,
+    InvoiceAttachment,
 } from '../components/billing/types';
 import { useShop } from '@/context/ShopContext';
 import {
@@ -75,6 +76,67 @@ const EMPTY_TRANSPORT: TransportDetails = {
     placeOfDelivery: '',
 };
 
+const normalizeInvoiceAttachment = (
+    value: unknown,
+): InvoiceAttachment | null => {
+    if (!value || typeof value !== 'object') return null;
+    const row = value as Record<string, unknown>;
+    const name = String(row.name || '').trim();
+    const size = Number(row.size || 0);
+    if (!name) return null;
+    return {
+        name,
+        size: Number.isFinite(size) && size >= 0 ? size : 0,
+        type: String(row.type || '').trim() || undefined,
+        lastModified: Number.isFinite(Number(row.lastModified))
+            ? Number(row.lastModified)
+            : undefined,
+        url: String(row.url || '').trim() || undefined,
+    };
+};
+
+const parseInvoiceAttachments = (value: unknown): InvoiceAttachment[] => {
+    if (Array.isArray(value)) {
+        return value
+            .map((row) => normalizeInvoiceAttachment(row))
+            .filter((row): row is InvoiceAttachment => Boolean(row));
+    }
+
+    if (typeof value === 'string' && value.trim()) {
+        try {
+            const parsed = JSON.parse(value);
+            if (Array.isArray(parsed)) {
+                return parsed
+                    .map((row) => normalizeInvoiceAttachment(row))
+                    .filter((row): row is InvoiceAttachment => Boolean(row));
+            }
+            if (
+                parsed &&
+                typeof parsed === 'object' &&
+                Array.isArray((parsed as any).invoiceAttachments)
+            ) {
+                return (parsed as any).invoiceAttachments
+                    .map((row: unknown) => normalizeInvoiceAttachment(row))
+                    .filter((row: InvoiceAttachment | null): row is InvoiceAttachment => Boolean(row));
+            }
+        } catch {
+            return [];
+        }
+    }
+
+    if (
+        value &&
+        typeof value === 'object' &&
+        Array.isArray((value as any).invoiceAttachments)
+    ) {
+        return (value as any).invoiceAttachments
+            .map((row: unknown) => normalizeInvoiceAttachment(row))
+            .filter((row: InvoiceAttachment | null): row is InvoiceAttachment => Boolean(row));
+    }
+
+    return [];
+};
+
 export function useBillingState() {
     const { shopDetails } = useShop();
     const gstMode = shopDetails.gstMode || 'exclusive';
@@ -112,6 +174,8 @@ export function useBillingState() {
     const [billDiscountValue, setBillDiscountValueState] = useState<number>(0);
     const [billDiscountSource, setBillDiscountSourceState] = useState<DiscountSource>('none');
     const [isBillDiscountEnabled, setIsBillDiscountEnabled] = useState(false);
+    const [invoiceNote, setInvoiceNoteState] = useState('');
+    const [invoiceAttachments, setInvoiceAttachmentsState] = useState<InvoiceAttachment[]>([]);
     const [paymentRef, setPaymentRef] = useState('');
     const [dueDate, setDueDateState] = useState<Date | null>(null);
 
@@ -404,6 +468,8 @@ export function useBillingState() {
         setBillDiscountValueState(0);
         setBillDiscountSourceState('none');
         setIsBillDiscountEnabled(false);
+        setInvoiceNoteState('');
+        setInvoiceAttachmentsState([]);
         setPaymentRef('');
         setBillingTaxMode(taxMode);
         setNonGstSubMode('WITH_CUSTOMER');
@@ -435,6 +501,19 @@ export function useBillingState() {
 
     const setDueDate = useCallback((date: Date | null) => {
         setDueDateState(date);
+    }, []);
+
+    const setInvoiceNote = useCallback((value: string) => {
+        setInvoiceNoteState(String(value || ''));
+    }, []);
+
+    const setInvoiceAttachments = useCallback((value: InvoiceAttachment[]) => {
+        const normalized = Array.isArray(value)
+            ? value
+                .map((row) => normalizeInvoiceAttachment(row))
+                .filter((row): row is InvoiceAttachment => Boolean(row))
+            : [];
+        setInvoiceAttachmentsState(normalized);
     }, []);
 
     const setCustomer = (c: Customer) => {
@@ -551,6 +630,10 @@ export function useBillingState() {
         setBillingTaxMode(invTaxMode);
         setBillingType(inv.status === 'QUOTATION' ? 'Quotation' : 'Invoice');
         setDueDateState(inv.dueDate ? new Date(inv.dueDate) : null);
+        setInvoiceNoteState(String(inv.invoiceNote || inv.deliveryNote || ''));
+        setInvoiceAttachmentsState(
+            parseInvoiceAttachments(inv.invoiceAttachments ?? inv.paymentTerms),
+        );
     }, [defaultPlaceOfSupply]);
 
     return {
@@ -570,6 +653,8 @@ export function useBillingState() {
         billDiscountValue,
         billDiscountSource,
         isBillDiscountEnabled,
+        invoiceNote,
+        invoiceAttachments,
         gstMode,
         taxMode,
         billingTaxMode,
@@ -580,6 +665,8 @@ export function useBillingState() {
         setRoundOff, // Added setRoundOff
         dueDate,
         setDueDate,
+        setInvoiceNote,
+        setInvoiceAttachments,
 
         setCustomer,
         setPaymentMode,

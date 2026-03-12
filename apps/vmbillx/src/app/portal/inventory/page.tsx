@@ -54,7 +54,8 @@ function InventoryPageContent() {
         const [intPart, decPart] = normalized.split('.');
 
         if (decPart !== undefined) {
-            return `${intPart}.${decPart.slice(0, 2)}`;
+            // Allow up to 6 decimal places for high precision items (e.g. 0.0011)
+            return `${intPart}.${decPart.slice(0, 6)}`;
         }
         return intPart;
     };
@@ -179,6 +180,14 @@ function InventoryPageContent() {
             const unitIdx = findHeaderIndex(
                 (h) => h.includes('unit') || h.includes('uom') || h.includes('measure'),
             );
+            const purchasePriceIdx = findHeaderIndex(
+                (h) =>
+                    h.includes('purchase') ||
+                    h.includes('buy') ||
+                    h.includes('cost') ||
+                    h.includes('buying') ||
+                    h.includes('standard'),
+            );
 
             const isHeaderMissing = headerRowIndex === -1 || nameIdx === -1 || priceIdx === -1;
             const startIdx = isHeaderMissing ? 0 : headerRowIndex + 1;
@@ -228,11 +237,19 @@ function InventoryPageContent() {
 
                 if (!cleanName || isNaN(price)) return null;
 
+                // Purchase Price Parsing
+                let cleanPurchasePrice = purchasePriceIdx !== -1 ? row[purchasePriceIdx] : '0';
+                if (typeof cleanPurchasePrice === 'string') {
+                    cleanPurchasePrice = cleanPurchasePrice.replace(/[^0-9.-]/g, '');
+                }
+                const purchasePrice = parseFloat(cleanPurchasePrice) || 0;
+
                 return {
                     name: cleanName,
                     sku: sku ? sku.toString().trim() : '',
                     hsn: hsn || '',
                     price: price,
+                    purchasePrice: purchasePrice,
                     stock: stock,
                     unit: unit || 'PCS',
                     status: stock <= 10 ? 'Low Stock' : 'In Stock'
@@ -445,6 +462,7 @@ function InventoryPageContent() {
         purchaseUnit: '',
         conversionFactor: '1',
         price: '',
+        purchasePrice: '', // Added Purchase Price (standardCost)
         stock: '',
         taxRate: isGstMode ? String(defaultGstRate) : '0',
         defaultDiscountType: 'NONE' as 'NONE' | 'PERCENT' | 'AMOUNT',
@@ -494,19 +512,24 @@ function InventoryPageContent() {
     };
 
     const handleSaveItem = async () => {
-        if (!newItem.name || !newItem.price) {
-            alert("Name and Price are required");
+        if (!newItem.name || !newItem.price || !newItem.purchasePrice) {
+            alert("Name, Sales Price, and Purchase Price are required");
             return;
         }
 
         const parsedPrice = parseFloat(newItem.price);
+        const parsedPurchasePrice = parseFloat(newItem.purchasePrice);
         const parsedStock = newItem.stock ? parseFloat(newItem.stock) : 0;
         const parsedThreshold = newItem.lowStockThreshold ? parseFloat(newItem.lowStockThreshold) : null;
         const normalizedDefaultDiscountType = String(newItem.defaultDiscountType || 'NONE').toUpperCase() as 'NONE' | 'PERCENT' | 'AMOUNT';
         const parsedDefaultDiscountValue = newItem.defaultDiscountValue ? parseFloat(newItem.defaultDiscountValue) : 0;
 
         if (isNaN(parsedPrice) || parsedPrice < 0) {
-            alert("Price cannot be negative");
+            alert("Sales price cannot be negative");
+            return;
+        }
+        if (isNaN(parsedPurchasePrice) || parsedPurchasePrice < 0) {
+            alert("Purchase price cannot be negative");
             return;
         }
         if (isNaN(parsedStock) || parsedStock < 0) {
@@ -545,6 +568,7 @@ function InventoryPageContent() {
                     purchaseUnit: newItem.purchaseUnit || newItem.unit || 'PCS',
                     conversionFactor: parseFloat(newItem.conversionFactor) || 1,
                     price: parsedPrice,
+                    standardCost: parsedPurchasePrice,
                     taxRate: isGstMode ? (parseFloat(newItem.taxRate) || 0) : 0,
                     stock: parsedStock,
                     defaultDiscountType: parsedDefaultDiscountValue > 0 ? normalizedDefaultDiscountType : 'NONE',
@@ -565,6 +589,7 @@ function InventoryPageContent() {
                     purchaseUnit: '',
                     conversionFactor: '1',
                     price: '',
+                    purchasePrice: '',
                     stock: '',
                     taxRate: isGstMode ? String(defaultGstRate) : '0',
                     defaultDiscountType: 'NONE',
@@ -634,6 +659,7 @@ function InventoryPageContent() {
                     sku: item.sku ? String(item.sku) : null,
                     hsnCode: isGstMode ? (hsnCode || null) : null,
                     price: parseFloat(item.price),
+                    standardCost: parseFloat(item.purchasePrice) || 0,
                     stock: parseFloat(item.stock),
                     unit: item.unit || 'PCS',
                     taxRate // Auto-filled from HSN master
@@ -892,7 +918,9 @@ function InventoryPageContent() {
                 render: (row: any) => <span className="font-mono text-xs px-2 py-1 rounded bg-[var(--glass-border)] text-[var(--text-secondary)]">{row.hsn || '-'}</span>
             }]
             : []),
-        { header: "Price", accessorKey: "price" as const, render: (row: any) => `₹ ${row.price}` },
+        { header: "Sales Price", accessorKey: "price" as const, render: (row: any) => `₹ ${row.price}` },
+        { header: "Last Price", accessorKey: "standardCost" as const, render: (row: any) => <span className="font-semibold text-[var(--text-secondary)]">₹ {row.standardCost || '0.00'}</span> },
+        { header: "Avg. Cost", accessorKey: "averageCost" as const, render: (row: any) => <span className="font-bold text-emerald-600">₹ {row.averageCost || row.standardCost || '0.00'}</span> },
         {
             header: "Default Discount",
             render: (row: any) => {
@@ -938,15 +966,16 @@ function InventoryPageContent() {
                                 unit: row.unit,
                                 purchaseUnit: row.purchaseUnit || '',
                                 conversionFactor: String(row.conversionFactor || 1),
-                                price: sanitizeDecimalInput(String(Math.max(0, Number(row.price) || 0))),
-                                stock: sanitizeDecimalInput(String(Math.max(0, Number(row.stock) || 0))),
+                                price: sanitizeDecimalInput(String(row.price || 0)),
+                                purchasePrice: sanitizeDecimalInput(String(row.standardCost || 0)),
+                                stock: sanitizeDecimalInput(String(row.stock || 0)),
                                 taxRate: isGstMode
                                     ? String(row.taxRate || row.gstRate || defaultGstRate)
                                     : '0',
                                 defaultDiscountType: String(row.defaultDiscountType || 'NONE').toUpperCase() as 'NONE' | 'PERCENT' | 'AMOUNT',
-                                defaultDiscountValue: sanitizeDecimalInput(String(Math.max(0, Number(row.defaultDiscountValue) || 0))),
+                                defaultDiscountValue: sanitizeDecimalInput(String(row.defaultDiscountValue || 0)),
                                 lowStockThreshold: row.lowStockThreshold !== null
-                                    ? sanitizeDecimalInput(String(Math.max(0, Number(row.lowStockThreshold) || 0)))
+                                    ? sanitizeDecimalInput(String(row.lowStockThreshold || 0))
                                     : '',
                                 itemType: row.hsnCode ? 'GOOD' : 'SERVICE', // Heuristic
                                 isActive: row.isActive ?? true
@@ -1087,7 +1116,8 @@ function InventoryPageContent() {
                                                         {isGstMode && (
                                                             <th className="px-4 py-2.5 text-gray-500 font-bold uppercase tracking-wider text-center">HSN</th>
                                                         )}
-                                                        <th className="px-4 py-2.5 text-gray-500 font-bold uppercase tracking-wider text-right">Price</th>
+                                                        <th className="px-4 py-2.5 text-gray-500 font-bold uppercase tracking-wider text-right">Sales Price</th>
+                                                        <th className="px-4 py-2.5 text-gray-500 font-bold uppercase tracking-wider text-right">Purchase Price</th>
                                                     </tr>
                                                 </thead>
                                                 <tbody className="divide-y divide-gray-50">
@@ -1098,7 +1128,8 @@ function InventoryPageContent() {
                                                             {isGstMode && (
                                                                 <td className="px-4 py-2 text-gray-500 text-center font-mono text-[10px]">{item.hsn || '-'}</td>
                                                             )}
-                                                            <td className="px-4 py-2 text-emerald-600 text-right font-bold">₹{item.price}</td>
+                                                            <td className="px-4 py-2 text-gray-700 text-right font-medium">₹{item.price}</td>
+                                                            <td className="px-4 py-2 text-emerald-600 text-right font-bold">₹{item.purchasePrice}</td>
                                                         </tr>
                                                     ))}
                                                 </tbody>
@@ -1271,6 +1302,7 @@ function InventoryPageContent() {
                                             purchaseUnit: '',
                                             conversionFactor: '1',
                                             price: '',
+                                            purchasePrice: '',
                                             stock: '',
                                             taxRate: isGstMode ? String(defaultGstRate) : '0',
                                             defaultDiscountType: 'NONE',
@@ -1487,34 +1519,46 @@ function InventoryPageContent() {
                                         )}
                                     </div>
 
-                                    <div className={`grid grid-cols-1 ${isGstMode ? 'md:grid-cols-2' : ''} gap-4 items-end`}>
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
                                         <div>
-                                            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Price (₹) *</label>
+                                            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Sales Price (₹) *</label>
                                             <input
                                                 type="text"
                                                 inputMode="decimal"
                                                 step="0.01"
-                                                className="w-full mt-1.5 bg-gray-50 border border-gray-200 rounded-lg px-4 py-2 text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all"
+                                                className="w-full mt-1.5 bg-gray-50 border border-gray-200 rounded-lg px-4 py-2 text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all font-bold"
                                                 placeholder="0.00"
                                                 value={newItem.price}
                                                 onChange={e => setNewItem({ ...newItem, price: sanitizeDecimalInput(e.target.value) })}
                                             />
                                         </div>
-                                        {isGstMode && (
-                                            <div>
-                                                <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">GST Rate (%)</label>
-                                                <select
-                                                    className="w-full mt-1.5 bg-gray-50 border border-gray-200 rounded-lg px-4 py-2 text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all"
-                                                    value={newItem.taxRate}
-                                                    onChange={e => setNewItem({ ...newItem, taxRate: e.target.value })}
-                                                >
-                                                    {buildGstRateOptions(gstRates, newItem.taxRate).map(rate => (
-                                                        <option key={rate} value={rate}>{rate}%</option>
-                                                    ))}
-                                                </select>
-                                            </div>
-                                        )}
+                                        <div>
+                                            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Purchase Price (₹) *</label>
+                                            <input
+                                                type="text"
+                                                inputMode="decimal"
+                                                step="0.01"
+                                                className="w-full mt-1.5 bg-gray-50 border border-gray-200 rounded-lg px-4 py-2 text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all font-bold text-emerald-600"
+                                                placeholder="0.00"
+                                                value={newItem.purchasePrice}
+                                                onChange={e => setNewItem({ ...newItem, purchasePrice: sanitizeDecimalInput(e.target.value) })}
+                                            />
+                                        </div>
                                     </div>
+                                    {isGstMode && (
+                                        <div>
+                                            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">GST Rate (%)</label>
+                                            <select
+                                                className="w-full mt-1.5 bg-gray-50 border border-gray-200 rounded-lg px-4 py-2 text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all"
+                                                value={newItem.taxRate}
+                                                onChange={e => setNewItem({ ...newItem, taxRate: e.target.value })}
+                                            >
+                                                {buildGstRateOptions(gstRates, newItem.taxRate).map(rate => (
+                                                    <option key={rate} value={rate}>{rate}%</option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                    )}
 
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
                                         <div>

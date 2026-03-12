@@ -22,7 +22,7 @@ export default function RoadmapPage() {
       <section className="page-intro">
         <p className="hero-eyebrow">Launch Plan</p>
         <h1>VMOneHub Product Roadmap</h1>
-        <p className="hero-summary">
+        <p style={{ margin: '0.8rem 0 0', color: 'var(--text-muted)', fontSize: 'clamp(0.94rem, 1.5vw, 1.06rem)', lineHeight: 1.7 }}>
           Monthly launch sequence for all current and upcoming apps in the VM ecosystem.
         </p>
       </section>

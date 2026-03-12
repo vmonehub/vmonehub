@@ -60,6 +60,8 @@ export function EditInvoiceModal({ isOpen, onClose, invoice, onUpdate }: EditInv
                 poNumber: billing.transportDetails.poNumber,
                 vehicleNumber: billing.transportDetails.vehicleNumber,
                 transportMode: billing.transportDetails.transportMode,
+                invoiceNote: billing.invoiceNote,
+                invoiceAttachments: billing.invoiceAttachments,
                 billDiscountType: billing.billDiscountType,
                 billDiscountValue: billing.billDiscountValue,
                 roundOff: billing.roundOff,
@@ -198,6 +200,10 @@ export function EditInvoiceModal({ isOpen, onClose, invoice, onUpdate }: EditInv
                                     billDiscountSource={billing.billDiscountSource}
                                     onBillDiscountTypeChange={billing.setBillDiscountType}
                                     onBillDiscountValueChange={billing.setBillDiscountValue}
+                                    invoiceNote={billing.invoiceNote}
+                                    onInvoiceNoteChange={billing.setInvoiceNote}
+                                    invoiceAttachments={billing.invoiceAttachments}
+                                    onInvoiceAttachmentsChange={billing.setInvoiceAttachments}
                                     onNext={handleSave}
                                     onBack={() => setStep(1)}
                                     hideFooter={true}
@@ -217,22 +223,22 @@ export function EditInvoiceModal({ isOpen, onClose, invoice, onUpdate }: EditInv
                     <div className="flex flex-wrap justify-center sm:justify-start gap-8">
                         <div className="flex flex-col">
                             <span className="text-[10px] uppercase font-black text-[var(--text-muted)] tracking-wider mb-1">Taxable Subtotal</span>
-                            <span className="font-black text-xl text-[var(--text-primary)] leading-none">₹{billing.totals.subtotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                            <span className="font-black text-xl text-[var(--text-primary)] leading-none tabular-nums">₹{billing.totals.subtotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
                         </div>
                         <div className="flex flex-col">
                             <span className="text-[10px] uppercase font-black text-[var(--text-muted)] tracking-wider mb-1">Tax Component</span>
-                            <span className="font-black text-xl text-[var(--text-primary)] leading-none">₹{billing.totals.totalTax.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                            <span className="font-black text-xl text-[var(--text-primary)] leading-none tabular-nums">₹{billing.totals.totalTax.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
                         </div>
                         <div className="flex flex-col">
                             <span className="text-[10px] uppercase font-black text-emerald-500 tracking-wider mb-1">Savings/Discount</span>
-                            <span className="font-black text-xl text-emerald-600 leading-none">-₹{billing.totals.discountAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                            <span className="font-black text-xl text-emerald-600 leading-none tabular-nums">-₹{billing.totals.discountAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
                         </div>
                     </div>
-                    <div className="text-center sm:text-right bg-[var(--primary)]/5 px-6 py-3 rounded-2xl border border-[var(--primary)]/10">
+                    <div className="w-full sm:w-auto text-right bg-[var(--primary)]/5 px-6 py-3 rounded-2xl border border-[var(--primary)]/10">
                         <div className="text-[10px] uppercase font-black text-[var(--primary)] tracking-widest mb-1.5 opacity-70">Final Net Amount</div>
-                        <div className="text-4xl font-black text-[var(--primary)] leading-none flex items-baseline gap-1">
+                        <div className="w-full min-w-[220px] text-right text-4xl font-black text-[var(--primary)] leading-none flex items-baseline justify-end gap-1 tabular-nums">
                             <span className="text-xl">₹</span>
-                            {billing.totals.grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                            <span>{billing.totals.grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
                         </div>
                     </div>
                 </div>

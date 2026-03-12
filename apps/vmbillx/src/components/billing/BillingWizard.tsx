@@ -22,7 +22,11 @@ export function BillingWizard() {
     const { shopDetails } = useShop();
     const billing = useBillingState();
     const { showServerError } = useSystemState();
-    const [generatedInvoiceInfo, setGeneratedInvoiceInfo] = useState<{ id: string, type: string } | null>(null);
+    const [generatedInvoiceInfo, setGeneratedInvoiceInfo] = useState<{
+        id: string;
+        number: string;
+        type: string;
+    } | null>(null);
 
     const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
     const getToken = () => localStorage.getItem('token');
@@ -95,7 +99,7 @@ export function BillingWizard() {
             try {
                 const totalAmount = Number(billing.totals.grandTotal || 0);
                 const paidAmount =
-                    billing.billingType === 'Quotation' || billing.paymentMethod === 'Credit'
+                    billing.billingType === 'Quotation' || billing.paymentMethod === 'Due'
                         ? 0
                         : billing.paymentMethod === 'Partial'
                             ? Number(billing.partialAmount || 0)
@@ -120,7 +124,7 @@ export function BillingWizard() {
                     `${window.location.origin}${linkPayload?.publicPath || `/invoice/shared/${linkPayload?.token}`}`;
                 const message = [
                     `Dear ${billing.customer?.name || 'Customer'},`,
-                    `Please find your sales invoice ${generatedInvoiceInfo.id}.`,
+                    `Please find your sales invoice ${generatedInvoiceInfo.number}.`,
                     `Invoice Amount: ${formatCurrency(totalAmount)}`,
                     `Paid: ${formatCurrency(paidAmount)}`,
                     `Balance Due: ${formatCurrency(balanceDue)}`,
@@ -204,7 +208,7 @@ export function BillingWizard() {
 
     const handlePrintGeneratedInvoice = useCallback(() => {
         const printed = printElementById(BILLING_PREVIEW_PRINT_ROOT_ID, {
-            title: `Invoice ${generatedInvoiceInfo?.id || 'Draft'}`,
+            title: `Invoice ${generatedInvoiceInfo?.number || generatedInvoiceInfo?.id || 'Draft'}`,
         });
         if (!printed) {
             alert('Unable to generate print preview. Please retry.');
@@ -252,7 +256,7 @@ export function BillingWizard() {
         }
         let finalAmountPaid = 0;
         const roundedCreditsUsed = round(Number(billing.creditsUsed || 0));
-        if (isQuotation || billing.paymentMethod === 'Credit') {
+        if (isQuotation || billing.paymentMethod === 'Due') {
             finalAmountPaid = 0;
         } else if (billing.paymentMethod === 'Partial') {
             finalAmountPaid = round(Number(billing.partialAmount) || 0);
@@ -299,6 +303,8 @@ export function BillingWizard() {
                     placeOfSupply: isGstMode ? billing.transportDetails.placeOfSupply : undefined,
                     placeOfDelivery: billing.transportDetails.placeOfDelivery,
                     dueDate: billing.dueDate ? billing.dueDate.toISOString() : undefined,
+                    invoiceNote: billing.invoiceNote,
+                    invoiceAttachments: billing.invoiceAttachments,
                     billDiscountType: billing.billDiscountType,
                     billDiscountValue: billing.billDiscountValue,
                     discountPercent: billing.totals.discountPercent,
@@ -365,8 +371,13 @@ export function BillingWizard() {
 
             if (res.ok) {
                 const data = await res.json();
+                const generatedId = String(data?.id || billing.invoiceId || '').trim();
+                const generatedNumber = String(
+                    data?.number || data?.invoiceNumber || generatedId || 'DRAFT',
+                ).trim();
                 setGeneratedInvoiceInfo({
-                    id: data.id || billing.invoiceId,
+                    id: generatedId,
+                    number: generatedNumber,
                     type: billing.billingType
                 });
             } else {
@@ -451,6 +462,10 @@ export function BillingWizard() {
                             billDiscountSource={billing.billDiscountSource}
                             onBillDiscountTypeChange={billing.setBillDiscountType}
                             onBillDiscountValueChange={billing.setBillDiscountValue}
+                            invoiceNote={billing.invoiceNote}
+                            onInvoiceNoteChange={billing.setInvoiceNote}
+                            invoiceAttachments={billing.invoiceAttachments}
+                            onInvoiceAttachmentsChange={billing.setInvoiceAttachments}
                             onNext={billing.nextStep}
                             onBack={billing.prevStep}
                             roundOff={billing.roundOff}
@@ -477,12 +492,14 @@ export function BillingWizard() {
                             transportDetails={billing.transportDetails}
                             totals={billing.totals}
                             invoiceId={generatedInvoiceInfo?.id || billing.invoiceId}
+                            invoiceNumber={generatedInvoiceInfo?.number || billing.invoiceId}
                             gstMode={billing.gstMode}
                             allowNegativeStockSetting={shopDetails.allowNegativeStock}
                             canOverrideNegativeStock={canOverrideNegativeStock}
                             stockOverrideEnabled={stockOverrideEnabled}
                             stockOverrideReason={stockOverrideReason}
                             dueDate={billing.dueDate}
+                            invoiceNote={billing.invoiceNote}
                             onDueDateChange={billing.setDueDate}
                             onPaymentMethodChange={billing.setPaymentMethod}
                             onPartialAmountChange={billing.setPartialAmount}
@@ -521,7 +538,7 @@ export function BillingWizard() {
                             {generatedInvoiceInfo.type} Generated!
                         </h2>
                         <p className="text-sm font-medium text-[var(--text-secondary)] mb-8">
-                            Document <span className="font-bold text-[var(--text-primary)]">#{generatedInvoiceInfo.id}</span> has been successfully saved to your system.
+                            Document <span className="font-bold text-[var(--text-primary)]">#{generatedInvoiceInfo.number || generatedInvoiceInfo.id}</span> has been successfully saved to your system.
                         </p>
 
                         <div className="space-y-3">

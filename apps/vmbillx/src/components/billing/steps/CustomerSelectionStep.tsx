@@ -2,12 +2,10 @@ import React, { useState, Fragment, useEffect } from 'react';
 import { Customer } from '../types';
 import { Button } from '@/components/ui/Button';
 import { Switch } from '@/components/ui/Switch';
-import { GlassCard } from '@/components/ui/GlassCard';
 import { PortalModal } from '@/components/ui/PortalModal';
 import { useCustomers } from '@/context/CustomerContext';
-import { ArrowRight, Search, User, Check, RotateCcw, ClipboardList, Plus } from 'lucide-react';
+import { ArrowRight, Search, User, RotateCcw, ClipboardList, Plus } from 'lucide-react';
 import { INDIAN_STATES, getStateFromCode } from '@/data/states';
-import { useTaxMode } from '@/hooks/useTaxMode';
 import { appNotify } from '@/lib/appDialog';
 
 const INDIAN_PHONE_REGEX = /^[6-9]\d{9}$/;
@@ -46,11 +44,6 @@ export function CustomerSelectionStep({
     onNonGstSubModeChange,
     isRuntimeTaxModeEnabled
 }: CustomerSelectionStepProps) {
-    const {
-        isGstMode: globalIsGstMode,
-        isCustomerSelectionDisabled: globalIsCustomerSelectionDisabledCode,
-    } = useTaxMode();
-
     const isGstMode = billingTaxMode === 'GST';
     const isCustomerSelectionDisabled = !isGstMode && nonGstSubMode === 'WITHOUT_CUSTOMER';
 
@@ -311,406 +304,546 @@ export function CustomerSelectionStep({
     };
 
     const states = INDIAN_STATES;
+    const inputClassName =
+        'w-full h-11 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] px-3.5 text-sm text-[var(--text-primary)] outline-none transition-all focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--primary)]/20';
+    const textAreaClassName =
+        'w-full rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] outline-none transition-all focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--primary)]/20 resize-none';
+    const modalLabelClass =
+        'block text-[10px] font-black uppercase tracking-[0.14em] text-[var(--text-muted)]';
+    const modalInputClass =
+        'w-full h-11 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] px-3.5 text-sm text-[var(--text-primary)] outline-none transition-all focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--primary)]/20';
+    const modalTextAreaClass =
+        'w-full rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] outline-none transition-all focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--primary)]/20 resize-none';
 
     return (
         <Fragment>
-            <div className="flex flex-col h-full bg-[var(--bg-primary)]">
-                {/* Main Content Area */}
-                <div className="flex flex-col lg:flex-row flex-1 overflow-y-auto lg:overflow-hidden">
-                    {/* Left Sidebar - Selection */}
-                    <div className="w-full lg:w-80 border-b lg:border-b-0 lg:border-r border-[var(--card-border)] bg-[var(--bg-secondary)] flex flex-col">
-                        <div className="p-6">
-                            <h2 className="text-xl font-bold text-[var(--text-primary)] mb-1">Select Customer</h2>
-                            <p className="text-xs text-[var(--text-secondary)] mb-6">Pick a client to verify billing details.</p>
+            <div className="flex h-full flex-col bg-[var(--bg-primary)]">
+                <div className="flex min-h-0 flex-1 flex-col xl:flex-row overflow-y-auto xl:overflow-hidden">
+                    <div className="w-full xl:w-[360px] shrink-0 border-b xl:border-b-0 xl:border-r border-[var(--card-border)] bg-[var(--bg-secondary)]/70 backdrop-blur-sm">
+                        <div className="flex h-full flex-col gap-4 p-4 md:p-5">
+                            <div className="rounded-2xl border border-[var(--card-border)] bg-gradient-to-br from-[var(--card-bg)] to-[var(--bg-primary)] p-4 shadow-sm">
+                                <p className="text-[10px] font-black uppercase tracking-[0.16em] text-[var(--text-muted)]">
+                                    Customer Lookup
+                                </p>
+                                <h2 className="mt-1 text-xl font-black text-[var(--text-primary)]">
+                                    Select Customer
+                                </h2>
+                                <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                                    Pick a client to verify billing details quickly.
+                                </p>
+                            </div>
 
                             {isRuntimeTaxModeEnabled && (
-                                <div className="space-y-4 mb-6 p-4 rounded-2xl bg-[var(--bg-primary)] border border-[var(--card-border)] shadow-sm animate-in fade-in slide-in-from-top-4 duration-500">
-                                    <div className="space-y-2">
-                                        <div className="flex items-center justify-between">
-                                            <span className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest">Billing Mode</span>
-                                            <div className="flex p-0.5 bg-[var(--bg-secondary)] rounded-lg border border-[var(--card-border)]">
+                                <div className="space-y-3 rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)] p-3.5 shadow-sm">
+                                    <div className="flex items-center justify-between gap-3">
+                                        <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--text-muted)]">
+                                            Billing Mode
+                                        </span>
+                                        <div className="inline-flex rounded-lg border border-[var(--card-border)] bg-[var(--bg-secondary)] p-0.5">
+                                            <button
+                                                onClick={() => onBillingTaxModeChange('GST')}
+                                                className={`px-3 py-1 text-[10px] font-extrabold uppercase rounded-md transition-all ${billingTaxMode === 'GST'
+                                                    ? 'bg-[var(--primary)] text-white shadow-sm'
+                                                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                                                    }`}
+                                            >
+                                                GST
+                                            </button>
+                                            <button
+                                                onClick={() => onBillingTaxModeChange('NON_GST')}
+                                                className={`px-3 py-1 text-[10px] font-extrabold uppercase rounded-md transition-all ${billingTaxMode === 'NON_GST'
+                                                    ? 'bg-[var(--primary)] text-white shadow-sm'
+                                                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                                                    }`}
+                                            >
+                                                Non-GST
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    {billingTaxMode === 'NON_GST' && (
+                                        <div className="flex items-center justify-between gap-3 border-t border-[var(--card-border)] pt-3">
+                                            <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--text-muted)]">
+                                                Customer Info
+                                            </span>
+                                            <div className="inline-flex rounded-lg border border-[var(--card-border)] bg-[var(--bg-secondary)] p-0.5">
                                                 <button
-                                                    onClick={() => onBillingTaxModeChange('GST')}
-                                                    className={`px-3 py-1 text-[9px] font-bold uppercase rounded-md transition-all ${billingTaxMode === 'GST' ? 'bg-[var(--primary)] text-white shadow-sm' : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'}`}
+                                                    onClick={() => onNonGstSubModeChange('WITH_CUSTOMER')}
+                                                    className={`px-3 py-1 text-[10px] font-extrabold uppercase rounded-md transition-all ${nonGstSubMode === 'WITH_CUSTOMER'
+                                                        ? 'bg-[var(--primary)] text-white shadow-sm'
+                                                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                                                        }`}
                                                 >
-                                                    GST
+                                                    Yes
                                                 </button>
                                                 <button
-                                                    onClick={() => onBillingTaxModeChange('NON_GST')}
-                                                    className={`px-3 py-1 text-[9px] font-bold uppercase rounded-md transition-all ${billingTaxMode === 'NON_GST' ? 'bg-[var(--primary)] text-white shadow-sm' : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'}`}
+                                                    onClick={() => onNonGstSubModeChange('WITHOUT_CUSTOMER')}
+                                                    className={`px-3 py-1 text-[10px] font-extrabold uppercase rounded-md transition-all ${nonGstSubMode === 'WITHOUT_CUSTOMER'
+                                                        ? 'bg-[var(--primary)] text-white shadow-sm'
+                                                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                                                        }`}
                                                 >
-                                                    Non-GST
+                                                    No
                                                 </button>
                                             </div>
                                         </div>
-
-                                        {billingTaxMode === 'NON_GST' && (
-                                            <div className="flex items-center justify-between pt-2 border-t border-[var(--card-border)] animate-in fade-in slide-in-from-top-2">
-                                                <span className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest">Customer info</span>
-                                                <div className="flex p-0.5 bg-[var(--bg-secondary)] rounded-lg border border-[var(--card-border)]">
-                                                    <button
-                                                        onClick={() => onNonGstSubModeChange('WITH_CUSTOMER')}
-                                                        className={`px-3 py-1 text-[9px] font-bold uppercase rounded-md transition-all ${nonGstSubMode === 'WITH_CUSTOMER' ? 'bg-[var(--primary)] text-white shadow-sm' : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'}`}
-                                                    >
-                                                        Yes
-                                                    </button>
-                                                    <button
-                                                        onClick={() => onNonGstSubModeChange('WITHOUT_CUSTOMER')}
-                                                        className={`px-3 py-1 text-[9px] font-bold uppercase rounded-md transition-all ${nonGstSubMode === 'WITHOUT_CUSTOMER' ? 'bg-[var(--primary)] text-white shadow-sm' : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'}`}
-                                                    >
-                                                        No
-                                                    </button>
-                                                </div>
-                                            </div>
-                                        )}
-                                    </div>
+                                    )}
                                 </div>
                             )}
 
-                            <div className="relative mb-6">
-                                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]">🔍</span>
+                            <div className="relative">
+                                <Search
+                                    size={15}
+                                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]"
+                                />
                                 <input
                                     type="text"
                                     placeholder={isGstMode ? 'Search by name or GSTIN...' : 'Search by name...'}
                                     value={searchQuery}
                                     onChange={(e) => setSearchQuery(e.target.value)}
-                                    className={`w-full pl-9 pr-3 py-2.5 rounded-xl text-sm outline-none border border-[var(--card-border)] bg-[var(--input-bg)] text-[var(--text-primary)] transition-all focus:ring-2 focus:ring-[var(--primary)] ${isEdit ? 'opacity-50 cursor-not-allowed' : ''}`}
+                                    className={`${inputClassName} pl-9 ${isEdit ? 'opacity-50 cursor-not-allowed' : ''}`}
                                     disabled={isCustomerSelectionDisabled || isEdit}
                                 />
                             </div>
 
-                            <h3 className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest mb-4">Recent & Favorites</h3>
+                            <div className="flex items-center justify-between px-1">
+                                <h3 className="text-[10px] font-black uppercase tracking-[0.16em] text-[var(--text-muted)]">
+                                    Recent & Favorites
+                                </h3>
+                                <span className="rounded-full border border-[var(--card-border)] bg-[var(--card-bg)] px-2 py-0.5 text-[10px] font-bold text-[var(--text-secondary)]">
+                                    {filteredCustomers.length}
+                                </span>
+                            </div>
 
-                            <div className="space-y-3 overflow-y-auto max-h-60 lg:max-h-[calc(100vh-350px)] pr-2 custom-scrollbar">
-                                {/* Walk-in Option */}
+                            <div className="custom-scrollbar flex-1 min-h-0 space-y-2.5 overflow-y-auto pr-1">
                                 <button
                                     onClick={handleWalkinSelect}
-                                    className={`w-full text-left p-4 rounded-xl border transition-all duration-200 group relative ${customer.isWalkin
-                                        ? 'bg-[var(--card-bg)] border-[var(--primary)] shadow-md'
-                                        : 'border-[var(--card-border)] hover:bg-[var(--hover-overlay)]'}`}
+                                    className={`w-full rounded-xl border px-3.5 py-3 text-left transition-all ${customer.isWalkin
+                                        ? 'border-[var(--primary)] bg-[var(--card-bg)] shadow-sm ring-2 ring-[var(--primary)]/10'
+                                        : 'border-[var(--card-border)] bg-[var(--card-bg)]/75 hover:border-[var(--primary)]/40 hover:shadow-sm'
+                                        }`}
                                 >
                                     <div className="flex items-center gap-3">
-                                        <div className={`w-10 h-10 rounded-lg flex items-center justify-center text-xl ${customer.isWalkin ? 'bg-[var(--primary)] text-white' : 'bg-[var(--bg-secondary)] text-[var(--text-muted)]'}`}>
-                                            <User size={20} />
+                                        <div
+                                            className={`h-10 w-10 rounded-xl border flex items-center justify-center ${customer.isWalkin
+                                                ? 'border-[var(--primary)] bg-[var(--primary)] text-white'
+                                                : 'border-[var(--card-border)] bg-[var(--bg-secondary)] text-[var(--text-muted)]'
+                                                }`}
+                                        >
+                                            <User size={18} />
                                         </div>
-                                        <div className="flex-1 min-w-0">
-                                            <p className="text-sm font-bold text-[var(--text-primary)] truncate">Walk-in Customer</p>
-                                            <p className="text-[10px] text-[var(--text-secondary)]">Fast counter sale</p>
+                                        <div className="min-w-0 flex-1">
+                                            <p className="truncate text-sm font-bold text-[var(--text-primary)]">
+                                                Walk-in Customer
+                                            </p>
+                                            <p className="text-[11px] text-[var(--text-secondary)]">
+                                                Fast counter sale
+                                            </p>
                                         </div>
-                                        {customer.isWalkin && <span className="text-[var(--primary)]">✓</span>}
+                                        {customer.isWalkin && (
+                                            <span className="rounded-full bg-[var(--primary)]/10 px-2 py-1 text-[10px] font-bold text-[var(--primary)]">
+                                                Active
+                                            </span>
+                                        )}
                                     </div>
                                 </button>
 
-                                {/* Loading State */}
                                 {loading && (
-                                    <div className="p-8 flex items-center justify-center">
-                                        <div className="w-6 h-6 border-2 border-[var(--primary)] border-t-transparent rounded-full animate-spin"></div>
+                                    <div className="flex items-center justify-center py-8">
+                                        <div className="h-6 w-6 animate-spin rounded-full border-2 border-[var(--primary)] border-t-transparent" />
                                     </div>
                                 )}
 
-                                {/* Existing Customers */}
-                                {filteredCustomers.map((c) => (
-                                    <button
-                                        key={c.id || Math.random()}
-                                        onClick={() => handleSelectCustomer(c)}
-                                        className={`w-full text-left p-4 rounded-xl border transition-all duration-200 group relative ${customer.id === c.id && !customer.isWalkin
-                                            ? 'bg-[var(--card-bg)] border-[var(--primary)] shadow-md'
-                                            : 'border-[var(--card-border)] hover:bg-[var(--hover-overlay)]'}`}
-                                    >
-                                        <div className="flex items-center gap-3">
-                                            <div className={`w-10 h-10 rounded-lg flex items-center justify-center text-sm font-bold ${customer.id === c.id && !customer.isWalkin ? 'bg-[var(--primary)] text-white' : 'bg-emerald-100/20 text-emerald-500'}`}>
-                                                {(c.name || '?').substring(0, 2).toUpperCase()}
-                                            </div>
-                                            <div className="flex-1 min-w-0">
-                                                <div className="flex items-center justify-between">
-                                                    <p className="text-sm font-bold text-[var(--text-primary)] truncate">{c.name || 'Unknown'}</p>
-                                                    {customer.id === c.id && !customer.isWalkin && <span className="text-[var(--primary)]">✓</span>}
+                                {filteredCustomers.map((c, idx) => {
+                                    const isSelected = customer.id === c.id && !customer.isWalkin;
+                                    return (
+                                        <button
+                                            key={c.id || `${c.name || 'customer'}-${idx}`}
+                                            onClick={() => handleSelectCustomer(c)}
+                                            className={`w-full rounded-xl border px-3.5 py-3 text-left transition-all ${isSelected
+                                                ? 'border-[var(--primary)] bg-[var(--card-bg)] shadow-sm ring-2 ring-[var(--primary)]/10'
+                                                : 'border-[var(--card-border)] bg-[var(--card-bg)]/75 hover:border-[var(--primary)]/40 hover:shadow-sm'
+                                                }`}
+                                        >
+                                            <div className="flex items-center gap-3">
+                                                <div
+                                                    className={`h-10 w-10 rounded-xl border flex items-center justify-center text-sm font-black ${isSelected
+                                                        ? 'border-[var(--primary)] bg-[var(--primary)] text-white'
+                                                        : 'border-[var(--card-border)] bg-[var(--bg-secondary)] text-[var(--primary)]'
+                                                        }`}
+                                                >
+                                                    {(c.name || '?').substring(0, 2).toUpperCase()}
                                                 </div>
-                                                <p className="text-[10px] text-[var(--text-secondary)] truncate">
-                                                    {isGstMode
-                                                        ? (c.gstin ? `GSTIN: ${c.gstin}` : c.phone || 'No Contact')
-                                                        : (c.phone || 'No Contact')}
-                                                </p>
-                                                <div className="mt-1 flex gap-1">
-                                                    <span className="text-[8px] px-1.5 py-0.5 rounded-full font-bold uppercase tracking-tighter bg-emerald-100/20 text-emerald-500">
-                                                        {c.registrationType === 'Regular Taxpayer' ? 'REGULAR' : 'UNREG'}
-                                                    </span>
+                                                <div className="min-w-0 flex-1">
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <p className="truncate text-sm font-bold text-[var(--text-primary)]">
+                                                            {c.name || 'Unknown'}
+                                                        </p>
+                                                        {isSelected && (
+                                                            <span className="rounded-full bg-[var(--primary)]/10 px-2 py-1 text-[10px] font-bold text-[var(--primary)]">
+                                                                Active
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    <p className="truncate text-[11px] text-[var(--text-secondary)]">
+                                                        {isGstMode
+                                                            ? (c.gstin ? `GSTIN: ${c.gstin}` : c.phone || 'No Contact')
+                                                            : (c.phone || 'No Contact')}
+                                                    </p>
+                                                    <div className="mt-1">
+                                                        <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-emerald-600">
+                                                            {c.registrationType === 'Regular Taxpayer' ? 'REGULAR' : 'UNREG'}
+                                                        </span>
+                                                    </div>
                                                 </div>
                                             </div>
-                                        </div>
-                                    </button>
-                                ))}
+                                        </button>
+                                    );
+                                })}
 
                                 {filteredCustomers.length === 0 && !loading && (
-                                    <div className="p-8 text-center border border-[var(--card-border)] rounded-xl border-dashed">
-                                        <p className="text-2xl mb-2">🤷‍♂️</p>
-                                        <p className="text-sm font-medium text-[var(--text-primary)]">No customers found</p>
-                                        <p className="text-[10px] text-[var(--text-secondary)] mt-1">Try a different search or add a new one.</p>
+                                    <div className="rounded-xl border border-dashed border-[var(--card-border)] bg-[var(--card-bg)]/70 p-6 text-center">
+                                        <p className="text-sm font-bold text-[var(--text-primary)]">
+                                            No customers found
+                                        </p>
+                                        <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
+                                            Try a different search or add a new customer.
+                                        </p>
                                     </div>
                                 )}
-
-                                {/* Add New Premium Button */}
-                                {!isCustomerSelectionDisabled && (
-                                    <Button
-                                        fullWidth
-                                        onClick={handleAddNew}
-                                        className="py-5 mt-2 transition-all duration-300 transform active:scale-[0.98]
-                                    bg-gradient-to-r from-[var(--primary)] to-emerald-600 hover:from-emerald-600 hover:to-[var(--primary)] 
-                                    text-white font-extrabold shadow-lg hover:shadow-emerald-500/25 border-0 rounded-xl"
-                                    >
-                                        <div className="flex items-center justify-center gap-2">
-                                            <div className="w-6 h-6 rounded-full bg-white/20 flex items-center justify-center backdrop-blur-sm">
-                                                <span className="text-white text-lg font-bold leading-none">+</span>
-                                            </div>
-                                            <span className="tracking-wide text-sm">ADD NEW CUSTOMER</span>
-                                        </div>
-                                    </Button>
-                                )}
                             </div>
+
+                            {!isCustomerSelectionDisabled && (
+                                <Button
+                                    fullWidth
+                                    onClick={handleAddNew}
+                                    className="h-12 rounded-xl border-0 bg-gradient-to-r from-[var(--primary)] via-emerald-600 to-[var(--primary)] text-sm font-black tracking-wide text-white shadow-lg shadow-emerald-700/20 transition-all hover:brightness-110"
+                                >
+                                    <span className="inline-flex items-center gap-2">
+                                        <Plus size={16} />
+                                        ADD NEW CUSTOMER
+                                    </span>
+                                </Button>
+                            )}
                         </div>
                     </div>
 
-                    {/* Right Form - Verify Details */}
-                    <div className="flex-1 p-4 lg:p-8 overflow-y-auto bg-[var(--bg-primary)]">
-                        <div className="max-w-4xl mx-auto">
-                            <div className="flex items-center justify-between mb-8">
-                                <div className="flex items-center gap-3">
-                                    <span className="text-2xl text-[var(--primary)]">📋</span>
-                                    <div>
-                                        <h2 className="text-xl font-bold text-[var(--text-primary)]">Verify Billing & Delivery Details</h2>
-                                        <p className="text-xs text-[var(--text-secondary)]">Updates made here will apply to this invoice only.</p>
-                                    </div>
-                                </div>
-                                <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    onClick={() => onCustomerChange(EMPTY_CUSTOMER)}
-                                    className="text-xs font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--card-border)] bg-white h-auto py-1.5"
-                                >
-                                    RESET DEFAULTS
-                                </Button>
-                            </div>
-
-                            {!customer.isWalkin && customer.creditLimit !== undefined && customer.creditLimit > 0 && (
-                                <div className={`mb-6 p-4 rounded-xl border ${(customer.totalOutstanding || 0) > customer.creditLimit
-                                    ? 'bg-red-500/10 border-red-500/30'
-                                    : 'bg-green-500/10 border-green-500/30'
-                                    }`}>
-                                    <div className="flex items-center justify-between">
+                    <div className="flex-1 min-h-0 overflow-y-auto bg-[var(--bg-primary)]">
+                        <div className="mx-auto w-full max-w-5xl p-4 md:p-6 xl:p-8">
+                            <div className="rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)] shadow-[0_18px_50px_-30px_rgba(15,23,42,0.45)]">
+                                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--card-border)] px-4 py-4 md:px-6">
+                                    <div className="flex items-start gap-3">
+                                        <div className="mt-0.5 inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--primary)]/20 bg-[var(--primary)]/10 text-[var(--primary)]">
+                                            <ClipboardList size={18} />
+                                        </div>
                                         <div>
-                                            <h3 className={`text-sm font-bold ${(customer.totalOutstanding || 0) > customer.creditLimit ? 'text-red-700' : 'text-green-700'
-                                                }`}>Credit Status</h3>
-                                            <p className={`text-xs mt-1 ${(customer.totalOutstanding || 0) > customer.creditLimit ? 'text-red-600' : 'text-green-600'
-                                                }`}>
-                                                {(customer.totalOutstanding || 0) > customer.creditLimit
-                                                    ? `Customer has exceeded their credit limit of ₹${customer.creditLimit.toLocaleString('en-IN')}. Current outstanding: ₹${(customer.totalOutstanding || 0).toLocaleString('en-IN')}.`
-                                                    : `Customer has used ₹${(customer.totalOutstanding || 0).toLocaleString('en-IN')} of their ₹${customer.creditLimit.toLocaleString('en-IN')} credit limit.`
-                                                }
+                                            <h2 className="text-xl font-black text-[var(--text-primary)]">
+                                                Verify Billing & Delivery Details
+                                            </h2>
+                                            <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                                                Updates made here apply to this invoice only.
                                             </p>
                                         </div>
-                                        <div className={`px-3 py-1.5 rounded-lg text-xs font-black tracking-widest uppercase border ${(customer.totalOutstanding || 0) > customer.creditLimit
-                                            ? 'bg-red-100/50 text-red-700 border-red-200'
-                                            : 'bg-green-100/50 text-green-700 border-green-200'
-                                            }`}>
-                                            {(customer.totalOutstanding || 0) > customer.creditLimit ? 'Limit Exceeded' : 'Good Standing'}
-                                        </div>
                                     </div>
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={() => onCustomerChange(EMPTY_CUSTOMER)}
+                                        className="h-9 rounded-lg border border-[var(--card-border)] bg-[var(--bg-secondary)] px-3 text-[11px] font-black tracking-wide text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                                    >
+                                        <span className="inline-flex items-center gap-1.5">
+                                            <RotateCcw size={13} />
+                                            RESET DEFAULTS
+                                        </span>
+                                    </Button>
                                 </div>
-                            )}
 
-                            <div className="space-y-4">
-                                {/* Line 1: Business Name & GST */}
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 lg:gap-8 items-start">
-                                    <div>
-                                        <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider mb-2">Business Name</label>
-                                        <input
-                                            type="text"
-                                            value={customer.name}
-                                            onChange={(e) => handleFieldChange('name', e.target.value)}
-                                            className="w-full px-4 py-3 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-[var(--primary)]"
-                                        />
-                                        {errors.name && <p className="text-[10px] text-red-500 mt-1">{errors.name}</p>}
-                                    </div>
-
-                                    {isGstMode && (
-                                        <div>
-                                            <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider mb-2">GST Number</label>
-                                            <input
-                                                type="text"
-                                                value={customer.gstin || ''}
-                                                placeholder="Optional (15-character GSTIN)"
-                                                maxLength={15}
-                                                onChange={(e) => handleFieldChange('gstin', e.target.value)}
-                                                onBlur={handleGstinBlur}
-                                                className={`w-full px-4 py-3 rounded-xl border bg-[var(--card-bg)] text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-[var(--primary)] uppercase ${errors.gstin ? 'border-red-500' : 'border-[var(--card-border)]'}`}
-                                            />
-                                            {errors.gstin && <p className="text-[10px] text-red-500 mt-1">{errors.gstin}</p>}
+                                <div className="space-y-5 px-4 py-5 md:px-6 md:py-6">
+                                    {!customer.isWalkin && customer.creditLimit !== undefined && customer.creditLimit > 0 && (
+                                        <div
+                                            className={`rounded-xl border p-4 ${(
+                                                customer.totalOutstanding || 0
+                                            ) > customer.creditLimit
+                                                ? 'border-red-400/40 bg-red-500/10'
+                                                : 'border-emerald-400/40 bg-emerald-500/10'
+                                                }`}
+                                        >
+                                            <div className="flex flex-wrap items-center justify-between gap-3">
+                                                <div>
+                                                    <h3
+                                                        className={`text-sm font-black ${(
+                                                            customer.totalOutstanding || 0
+                                                        ) > customer.creditLimit
+                                                            ? 'text-red-700'
+                                                            : 'text-emerald-700'
+                                                            }`}
+                                                    >
+                                                        Credit Status
+                                                    </h3>
+                                                    <p
+                                                        className={`mt-1 text-xs ${(
+                                                            customer.totalOutstanding || 0
+                                                        ) > customer.creditLimit
+                                                            ? 'text-red-700'
+                                                            : 'text-emerald-700'
+                                                            }`}
+                                                    >
+                                                        {(customer.totalOutstanding || 0) > customer.creditLimit
+                                                            ? `Customer has exceeded credit limit of ₹${customer.creditLimit.toLocaleString('en-IN')}. Current outstanding: ₹${(customer.totalOutstanding || 0).toLocaleString('en-IN')}.`
+                                                            : `Customer has used ₹${(customer.totalOutstanding || 0).toLocaleString('en-IN')} of ₹${customer.creditLimit.toLocaleString('en-IN')} credit limit.`}
+                                                    </p>
+                                                </div>
+                                                <span
+                                                    className={`rounded-lg border px-3 py-1 text-[11px] font-black uppercase tracking-wide ${(
+                                                        customer.totalOutstanding || 0
+                                                    ) > customer.creditLimit
+                                                        ? 'border-red-300 bg-red-100/70 text-red-700'
+                                                        : 'border-emerald-300 bg-emerald-100/70 text-emerald-700'
+                                                        }`}
+                                                >
+                                                    {(customer.totalOutstanding || 0) > customer.creditLimit
+                                                        ? 'Limit Exceeded'
+                                                        : 'Good Standing'}
+                                                </span>
+                                            </div>
                                         </div>
                                     )}
-                                </div>
 
-                                {/* Line 2: Billing & Delivery Addresses */}
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 lg:gap-6 items-start">
-                                    <div>
-                                        <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider mb-1.5">Billing Address</label>
-                                        <textarea
-                                            value={customer.billingAddress || ''}
-                                            onChange={(e) => handleFieldChange('billingAddress', e.target.value)}
-                                            rows={2}
-                                            className="w-full px-4 py-2.5 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-[var(--primary)] resize-none text-sm"
-                                        />
-                                        {errors.billingAddress && <p className="text-[10px] text-red-500 mt-1">{errors.billingAddress}</p>}
-                                    </div>
-                                    <div>
-                                        <div className="flex items-center justify-between gap-2 mb-1.5">
-                                            <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider">Delivery Address</label>
-                                            <div className="ml-auto inline-flex items-center gap-1.5 whitespace-nowrap leading-none shrink-0">
-                                                <span className="text-[10px] font-bold text-[var(--text-secondary)]">Different?</span>
-                                                <Switch
-                                                    checked={!customer.sameAsBilling}
-                                                    onChange={(checked) => handleFieldChange('sameAsBilling', !checked)}
-                                                    ariaLabel="Toggle separate delivery address"
-                                                    size="sm"
-                                                    className="align-middle"
-                                                />
-                                            </div>
-                                        </div>
-                                        <textarea
-                                            value={customer.shippingAddress || (customer.sameAsBilling ? customer.billingAddress : '') || ''}
-                                            onChange={(e) => handleFieldChange('shippingAddress', e.target.value)}
-                                            disabled={customer.sameAsBilling}
-                                            rows={2}
-                                            className="w-full px-4 py-2.5 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-[var(--primary)] resize-none disabled:opacity-50 text-sm"
-                                        />
-                                    </div>
-                                </div>
-
-                                {/* Line 3: Transport & PO Details */}
-                                {/* Logistics & PO Details Line */}
-                                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 items-start">
-                                    <div>
-                                        <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider mb-1.5">Transport</label>
-                                        <select
-                                            value={customer.transportMode || 'By Road'}
-                                            onChange={(e) => handleFieldChange('transportMode', e.target.value)}
-                                            className="w-full px-3 py-2.5 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-[var(--primary)] text-xs"
-                                        >
-                                            <option>By Road</option>
-                                            <option>By Rail</option>
-                                            <option>By Air</option>
-                                            <option>By Sea</option>
-                                        </select>
-                                    </div>
-                                    <div>
-                                        <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider mb-1.5">Place of Supply</label>
-                                        <select
-                                            value={customer.placeOfSupply || '33 - Tamil Nadu'}
-                                            onChange={(e) => handleFieldChange('placeOfSupply', e.target.value)}
-                                            className="w-full px-3 py-2.5 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-[var(--primary)] text-[10px]"
-                                        >
-                                            {states.map(s => <option key={s} value={s}>{s}</option>)}
-                                        </select>
-                                    </div>
-                                    <div>
-                                        <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider mb-1.5">PO Number</label>
-                                        <input
-                                            type="text"
-                                            value={customer.poNumber || ''}
-                                            placeholder="Optional"
-                                            onChange={(e) => handleFieldChange('poNumber', e.target.value)}
-                                            className="w-full px-3 py-2.5 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-[var(--primary)] text-xs"
-                                        />
-                                    </div>
-                                    <div>
-                                        <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider mb-1.5">PO Date</label>
-                                        <input
-                                            type="date"
-                                            value={customer.poDate || ''}
-                                            onChange={(e) => handleFieldChange('poDate', e.target.value)}
-                                            className="w-full px-3 py-2.5 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-[var(--primary)] text-xs"
-                                        />
-                                    </div>
-                                </div>
-                            </div>
-
-                            {/* Runtime Phone & Verification Row */}
-                            <div className={`mt-6 flex flex-col md:flex-row gap-4 border-t border-[var(--card-border)] pt-5 ${shouldCollectRuntimePhone ? 'items-stretch' : 'items-center justify-end'}`}>
-                                {shouldCollectRuntimePhone && (
-                                    <div className="w-full md:w-1/2 p-3 rounded-xl bg-blue-50/30 dark:bg-blue-900/10 border border-blue-100 dark:border-blue-900/20 flex flex-col justify-center">
-                                        <div className="flex items-center justify-between gap-3 mb-2 flex-nowrap">
-                                            <label className="text-[10px] font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider whitespace-nowrap">
-                                                {customer.isWalkin ? 'Walk-in Mobile:' : 'Customer Mobile:'}
+                                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                                        <div>
+                                            <label className="mb-1.5 block text-[10px] font-black uppercase tracking-[0.14em] text-[var(--text-muted)]">
+                                                Business Name
                                             </label>
-                                            <div className="ml-auto inline-flex items-center gap-1.5 whitespace-nowrap leading-none shrink-0">
-                                                <span className="text-[10px] font-semibold text-blue-700 dark:text-blue-300">Require phone</span>
-                                                <Switch
-                                                    checked={requirePhoneForBill}
-                                                    onChange={(checked) => handleFieldChange('requirePhoneForBill', checked)}
-                                                    ariaLabel="Require phone for billing"
-                                                    size="sm"
-                                                    className="align-middle"
-                                                />
-                                            </div>
+                                            <input
+                                                type="text"
+                                                value={customer.name}
+                                                onChange={(e) => handleFieldChange('name', e.target.value)}
+                                                className={inputClassName}
+                                            />
+                                            {errors.name && (
+                                                <p className="mt-1 text-[10px] text-red-500">{errors.name}</p>
+                                            )}
                                         </div>
-                                        <input
-                                            type="tel"
-                                            value={customer.phone || ''}
-                                            onChange={(e) => {
-                                                const val = e.target.value.replace(/\D/g, '').slice(0, 10);
-                                                handleFieldChange('phone', val);
-                                            }}
-                                            placeholder="10-digit mobile number"
-                                            className="w-full px-3 py-2.5 rounded-lg border border-blue-200 dark:border-blue-800 bg-[var(--card-bg)] text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-blue-500 text-sm"
-                                        />
-                                        {!requirePhoneForBill && (
-                                            <p className="text-[10px] text-blue-600 dark:text-blue-300 mt-1.5">
-                                                Phone collection is optional for this bill.
-                                            </p>
-                                        )}
-                                        {errors.phone && <p className="text-[10px] text-red-500 mt-1">{errors.phone}</p>}
-                                    </div>
-                                )}
 
-                                <div className={`w-full flex ${shouldCollectRuntimePhone ? 'md:w-1/2 items-stretch' : 'justify-end'}`}>
-                                    <label className={`flex flex-1 items-center gap-3 cursor-pointer group p-4 rounded-xl transition-all border ${isConfirmed ? 'bg-emerald-50/50 dark:bg-emerald-900/10 border-emerald-500' : 'bg-[var(--bg-secondary)] border-[var(--card-border)] hover:border-[var(--primary)]'}`}>
-                                        <input
-                                            type="checkbox"
-                                            checked={isConfirmed}
-                                            onChange={(e) => setIsConfirmed(e.target.checked)}
-                                            className="w-5 h-5 rounded border-[var(--card-border)] text-[var(--primary)] focus:ring-[var(--primary)] shrink-0"
-                                        />
-                                        <span className={`text-sm font-bold transition-colors ${isConfirmed ? 'text-emerald-700 dark:text-emerald-400' : 'text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]'}`}>
-                                            I confirm all details are verified & correct.
-                                        </span>
-                                    </label>
+                                        {isGstMode && (
+                                            <div>
+                                                <label className="mb-1.5 block text-[10px] font-black uppercase tracking-[0.14em] text-[var(--text-muted)]">
+                                                    GST Number
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    value={customer.gstin || ''}
+                                                    placeholder="Optional (15-character GSTIN)"
+                                                    maxLength={15}
+                                                    onChange={(e) => handleFieldChange('gstin', e.target.value)}
+                                                    onBlur={handleGstinBlur}
+                                                    className={`${inputClassName} uppercase ${errors.gstin ? 'border-red-500 focus:border-red-500 focus:ring-red-500/20' : ''
+                                                        }`}
+                                                />
+                                                {errors.gstin && (
+                                                    <p className="mt-1 text-[10px] text-red-500">{errors.gstin}</p>
+                                                )}
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                                        <div>
+                                            <label className="mb-1.5 block text-[10px] font-black uppercase tracking-[0.14em] text-[var(--text-muted)]">
+                                                Billing Address
+                                            </label>
+                                            <textarea
+                                                value={customer.billingAddress || ''}
+                                                onChange={(e) => handleFieldChange('billingAddress', e.target.value)}
+                                                rows={2}
+                                                className={textAreaClassName}
+                                            />
+                                            {errors.billingAddress && (
+                                                <p className="mt-1 text-[10px] text-red-500">{errors.billingAddress}</p>
+                                            )}
+                                        </div>
+                                        <div>
+                                            <div className="mb-1.5 flex items-center justify-between gap-2">
+                                                <label className="block text-[10px] font-black uppercase tracking-[0.14em] text-[var(--text-muted)]">
+                                                    Delivery Address
+                                                </label>
+                                                <div className="inline-flex items-center gap-2">
+                                                    <span className="text-[10px] font-semibold text-[var(--text-secondary)]">
+                                                        Different?
+                                                    </span>
+                                                    <Switch
+                                                        checked={!customer.sameAsBilling}
+                                                        onChange={(checked) => handleFieldChange('sameAsBilling', !checked)}
+                                                        ariaLabel="Toggle separate delivery address"
+                                                        size="sm"
+                                                        className="shrink-0"
+                                                    />
+                                                </div>
+                                            </div>
+                                            <textarea
+                                                value={customer.shippingAddress || (customer.sameAsBilling ? customer.billingAddress : '') || ''}
+                                                onChange={(e) => handleFieldChange('shippingAddress', e.target.value)}
+                                                disabled={customer.sameAsBilling}
+                                                rows={2}
+                                                className={`${textAreaClassName} disabled:cursor-not-allowed disabled:opacity-55`}
+                                            />
+                                        </div>
+                                    </div>
+
+                                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                                        <div>
+                                            <label className="mb-1.5 block text-[10px] font-black uppercase tracking-[0.14em] text-[var(--text-muted)]">
+                                                Transport
+                                            </label>
+                                            <select
+                                                value={customer.transportMode || 'By Road'}
+                                                onChange={(e) => handleFieldChange('transportMode', e.target.value)}
+                                                className={inputClassName}
+                                            >
+                                                <option>By Road</option>
+                                                <option>By Rail</option>
+                                                <option>By Air</option>
+                                                <option>By Sea</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label className="mb-1.5 block text-[10px] font-black uppercase tracking-[0.14em] text-[var(--text-muted)]">
+                                                Place of Supply
+                                            </label>
+                                            <select
+                                                value={customer.placeOfSupply || '33 - Tamil Nadu'}
+                                                onChange={(e) => handleFieldChange('placeOfSupply', e.target.value)}
+                                                className={`${inputClassName} text-xs`}
+                                            >
+                                                {states.map((state) => (
+                                                    <option key={state} value={state}>
+                                                        {state}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label className="mb-1.5 block text-[10px] font-black uppercase tracking-[0.14em] text-[var(--text-muted)]">
+                                                PO Number
+                                            </label>
+                                            <input
+                                                type="text"
+                                                value={customer.poNumber || ''}
+                                                placeholder="Optional"
+                                                onChange={(e) => handleFieldChange('poNumber', e.target.value)}
+                                                className={inputClassName}
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="mb-1.5 block text-[10px] font-black uppercase tracking-[0.14em] text-[var(--text-muted)]">
+                                                PO Date
+                                            </label>
+                                            <input
+                                                type="date"
+                                                value={customer.poDate || ''}
+                                                onChange={(e) => handleFieldChange('poDate', e.target.value)}
+                                                className={inputClassName}
+                                            />
+                                        </div>
+                                    </div>
+
+                                    <div
+                                        className={`grid gap-4 border-t border-[var(--card-border)] pt-5 ${shouldCollectRuntimePhone ? 'grid-cols-1 lg:grid-cols-2' : 'grid-cols-1'
+                                            }`}
+                                    >
+                                        {shouldCollectRuntimePhone && (
+                                            <div className="rounded-xl border border-[var(--card-border)] bg-[var(--bg-secondary)]/60 p-4">
+                                                <div className="mb-2 flex items-center justify-between gap-3">
+                                                    <label className="text-[10px] font-black uppercase tracking-[0.14em] text-[var(--text-muted)]">
+                                                        {customer.isWalkin ? 'Walk-in Mobile' : 'Customer Mobile'}
+                                                    </label>
+                                                    <div className="inline-flex items-center gap-2">
+                                                        <span className="text-[10px] font-semibold text-[var(--text-secondary)]">
+                                                            Require phone
+                                                        </span>
+                                                        <Switch
+                                                            checked={requirePhoneForBill}
+                                                            onChange={(checked) => handleFieldChange('requirePhoneForBill', checked)}
+                                                            ariaLabel="Require phone for billing"
+                                                            size="sm"
+                                                            className="shrink-0"
+                                                        />
+                                                    </div>
+                                                </div>
+                                                <input
+                                                    type="tel"
+                                                    value={customer.phone || ''}
+                                                    onChange={(e) => {
+                                                        const val = e.target.value.replace(/\D/g, '').slice(0, 10);
+                                                        handleFieldChange('phone', val);
+                                                    }}
+                                                    placeholder="10-digit mobile number"
+                                                    className={inputClassName}
+                                                />
+                                                {!requirePhoneForBill && (
+                                                    <p className="mt-1.5 text-[10px] text-[var(--text-secondary)]">
+                                                        Phone collection is optional for this bill.
+                                                    </p>
+                                                )}
+                                                {errors.phone && (
+                                                    <p className="mt-1 text-[10px] text-red-500">{errors.phone}</p>
+                                                )}
+                                            </div>
+                                        )}
+
+                                        <label
+                                            className={`flex min-h-[78px] items-center gap-3 rounded-xl border p-4 transition-all ${isConfirmed
+                                                ? 'border-emerald-500 bg-emerald-500/10'
+                                                : 'border-[var(--card-border)] bg-[var(--bg-secondary)] hover:border-[var(--primary)]/45'
+                                                }`}
+                                        >
+                                            <input
+                                                type="checkbox"
+                                                checked={isConfirmed}
+                                                onChange={(e) => setIsConfirmed(e.target.checked)}
+                                                className="h-5 w-5 shrink-0 rounded border-[var(--card-border)] text-[var(--primary)] focus:ring-[var(--primary)]"
+                                            />
+                                            <span
+                                                className={`text-sm font-bold ${isConfirmed
+                                                    ? 'text-emerald-700 dark:text-emerald-400'
+                                                    : 'text-[var(--text-secondary)]'
+                                                    }`}
+                                            >
+                                                I confirm all details are verified and correct.
+                                            </span>
+                                        </label>
+                                    </div>
                                 </div>
                             </div>
                         </div>
                     </div>
                 </div>
 
-                {/* Sticky Footer */}
                 {!hideFooter && (
-                    <div className="sticky bottom-0 z-10 border-t border-[var(--card-border)] bg-[var(--bg-secondary)] px-4 lg:px-6 py-3 lg:py-0 lg:h-20 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2 shadow-[0_-10px_25px_rgba(0,0,0,0.05)]">
-                        {/* Status indicator — compact on mobile, pill on desktop */}
-                        <div className="flex items-center gap-2 lg:gap-3 lg:px-4 lg:py-2 lg:bg-[var(--card-bg)] lg:border lg:border-[var(--card-border)] lg:rounded-full lg:shadow-sm">
-                            <div className="w-2 h-2 lg:w-2.5 lg:h-2.5 rounded-full bg-emerald-500 animate-pulse ring-2 ring-emerald-500/20 shrink-0"></div>
-                            <p className="text-xs font-semibold text-[var(--text-secondary)]">
-                                Customer: <span className={`font-extrabold ${customer.name ? 'text-[var(--primary)]' : 'text-[var(--text-muted)]'}`}>
-                                    {customer.name || 'None selected'}
-                                </span>
-                            </p>
-                        </div>
+                    <div className="sticky bottom-0 z-10 border-t border-[var(--card-border)] bg-[var(--bg-secondary)]/95 px-4 py-3 backdrop-blur lg:h-20 lg:px-6 lg:py-0">
+                        <div className="flex h-full flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                            <div className="flex items-center gap-2 rounded-full border border-[var(--card-border)] bg-[var(--card-bg)] px-3 py-1.5 shadow-sm lg:px-4 lg:py-2">
+                                <span className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-emerald-500 ring-2 ring-emerald-500/20" />
+                                <p className="text-xs font-semibold text-[var(--text-secondary)]">
+                                    Customer:{' '}
+                                    <span
+                                        className={`font-extrabold ${customer.name ? 'text-[var(--primary)]' : 'text-[var(--text-muted)]'
+                                            }`}
+                                    >
+                                        {customer.name || 'None selected'}
+                                    </span>
+                                </p>
+                            </div>
 
-                        {/* Action button — full-width on mobile, auto on desktop */}
-                        <Button
-                            variant="cosmos"
-                            onClick={handleNext}
-                            className="w-full lg:w-auto lg:px-10 h-12 shadow-xl shadow-emerald-500/10 hover:shadow-emerald-500/20 transform active:scale-[0.98] transition-all font-black text-sm tracking-widest"
-                            rightIcon={<ArrowRight size={18} className="ml-1" />}
-                        >
-                            CONFIRM & CONTINUE
-                        </Button>
+                            <Button
+                                variant="cosmos"
+                                onClick={handleNext}
+                                className="h-12 w-full text-sm font-black tracking-widest shadow-xl shadow-emerald-700/15 transition-all hover:shadow-emerald-700/25 lg:w-auto lg:px-10"
+                                rightIcon={<ArrowRight size={18} className="ml-1" />}
+                            >
+                                CONFIRM & CONTINUE
+                            </Button>
+                        </div>
                     </div>
                 )}
             </div>
@@ -722,9 +855,21 @@ export function CustomerSelectionStep({
                 title="Add New Customer"
                 size="md"
             >
-                <div className="p-6 space-y-4">
-                    <div className="space-y-1">
-                        <label className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider">Business Name *</label>
+                <div className="space-y-5 p-5 md:p-6">
+                    <div className="rounded-2xl border border-[var(--card-border)] bg-gradient-to-br from-[var(--card-bg)] to-[var(--bg-primary)] p-4 shadow-sm">
+                        <p className="text-[10px] font-black uppercase tracking-[0.16em] text-[var(--text-muted)]">
+                            Quick Onboarding
+                        </p>
+                        <h3 className="mt-1 text-lg font-black text-[var(--text-primary)]">
+                            Add Customer Profile
+                        </h3>
+                        <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                            Basic details are enough. GSTIN is optional.
+                        </p>
+                    </div>
+
+                    <div className="space-y-1.5">
+                        <label className={modalLabelClass}>Business Name *</label>
                         <input
                             type="text"
                             value={newCustomerName}
@@ -732,15 +877,15 @@ export function CustomerSelectionStep({
                                 setNewCustomerName(e.target.value);
                                 clearNewCustomerError('name');
                             }}
-                            className="w-full px-4 py-2.5 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-[var(--primary)] text-sm"
-                            placeholder="Customer or Company Name"
+                            className={`${modalInputClass} ${newCustomerErrors.name ? 'border-red-500 focus:border-red-500 focus:ring-red-500/20' : ''}`}
+                            placeholder="Customer or company name"
                         />
                         {newCustomerErrors.name && <p className="text-[10px] text-red-500">{newCustomerErrors.name}</p>}
                     </div>
 
-                    <div className="grid grid-cols-2 gap-4">
-                        <div className="space-y-1">
-                            <label className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider">Phone *</label>
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <div className="space-y-1.5">
+                            <label className={modalLabelClass}>Phone *</label>
                             <input
                                 type="tel"
                                 value={newCustomerPhone}
@@ -748,13 +893,15 @@ export function CustomerSelectionStep({
                                     setNewCustomerPhone(e.target.value.replace(/\D/g, '').slice(0, 10));
                                     clearNewCustomerError('phone');
                                 }}
-                                className="w-full px-4 py-2.5 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-[var(--primary)] text-sm"
-                                placeholder="10 Digit Mobile"
+                                className={`${modalInputClass} ${newCustomerErrors.phone ? 'border-red-500 focus:border-red-500 focus:ring-red-500/20' : ''}`}
+                                placeholder="10-digit mobile number"
                             />
                             {newCustomerErrors.phone && <p className="text-[10px] text-red-500">{newCustomerErrors.phone}</p>}
                         </div>
-                        <div className="space-y-1">
-                            <label className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider">GSTIN <span className="text-[var(--text-muted)] font-normal normal-case">(Optional)</span></label>
+                        <div className="space-y-1.5">
+                            <label className={modalLabelClass}>
+                                GSTIN <span className="normal-case font-medium text-[var(--text-muted)]">(Optional)</span>
+                            </label>
                             <input
                                 type="text"
                                 value={newCustomerGstin}
@@ -762,16 +909,18 @@ export function CustomerSelectionStep({
                                     setNewCustomerGstin(sanitizeGstinInput(e.target.value));
                                     clearNewCustomerError('gstin');
                                 }}
-                                className="w-full px-4 py-2.5 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-[var(--primary)] text-sm uppercase"
-                                placeholder="15 Digit GSTIN (Optional)"
+                                className={`${modalInputClass} uppercase ${newCustomerErrors.gstin ? 'border-red-500 focus:border-red-500 focus:ring-red-500/20' : ''}`}
+                                placeholder="15-character GSTIN"
                             />
                             {newCustomerErrors.gstin && <p className="text-[10px] text-red-500">{newCustomerErrors.gstin}</p>}
                         </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-4">
-                        <div className="space-y-1">
-                            <label className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider">PAN <span className="text-[var(--text-muted)] font-normal normal-case">(Optional)</span></label>
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <div className="space-y-1.5">
+                            <label className={modalLabelClass}>
+                                PAN <span className="normal-case font-medium text-[var(--text-muted)]">(Optional)</span>
+                            </label>
                             <input
                                 type="text"
                                 value={newCustomerPan}
@@ -779,13 +928,13 @@ export function CustomerSelectionStep({
                                     setNewCustomerPan(e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 10));
                                     clearNewCustomerError('pan');
                                 }}
-                                className="w-full px-4 py-2.5 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-[var(--primary)] text-sm uppercase"
-                                placeholder="10 Digit PAN"
+                                className={`${modalInputClass} uppercase ${newCustomerErrors.pan ? 'border-red-500 focus:border-red-500 focus:ring-red-500/20' : ''}`}
+                                placeholder="10-character PAN"
                             />
                             {newCustomerErrors.pan && <p className="text-[10px] text-red-500">{newCustomerErrors.pan}</p>}
                         </div>
-                        <div className="space-y-1">
-                            <label className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider">Payment Days</label>
+                        <div className="space-y-1.5">
+                            <label className={modalLabelClass}>Payment Days</label>
                             <input
                                 type="number"
                                 min="0"
@@ -795,15 +944,15 @@ export function CustomerSelectionStep({
                                     setNewCustomerPaymentDays(e.target.value);
                                     clearNewCustomerError('paymentDays');
                                 }}
-                                className="w-full px-4 py-2.5 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-[var(--primary)] text-sm"
-                                placeholder="E.g. 30"
+                                className={`${modalInputClass} ${newCustomerErrors.paymentDays ? 'border-red-500 focus:border-red-500 focus:ring-red-500/20' : ''}`}
+                                placeholder="Example: 30"
                             />
                             {newCustomerErrors.paymentDays && <p className="text-[10px] text-red-500">{newCustomerErrors.paymentDays}</p>}
                         </div>
                     </div>
 
-                    <div className="space-y-1">
-                        <label className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider">Billing Address *</label>
+                    <div className="space-y-1.5">
+                        <label className={modalLabelClass}>Billing Address *</label>
                         <textarea
                             value={newCustomerBillingAddress}
                             onChange={(e) => {
@@ -811,28 +960,31 @@ export function CustomerSelectionStep({
                                 clearNewCustomerError('billingAddress');
                             }}
                             rows={2}
-                            className="w-full px-4 py-2.5 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-[var(--primary)] text-sm resize-none"
-                            placeholder="Full Billing Address"
+                            className={`${modalTextAreaClass} ${newCustomerErrors.billingAddress ? 'border-red-500 focus:border-red-500 focus:ring-red-500/20' : ''}`}
+                            placeholder="Enter billing address"
                         />
                         {newCustomerErrors.billingAddress && <p className="text-[10px] text-red-500">{newCustomerErrors.billingAddress}</p>}
                     </div>
 
-                    <div className="space-y-1">
-                        <label className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider">Delivery Address (Optional)</label>
+                    <div className="space-y-1.5">
+                        <label className={modalLabelClass}>
+                            Delivery Address <span className="normal-case font-medium text-[var(--text-muted)]">(Optional)</span>
+                        </label>
                         <textarea
                             value={newCustomerShippingAddress}
                             onChange={(e) => setNewCustomerShippingAddress(e.target.value)}
                             rows={2}
-                            className="w-full px-4 py-2.5 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-[var(--primary)] text-sm resize-none"
-                            placeholder="Same as Billing if left empty"
+                            className={modalTextAreaClass}
+                            placeholder="Leave blank to use billing address"
                         />
                     </div>
 
-                    <div className="mt-6 flex justify-end gap-3 pt-4 border-t border-[var(--card-border)]">
+                    <div className="flex flex-col-reverse gap-2 border-t border-[var(--card-border)] pt-4 sm:flex-row sm:justify-end">
                         <Button
                             variant="ghost"
                             onClick={() => setShowAddCustomerModal(false)}
                             disabled={isSavingCustomer}
+                            className="h-10 rounded-lg border border-[var(--card-border)] bg-[var(--bg-secondary)] px-5 text-xs font-bold tracking-wide text-[var(--text-secondary)]"
                         >
                             Cancel
                         </Button>
@@ -840,7 +992,7 @@ export function CustomerSelectionStep({
                             variant="primary"
                             onClick={handleCreateCustomer}
                             disabled={isSavingCustomer}
-                            className="px-8"
+                            className="h-10 rounded-lg px-6 text-xs font-black tracking-wide"
                         >
                             {isSavingCustomer ? 'Saving...' : 'Save Customer'}
                         </Button>

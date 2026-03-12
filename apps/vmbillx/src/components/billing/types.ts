@@ -61,7 +61,7 @@ export interface Customer {
     paymentDays?: number | null;
 }
 
-export type PaymentMethod = 'Bank Transfer' | 'UPI/QR' | 'Cash' | 'Card' | 'Credit' | 'Partial';
+export type PaymentMethod = 'Bank Transfer' | 'UPI/QR' | 'Cash' | 'Card' | 'Due' | 'Partial';
 export type BillingType = 'Invoice' | 'Quotation';
 export type TransportMode = 'Road' | 'Rail' | 'Air' | 'Ship';
 
@@ -95,6 +95,14 @@ export interface BillingTotals {
 
 export type BillingStep = 1 | 2 | 3;
 
+export interface InvoiceAttachment {
+    name: string;
+    size: number;
+    type?: string;
+    lastModified?: number;
+    url?: string;
+}
+
 export interface BillingState {
     currentStep: BillingStep;
     customer: Customer;
@@ -111,6 +119,8 @@ export interface BillingState {
     billDiscountType: DiscountType;
     billDiscountValue: number;
     billDiscountSource: DiscountSource;
+    invoiceNote: string;
+    invoiceAttachments: InvoiceAttachment[];
     paymentRef: string;
     billingTaxMode: BillingTaxMode;
     nonGstSubMode: NonGstSubMode;

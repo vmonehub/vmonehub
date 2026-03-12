@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Controller,
   Post,
   Get,
@@ -7,10 +8,70 @@ import {
   Request,
   Param,
   Patch,
+  UploadedFiles,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FilesInterceptor } from '@nestjs/platform-express';
+import { randomUUID } from 'crypto';
+import { existsSync, mkdirSync } from 'fs';
+import { extname, join } from 'path';
+import { diskStorage } from 'multer';
 import { InvoicesService } from './invoices.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { ShareInvoiceDto } from './dto/share-invoice.dto';
+
+const INVOICE_UPLOAD_ROOT = join(process.cwd(), 'uploads', 'invoices');
+const ALLOWED_ATTACHMENT_EXTENSIONS = new Set([
+  '.pdf',
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.webp',
+  '.txt',
+  '.csv',
+  '.doc',
+  '.docx',
+  '.xls',
+  '.xlsx',
+]);
+
+const invoiceAttachmentUploadConfig = {
+  storage: diskStorage({
+    destination: (req, _file, callback) => {
+      const rawTenantId = String((req as any)?.user?.tenantId || 'common');
+      const safeTenantId = rawTenantId.replace(/[^a-zA-Z0-9_-]/g, '') || 'common';
+      const targetDir = join(INVOICE_UPLOAD_ROOT, safeTenantId);
+      if (!existsSync(targetDir)) {
+        mkdirSync(targetDir, { recursive: true });
+      }
+      callback(null, targetDir);
+    },
+    filename: (_req, file, callback) => {
+      const extension = extname(String(file.originalname || '')).toLowerCase();
+      const normalizedExtension = ALLOWED_ATTACHMENT_EXTENSIONS.has(extension)
+        ? extension
+        : '.bin';
+      callback(null, `${randomUUID()}${normalizedExtension}`);
+    },
+  }),
+  fileFilter: (_req, file, callback) => {
+    const extension = extname(String(file.originalname || '')).toLowerCase();
+    if (ALLOWED_ATTACHMENT_EXTENSIONS.has(extension)) {
+      callback(null, true);
+      return;
+    }
+    callback(
+      new BadRequestException(
+        'Unsupported attachment format. Allowed: PDF, images, doc, xls, txt, csv.',
+      ),
+      false,
+    );
+  },
+  limits: {
+    fileSize: 10 * 1024 * 1024,
+    files: 10,
+  },
+};
 
 @Controller('invoices')
 @UseGuards(JwtAuthGuard)
@@ -129,6 +190,13 @@ export class InvoicesController {
   createDeliveryChallan(@Body() body: any, @Request() req) {
     const tenantId = req.user.tenantId;
     return this.invoicesService.createDeliveryChallan(tenantId, body, req.user);
+  }
+
+  @Post('attachments/upload')
+  @UseInterceptors(FilesInterceptor('files', 10, invoiceAttachmentUploadConfig))
+  uploadAttachments(@UploadedFiles() files: Express.Multer.File[], @Request() req) {
+    const tenantId = req.user.tenantId;
+    return this.invoicesService.uploadInvoiceAttachments(tenantId, files || []);
   }
 
   @Post(':id/payments')

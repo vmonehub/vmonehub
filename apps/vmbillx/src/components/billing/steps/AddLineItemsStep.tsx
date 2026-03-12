@@ -1,8 +1,9 @@
 'use client';
 import React, { useState, useEffect, useRef } from 'react';
-import { CartItem, Product, Customer, DiscountType, DiscountSource } from '../types';
+import { CartItem, Product, Customer, DiscountType, DiscountSource, InvoiceAttachment } from '../types';
 import { Button } from '@/components/ui/Button';
 import { Switch } from '@/components/ui/Switch';
+import { appNotify } from '@/lib/appDialog';
 import { useShop } from '@/context/ShopContext';
 import {
     buildGstRateOptions,
@@ -37,6 +38,10 @@ interface AddLineItemsStepProps {
     billDiscountSource: DiscountSource;
     onBillDiscountTypeChange: (value: DiscountType) => void;
     onBillDiscountValueChange: (value: number) => void;
+    invoiceNote: string;
+    onInvoiceNoteChange: (value: string) => void;
+    invoiceAttachments: InvoiceAttachment[];
+    onInvoiceAttachmentsChange: (value: InvoiceAttachment[]) => void;
     onAddToCart: (product: Product, gstRate: number) => Promise<void>;
     onUpdateQty: (id: string | number, qty: number) => void;
     onUpdatePrice: (id: string | number, price: number) => void;
@@ -61,6 +66,10 @@ export function AddLineItemsStep({
     billDiscountSource,
     onBillDiscountTypeChange,
     onBillDiscountValueChange,
+    invoiceNote,
+    onInvoiceNoteChange,
+    invoiceAttachments,
+    onInvoiceAttachmentsChange,
     onAddToCart,
     onUpdateQty,
     onUpdatePrice,
@@ -90,9 +99,9 @@ export function AddLineItemsStep({
     const [selectedIndex, setSelectedIndex] = useState(-1);
     const [showNoteEditor, setShowNoteEditor] = useState(false);
     const [showQuickCustomCharges, setShowQuickCustomCharges] = useState(false);
-    const [noteText, setNoteText] = useState('');
-    const [attachedFiles, setAttachedFiles] = useState<File[]>([]);
+    const [isUploadingFiles, setIsUploadingFiles] = useState(false);
     const [qtyDrafts, setQtyDrafts] = useState<Record<string, string>>({});
+    const [priceDrafts, setPriceDrafts] = useState<Record<string, string>>({});
 
     const searchContainerRef = useRef<HTMLDivElement>(null);
     const searchInputRef = useRef<HTMLInputElement>(null);
@@ -180,6 +189,12 @@ export function AddLineItemsStep({
             return Object.keys(next).length === Object.keys(prev).length ? prev : next;
         });
     }, [cart]);
+
+    useEffect(() => {
+        if (invoiceNote && invoiceNote.trim()) {
+            setShowNoteEditor(true);
+        }
+    }, [invoiceNote]);
 
     useEffect(() => {
         if (shopDetails.allowDecimalQty) return;
@@ -622,8 +637,7 @@ export function AddLineItemsStep({
         if (!cleaned) return 0;
 
         const [integerRaw, ...fractionParts] = cleaned.split('.');
-        const integerPart =
-            (integerRaw || '0').replace(/^0+(?=\d)/, '') || '0';
+        const integerPart = integerRaw || '0'; // Keep leading zeros for draft support
         const fractionRaw = fractionParts.join('');
         const fractionPart =
             decimals > 0 ? fractionRaw.slice(0, decimals) : '';
@@ -658,16 +672,71 @@ export function AddLineItemsStep({
     const handleFilesChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const files = Array.from(e.target.files || []);
         if (files.length === 0) return;
-        setAttachedFiles(prev => [...prev, ...files]);
         e.currentTarget.value = '';
+        const uploadFiles = async () => {
+            const token = getToken();
+            if (!token) {
+                appNotify('Login required to upload invoice files.', 'error');
+                return;
+            }
+
+            const formData = new FormData();
+            files.forEach((file) => formData.append('files', file));
+            setIsUploadingFiles(true);
+            try {
+                const response = await fetch(`${API_URL}/invoices/attachments/upload`, {
+                    method: 'POST',
+                    headers: {
+                        Authorization: `Bearer ${token}`,
+                    },
+                    body: formData,
+                });
+                const payload = await response.json().catch(() => ({}));
+                if (!response.ok) {
+                    const msg = Array.isArray(payload?.message)
+                        ? payload.message.join(', ')
+                        : payload?.message || 'Failed to upload files';
+                    throw new Error(msg);
+                }
+
+                const uploaded = Array.isArray(payload?.files)
+                    ? payload.files.map((file: any) => ({
+                        name: String(file?.name || '').trim() || 'attachment',
+                        size: Number(file?.size || 0),
+                        type: String(file?.type || '').trim() || undefined,
+                        lastModified: Number.isFinite(Number(file?.lastModified))
+                            ? Number(file.lastModified)
+                            : Date.now(),
+                        url: String(file?.url || '').trim() || undefined,
+                    }))
+                    : [];
+
+                onInvoiceAttachmentsChange([...(invoiceAttachments || []), ...uploaded]);
+                appNotify(`${uploaded.length || files.length} file(s) uploaded.`, 'success');
+            } catch (error: any) {
+                appNotify(String(error?.message || 'Unable to upload files.'), 'error');
+            } finally {
+                setIsUploadingFiles(false);
+            }
+        };
+
+        void uploadFiles();
     };
 
     const removeAttachedFile = (index: number) => {
-        setAttachedFiles(prev => prev.filter((_, i) => i !== index));
+        onInvoiceAttachmentsChange(
+            (invoiceAttachments || []).filter((_, i) => i !== index),
+        );
     };
 
     const handlePriceChange = (item: CartItem, value: string) => {
-        const enteredNetUnitPrice = sanitizeNumericInput(value, { decimals: 2 });
+        const key = String(item.id);
+        const draft = value.replace(/[^0-9.]/g, '');
+        setPriceDrafts((prev) => ({ ...prev, [key]: draft }));
+
+        if (!draft || draft.endsWith('.')) return;
+
+        const enteredNetUnitPrice = Number(draft);
         const qty = Number(item.qty) || 0;
         const discountType = normalizeDiscountType(item.itemDiscountType);
         const discountValue = normalizeDiscountValue(item.itemDiscountValue, discountType);
@@ -684,9 +753,19 @@ export function AddLineItemsStep({
             }
         }
 
+        // Use 6 decimals for higher precision in billing too
         const roundedBasePrice =
-            Math.round((Math.max(0, baseUnitPrice) + Number.EPSILON) * 100) / 100;
+            Math.round((Math.max(0, baseUnitPrice) + Number.EPSILON) * 1000000) / 1000000;
         safeUpdate(item.id, 'price', roundedBasePrice);
+    };
+
+    const handlePriceBlur = (id: string | number) => {
+        const key = String(id);
+        setPriceDrafts((prev) => {
+            const next = { ...prev };
+            delete next[key];
+            return next;
+        });
     };
 
     const handleItemDiscountChange = (item: CartItem, rawValue: string) => {
@@ -807,6 +886,13 @@ export function AddLineItemsStep({
         }
         onNext();
     };
+
+    const lineItemGridTemplate = isGstMode
+        ? '40px minmax(230px,2.2fr) minmax(90px,0.8fr) minmax(84px,0.7fr) minmax(92px,0.8fr) minmax(120px,0.95fr) minmax(88px,0.75fr) minmax(176px,1.25fr) minmax(196px,1.2fr) 40px'
+        : '40px minmax(260px,2.4fr) minmax(84px,0.7fr) minmax(92px,0.8fr) minmax(120px,0.95fr) minmax(176px,1.25fr) minmax(196px,1.2fr) 40px';
+    const lineItemGridStyle = {
+        gridTemplateColumns: lineItemGridTemplate,
+    } as React.CSSProperties;
 
     return (
         <div className="flex flex-col h-full bg-[var(--bg-primary)] text-[var(--text-primary)]">
@@ -972,8 +1058,8 @@ export function AddLineItemsStep({
                                 <span>{cart.length > 0 ? `${cart.length} item(s) added` : '0 items'}</span>
                             </div>
 
-                            {/* Table Body (2-Line Design) */}
-                            <div className="overflow-y-auto flex-1 p-2 md:p-4 space-y-4 min-h-0 bg-[var(--bg-primary)]">
+                            {/* Compact single-line table */}
+                            <div className="overflow-auto flex-1 p-2 md:p-4 min-h-0 bg-[var(--bg-primary)]">
                                 {cart.length === 0 ? (
                                     <div className="h-64 flex flex-col items-center justify-center text-[var(--text-muted)]">
                                         <div className="w-16 h-16 bg-[var(--bg-secondary)] rounded-full flex items-center justify-center mb-3">
@@ -983,204 +1069,230 @@ export function AddLineItemsStep({
                                         <p className="text-xs mt-1">Search above to add products</p>
                                     </div>
                                 ) : (
-                                    cart.map((item, index) => {
-                                        const lineDiscountAmount = getItemDiscountAmount(item);
-                                        const lineTotalAfterDiscount = getLineTotalAfterItemDiscount(item);
-                                        const effectiveUnitPrice = getEffectiveUnitPrice(item);
-                                        const baseUnitPrice = Number(item.price) || 0;
-                                        return (
-                                            <div key={item.id} className="relative rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] shadow-sm hover:shadow-md transition-shadow group flex flex-col">
-                                                {/* Line 1: Item & SKU */}
-                                                <div className="flex flex-col sm:flex-row gap-4 p-4 pb-2 items-start sm:items-center">
-                                                    <div className="flex-shrink-0 w-8 h-8 rounded-full bg-[var(--bg-secondary)] flex items-center justify-center text-xs font-bold text-[var(--text-muted)]">
-                                                        {index + 1}
-                                                    </div>
+                                    <div className="w-max min-w-full space-y-2">
+                                        <div
+                                            className="sticky top-0 z-10 w-max min-w-full grid gap-2 items-center px-3 py-2 rounded-xl border border-[var(--card-border)] bg-[var(--bg-secondary)] text-[10px] font-bold uppercase tracking-wider text-[var(--text-secondary)]"
+                                            style={lineItemGridStyle}
+                                        >
+                                            <span>#</span>
+                                            <span>Item Description</span>
+                                            {isGstMode && <span>HSN/SAC</span>}
+                                            <span>QTY</span>
+                                            <span>Unit</span>
+                                            <span>Unit Price</span>
+                                            {isGstMode && <span>GST (%)</span>}
+                                            <span>Discount</span>
+                                            <span className="block w-full justify-self-stretch pr-3 text-right tabular-nums">Line Total</span>
+                                            <span className="text-center">Del</span>
+                                        </div>
 
-                                                    <div className="flex-1 w-full flex flex-col sm:flex-row sm:items-center gap-3 min-w-[200px]">
+                                        {cart.map((item, index) => {
+                                            const lineDiscountAmount = getItemDiscountAmount(item);
+                                            const lineTotalAfterDiscount = getLineTotalAfterItemDiscount(item);
+                                            const effectiveUnitPrice = getEffectiveUnitPrice(item);
+                                            const unitOptions = Array.from(
+                                                new Set([
+                                                    item.unit,
+                                                    ...(shopDetails.activeUnits || ['PCS']),
+                                                ].filter(Boolean)),
+                                            );
+
+                                            return (
+                                                <div
+                                                    key={item.id}
+                                                    className="w-max min-w-full grid gap-2 items-center px-3 py-2.5 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] shadow-sm hover:shadow-md hover:border-[var(--primary)]/35 transition-all"
+                                                    style={lineItemGridStyle}
+                                                >
+                                                    <span className="h-7 w-7 rounded-full bg-[var(--bg-secondary)] border border-[var(--card-border)] flex items-center justify-center text-[11px] font-bold text-[var(--text-muted)]">
+                                                        {index + 1}
+                                                    </span>
+
+                                                    <div className="min-w-0 flex items-center gap-1.5">
                                                         <input
                                                             type="text"
                                                             value={item.name}
                                                             onChange={(e) => safeUpdate(item.id, 'name', e.target.value)}
                                                             onFocus={handleFocusReplace}
-                                                            className={`flex-1 w-full bg-transparent px-2 py-1 text-base font-bold text-[var(--text-primary)] border-b-2 border-transparent hover:border-[var(--card-border)] focus:border-[var(--primary)] outline-none transition-colors ${isEdit ? 'opacity-70 cursor-not-allowed' : ''}`}
-                                                            placeholder="Item Name"
+                                                            className={`h-8 flex-1 min-w-0 rounded-lg border border-[var(--card-border)] bg-[var(--bg-primary)] px-2.5 text-sm font-semibold text-[var(--text-primary)] outline-none focus:border-[var(--primary)] ${isEdit ? 'opacity-70 cursor-not-allowed' : ''}`}
+                                                            placeholder="Item name"
                                                             disabled={isEdit}
                                                         />
-                                                        <div className="flex items-center gap-2 px-2">
-                                                            <span className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider">Material Code</span>
-                                                            <input
-                                                                type="text"
-                                                                value={item.sku || ''}
-                                                                onChange={(e) => safeUpdate(item.id, 'sku', e.target.value)}
-                                                                onFocus={handleFocusReplace}
-                                                                className={`w-32 bg-[var(--bg-secondary)] px-2 py-1 rounded text-[11px] font-semibold text-[var(--text-secondary)] border border-transparent focus:border-[var(--primary)] outline-none ${isEdit ? 'opacity-70 cursor-not-allowed' : ''}`}
-                                                                placeholder="Optional"
-                                                                disabled={isEdit}
-                                                            />
-                                                        </div>
-                                                    </div>
-
-                                                    {!isEdit && (
-                                                        <button
-                                                            onClick={() => onRemoveItem(String(item.id))}
-                                                            className="h-10 w-10 ml-auto sm:ml-2 inline-flex items-center justify-center rounded-lg text-[var(--text-muted)] hover:text-red-500 hover:bg-red-500/10 transition-colors"
-                                                            title="Remove Item"
-                                                        >
-                                                            <Trash2 size={16} />
-                                                        </button>
-                                                    )}
-                                                </div>
-
-                                                {/* Line 2: Attributes (HSN, Price, Qty/Unit, GST) */}
-                                                <div className="flex flex-wrap gap-4 px-4 pb-4 items-end pl-16">
-                                                    {isGstMode && (
-                                                        <div className="flex-shrink-0 w-32 translate-y-[1px]">
-                                                            <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest mb-1.5 px-1">HSN Code</label>
-                                                            <input
-                                                                type="text"
-                                                                value={item.hsn || ''}
-                                                                onChange={(e) => safeUpdate(item.id, 'hsn', e.target.value)}
-                                                                onFocus={handleFocusReplace}
-                                                                className={`h-9 w-full rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] px-2 text-center text-xs font-semibold text-[var(--text-secondary)] outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)] shadow-sm ${isEdit ? 'opacity-70 cursor-not-allowed' : ''}`}
-                                                                placeholder="––––––––"
-                                                                maxLength={8}
-                                                                disabled={isEdit}
-                                                            />
-                                                        </div>
-                                                    )}
-
-                                                    <div className="flex-shrink-0 w-28">
-                                                        <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest mb-1.5">UNIT PRICE (NET)</label>
-                                                        <div className="relative">
-                                                            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-[var(--text-muted)]">₹</span>
-                                                            <input
-                                                                type="text"
-                                                                inputMode="decimal"
-                                                                value={effectiveUnitPrice > 0 ? String(Number(effectiveUnitPrice.toFixed(2))) : ''}
-                                                                onChange={(e) => handlePriceChange(item, e.target.value)}
-                                                                onFocus={handleFocusReplace}
-                                                                className="h-9 w-full rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] pl-7 pr-2 text-right text-sm font-bold text-[var(--text-primary)] outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)] shadow-sm"
-                                                                placeholder="0.00"
-                                                            />
-                                                        </div>
-                                                        {lineDiscountAmount > 0 && (
-                                                            <p className="mt-1 text-[9px] text-[var(--text-muted)]">
-                                                                Base: ₹{baseUnitPrice.toFixed(2)}
-                                                            </p>
-                                                        )}
-                                                    </div>
-
-                                                    {/* QTY — separate column */}
-                                                    <div className="flex-shrink-0 w-20">
-                                                        <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest mb-1.5">QTY</label>
                                                         <input
                                                             type="text"
-                                                            inputMode={shopDetails.allowDecimalQty ? 'decimal' : 'numeric'}
-                                                            value={
-                                                                qtyDrafts[String(item.id)] ??
-                                                                (Number(item.qty) > 0 ? String(Number(item.qty)) : '')
-                                                            }
-                                                            onChange={(e) => handleQtyChange(item.id, e.target.value)}
-                                                            onBlur={() => handleQtyBlur(item.id)}
-                                                            onKeyDown={handleQtyKeyDown}
+                                                            value={item.sku || ''}
+                                                            onChange={(e) => safeUpdate(item.id, 'sku', e.target.value)}
                                                             onFocus={handleFocusReplace}
-                                                            className="h-9 w-full rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] px-2 text-center text-sm font-bold text-[var(--text-primary)] outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)] shadow-sm"
-                                                            placeholder="0"
+                                                            className={`h-8 w-[110px] rounded-lg border border-[var(--card-border)] bg-[var(--bg-secondary)] px-2 text-[11px] font-medium text-[var(--text-secondary)] outline-none focus:border-[var(--primary)] ${isEdit ? 'opacity-70 cursor-not-allowed' : ''}`}
+                                                            placeholder="Code"
+                                                            disabled={isEdit}
                                                         />
                                                     </div>
 
-                                                    {/* UNIT — separate column */}
-                                                    <div className="flex-shrink-0 w-24">
-                                                        <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest mb-1.5">UNIT</label>
-                                                        <select
-                                                            value={item.unit || shopDetails.defaultUnit || 'PCS'}
-                                                            onChange={(e) => safeUpdate(item.id, 'unit', e.target.value)}
+                                                    {isGstMode && (
+                                                        <input
+                                                            type="text"
+                                                            value={item.hsn || ''}
+                                                            onChange={(e) => safeUpdate(item.id, 'hsn', e.target.value)}
                                                             onFocus={handleFocusReplace}
+                                                            className={`h-8 w-full rounded-lg border border-[var(--card-border)] bg-[var(--bg-primary)] px-2 text-center text-xs font-semibold text-[var(--text-secondary)] outline-none focus:border-[var(--primary)] ${isEdit ? 'opacity-70 cursor-not-allowed' : ''}`}
+                                                            placeholder="Code"
+                                                            maxLength={8}
                                                             disabled={isEdit}
-                                                            className={`h-9 w-full appearance-none py-0 leading-9 rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] px-2 text-center text-xs font-bold text-[var(--text-secondary)] outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)] shadow-sm cursor-pointer hover:text-[var(--text-primary)] transition-colors ${isEdit ? 'opacity-70 cursor-not-allowed' : ''}`}
-                                                        >
-                                                            {Array.from(new Set([
-                                                                item.unit,
-                                                                ...(shopDetails.activeUnits || ['PCS'])
-                                                            ].filter(Boolean))).map(unit => (
-                                                                <option key={unit} value={unit}>{unit}</option>
-                                                            ))}
-                                                        </select>
+                                                        />
+                                                    )}
+
+                                                    <input
+                                                        type="text"
+                                                        inputMode={shopDetails.allowDecimalQty ? 'decimal' : 'numeric'}
+                                                        value={
+                                                            qtyDrafts[String(item.id)] ??
+                                                            (Number(item.qty) > 0 ? String(Number(item.qty)) : '')
+                                                        }
+                                                        onChange={(e) => handleQtyChange(item.id, e.target.value)}
+                                                        onBlur={() => handleQtyBlur(item.id)}
+                                                        onKeyDown={handleQtyKeyDown}
+                                                        onFocus={handleFocusReplace}
+                                                        className="h-8 w-full rounded-lg border border-[var(--card-border)] bg-[var(--bg-primary)] px-2 text-center text-sm font-bold text-[var(--text-primary)] outline-none focus:border-[var(--primary)]"
+                                                        placeholder="0"
+                                                    />
+
+                                                    <select
+                                                        value={item.unit || shopDetails.defaultUnit || 'PCS'}
+                                                        onChange={(e) => safeUpdate(item.id, 'unit', e.target.value)}
+                                                        onFocus={handleFocusReplace}
+                                                        disabled={isEdit}
+                                                        className={`h-8 w-full rounded-lg border border-[var(--card-border)] bg-[var(--bg-primary)] px-2 text-center text-xs font-bold text-[var(--text-secondary)] outline-none focus:border-[var(--primary)] ${isEdit ? 'opacity-70 cursor-not-allowed' : ''}`}
+                                                    >
+                                                        {unitOptions.map((unit) => (
+                                                            <option key={unit} value={unit}>
+                                                                {unit}
+                                                            </option>
+                                                        ))}
+                                                    </select>
+
+                                                    <div className="relative">
+                                                        <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-[var(--text-muted)]">
+                                                            ₹
+                                                        </span>
+                                                        <input
+                                                            type="text"
+                                                            inputMode="decimal"
+                                                            value={
+                                                                priceDrafts[String(item.id)] ??
+                                                                (effectiveUnitPrice > 0
+                                                                    ? String(effectiveUnitPrice)
+                                                                    : '')
+                                                            }
+                                                            onChange={(e) => handlePriceChange(item, e.target.value)}
+                                                            onBlur={() => handlePriceBlur(item.id)}
+                                                            onFocus={handleFocusReplace}
+                                                            className="h-8 w-full rounded-lg border border-[var(--card-border)] bg-[var(--bg-primary)] pl-6 pr-2 text-right text-sm font-bold text-[var(--text-primary)] outline-none focus:border-[var(--primary)]"
+                                                            placeholder="0.00"
+                                                        />
                                                     </div>
 
                                                     {isGstMode && (
-                                                        <div className="flex-shrink-0 w-24">
-                                                            <label className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest mb-1.5">GST %</label>
-                                                            <select
-                                                                value={item.gstRate}
-                                                                onChange={(e) => safeUpdate(item.id, 'gstRate', Number(e.target.value))}
-                                                                className="h-9 w-full appearance-none py-0 leading-9 rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] px-2 text-xs font-bold text-[var(--text-primary)] outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)] shadow-sm cursor-pointer"
-                                                            >
-                                                                {getItemGstRateOptions(Number(item.gstRate)).map(rate => (
-                                                                    <option key={rate} value={rate}>{rate}%</option>
-                                                                ))}
-                                                            </select>
-                                                        </div>
+                                                        <select
+                                                            value={item.gstRate}
+                                                            onChange={(e) =>
+                                                                safeUpdate(item.id, 'gstRate', Number(e.target.value))
+                                                            }
+                                                            className="h-8 w-full rounded-lg border border-[var(--card-border)] bg-[var(--bg-primary)] px-2 text-xs font-bold text-[var(--text-primary)] outline-none focus:border-[var(--primary)]"
+                                                        >
+                                                            {getItemGstRateOptions(Number(item.gstRate)).map((rate) => (
+                                                                <option key={rate} value={rate}>
+                                                                    {rate}%
+                                                                </option>
+                                                            ))}
+                                                        </select>
                                                     )}
-                                                </div>
 
-                                                {/* Line 3: Discount & Total (Greyed Area) */}
-                                                <div className="flex flex-wrap gap-4 p-4 bg-[var(--bg-secondary)] border-t border-[var(--card-border)] rounded-b-xl items-center justify-between">
-
-                                                    <div className="flex items-center gap-4 flex-1">
-                                                        <div className="flex items-center gap-2">
-                                                            <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest hidden sm:block">Item Discount:</label>
+                                                    <div className="space-y-1">
+                                                        <div className="flex items-center gap-1.5">
                                                             <select
                                                                 value={item.itemDiscountType || 'NONE'}
-                                                                onChange={(e) => safeUpdate(item.id, 'itemDiscountType', e.target.value as DiscountType)}
-                                                                className={`h-9 w-[100px] rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] px-2 text-xs font-bold text-[var(--text-secondary)] outline-none focus:border-[var(--primary)] shadow-sm ${isEdit ? 'opacity-70 cursor-not-allowed' : 'cursor-pointer'}`}
+                                                                onChange={(e) =>
+                                                                    safeUpdate(
+                                                                        item.id,
+                                                                        'itemDiscountType',
+                                                                        e.target.value as DiscountType,
+                                                                    )
+                                                                }
+                                                                className={`h-8 w-[92px] rounded-lg border border-[var(--card-border)] bg-[var(--bg-primary)] px-1.5 text-[11px] font-semibold text-[var(--text-secondary)] outline-none focus:border-[var(--primary)] ${isEdit ? 'opacity-70 cursor-not-allowed' : ''}`}
                                                                 disabled={isEdit}
                                                             >
                                                                 <option value="NONE">No Disc</option>
                                                                 <option value="PERCENT">Percent</option>
                                                                 <option value="AMOUNT">Amount</option>
                                                             </select>
-                                                            <div className="relative w-28">
+                                                            <div className="relative flex-1 min-w-[86px]">
                                                                 {item.itemDiscountType === 'AMOUNT' && (
-                                                                    <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[10px] font-bold text-[var(--text-muted)]">₹</span>
+                                                                    <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-[var(--text-muted)]">
+                                                                        ₹
+                                                                    </span>
                                                                 )}
                                                                 {item.itemDiscountType === 'PERCENT' && (
-                                                                    <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[10px] font-bold text-[var(--text-muted)]">%</span>
+                                                                    <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-[var(--text-muted)]">
+                                                                        %
+                                                                    </span>
                                                                 )}
                                                                 <input
                                                                     type="text"
                                                                     inputMode="decimal"
-                                                                    value={Number(item.itemDiscountValue) > 0 ? String(Number(item.itemDiscountValue)) : ''}
-                                                                    onChange={(e) => handleItemDiscountChange(item, e.target.value)}
+                                                                    value={
+                                                                        Number(item.itemDiscountValue) > 0
+                                                                            ? String(Number(item.itemDiscountValue))
+                                                                            : ''
+                                                                    }
+                                                                    onChange={(e) =>
+                                                                        handleItemDiscountChange(item, e.target.value)
+                                                                    }
                                                                     onFocus={handleFocusReplace}
-                                                                    disabled={(item.itemDiscountType || 'NONE') === 'NONE' || isEdit}
-                                                                    className={`h-9 w-full rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] pr-3 text-right text-xs font-bold text-[var(--text-primary)] outline-none focus:border-[var(--primary)] shadow-sm ${item.itemDiscountType !== 'NONE' ? 'pl-7' : 'pl-3'} ${(item.itemDiscountType === 'NONE' || isEdit) ? 'opacity-50 cursor-not-allowed' : ''}`}
+                                                                    disabled={
+                                                                        (item.itemDiscountType || 'NONE') === 'NONE' ||
+                                                                        isEdit
+                                                                    }
+                                                                    className={`h-8 w-full rounded-lg border border-[var(--card-border)] bg-[var(--bg-primary)] pr-2 text-right text-[11px] font-bold text-[var(--text-primary)] outline-none focus:border-[var(--primary)] ${item.itemDiscountType !== 'NONE' ? 'pl-6' : 'pl-2'} ${((item.itemDiscountType || 'NONE') === 'NONE' || isEdit) ? 'opacity-50 cursor-not-allowed' : ''}`}
                                                                     placeholder="0"
                                                                 />
                                                             </div>
                                                         </div>
-                                                        <div className="text-[11px] font-semibold flex flex-col items-start justify-center">
-                                                            {item.itemDiscountType !== 'NONE' && (
-                                                                <span className="text-red-500 font-bold tracking-wider">-₹{lineDiscountAmount.toFixed(2)}</span>
-                                                            )}
-                                                            {item.itemDiscountSource === 'inventory' && (
-                                                                <span className="text-[9px] text-amber-600 block mt-0.5">Inventory disc applied</span>
-                                                            )}
-                                                        </div>
+                                                        {item.itemDiscountSource === 'inventory' && (
+                                                            <p className="text-[9px] font-semibold text-amber-600">
+                                                                Inventory default
+                                                            </p>
+                                                        )}
                                                     </div>
 
-                                                    {/* Line Total Display */}
-                                                    <div className="flex-shrink-0 text-right bg-[var(--card-bg)] py-1.5 px-3 rounded-lg border border-[var(--card-border)] min-w-[160px] shadow-sm">
-                                                        <p className="text-[9px] font-bold uppercase tracking-widest text-[var(--text-muted)] mb-0.5">Line Total</p>
-                                                        <p className="text-base font-black text-[var(--primary)] max-w-full overflow-hidden text-ellipsis whitespace-nowrap">
-                                                            ₹{lineTotalAfterDiscount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                    <div className="w-full justify-self-stretch pr-3 text-right tabular-nums leading-tight flex flex-col items-end justify-center">
+                                                        <p className="w-full text-right text-sm font-black text-[var(--primary)] whitespace-nowrap tabular-nums tracking-tight">
+                                                            ₹{lineTotalAfterDiscount.toLocaleString('en-IN', {
+                                                                minimumFractionDigits: 2,
+                                                                maximumFractionDigits: 2,
+                                                            })}
                                                         </p>
+                                                        {lineDiscountAmount > 0 && (
+                                                            <p className="w-full text-right text-[10px] font-semibold text-red-500 tabular-nums">
+                                                                -₹{lineDiscountAmount.toFixed(2)}
+                                                            </p>
+                                                        )}
                                                     </div>
 
+                                                    {!isEdit ? (
+                                                        <button
+                                                            onClick={() => onRemoveItem(String(item.id))}
+                                                            className="h-8 w-8 rounded-lg inline-flex items-center justify-center text-[var(--text-muted)] hover:text-red-500 hover:bg-red-500/10 transition-colors"
+                                                            title="Remove Item"
+                                                        >
+                                                            <Trash2 size={14} />
+                                                        </button>
+                                                    ) : (
+                                                        <span className="text-center text-[var(--text-muted)]">-</span>
+                                                    )}
                                                 </div>
-                                            </div>
-                                        )
-                                    })
+                                            );
+                                        })}
+                                    </div>
                                 )}
                             </div>
                         </div>
@@ -1200,7 +1312,7 @@ export function AddLineItemsStep({
                             <div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-4">
                                 <div className="flex justify-between text-sm">
                                     <span className="text-[var(--text-secondary)]">Subtotal</span>
-                                    <span className="font-bold text-[var(--text-primary)]">₹{totals.subtotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                                    <span className="min-w-[130px] text-right font-bold text-[var(--text-primary)] tabular-nums">₹{totals.subtotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                                 </div>
 
                                 <div className="rounded-lg border border-[var(--card-border)] p-3 space-y-2 bg-[var(--bg-secondary)]/30">
@@ -1268,18 +1380,18 @@ export function AddLineItemsStep({
                                     {totals.itemDiscountAmount > 0 && (
                                         <div className="flex justify-between text-[11px]">
                                             <span className="text-[var(--text-secondary)]">Item Discounts</span>
-                                            <span className="font-bold text-red-500">-₹{totals.itemDiscountAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                                            <span className="min-w-[130px] text-right font-bold text-red-500 tabular-nums">-₹{totals.itemDiscountAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                                         </div>
                                     )}
                                     {isBillDiscountEnabled && totals.billDiscountAmount > 0 && (
                                         <div className="flex justify-between text-[11px]">
                                             <span className="text-[var(--text-secondary)]">Bill Discount</span>
-                                            <span className="font-bold text-red-500">-₹{totals.billDiscountAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                                            <span className="min-w-[130px] text-right font-bold text-red-500 tabular-nums">-₹{totals.billDiscountAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                                         </div>
                                     )}
                                     <div className="flex justify-between text-[11px]">
                                         <span className="text-[var(--text-secondary)] tracking-tight">{isGstMode ? 'Taxable Value' : 'Net Value'}</span>
-                                        <span className="font-bold text-[var(--text-primary)]">₹{totals.taxableAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                                        <span className="min-w-[130px] text-right font-bold text-[var(--text-primary)] tabular-nums">₹{totals.taxableAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                                     </div>
                                 </div>
 
@@ -1289,17 +1401,17 @@ export function AddLineItemsStep({
                                         {totals.isInterState ? (
                                             <div className="flex justify-between text-sm group">
                                                 <span className="text-blue-500 font-medium transition-colors border-b border-dashed border-blue-200">IGST</span>
-                                                <span className="font-medium text-blue-600">₹{totals.igst.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                                                <span className="min-w-[130px] text-right font-medium text-blue-600 tabular-nums">₹{totals.igst.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                                             </div>
                                         ) : (
                                             <>
                                                 <div className="flex justify-between text-sm group">
                                                     <span className="text-[var(--text-secondary)] transition-colors border-b border-dashed border-[var(--card-border)]">CGST</span>
-                                                    <span className="font-medium text-[var(--text-primary)]">₹{totals.cgst.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                                                    <span className="min-w-[130px] text-right font-medium text-[var(--text-primary)] tabular-nums">₹{totals.cgst.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                                                 </div>
                                                 <div className="flex justify-between text-sm group">
                                                     <span className="text-[var(--text-secondary)] transition-colors border-b border-dashed border-[var(--card-border)]">SGST</span>
-                                                    <span className="font-medium text-[var(--text-primary)]">₹{totals.sgst.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                                                    <span className="min-w-[130px] text-right font-medium text-[var(--text-primary)] tabular-nums">₹{totals.sgst.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                                                 </div>
                                             </>
                                         )}
@@ -1321,15 +1433,15 @@ export function AddLineItemsStep({
                                 {roundOff && Math.abs(totals.grandTotal - (totals.taxableAmount + totals.taxAmount)) > 0.01 && (
                                     <div className="flex justify-between text-xs text-[var(--primary)] italic px-2">
                                         <span>Round off adj.</span>
-                                        <span>{(totals.grandTotal - (totals.taxableAmount + totals.taxAmount)).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                                        <span className="min-w-[130px] text-right tabular-nums">{(totals.grandTotal - (totals.taxableAmount + totals.taxAmount)).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                                     </div>
                                 )}
 
                                 <div className="pt-2">
                                     <p className="text-xs font-bold text-[var(--text-muted)] uppercase tracking-widest mb-1">Grand Total</p>
-                                    <div className="text-4xl font-bold text-[var(--text-primary)]">
-                                        <span className="text-2xl align-top mr-1">₹</span>
-                                        {totals.grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    <div className="w-full pr-1 text-right flex items-baseline justify-end gap-1 text-4xl font-bold text-[var(--text-primary)] tabular-nums">
+                                        <span className="text-2xl align-top">₹</span>
+                                        <span>{totals.grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                                     </div>
                                 </div>
 
@@ -1381,8 +1493,9 @@ export function AddLineItemsStep({
                                     className="h-9 border border-dashed border-[var(--card-border)] text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] justify-start px-3 text-xs font-semibold"
                                     leftIcon={<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-paperclip"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" /></svg>}
                                     onClick={handleAttachFiles}
+                                    disabled={isUploadingFiles}
                                 >
-                                    Attach Files
+                                    {isUploadingFiles ? 'Uploading Files...' : 'Attach Files'}
                                 </Button>
                                 <input
                                     ref={fileInputRef}
@@ -1395,8 +1508,8 @@ export function AddLineItemsStep({
                                 {showNoteEditor && (
                                     <div className="rounded-lg border border-[var(--card-border)] p-2 bg-[var(--bg-secondary)]">
                                         <textarea
-                                            value={noteText}
-                                            onChange={(e) => setNoteText(e.target.value)}
+                                            value={invoiceNote}
+                                            onChange={(e) => onInvoiceNoteChange(e.target.value)}
                                             rows={3}
                                             placeholder="Add invoice note / terms and conditions..."
                                             className="w-full text-xs text-[var(--text-primary)] bg-[var(--card-bg)] border border-[var(--card-border)] rounded-md p-2 outline-none focus:ring-1 focus:ring-[var(--primary)]"
@@ -1404,22 +1517,35 @@ export function AddLineItemsStep({
                                     </div>
                                 )}
 
-                                {attachedFiles.length > 0 && (
+                                {invoiceAttachments.length > 0 && (
                                     <div className="rounded-lg border border-[var(--card-border)] p-2 bg-[var(--bg-secondary)] space-y-1">
                                         <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
-                                            Attached Files ({attachedFiles.length})
+                                            Attached Files ({invoiceAttachments.length})
                                         </p>
-                                        {attachedFiles.map((file, idx) => (
+                                        {invoiceAttachments.map((file, idx) => (
                                             <div key={`${file.name}-${idx}`} className="flex items-center justify-between gap-2 text-[11px] text-[var(--text-primary)] bg-[var(--card-bg)] border border-[var(--card-border)] rounded px-2 py-1">
                                                 <span className="truncate">{file.name}</span>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => removeAttachedFile(idx)}
-                                                    className="text-[var(--text-muted)] hover:text-red-500"
-                                                    title="Remove file"
-                                                >
-                                                    ✕
-                                                </button>
+                                                <div className="flex items-center gap-2 shrink-0">
+                                                    {file.url && (
+                                                        <a
+                                                            href={file.url}
+                                                            target="_blank"
+                                                            rel="noreferrer"
+                                                            className="text-[var(--primary)] hover:underline"
+                                                            title="View / Download file"
+                                                        >
+                                                            View
+                                                        </a>
+                                                    )}
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => removeAttachedFile(idx)}
+                                                        className="text-[var(--text-muted)] hover:text-red-500"
+                                                        title="Remove file"
+                                                    >
+                                                        ✕
+                                                    </button>
+                                                </div>
                                             </div>
                                         ))}
                                     </div>

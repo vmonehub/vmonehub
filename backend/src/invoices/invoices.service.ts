@@ -78,6 +78,14 @@ type InvoiceShareTokenPayload = {
   exp: number;
 };
 
+type InvoiceAttachmentMeta = {
+  name: string;
+  size: number;
+  type?: string;
+  lastModified?: number;
+  url?: string;
+};
+
 @Injectable()
 export class InvoicesService {
   constructor(
@@ -233,6 +241,106 @@ export class InvoicesService {
       return Math.min(baseAmount, discountValue);
     }
     return 0;
+  }
+
+  private normalizeInvoiceNote(value: unknown): string | null {
+    const normalized = String(value || '').trim();
+    return normalized || null;
+  }
+
+  private normalizeInvoiceAttachments(value: unknown): InvoiceAttachmentMeta[] {
+    if (!Array.isArray(value)) return [];
+    const normalized = value
+      .map((raw) => {
+        if (!raw || typeof raw !== 'object') return null;
+        const row = raw as Record<string, unknown>;
+        const name = String(row.name || '').trim();
+        const size = Number(row.size || 0);
+        if (!name) return null;
+        return {
+          name,
+          size: Number.isFinite(size) && size >= 0 ? size : 0,
+          type: String(row.type || '').trim() || undefined,
+          lastModified: Number.isFinite(Number(row.lastModified))
+            ? Number(row.lastModified)
+            : undefined,
+          url: String(row.url || '').trim() || undefined,
+        } as InvoiceAttachmentMeta;
+      })
+      .filter((row): row is InvoiceAttachmentMeta => Boolean(row));
+
+    return normalized.slice(0, 10);
+  }
+
+  private serializeInvoiceAttachmentPayload(
+    existingPaymentTerms: unknown,
+    attachments: InvoiceAttachmentMeta[],
+  ): string | null {
+    const trimmedExisting = String(existingPaymentTerms || '').trim();
+
+    if (attachments.length === 0) {
+      if (!trimmedExisting) return null;
+      try {
+        const parsed = JSON.parse(trimmedExisting);
+        if (
+          parsed &&
+          typeof parsed === 'object' &&
+          Array.isArray((parsed as any).invoiceAttachments)
+        ) {
+          const nextPayload = { ...(parsed as Record<string, unknown>) };
+          delete (nextPayload as any).invoiceAttachments;
+          if (Object.keys(nextPayload).length === 0) return null;
+          return JSON.stringify(nextPayload);
+        }
+        return trimmedExisting;
+      } catch {
+        return trimmedExisting;
+      }
+    }
+
+    let payload: Record<string, unknown> = {};
+    if (trimmedExisting) {
+      try {
+        const parsed = JSON.parse(trimmedExisting);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          payload = { ...(parsed as Record<string, unknown>) };
+        } else {
+          payload = { terms: trimmedExisting };
+        }
+      } catch {
+        payload = { terms: trimmedExisting };
+      }
+    }
+
+    payload.invoiceAttachments = attachments;
+    return JSON.stringify(payload);
+  }
+
+  async uploadInvoiceAttachments(
+    tenantId: string,
+    files: Array<{
+      originalname?: string;
+      size?: number;
+      mimetype?: string;
+      filename?: string;
+      path?: string;
+    }>,
+  ) {
+    const safeTenantId =
+      String(tenantId || '').replace(/[^a-zA-Z0-9_-]/g, '') || 'common';
+    const normalizedFiles = (Array.isArray(files) ? files : [])
+      .filter((file) => Boolean(file?.filename))
+      .map((file) => ({
+        name: String(file.originalname || '').trim() || 'attachment',
+        size: Number(file.size || 0),
+        type: String(file.mimetype || '').trim() || undefined,
+        url: `/uploads/invoices/${safeTenantId}/${String(file.filename || '').trim()}`,
+        lastModified: Date.now(),
+      }));
+
+    return {
+      files: normalizedFiles,
+    };
   }
 
   private isUuid(id: any) {
@@ -1352,6 +1460,16 @@ export class InvoicesService {
         taxModeContext.effectiveTaxMode === TaxMode.NON_GST &&
         taxModeContext.nonGstBillingMode === NonGstBillingMode.CUSTOMER_DISABLED
       );
+      const normalizedInvoiceNote = this.normalizeInvoiceNote(
+        data.invoiceNote ?? data.deliveryNote,
+      );
+      const normalizedInvoiceAttachments = this.normalizeInvoiceAttachments(
+        data.invoiceAttachments,
+      );
+      const serializedAttachmentPayload = this.serializeInvoiceAttachmentPayload(
+        data.paymentTerms,
+        normalizedInvoiceAttachments,
+      );
 
       // 1. Create Customer if needed
       let customerId = data.customerId;
@@ -1955,6 +2073,7 @@ export class InvoicesService {
             status: status === 'QUOTATION' ? 'QUOTATION' : status,
             paymentStatus,
             poNumber: data.poNumber,
+            deliveryNote: normalizedInvoiceNote,
             vehicleNumber: data.vehicleNumber,
             transportMode: data.transportMode,
             placeOfSupply:
@@ -1965,6 +2084,7 @@ export class InvoicesService {
                 this.getStateLabelFromCode(supplierStateCode) ||
                 null,
             placeOfDelivery: data.placeOfDelivery,
+            paymentTerms: serializedAttachmentPayload,
             dueDate: data.dueDate ? new Date(data.dueDate) : null,
             paymentRef:
               data.paymentRef && data.paymentRef.trim()
@@ -3088,6 +3208,16 @@ export class InvoicesService {
     const stockOverride = this.normalizeStockOverridePayload(
       data?.stockOverride,
     );
+    const normalizedInvoiceNote = this.normalizeInvoiceNote(
+      data.invoiceNote ?? data.deliveryNote ?? existingInvoice.deliveryNote,
+    );
+    const normalizedInvoiceAttachments = this.normalizeInvoiceAttachments(
+      data.invoiceAttachments,
+    );
+    const serializedAttachmentPayload = this.serializeInvoiceAttachmentPayload(
+      data.paymentTerms ?? existingInvoice.paymentTerms,
+      normalizedInvoiceAttachments,
+    );
 
     // 3. Customer Handling
     let customerId = data.customerId || existingInvoice.customerId;
@@ -3446,10 +3576,12 @@ export class InvoicesService {
           status,
           paymentStatus,
           poNumber: data.poNumber,
+          deliveryNote: normalizedInvoiceNote,
           vehicleNumber: data.vehicleNumber,
           transportMode: data.transportMode,
           placeOfSupply: data.placeOfSupply || existingInvoice.placeOfSupply,
           placeOfDelivery: data.placeOfDelivery,
+          paymentTerms: serializedAttachmentPayload,
           items: {
             deleteMany: {},
             create: finalItems.map(
