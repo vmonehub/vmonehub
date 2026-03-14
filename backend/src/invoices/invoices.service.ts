@@ -19,7 +19,6 @@ import { TenantAccountsService } from '../tenant-accounts/tenant-accounts.servic
 import { AccountingService } from '../accounting/accounting.service';
 import { BranchInventoryService } from '../branch-inventory/branch-inventory.service';
 import { ShareInvoiceDto } from './dto/share-invoice.dto';
-import { INDIAN_STATES } from '../common/constants/indian-states.constant';
 import {
   resolveTaxModeContext,
   sanitizeInvoicePayloadByTaxMode,
@@ -86,8 +85,19 @@ type InvoiceAttachmentMeta = {
   url?: string;
 };
 
+type GstStateLookup = {
+  byCode: Map<string, string>;
+  byName: Map<string, string>;
+};
+
 @Injectable()
 export class InvoicesService {
+  private readonly gstStateLookupTtlMs = 5 * 60 * 1000;
+  private gstStateLookupCache: {
+    expiresAt: number;
+    lookup: GstStateLookup;
+  } | null = null;
+
   constructor(
     private prisma: PrismaService,
     private ledgerService: LedgerService,
@@ -196,7 +206,51 @@ export class InvoicesService {
     return this.normalizeStateCode(gstin.slice(0, 2));
   }
 
-  private extractStateCodeFromPlaceOfSupply(value: unknown) {
+  private normalizeStateLabel(value: unknown) {
+    return String(value || '')
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, '');
+  }
+
+  private async getGstStateLookup(): Promise<GstStateLookup> {
+    const now = Date.now();
+    if (this.gstStateLookupCache && this.gstStateLookupCache.expiresAt > now) {
+      return this.gstStateLookupCache.lookup;
+    }
+
+    const states = await this.prisma.gstStateMaster.findMany({
+      where: { isActive: true },
+      select: {
+        stateCode: true,
+        stateName: true,
+      },
+      orderBy: { stateCode: 'asc' },
+    });
+
+    const byCode = new Map<string, string>();
+    const byName = new Map<string, string>();
+
+    states.forEach((row) => {
+      const code = this.normalizeStateCode(row.stateCode);
+      const name = String(row.stateName || '').trim();
+      if (!code || !name) return;
+      byCode.set(code, name);
+      byName.set(this.normalizeStateLabel(name), code);
+    });
+
+    const lookup = { byCode, byName };
+    this.gstStateLookupCache = {
+      expiresAt: now + this.gstStateLookupTtlMs,
+      lookup,
+    };
+    return lookup;
+  }
+
+  private async extractStateCodeFromPlaceOfSupply(
+    value: unknown,
+    lookup?: GstStateLookup | null,
+  ) {
     const placeOfSupply = String(value || '').trim();
     if (!placeOfSupply) return '';
 
@@ -206,14 +260,36 @@ export class InvoicesService {
     const anyMatch = placeOfSupply.match(/\b(\d{2})\b/);
     if (anyMatch?.[1]) return this.normalizeStateCode(anyMatch[1]);
 
+    const normalizedLabel = this.normalizeStateLabel(placeOfSupply);
+    if (!normalizedLabel) return '';
+
+    const resolvedLookup = lookup || (await this.getGstStateLookup());
+    const exact = resolvedLookup.byName.get(normalizedLabel);
+    if (exact) return exact;
+
+    for (const [stateLabel, stateCode] of resolvedLookup.byName.entries()) {
+      if (
+        stateLabel === normalizedLabel ||
+        stateLabel.includes(normalizedLabel) ||
+        normalizedLabel.includes(stateLabel)
+      ) {
+        return stateCode;
+      }
+    }
+
     return '';
   }
 
-  private getStateLabelFromCode(stateCode: string) {
+  private async getStateLabelFromCode(
+    stateCode: string,
+    lookup?: GstStateLookup | null,
+  ) {
     const normalized = this.normalizeStateCode(stateCode);
     if (!normalized) return '';
-    const match = INDIAN_STATES.find((state) => state.gstCode === normalized);
-    return match ? `${normalized} - ${match.name}` : normalized;
+
+    const resolvedLookup = lookup || (await this.getGstStateLookup());
+    const name = resolvedLookup.byCode.get(normalized);
+    return name ? `${normalized} - ${name}` : normalized;
   }
 
   private normalizeDiscountType(value: unknown): 'NONE' | 'PERCENT' | 'AMOUNT' {
@@ -1438,6 +1514,7 @@ export class InvoicesService {
           id: true,
           taxMode: true,
           nonGstBillingMode: true,
+          gstin: true,
         },
       });
       if (!branchTaxConfig) {
@@ -1576,22 +1653,33 @@ export class InvoicesService {
       let supplierStateCode = '';
       let buyerStateCode = '';
       let resolvedPlaceOfSupply = '';
+      let resolvedSupplierPlaceOfSupply = '';
       let isInterState = false;
 
       if (isGstMode) {
+        const gstStateLookup = await this.getGstStateLookup();
         // Determine GST Type (Intra-state vs Inter-state).
         // Explicit Place of Supply should take priority over GSTIN-derived state.
-        supplierStateCode = this.resolveSupplierStateCode(tenant);
+        supplierStateCode = this.resolveSupplierStateCode({
+          gstin: branchTaxConfig.gstin || tenant.gstin,
+          stateCode: tenant.stateCode,
+        });
+        resolvedSupplierPlaceOfSupply = await this.getStateLabelFromCode(
+          supplierStateCode,
+          gstStateLookup,
+        );
         const buyerStateCodeFromGstin =
           this.extractStateCodeFromGstin(cleanCustomerGstin);
-        const buyerStateCodeFromPos = this.extractStateCodeFromPlaceOfSupply(
+        const buyerStateCodeFromPos = await this.extractStateCodeFromPlaceOfSupply(
           data.placeOfSupply,
+          gstStateLookup,
         );
         buyerStateCode =
           buyerStateCodeFromPos || buyerStateCodeFromGstin || supplierStateCode;
 
-        resolvedPlaceOfSupply = this.getStateLabelFromCode(
+        resolvedPlaceOfSupply = await this.getStateLabelFromCode(
           buyerStateCode || supplierStateCode,
+          gstStateLookup,
         );
 
         isInterState = Boolean(
@@ -1603,6 +1691,11 @@ export class InvoicesService {
       console.log(
         `[S12] Tax Mode: ${taxModeContext.effectiveTaxMode}, Flow: ${isInterState ? 'IGST' : 'CGST/SGST'}`,
       );
+      if (isGstMode) {
+        console.log(
+          `[S12.1] GST states supplier=${supplierStateCode || 'NA'} buyer=${buyerStateCode || 'NA'}`,
+        );
+      }
 
       // 2. Calculate Totals
       let subtotal = 0;
@@ -2081,7 +2174,7 @@ export class InvoicesService {
                 ? null
                 : resolvedPlaceOfSupply ||
                 data.placeOfSupply ||
-                this.getStateLabelFromCode(supplierStateCode) ||
+                resolvedSupplierPlaceOfSupply ||
                 null,
             placeOfDelivery: data.placeOfDelivery,
             paymentTerms: serializedAttachmentPayload,
@@ -3185,6 +3278,7 @@ export class InvoicesService {
         id: true,
         taxMode: true,
         nonGstBillingMode: true,
+        gstin: true,
       },
     });
     if (!branchTaxConfig)
@@ -3259,11 +3353,16 @@ export class InvoicesService {
     let isInterState = false;
 
     if (isGstMode) {
-      supplierStateCode = this.resolveSupplierStateCode(tenant);
+      const gstStateLookup = await this.getGstStateLookup();
+      supplierStateCode = this.resolveSupplierStateCode({
+        gstin: branchTaxConfig.gstin || tenant.gstin,
+        stateCode: tenant.stateCode,
+      });
       const buyerStateCodeFromGstin =
         this.extractStateCodeFromGstin(cleanCustomerGstin);
-      const buyerStateCodeFromPos = this.extractStateCodeFromPlaceOfSupply(
+      const buyerStateCodeFromPos = await this.extractStateCodeFromPlaceOfSupply(
         data.placeOfSupply,
+        gstStateLookup,
       );
       buyerStateCode =
         buyerStateCodeFromPos || buyerStateCodeFromGstin || supplierStateCode;

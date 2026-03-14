@@ -22,6 +22,9 @@ export default function MasterDataPage() {
     const [editForm, setEditForm] = useState<any>({});
     const [dataLoading, setDataLoading] = useState(false);
 
+    // Bulk Select State
+    const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+
     // Manual Entry States
     const [manualData, setManualData] = useState({
         code: '',
@@ -137,9 +140,10 @@ export default function MasterDataPage() {
         }
     };
 
-    // Initial Fetch when tab changes
+    // Initial Fetch when tab changes + clear selection
     useEffect(() => {
         fetchData(activeTab);
+        setSelectedIds(new Set());
     }, [activeTab]);
 
     // Auto-dismiss message
@@ -262,6 +266,66 @@ export default function MasterDataPage() {
         } catch (error) {
             console.error(error);
             setMessage('Network error occurred');
+        } finally {
+            setLoading(null);
+        }
+    };
+
+    const handleBulkDelete = async () => {
+        if (selectedIds.size === 0) return;
+        const confirmed = await appConfirm(
+            `Are you sure you want to delete ${selectedIds.size} selected record${selectedIds.size > 1 ? 's' : ''}? This cannot be undone.`,
+            { title: 'Confirm Bulk Delete', confirmLabel: 'Delete All', intent: 'danger' }
+        );
+        if (!confirmed) return;
+
+        setLoading(activeTab as any);
+        try {
+            const token = localStorage.getItem('token');
+            let endpoint = '';
+            let body: Record<string, string[]> = {};
+            const ids = Array.from(selectedIds);
+
+            if (activeTab === 'HSN') {
+                endpoint = 'hsn/bulk';
+                body = { codes: ids };
+            } else if (activeTab === 'SAC') {
+                endpoint = 'sac/bulk';
+                body = { codes: ids };
+            } else if (activeTab === 'UQC') {
+                endpoint = 'uqc/bulk';
+                body = { codes: ids };
+            } else if (activeTab === 'GSTState') {
+                endpoint = 'gst-states/bulk';
+                body = { codes: ids };
+            } else if (activeTab === 'ExpenseMaster') {
+                endpoint = 'expense-master/bulk';
+                body = { ids };
+            } else if (activeTab === 'Pincode') {
+                endpoint = 'pincode/bulk';
+                body = { pincodes: ids };
+            }
+
+            const res = await fetch(`${API_URL}/master/${endpoint}`, {
+                method: 'DELETE',
+                headers: {
+                    'Authorization': `Bearer ${token}`,
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify(body),
+            });
+
+            if (res.ok) {
+                const data = await res.json();
+                setMessage(`Deleted ${data.deleted ?? selectedIds.size} record(s) successfully.`);
+                setSelectedIds(new Set());
+                fetchData(activeTab);
+            } else {
+                const err = await res.json().catch(() => ({}));
+                setMessage(`Bulk delete failed: ${err?.message || res.statusText}`);
+            }
+        } catch (e) {
+            setMessage('Error during bulk delete');
         } finally {
             setLoading(null);
         }
@@ -729,15 +793,58 @@ export default function MasterDataPage() {
 
             {/* View Data Section */}
             <div className="mt-8 border-t pt-6 dark:border-slate-700">
-                <h3 className="text-lg font-bold mb-4 flex justify-between items-center text-slate-800 dark:text-white">
-                    <span>Existing {activeTab} Data</span>
-                    {dataLoading ? <span className="text-sm font-normal text-slate-500">Loading...</span> : null}
-                </h3>
+                <div className="flex justify-between items-center mb-4">
+                    <h3 className="text-lg font-bold text-slate-800 dark:text-white">
+                        Existing {activeTab} Data
+                        {dataLoading && <span className="ml-2 text-sm font-normal text-slate-500">Loading...</span>}
+                    </h3>
+                    {selectedIds.size > 0 && (
+                        <div className="flex items-center gap-3 px-4 py-2 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg">
+                            <span className="text-sm font-semibold text-red-700 dark:text-red-400">
+                                {selectedIds.size} selected
+                            </span>
+                            <button
+                                onClick={handleBulkDelete}
+                                disabled={loading !== null}
+                                className="px-3 py-1 bg-red-600 text-white text-sm font-semibold rounded-md hover:bg-red-700 disabled:opacity-50 transition-colors"
+                            >
+                                🗑 Delete Selected
+                            </button>
+                            <button
+                                onClick={() => setSelectedIds(new Set())}
+                                className="text-sm text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 transition-colors"
+                            >
+                                Clear
+                            </button>
+                        </div>
+                    )}
+                </div>
 
                 <div className="overflow-x-auto rounded-lg border dark:border-slate-700">
                     <table className="w-full text-sm text-left">
                         <thead className="bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 uppercase font-bold text-xs">
                             <tr>
+                                <th className="px-4 py-3 w-10">
+                                    <input
+                                        type="checkbox"
+                                        className="rounded border-slate-300 dark:border-slate-600 accent-red-600 cursor-pointer"
+                                        checked={viewData.length > 0 && viewData.every((item: any) => {
+                                            const id = activeTab === 'ExpenseMaster' ? item.id : (item.code || item.pincode || item.stateCode);
+                                            return selectedIds.has(id);
+                                        })}
+                                        onChange={(e) => {
+                                            if (e.target.checked) {
+                                                const allIds = viewData.map((item: any) =>
+                                                    activeTab === 'ExpenseMaster' ? item.id : (item.code || item.pincode || item.stateCode)
+                                                );
+                                                setSelectedIds(new Set(allIds));
+                                            } else {
+                                                setSelectedIds(new Set());
+                                            }
+                                        }}
+                                        title="Select all"
+                                    />
+                                </th>
                                 <th className="px-6 py-3">{activeTab === 'ExpenseMaster' ? 'Category' : 'Code'}</th>
                                 <th className="px-6 py-3">Description / Name</th>
                                 {activeTab === 'UQC' && <th className="px-6 py-3">Type</th>}
@@ -765,8 +872,25 @@ export default function MasterDataPage() {
 
                                     const isEditing = editingId === id;
 
+                                    const isSelected = selectedIds.has(id);
+
                                     return (
-                                        <tr key={idx} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
+                                        <tr key={idx} className={`hover:bg-slate-50 dark:hover:bg-slate-800/50 ${isSelected ? 'bg-red-50 dark:bg-red-900/10' : ''}`}>
+                                            <td className="px-4 py-3">
+                                                <input
+                                                    type="checkbox"
+                                                    className="rounded border-slate-300 dark:border-slate-600 accent-red-600 cursor-pointer"
+                                                    checked={isSelected}
+                                                    onChange={(e) => {
+                                                        setSelectedIds(prev => {
+                                                            const next = new Set(prev);
+                                                            if (e.target.checked) next.add(id);
+                                                            else next.delete(id);
+                                                            return next;
+                                                        });
+                                                    }}
+                                                />
+                                            </td>
                                             <td className="px-6 py-3 font-medium text-slate-900 dark:text-slate-100">
                                                 {isEditing && activeTab === 'ExpenseMaster' ? (
                                                     <input

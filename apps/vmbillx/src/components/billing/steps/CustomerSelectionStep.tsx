@@ -4,8 +4,10 @@ import { Button } from '@/components/ui/Button';
 import { Switch } from '@/components/ui/Switch';
 import { PortalModal } from '@/components/ui/PortalModal';
 import { useCustomers } from '@/context/CustomerContext';
+import { useShop } from '@/context/ShopContext';
 import { ArrowRight, Search, User, RotateCcw, ClipboardList, Plus } from 'lucide-react';
-import { INDIAN_STATES, getStateFromCode } from '@/data/states';
+import { getStateFromCode } from '@/data/states';
+import { normalizeStateCode, resolveBuyerPlaceOfSupply, resolveDefaultPlaceOfSupply } from '@/utils/gstState';
 import { appNotify } from '@/lib/appDialog';
 
 const INDIAN_PHONE_REGEX = /^[6-9]\d{9}$/;
@@ -47,7 +49,9 @@ export function CustomerSelectionStep({
     const isGstMode = billingTaxMode === 'GST';
     const isCustomerSelectionDisabled = !isGstMode && nonGstSubMode === 'WITHOUT_CUSTOMER';
 
+    const { shopDetails } = useShop();
     const { customers: existingCustomers, loading, addCustomer, refreshCustomers } = useCustomers();
+    const defaultPlaceOfSupply = resolveDefaultPlaceOfSupply(shopDetails);
     const [searchQuery, setSearchQuery] = useState('');
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [isConfirmed, setIsConfirmed] = useState(false);
@@ -81,9 +85,34 @@ export function CustomerSelectionStep({
         }
     });
 
+    const resolveCustomerPlaceOfSupply = (payload: Partial<Customer>) => {
+        const stateCode = normalizeStateCode(payload.stateCode || '');
+        if (stateCode) {
+            const stateFromCode = getStateFromCode(stateCode);
+            if (stateFromCode) return stateFromCode;
+        }
+        return resolveBuyerPlaceOfSupply(
+            payload.gstin || '',
+            payload.placeOfSupply || defaultPlaceOfSupply,
+            shopDetails,
+        );
+    };
+
+    const buildEmptyCustomer = (): Customer => ({
+        name: '',
+        phone: '',
+        email: '',
+        billingAddress: '',
+        gstin: '',
+        sameAsBilling: true,
+        requirePhoneForBill: true,
+        transportMode: 'Road',
+        placeOfSupply: defaultPlaceOfSupply,
+    });
+
     const handleSelectCustomer = (selected: any) => {
         if (isCustomerSelectionDisabled) return;
-        onCustomerChange({
+        const mappedCustomer: Customer = {
             ...selected,
             billingAddress: selected.billing || selected.billingAddress || '',
             shippingAddress: selected.delivery || selected.shippingAddress || '',
@@ -91,8 +120,9 @@ export function CustomerSelectionStep({
             requirePhoneForBill: customer.requirePhoneForBill ?? true,
             sameAsBilling: !selected.delivery || selected.delivery === selected.billing,
             transportMode: selected.transportMode || 'Road',
-            placeOfSupply: selected.placeOfSupply || '33 - Tamil Nadu'
-        });
+            placeOfSupply: resolveCustomerPlaceOfSupply(selected),
+        };
+        onCustomerChange(mappedCustomer);
         setIsConfirmed(false);
     };
 
@@ -105,7 +135,7 @@ export function CustomerSelectionStep({
             billingAddress: 'Fast Counter Sale',
             sameAsBilling: true,
             transportMode: 'Road',
-            placeOfSupply: '33 - Tamil Nadu'
+            placeOfSupply: defaultPlaceOfSupply
         });
         setIsConfirmed(false);
     };
@@ -192,7 +222,7 @@ export function CustomerSelectionStep({
                 requirePhoneForBill: customer.requirePhoneForBill ?? true,
                 sameAsBilling: !normalizedShippingAddress || normalizedShippingAddress === normalizedBillingAddress,
                 transportMode: 'Road',
-                placeOfSupply: '33 - Tamil Nadu'
+                placeOfSupply: resolveCustomerPlaceOfSupply(customerData)
             });
 
             setShowAddCustomerModal(false);
@@ -213,13 +243,12 @@ export function CustomerSelectionStep({
 
         const updates: Partial<Customer> = { [field]: normalizedValue };
 
-        // Auto-populate Place of Supply from GSTIN
-        if (isGstMode && field === 'gstin' && typeof normalizedValue === 'string' && normalizedValue.length >= 2) {
-            const stateCode = normalizedValue.substring(0, 2);
-            const matchedState = getStateFromCode(stateCode);
-            if (matchedState) {
-                updates.placeOfSupply = matchedState;
-            }
+        // Auto-populate Place of Supply from customer state/GSTIN.
+        if (isGstMode && (field === 'gstin' || field === 'stateCode')) {
+            updates.placeOfSupply = resolveCustomerPlaceOfSupply({
+                ...customer,
+                ...updates,
+            });
         }
 
         onCustomerChange({ ...customer, ...updates });
@@ -267,6 +296,22 @@ export function CustomerSelectionStep({
         handleWalkinSelect();
     }, [isCustomerSelectionDisabled]);
 
+    useEffect(() => {
+        if (!isGstMode) return;
+        const resolvedPos = resolveCustomerPlaceOfSupply(customer);
+        if (!resolvedPos) return;
+        if (customer.placeOfSupply === resolvedPos) return;
+        onCustomerChange({
+            ...customer,
+            placeOfSupply: resolvedPos,
+        });
+    }, [
+        customer,
+        isGstMode,
+        onCustomerChange,
+        resolveCustomerPlaceOfSupply,
+    ]);
+
     const handleNext = () => {
         const newErrors: Record<string, string> = {};
         const normalizedPhone = String(customer.phone || '').replace(/\D/g, '').slice(0, 10);
@@ -303,7 +348,7 @@ export function CustomerSelectionStep({
         onNext();
     };
 
-    const states = INDIAN_STATES;
+    const resolvedCustomerPlaceOfSupply = resolveCustomerPlaceOfSupply(customer);
     const inputClassName =
         'w-full h-11 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] px-3.5 text-sm text-[var(--text-primary)] outline-none transition-all focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--primary)]/20';
     const textAreaClassName =
@@ -548,7 +593,7 @@ export function CustomerSelectionStep({
                                     <Button
                                         variant="ghost"
                                         size="sm"
-                                        onClick={() => onCustomerChange(EMPTY_CUSTOMER)}
+                                        onClick={() => onCustomerChange(buildEmptyCustomer())}
                                         className="h-9 rounded-lg border border-[var(--card-border)] bg-[var(--bg-secondary)] px-3 text-[11px] font-black tracking-wide text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                                     >
                                         <span className="inline-flex items-center gap-1.5">
@@ -710,17 +755,17 @@ export function CustomerSelectionStep({
                                             <label className="mb-1.5 block text-[10px] font-black uppercase tracking-[0.14em] text-[var(--text-muted)]">
                                                 Place of Supply
                                             </label>
-                                            <select
-                                                value={customer.placeOfSupply || '33 - Tamil Nadu'}
-                                                onChange={(e) => handleFieldChange('placeOfSupply', e.target.value)}
-                                                className={`${inputClassName} text-xs`}
-                                            >
-                                                {states.map((state) => (
-                                                    <option key={state} value={state}>
-                                                        {state}
-                                                    </option>
-                                                ))}
-                                            </select>
+                                            <div className="space-y-1">
+                                                <input
+                                                    type="text"
+                                                    value={resolvedCustomerPlaceOfSupply}
+                                                    readOnly
+                                                    className={`${inputClassName} text-xs bg-[var(--bg-secondary)]`}
+                                                />
+                                                <p className="text-[10px] text-[var(--text-muted)]">
+                                                    Auto-set from customer GSTIN or state code.
+                                                </p>
+                                            </div>
                                         </div>
                                         <div>
                                             <label className="mb-1.5 block text-[10px] font-black uppercase tracking-[0.14em] text-[var(--text-muted)]">
@@ -1002,15 +1047,3 @@ export function CustomerSelectionStep({
         </Fragment>
     );
 }
-
-const EMPTY_CUSTOMER: Customer = {
-    name: '',
-    phone: '',
-    email: '',
-    billingAddress: '',
-    gstin: '',
-    sameAsBilling: true,
-    requirePhoneForBill: true,
-    transportMode: 'Road',
-    placeOfSupply: '33 - Tamil Nadu'
-};

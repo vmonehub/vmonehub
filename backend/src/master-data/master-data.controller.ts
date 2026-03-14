@@ -191,4 +191,42 @@ export class MasterDataController {
   async deleteExpenseMaster(@Param('id') id: string) {
     return this.masterDataService.deleteExpenseMaster(id);
   }
+
+  // ── Bulk Delete Endpoints ──────────────────────────────────────────────
+
+  @Delete('hsn/bulk')
+  @UseGuards(JwtAuthGuard)
+  async bulkDeleteHSN(@Body() body: { codes: string[] }) {
+    return this.masterDataService.bulkDeleteHSN(body.codes || []);
+  }
+
+  @Delete('sac/bulk')
+  @UseGuards(JwtAuthGuard)
+  async bulkDeleteSAC(@Body() body: { codes: string[] }) {
+    return this.masterDataService.bulkDeleteSAC(body.codes || []);
+  }
+
+  @Delete('uqc/bulk')
+  @UseGuards(JwtAuthGuard)
+  async bulkDeleteUQC(@Body() body: { codes: string[] }) {
+    return this.masterDataService.bulkDeleteUQC(body.codes || []);
+  }
+
+  @Delete('gst-states/bulk')
+  @UseGuards(JwtAuthGuard)
+  async bulkDeleteGSTState(@Body() body: { codes: string[] }) {
+    return this.masterDataService.bulkDeleteGSTState(body.codes || []);
+  }
+
+  @Delete('expense-master/bulk')
+  @UseGuards(JwtAuthGuard)
+  async bulkDeleteExpenseMaster(@Body() body: { ids: string[] }) {
+    return this.masterDataService.bulkDeleteExpenseMaster(body.ids || []);
+  }
+
+  @Delete('pincode/bulk')
+  @UseGuards(JwtAuthGuard)
+  async bulkDeletePincode(@Body() body: { pincodes: string[] }) {
+    return this.masterDataService.bulkDeletePincode(body.pincodes || []);
+  }
 }

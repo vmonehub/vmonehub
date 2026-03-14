@@ -566,6 +566,14 @@ export class NotesService {
         },
         refunds: {
           orderBy: [{ date: 'asc' }],
+          select: {
+            id: true,
+            amount: true,
+            mode: true,
+            reference: true,
+            date: true,
+            createdAt: true,
+          },
         },
         customerCredit: true,
       },
@@ -1650,7 +1658,17 @@ export class NotesService {
           orderBy: { createdAt: 'asc' },
         },
         adjustments: { orderBy: { createdAt: 'asc' } },
-        refunds: { orderBy: { createdAt: 'asc' } },
+        refunds: {
+          orderBy: { createdAt: 'asc' },
+          select: {
+            id: true,
+            amount: true,
+            mode: true,
+            reference: true,
+            date: true,
+            createdAt: true,
+          },
+        },
         supplierCredit: true,
       },
     });

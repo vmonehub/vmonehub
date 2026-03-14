@@ -843,6 +843,51 @@ export class MasterDataService {
     });
   }
 
+  // ── Bulk Delete Methods ────────────────────────────────────────────────
+
+  async bulkDeleteHSN(codes: string[]) {
+    const result = await this.prisma.hSNMaster.deleteMany({
+      where: { code: { in: codes } },
+    });
+    return { deleted: result.count };
+  }
+
+  async bulkDeleteSAC(codes: string[]) {
+    const result = await this.prisma.sACMaster.deleteMany({
+      where: { code: { in: codes } },
+    });
+    return { deleted: result.count };
+  }
+
+  async bulkDeleteUQC(codes: string[]) {
+    const result = await this.prisma.uQCMaster.deleteMany({
+      where: { code: { in: codes } },
+    });
+    return { deleted: result.count };
+  }
+
+  async bulkDeleteGSTState(stateCodes: string[]) {
+    const result = await this.prisma.gstStateMaster.deleteMany({
+      where: { stateCode: { in: stateCodes } },
+    });
+    return { deleted: result.count };
+  }
+
+  async bulkDeleteExpenseMaster(ids: string[]) {
+    const result = await this.prisma.expenseMaster.deleteMany({
+      where: { id: { in: ids } },
+    });
+    return { deleted: result.count };
+  }
+
+  async bulkDeletePincode(pincodes: string[]) {
+    const result = await this.prisma.pincodeMaster.deleteMany({
+      where: { pincode: { in: pincodes } },
+    });
+    return { deleted: result.count };
+  }
+
+
   async importExpenseMasterData(buffer: Buffer) {
     const workbook = xlsx.read(buffer, { type: 'buffer' });
     const sheetName = workbook.SheetNames[0];

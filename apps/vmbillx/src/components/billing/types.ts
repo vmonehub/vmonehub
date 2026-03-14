@@ -33,6 +33,8 @@ export interface Customer {
     phone?: string;
     email?: string;
     gstin?: string;
+    stateCode?: string;
+    stateName?: string;
     placeOfSupply?: string;
     registrationType?: string;
     billingAddress?: string;

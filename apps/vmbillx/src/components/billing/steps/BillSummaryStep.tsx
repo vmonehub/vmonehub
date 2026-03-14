@@ -157,19 +157,12 @@ export function BillSummaryStep({
                                 </div>
                                 <div>
                                     <label className="text-xs font-bold block mb-1" style={{ color: 'var(--text-muted)' }}>Place of Supply</label>
-                                    <select
+                                    <input
                                         value={transportDetails.placeOfSupply}
-                                        onChange={e => onTransportDetailsChange({ ...transportDetails, placeOfSupply: e.target.value })}
-                                        className="w-full text-sm border rounded px-3 py-2 outline-none focus:ring-1 focus:ring-[var(--primary)]"
-                                        style={{ backgroundColor: 'var(--input-bg)', borderColor: 'var(--input-border)', color: 'var(--text-primary)' }}
-                                    >
-                                        <option className="bg-[var(--card-bg)]">33 - Tamil Nadu</option>
-                                        <option className="bg-[var(--card-bg)]">29 - Karnataka</option>
-                                        <option className="bg-[var(--card-bg)]">32 - Kerala</option>
-                                        <option className="bg-[var(--card-bg)]">37 - Andhra Pradesh</option>
-                                        <option className="bg-[var(--card-bg)]">36 - Telangana</option>
-                                        <option className="bg-[var(--card-bg)]">27 - Maharashtra</option>
-                                    </select>
+                                        readOnly
+                                        className="w-full text-sm border rounded px-3 py-2 outline-none"
+                                        style={{ backgroundColor: 'var(--bg-secondary)', borderColor: 'var(--input-border)', color: 'var(--text-primary)' }}
+                                    />
                                 </div>
                                 <div>
                                     <label className="text-xs font-bold block mb-1" style={{ color: 'var(--text-muted)' }}>Transport Mode</label>

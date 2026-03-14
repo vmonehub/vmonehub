@@ -517,9 +517,7 @@ export function useBillingState() {
     }, []);
 
     const setCustomer = (c: Customer) => {
-        const fallbackPlaceOfSupply = c.gstin
-            ? c.placeOfSupply
-            : defaultPlaceOfSupply;
+        const fallbackPlaceOfSupply = c.placeOfSupply || defaultPlaceOfSupply;
         const resolvedPlaceOfSupply = resolveBuyerPlaceOfSupply(
             c.gstin,
             fallbackPlaceOfSupply,

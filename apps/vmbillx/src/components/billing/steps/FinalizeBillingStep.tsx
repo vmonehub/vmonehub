@@ -10,10 +10,7 @@ import {
     Truck, Train, Plane, Ship, MapPin, CreditCard, QrCode, Banknote,
     ChevronLeft, Settings, Info, Download, Mail, Send, Eye
 } from 'lucide-react';
-import { INDIAN_STATES } from '@/data/states';
 import {
-    extractStateCodeFromPlaceOfSupply,
-    extractStateCodeFromGstin,
     isInterStateTransaction,
     resolveBuyerPlaceOfSupply,
     resolveDefaultPlaceOfSupply,
@@ -147,7 +144,6 @@ export function FinalizeBillingStep({
     const newOutstandingBalance = (customer.totalOutstanding || 0) + addedToOutstanding;
     const isOverLimit = Boolean(!customer.isWalkin && customer.creditLimit !== undefined && customer.creditLimit > 0 && newOutstandingBalance > customer.creditLimit);
 
-    const states = INDIAN_STATES;
     const isGstMode = String(shopDetails.taxMode || 'GST').toUpperCase() !== 'NON_GST';
     const paymentProfile = normalizePaymentProfile(
         {
@@ -190,10 +186,9 @@ export function FinalizeBillingStep({
     const supplierPlaceOfSupply = resolveDefaultPlaceOfSupply(shopDetails);
     const buyerPlaceOfSupply = resolveBuyerPlaceOfSupply(
         customer.gstin,
-        transportDetails.placeOfSupply,
+        customer.placeOfSupply || transportDetails.placeOfSupply,
         shopDetails,
     );
-    const hasCustomerGstin = isGstMode && Boolean(extractStateCodeFromGstin(customer.gstin));
     const isInterState = isGstMode && isInterStateTransaction(
         customer.gstin,
         transportDetails.placeOfSupply || buyerPlaceOfSupply,
@@ -203,15 +198,7 @@ export function FinalizeBillingStep({
     useEffect(() => {
         if (!isGstMode) return;
         if (!buyerPlaceOfSupply) return;
-
-        const currentPosCode = extractStateCodeFromPlaceOfSupply(transportDetails.placeOfSupply);
-        const supplierPosCode = extractStateCodeFromPlaceOfSupply(supplierPlaceOfSupply);
-        const buyerPosCode = extractStateCodeFromPlaceOfSupply(buyerPlaceOfSupply);
-
-        // Auto-fill only when POS is still empty or unchanged supplier default.
-        const shouldAutoSync = !currentPosCode || currentPosCode === supplierPosCode;
-        if (!shouldAutoSync) return;
-        if (currentPosCode && currentPosCode === buyerPosCode) return;
+        if (transportDetails.placeOfSupply === buyerPlaceOfSupply) return;
 
         onTransportDetailsChange({
             ...transportDetails,
@@ -219,7 +206,6 @@ export function FinalizeBillingStep({
         });
     }, [
         buyerPlaceOfSupply,
-        supplierPlaceOfSupply,
         isGstMode,
         onTransportDetailsChange,
         transportDetails,
@@ -475,16 +461,15 @@ export function FinalizeBillingStep({
                                     <div>
                                         <p className="text-xs font-bold text-[var(--text-secondary)] mb-2">Place of Supply</p>
                                         <div className="space-y-1">
-                                            <select
-                                                value={transportDetails.placeOfSupply || buyerPlaceOfSupply || supplierPlaceOfSupply}
-                                                onChange={e => onTransportDetailsChange({ ...transportDetails, placeOfSupply: e.target.value })}
-                                                className="w-full bg-[var(--input-bg)] text-[var(--text-primary)] border border-[var(--input-border)] rounded-xl px-4 py-3 text-xs font-medium outline-none transition-all focus:border-[var(--primary)] shadow-sm"
-                                            >
-                                                {states.map(s => <option key={s} value={s}>{s}</option>)}
-                                            </select>
-                                            {hasCustomerGstin && buyerPlaceOfSupply ? (
+                                            <input
+                                                type="text"
+                                                value={buyerPlaceOfSupply || supplierPlaceOfSupply}
+                                                readOnly
+                                                className="w-full bg-[var(--bg-secondary)] text-[var(--text-primary)] border border-[var(--input-border)] rounded-xl px-4 py-3 text-xs font-semibold outline-none"
+                                            />
+                                            {buyerPlaceOfSupply ? (
                                                 <p className="text-[10px] text-[var(--text-muted)]">
-                                                    Defaulted from buyer GSTIN. You can change this.
+                                                    Auto-set from customer state/GSTIN.
                                                 </p>
                                             ) : null}
                                         </div>

@@ -95,14 +95,14 @@ export const resolveBuyerPlaceOfSupply = (
   fallbackPlaceOfSupply: string | null | undefined,
   shop: ShopStateSource,
 ) => {
-  const fallbackCode = extractStateCodeFromPlaceOfSupply(fallbackPlaceOfSupply);
-  if (fallbackCode) {
-    return getStateLabelFromCode(fallbackCode);
-  }
-
   const buyerCode = extractStateCodeFromGstin(customerGstin);
   if (buyerCode) {
     return getStateLabelFromCode(buyerCode);
+  }
+
+  const fallbackCode = extractStateCodeFromPlaceOfSupply(fallbackPlaceOfSupply);
+  if (fallbackCode) {
+    return getStateLabelFromCode(fallbackCode);
   }
 
   return resolveDefaultPlaceOfSupply(shop);
