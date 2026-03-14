@@ -11,7 +11,7 @@ import {
 export const metadata: Metadata = {
   title: 'Roadmap',
   description:
-    'Track VMOneHub launch roadmap from 2026 to 2027 with monthly product rollout timeline.',
+    'Track VMOneHub launch roadmap from 2026 to 2027, led by VM BillX with GST invoice generation in 8 seconds.',
 };
 
 export default function RoadmapPage() {
@@ -23,7 +23,8 @@ export default function RoadmapPage() {
         <p className="hero-eyebrow">Launch Plan</p>
         <h1>VMOneHub Product Roadmap</h1>
         <p style={{ margin: '0.8rem 0 0', color: 'var(--text-muted)', fontSize: 'clamp(0.94rem, 1.5vw, 1.06rem)', lineHeight: 1.7 }}>
-          Monthly launch sequence for all current and upcoming apps in the VM ecosystem.
+          Monthly launch sequence for all current and upcoming apps in the VM ecosystem, beginning with
+          VM BillX and its GST invoice-in-8-seconds experience.
         </p>
       </section>
 

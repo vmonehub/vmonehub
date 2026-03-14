@@ -95,14 +95,14 @@ export const resolveBuyerPlaceOfSupply = (
   fallbackPlaceOfSupply: string | null | undefined,
   shop: ShopStateSource,
 ) => {
-  const buyerCode = extractStateCodeFromGstin(customerGstin);
-  if (buyerCode) {
-    return getStateLabelFromCode(buyerCode);
-  }
-
   const fallbackCode = extractStateCodeFromPlaceOfSupply(fallbackPlaceOfSupply);
   if (fallbackCode) {
     return getStateLabelFromCode(fallbackCode);
+  }
+
+  const buyerCode = extractStateCodeFromGstin(customerGstin);
+  if (buyerCode) {
+    return getStateLabelFromCode(buyerCode);
   }
 
   return resolveDefaultPlaceOfSupply(shop);
@@ -115,8 +115,8 @@ export const isInterStateTransaction = (
 ) => {
   const supplierCode = resolveSupplierStateCode(shop);
   const buyerCode =
-    extractStateCodeFromGstin(customerGstin) ||
     extractStateCodeFromPlaceOfSupply(placeOfSupply) ||
+    extractStateCodeFromGstin(customerGstin) ||
     supplierCode;
 
   return Boolean(supplierCode && buyerCode && supplierCode !== buyerCode);

@@ -1580,7 +1580,7 @@ export class InvoicesService {
 
       if (isGstMode) {
         // Determine GST Type (Intra-state vs Inter-state).
-        // Buyer GST state has highest priority. If GSTIN is absent, POS can be selected manually.
+        // Explicit Place of Supply should take priority over GSTIN-derived state.
         supplierStateCode = this.resolveSupplierStateCode(tenant);
         const buyerStateCodeFromGstin =
           this.extractStateCodeFromGstin(cleanCustomerGstin);
@@ -1588,7 +1588,7 @@ export class InvoicesService {
           data.placeOfSupply,
         );
         buyerStateCode =
-          buyerStateCodeFromGstin || buyerStateCodeFromPos || supplierStateCode;
+          buyerStateCodeFromPos || buyerStateCodeFromGstin || supplierStateCode;
 
         resolvedPlaceOfSupply = this.getStateLabelFromCode(
           buyerStateCode || supplierStateCode,
@@ -3266,7 +3266,7 @@ export class InvoicesService {
         data.placeOfSupply,
       );
       buyerStateCode =
-        buyerStateCodeFromGstin || buyerStateCodeFromPos || supplierStateCode;
+        buyerStateCodeFromPos || buyerStateCodeFromGstin || supplierStateCode;
       isInterState = Boolean(
         supplierStateCode &&
         buyerStateCode &&

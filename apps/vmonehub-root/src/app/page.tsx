@@ -106,7 +106,7 @@ export default function HomePage() {
           <div>
             <p style={{ margin: '0 0 1rem', color: 'var(--text-muted)', lineHeight: 1.7, fontSize: '0.95rem' }}>
               VM BillX is our flagship GST billing and invoicing platform built specifically for growing
-              Indian businesses. Generate professional invoices, manage GST returns, and get paid faster —
+              Indian businesses. Generate GST invoices in 8 seconds, manage GST returns, and get paid faster —
               all from your browser or mobile.
             </p>
             <ul
@@ -118,7 +118,7 @@ export default function HomePage() {
                 lineHeight: 2,
               }}
             >
-              <li>GST-compliant invoicing in seconds</li>
+              <li>GST invoice in 8 seconds</li>
               <li>Multi-tenant business management</li>
               <li>Mobile-ready on iOS &amp; Android</li>
               <li>Instant PDF generation &amp; sharing</li>

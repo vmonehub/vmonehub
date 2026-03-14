@@ -31,7 +31,8 @@ export default async function ContactPage({ searchParams }: ContactPageProps) {
         <article className="contact-aside">
           <h2>VMOneHub Sales Desk</h2>
           <p>
-            Use waitlist for upcoming products. For live VM BillX deployments and partner onboarding,
+            Use waitlist for upcoming products. For live VM BillX deployments with GST invoices in 8
+            seconds and partner onboarding,
             email <a href="mailto:sales@vmonehub.com">sales@vmonehub.com</a>.
           </p>
         </article>

@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { INDIAN_STATES } from '@/data/states';
 import {
+    extractStateCodeFromPlaceOfSupply,
     extractStateCodeFromGstin,
     isInterStateTransaction,
     resolveBuyerPlaceOfSupply,
@@ -201,16 +202,25 @@ export function FinalizeBillingStep({
 
     useEffect(() => {
         if (!isGstMode) return;
-        if (!hasCustomerGstin || !buyerPlaceOfSupply) return;
-        if (transportDetails.placeOfSupply === buyerPlaceOfSupply) return;
+        if (!buyerPlaceOfSupply) return;
+
+        const currentPosCode = extractStateCodeFromPlaceOfSupply(transportDetails.placeOfSupply);
+        const supplierPosCode = extractStateCodeFromPlaceOfSupply(supplierPlaceOfSupply);
+        const buyerPosCode = extractStateCodeFromPlaceOfSupply(buyerPlaceOfSupply);
+
+        // Auto-fill only when POS is still empty or unchanged supplier default.
+        const shouldAutoSync = !currentPosCode || currentPosCode === supplierPosCode;
+        if (!shouldAutoSync) return;
+        if (currentPosCode && currentPosCode === buyerPosCode) return;
+
         onTransportDetailsChange({
             ...transportDetails,
             placeOfSupply: buyerPlaceOfSupply,
         });
     }, [
         buyerPlaceOfSupply,
+        supplierPlaceOfSupply,
         isGstMode,
-        hasCustomerGstin,
         onTransportDetailsChange,
         transportDetails,
     ]);
@@ -464,27 +474,20 @@ export function FinalizeBillingStep({
                                 {isGstMode && (
                                     <div>
                                         <p className="text-xs font-bold text-[var(--text-secondary)] mb-2">Place of Supply</p>
-                                        {hasCustomerGstin ? (
-                                            <div className="space-y-1">
-                                                <input
-                                                    type="text"
-                                                    value={buyerPlaceOfSupply}
-                                                    readOnly
-                                                    className="w-full bg-[var(--bg-secondary)] text-[var(--text-primary)] border border-[var(--input-border)] rounded-xl px-4 py-3 text-xs font-semibold outline-none"
-                                                />
-                                                <p className="text-[10px] text-[var(--text-muted)]">
-                                                    Auto-set from buyer GSTIN.
-                                                </p>
-                                            </div>
-                                        ) : (
+                                        <div className="space-y-1">
                                             <select
-                                                value={transportDetails.placeOfSupply || supplierPlaceOfSupply}
+                                                value={transportDetails.placeOfSupply || buyerPlaceOfSupply || supplierPlaceOfSupply}
                                                 onChange={e => onTransportDetailsChange({ ...transportDetails, placeOfSupply: e.target.value })}
                                                 className="w-full bg-[var(--input-bg)] text-[var(--text-primary)] border border-[var(--input-border)] rounded-xl px-4 py-3 text-xs font-medium outline-none transition-all focus:border-[var(--primary)] shadow-sm"
                                             >
                                                 {states.map(s => <option key={s} value={s}>{s}</option>)}
                                             </select>
-                                        )}
+                                            {hasCustomerGstin && buyerPlaceOfSupply ? (
+                                                <p className="text-[10px] text-[var(--text-muted)]">
+                                                    Defaulted from buyer GSTIN. You can change this.
+                                                </p>
+                                            ) : null}
+                                        </div>
                                     </div>
                                 )}
                                 <div className={isGstMode ? '' : 'col-span-2'}>

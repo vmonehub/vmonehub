@@ -402,19 +402,23 @@ export class NotesService {
               code: note.receivingBranch.code,
             }
           : null,
-        invoice: {
-          id: note.invoice.id,
-          number: note.invoice.number,
-          date: note.invoice.date,
-          grandTotal: this.roundMoney(this.toNumber(note.invoice.grandTotal)),
-          status: note.invoice.status,
-          paymentStatus: note.invoice.paymentStatus,
-        },
-        customer: {
-          id: note.customer.id,
-          name: note.customer.name,
-          phone: note.customer.phone,
-        },
+        invoice: note.invoice
+          ? {
+              id: note.invoice.id,
+              number: note.invoice.number,
+              date: note.invoice.date,
+              grandTotal: this.roundMoney(this.toNumber(note.invoice.grandTotal)),
+              status: note.invoice.status,
+              paymentStatus: note.invoice.paymentStatus,
+            }
+          : null,
+        customer: note.customer
+          ? {
+              id: note.customer.id,
+              name: note.customer.name,
+              phone: note.customer.phone,
+            }
+          : null,
         createdBy: note.createdBy
           ? {
               id: note.createdBy.id,
@@ -585,25 +589,29 @@ export class NotesService {
       metadata: note.metadata ?? null,
       createdAt: note.createdAt,
       updatedAt: note.updatedAt,
-      invoice: {
-        id: note.invoice.id,
-        number: note.invoice.number,
-        date: note.invoice.date,
-        grandTotal: this.roundMoney(this.toNumber(note.invoice.grandTotal)),
-        amountPaid: this.roundMoney(this.toNumber(note.invoice.amountPaid)),
-        balanceDue: this.roundMoney(this.toNumber(note.invoice.balanceDue)),
-        status: note.invoice.status,
-        paymentStatus: note.invoice.paymentStatus,
-        cancelledAt: note.invoice.cancelledAt,
-        cancelReason: note.invoice.cancelReason,
-      },
-      customer: {
-        id: note.customer.id,
-        name: note.customer.name,
-        phone: note.customer.phone,
-        email: note.customer.email,
-        gstin: note.customer.gstin,
-      },
+      invoice: note.invoice
+        ? {
+            id: note.invoice.id,
+            number: note.invoice.number,
+            date: note.invoice.date,
+            grandTotal: this.roundMoney(this.toNumber(note.invoice.grandTotal)),
+            amountPaid: this.roundMoney(this.toNumber(note.invoice.amountPaid)),
+            balanceDue: this.roundMoney(this.toNumber(note.invoice.balanceDue)),
+            status: note.invoice.status,
+            paymentStatus: note.invoice.paymentStatus,
+            cancelledAt: note.invoice.cancelledAt,
+            cancelReason: note.invoice.cancelReason,
+          }
+        : null,
+      customer: note.customer
+        ? {
+            id: note.customer.id,
+            name: note.customer.name,
+            phone: note.customer.phone,
+            email: note.customer.email,
+            gstin: note.customer.gstin,
+          }
+        : null,
       originalBranch: note.originalBranch
         ? {
             id: note.originalBranch.id,
@@ -651,7 +659,7 @@ export class NotesService {
         id: row.id,
         amount: this.roundMoney(this.toNumber(row.amount)),
         invoiceId: row.invoiceId,
-        invoiceNumber: row.invoice.number,
+        invoiceNumber: row.invoice?.number || null,
         createdAt: row.createdAt,
       })),
       refunds: note.refunds.map((row) => ({

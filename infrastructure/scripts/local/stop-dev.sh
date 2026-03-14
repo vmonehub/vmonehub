@@ -25,6 +25,11 @@ is_ignorable_non_vm_process() {
     return 0
   fi
 
+  # Android emulator commonly uses 5554-5556 (qemu/emulator/adb); do not block local web/backend startup.
+  if [[ "$port" =~ ^555[56]$ ]] && [[ "$command" == qemu* || "$command" == emulator* || "$command" == adb* ]]; then
+    return 0
+  fi
+
   return 1
 }
 

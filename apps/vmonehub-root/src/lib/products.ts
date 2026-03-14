@@ -36,7 +36,7 @@ export const vmProducts: VmProduct[] = [
     key: 'vmbillx',
     name: 'VM BillX',
     category: 'GST Billing',
-    description: 'GST billing and invoicing for growing businesses.',
+    description: 'GST billing for growing businesses with invoice generation in 8 seconds.',
     launchMonth: 'February',
     launchYear: 2026,
     status: 'LIVE',
