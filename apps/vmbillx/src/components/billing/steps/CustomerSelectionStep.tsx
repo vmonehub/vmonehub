@@ -6,8 +6,13 @@ import { PortalModal } from '@/components/ui/PortalModal';
 import { useCustomers } from '@/context/CustomerContext';
 import { useShop } from '@/context/ShopContext';
 import { ArrowRight, Search, User, RotateCcw, ClipboardList, Plus } from 'lucide-react';
-import { getStateFromCode } from '@/data/states';
-import { normalizeStateCode, resolveBuyerPlaceOfSupply, resolveDefaultPlaceOfSupply } from '@/utils/gstState';
+import {
+    getStateLabelFromCode,
+    normalizeStateCode,
+    resolveBuyerPlaceOfSupply,
+    resolveDefaultPlaceOfSupply,
+    resolveStateCodeFromStateName,
+} from '@/utils/gstState';
 import { appNotify } from '@/lib/appDialog';
 
 const INDIAN_PHONE_REGEX = /^[6-9]\d{9}$/;
@@ -86,10 +91,11 @@ export function CustomerSelectionStep({
     });
 
     const resolveCustomerPlaceOfSupply = (payload: Partial<Customer>) => {
-        const stateCode = normalizeStateCode(payload.stateCode || '');
+        const stateCode =
+            normalizeStateCode(payload.stateCode || '')
+            || resolveStateCodeFromStateName(payload.stateName || '');
         if (stateCode) {
-            const stateFromCode = getStateFromCode(stateCode);
-            if (stateFromCode) return stateFromCode;
+            return getStateLabelFromCode(stateCode);
         }
         return resolveBuyerPlaceOfSupply(
             payload.gstin || '',

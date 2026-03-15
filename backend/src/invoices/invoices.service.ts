@@ -292,6 +292,33 @@ export class InvoicesService {
     return name ? `${normalized} - ${name}` : normalized;
   }
 
+  private resolveStateCodeFromStateMaster(
+    stateCode: unknown,
+    stateName: unknown,
+    lookup: GstStateLookup,
+  ) {
+    const normalizedCode = this.normalizeStateCode(stateCode);
+    if (normalizedCode) return normalizedCode;
+
+    const normalizedName = this.normalizeStateLabel(stateName);
+    if (!normalizedName) return '';
+
+    const exact = lookup.byName.get(normalizedName);
+    if (exact) return exact;
+
+    for (const [stateLabel, code] of lookup.byName.entries()) {
+      if (
+        stateLabel === normalizedName ||
+        stateLabel.includes(normalizedName) ||
+        normalizedName.includes(stateLabel)
+      ) {
+        return code;
+      }
+    }
+
+    return '';
+  }
+
   private normalizeDiscountType(value: unknown): 'NONE' | 'PERCENT' | 'AMOUNT' {
     const normalized = String(value || '')
       .trim()
@@ -1101,13 +1128,21 @@ export class InvoicesService {
     };
   }
 
-  private resolveSupplierStateCode(tenant: {
-    gstin?: string | null;
-    stateCode?: string | null;
-  }) {
+  private resolveSupplierStateCode(
+    tenant: {
+      gstin?: string | null;
+      stateCode?: string | null;
+      state?: string | null;
+    },
+    lookup: GstStateLookup,
+  ) {
     const gstinCode = this.extractStateCodeFromGstin(tenant.gstin);
     if (gstinCode) return gstinCode;
-    return this.normalizeStateCode(tenant.stateCode);
+    return this.resolveStateCodeFromStateMaster(
+      tenant.stateCode,
+      tenant.state,
+      lookup,
+    );
   }
 
   private buildInvoiceShareText(
@@ -1551,6 +1586,8 @@ export class InvoicesService {
       // 1. Create Customer if needed
       let customerId = data.customerId;
       let customerGstin = data.customerGstin;
+      let customerStateCode = this.normalizeStateCode(data.customerStateCode);
+      let customerStateName = String(data.customerStateName || '').trim();
 
       console.log(
         `[S8] Customer data: ID=${customerId}, Name=${data.customerName}`,
@@ -1566,6 +1603,8 @@ export class InvoicesService {
         let existingCustomer: {
           id: string;
           gstin: string | null;
+          stateCode: string | null;
+          stateName: string | null;
         } | null = null;
 
         if (normalizedIncomingPhone) {
@@ -1576,6 +1615,8 @@ export class InvoicesService {
               name: true,
               phone: true,
               gstin: true,
+              stateCode: true,
+              stateName: true,
               createdAt: true,
             },
           });
@@ -1602,6 +1643,8 @@ export class InvoicesService {
               name: true,
               phone: true,
               gstin: true,
+              stateCode: true,
+              stateName: true,
               createdAt: true,
             },
           });
@@ -1616,6 +1659,8 @@ export class InvoicesService {
         if (existingCustomer) {
           customerId = existingCustomer.id;
           customerGstin = existingCustomer.gstin;
+          customerStateCode = this.normalizeStateCode(existingCustomer.stateCode);
+          customerStateName = String(existingCustomer.stateName || '').trim();
           console.log(`[S9] Reusing existing customer: ${customerId}`);
         } else {
           console.log(`[S9] Creating new customer...`);
@@ -1638,12 +1683,23 @@ export class InvoicesService {
           customerGstin = customer.gstin;
           console.log(`[S10] New customer created: ${customerId}`);
         }
-      } else if (customerId && this.isUuid(customerId) && !customerGstin) {
+      } else if (
+        customerId &&
+        this.isUuid(customerId) &&
+        (!customerGstin || customerGstin === 'undefined')
+      ) {
         console.log(`[S11] Fetching existing customer GSTIN...`);
         const customer = await this.prisma.customer.findUnique({
           where: { id: customerId },
+          select: {
+            gstin: true,
+            stateCode: true,
+            stateName: true,
+          },
         });
         customerGstin = customer?.gstin;
+        customerStateCode = this.normalizeStateCode(customer?.stateCode);
+        customerStateName = String(customer?.stateName || '').trim();
       }
 
       // Sanitize GSTIN strings
@@ -1658,24 +1714,32 @@ export class InvoicesService {
 
       if (isGstMode) {
         const gstStateLookup = await this.getGstStateLookup();
-        // Determine GST Type (Intra-state vs Inter-state).
-        // Explicit Place of Supply should take priority over GSTIN-derived state.
         supplierStateCode = this.resolveSupplierStateCode({
           gstin: branchTaxConfig.gstin || tenant.gstin,
           stateCode: tenant.stateCode,
-        });
+          state: tenant.state,
+        }, gstStateLookup);
         resolvedSupplierPlaceOfSupply = await this.getStateLabelFromCode(
           supplierStateCode,
           gstStateLookup,
         );
         const buyerStateCodeFromGstin =
           this.extractStateCodeFromGstin(cleanCustomerGstin);
+        const buyerStateCodeFromCustomerState =
+          this.resolveStateCodeFromStateMaster(
+            customerStateCode,
+            customerStateName,
+            gstStateLookup,
+          );
         const buyerStateCodeFromPos = await this.extractStateCodeFromPlaceOfSupply(
           data.placeOfSupply,
           gstStateLookup,
         );
         buyerStateCode =
-          buyerStateCodeFromPos || buyerStateCodeFromGstin || supplierStateCode;
+          buyerStateCodeFromGstin ||
+          buyerStateCodeFromCustomerState ||
+          buyerStateCodeFromPos ||
+          supplierStateCode;
 
         resolvedPlaceOfSupply = await this.getStateLabelFromCode(
           buyerStateCode || supplierStateCode,
@@ -3315,6 +3379,8 @@ export class InvoicesService {
 
     // 3. Customer Handling
     let customerId = data.customerId || existingInvoice.customerId;
+    let customerStateCode = this.normalizeStateCode(data.customerStateCode);
+    let customerStateName = String(data.customerStateName || '').trim();
     if (
       data.customerName &&
       (!customerId || data.customerName !== existingInvoice.customerId)
@@ -3339,17 +3405,25 @@ export class InvoicesService {
     }
 
     let customerGstin = data.customerGstin;
-    if (customerId && !customerGstin) {
+    if (customerId && (!customerGstin || customerGstin === 'undefined')) {
       const customer = await this.prisma.customer.findUnique({
         where: { id: customerId },
+        select: {
+          gstin: true,
+          stateCode: true,
+          stateName: true,
+        },
       });
       customerGstin = customer?.gstin;
+      customerStateCode = this.normalizeStateCode(customer?.stateCode);
+      customerStateName = String(customer?.stateName || '').trim();
     }
     const cleanCustomerGstin =
       customerGstin === 'undefined' || !customerGstin ? '' : customerGstin;
 
     let supplierStateCode = '';
     let buyerStateCode = '';
+    let resolvedPlaceOfSupply = '';
     let isInterState = false;
 
     if (isGstMode) {
@@ -3357,15 +3431,29 @@ export class InvoicesService {
       supplierStateCode = this.resolveSupplierStateCode({
         gstin: branchTaxConfig.gstin || tenant.gstin,
         stateCode: tenant.stateCode,
-      });
+        state: tenant.state,
+      }, gstStateLookup);
       const buyerStateCodeFromGstin =
         this.extractStateCodeFromGstin(cleanCustomerGstin);
+      const buyerStateCodeFromCustomerState =
+        this.resolveStateCodeFromStateMaster(
+          customerStateCode,
+          customerStateName,
+          gstStateLookup,
+        );
       const buyerStateCodeFromPos = await this.extractStateCodeFromPlaceOfSupply(
         data.placeOfSupply,
         gstStateLookup,
       );
       buyerStateCode =
-        buyerStateCodeFromPos || buyerStateCodeFromGstin || supplierStateCode;
+        buyerStateCodeFromGstin ||
+        buyerStateCodeFromCustomerState ||
+        buyerStateCodeFromPos ||
+        supplierStateCode;
+      resolvedPlaceOfSupply = await this.getStateLabelFromCode(
+        buyerStateCode || supplierStateCode,
+        gstStateLookup,
+      );
       isInterState = Boolean(
         supplierStateCode &&
         buyerStateCode &&
@@ -3678,7 +3766,12 @@ export class InvoicesService {
           deliveryNote: normalizedInvoiceNote,
           vehicleNumber: data.vehicleNumber,
           transportMode: data.transportMode,
-          placeOfSupply: data.placeOfSupply || existingInvoice.placeOfSupply,
+          placeOfSupply:
+            taxModeContext.effectiveTaxMode === TaxMode.NON_GST
+              ? null
+              : resolvedPlaceOfSupply ||
+                data.placeOfSupply ||
+                existingInvoice.placeOfSupply,
           placeOfDelivery: data.placeOfDelivery,
           paymentTerms: serializedAttachmentPayload,
           items: {

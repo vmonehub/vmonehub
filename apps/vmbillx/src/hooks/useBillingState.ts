@@ -17,9 +17,12 @@ import {
 import { useShop } from '@/context/ShopContext';
 import {
     extractStateCodeFromGstin,
+    getStateLabelFromCode,
     isInterStateTransaction,
+    normalizeStateCode,
     resolveBuyerPlaceOfSupply,
     resolveDefaultPlaceOfSupply,
+    resolveStateCodeFromStateName,
 } from '@/utils/gstState';
 
 const FALLBACK_PLACE_OF_SUPPLY = '33 - Tamil Nadu';
@@ -517,7 +520,12 @@ export function useBillingState() {
     }, []);
 
     const setCustomer = (c: Customer) => {
-        const fallbackPlaceOfSupply = c.placeOfSupply || defaultPlaceOfSupply;
+        const buyerStateCode =
+            normalizeStateCode(c.stateCode || '')
+            || resolveStateCodeFromStateName(c.stateName || '');
+        const fallbackPlaceOfSupply = buyerStateCode
+            ? getStateLabelFromCode(buyerStateCode)
+            : (c.placeOfSupply || defaultPlaceOfSupply);
         const resolvedPlaceOfSupply = resolveBuyerPlaceOfSupply(
             c.gstin,
             fallbackPlaceOfSupply,

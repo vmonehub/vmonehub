@@ -874,8 +874,20 @@ export class MasterDataService {
   }
 
   async bulkDeleteExpenseMaster(ids: string[]) {
+    const normalizedIds = Array.isArray(ids)
+      ? ids
+          .map((id) => String(id || '').trim())
+          .filter((id) =>
+            /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+              id,
+            ),
+          )
+      : [];
+    if (normalizedIds.length === 0) {
+      return { deleted: 0 };
+    }
     const result = await this.prisma.expenseMaster.deleteMany({
-      where: { id: { in: ids } },
+      where: { id: { in: normalizedIds } },
     });
     return { deleted: result.count };
   }
