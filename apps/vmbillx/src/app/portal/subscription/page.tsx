@@ -10,6 +10,7 @@ import { getAuthTenantIdFromStorage, getTokenFromStorage } from '@/lib/auth/toke
 import { useSystemState } from '@/context/SystemStateContext';
 import { useTenantCapabilities } from '@/context/TenantCapabilitiesContext';
 import { useShop } from '@/context/ShopContext';
+import { appConfirm, appNotify } from '@/lib/appDialog';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
 const SALES_CONTACT_EMAIL = process.env.NEXT_PUBLIC_SALES_CONTACT_EMAIL || 'sales@vmonehub.com';
