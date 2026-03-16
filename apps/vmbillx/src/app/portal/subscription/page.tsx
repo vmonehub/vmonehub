@@ -766,12 +766,12 @@ function SubscriptionPageContent() {
         try {
             if (migrationMode === 'START_FRESH') {
                 const confirmed = await appConfirm(
-                    'Start fresh setup?',
                     'This will delete trial invoices, customers, products and related operational data. Company settings will be kept.',
                     {
-                        confirmText: 'Delete Trial Data',
-                        cancelText: 'Cancel',
-                        tone: 'danger',
+                        title: 'Start fresh setup?',
+                        confirmLabel: 'Delete Trial Data',
+                        cancelLabel: 'Cancel',
+                        intent: 'danger',
                     },
                 );
                 if (!confirmed) return;
