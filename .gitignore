@@ -58,6 +58,8 @@ postgres_data/
 redis_data/
 docker-data/
 data/
+!apps/vmbillx/src/data/
+!apps/vmbillx/src/data/**
 
 # PM2
 .pm2/
