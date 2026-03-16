@@ -3,11 +3,12 @@ import { TenantsService } from './tenants.service';
 import { TenantsController } from './tenants.controller';
 import { PrismaModule } from '../prisma/prisma.module';
 import { SalesModule } from '../sales/sales.module';
+import { TrialMaintenanceService } from './trial-maintenance.service';
 
 @Module({
   imports: [PrismaModule, SalesModule],
   controllers: [TenantsController],
-  providers: [TenantsService],
+  providers: [TenantsService, TrialMaintenanceService],
   exports: [TenantsService],
 })
 export class TenantsModule {}

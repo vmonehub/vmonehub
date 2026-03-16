@@ -152,6 +152,37 @@ export class TenantsController {
     return this.tenantsService.initiateUpgrade(id, body);
   }
 
+  @Post(':id/upgrade/migration')
+  @UseGuards(AuthGuard('jwt'))
+  applyUpgradeMigration(
+    @Param('id') id: string,
+    @Body()
+    body: {
+      mode: 'CONTINUE_TRIAL_DATA' | 'START_FRESH' | 'CONTINUE_EXTERNAL_SYSTEM';
+      prefix?: string;
+      lastInvoiceNumber?: number;
+    },
+    @Req() req: any,
+  ) {
+    this.assertTenantScope(req, id, { adminOnly: true });
+    return this.tenantsService.applyUpgradeMigration(id, body, req?.user?.id);
+  }
+
+  @Post('maintenance/trials/purge-expired')
+  @UseGuards(AuthGuard('jwt'))
+  purgeExpiredTrials(
+    @Body() body: { graceDays?: number; dryRun?: boolean },
+    @Req() req: any,
+  ) {
+    const role = req?.user?.role;
+    if (role !== UserRole.SUPER_ADMIN) {
+      throw new ForbiddenException(
+        'Only super admin can purge expired trial tenants',
+      );
+    }
+    return this.tenantsService.purgeExpiredTrials(req.user.id, body);
+  }
+
   // ─── Enterprise Override Endpoints ─────────────────────────────────────────
 
   @Get(':id/overrides')

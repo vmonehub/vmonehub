@@ -34,6 +34,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   int _currentStep = 0;
   bool _busy = false;
   String? _error;
+  bool _pincodeLookupBusy = false;
+  String? _pincodeLookupError;
+  String? _pincodeLookupMessage;
+  String _lastResolvedPincode = '';
+  int _pincodeLookupRequestId = 0;
 
   List<Map<String, dynamic>> _plans = [];
   List<Map<String, dynamic>> _states = [];
@@ -61,6 +66,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   @override
   void initState() {
     super.initState();
+    _pincodeController.addListener(_handlePincodeInputChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadBootstrapData();
     });
@@ -74,6 +80,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     _phoneController.dispose();
     _streetController.dispose();
     _localityController.dispose();
+    _pincodeController.removeListener(_handlePincodeInputChanged);
     _pincodeController.dispose();
     _gstinController.dispose();
     _passwordController.dispose();
@@ -105,6 +112,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         _states = states;
         _selectedPlanId = trialPlan['id']?.toString();
       });
+      _handlePincodeInputChanged();
     } on OnboardingUnauthorizedException {
       await auth.logout();
     } on OnboardingApiException catch (e) {
@@ -124,7 +132,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     }
   }
 
-  Future<void> _loadCities(String stateCode) async {
+  Future<void> _loadCities(
+    String stateCode, {
+    String? preferredCity,
+    int? pincodeRequestId,
+  }) async {
     final auth = context.read<AuthProvider>();
     final token = auth.token;
     if (token == null || token.isEmpty) {
@@ -137,17 +149,236 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         token: token,
         stateCode: stateCode,
       );
+      if (!mounted) return;
+      if (pincodeRequestId != null &&
+          pincodeRequestId != _pincodeLookupRequestId) {
+        return;
+      }
+      final cityHint = (preferredCity ?? '').trim();
+      final matchedCity =
+          cityHint.isEmpty ? null : _findCityFromLookup(cities, cityHint);
+      final matchedCityName = (matchedCity?['name'] ?? '').toString();
+      final matchedRegion =
+          (matchedCity?['regionType'] ?? '').toString().toUpperCase();
       setState(() {
         _cities = cities;
-        _selectedCity = null;
+        _selectedCity = matchedCityName.isEmpty ? null : matchedCityName;
+        if (matchedRegion == 'RURAL' ||
+            matchedRegion == 'SEMI_URBAN' ||
+            matchedRegion == 'URBAN') {
+          _selectedRegion = matchedRegion;
+        }
       });
     } on OnboardingUnauthorizedException {
       await auth.logout();
     } catch (_) {
+      if (!mounted) return;
       setState(() {
         _cities = [];
       });
     }
+  }
+
+  void _handlePincodeInputChanged() {
+    final digitsOnly =
+        _pincodeController.text.replaceAll(RegExp(r'[^0-9]'), '');
+    final normalized =
+        digitsOnly.length > 6 ? digitsOnly.substring(0, 6) : digitsOnly;
+    if (_pincodeController.text != normalized) {
+      _pincodeController.value = TextEditingValue(
+        text: normalized,
+        selection: TextSelection.collapsed(offset: normalized.length),
+      );
+      return;
+    }
+
+    if (normalized.length < 6) {
+      _pincodeLookupRequestId += 1;
+      _lastResolvedPincode = '';
+      if (_pincodeLookupBusy ||
+          _pincodeLookupError != null ||
+          _pincodeLookupMessage != null) {
+        setState(() {
+          _pincodeLookupBusy = false;
+          _pincodeLookupError = null;
+          _pincodeLookupMessage = null;
+        });
+      }
+      return;
+    }
+
+    if (normalized == _lastResolvedPincode || _states.isEmpty) return;
+    _resolvePincodeDetails(normalized);
+  }
+
+  Future<void> _resolvePincodeDetails(String pincode) async {
+    final auth = context.read<AuthProvider>();
+    final token = auth.token;
+    if (token == null || token.isEmpty) {
+      await auth.logout();
+      return;
+    }
+
+    final requestId = ++_pincodeLookupRequestId;
+    if (mounted) {
+      setState(() {
+        _pincodeLookupBusy = true;
+        _pincodeLookupError = null;
+        _pincodeLookupMessage = null;
+      });
+    }
+
+    try {
+      final details = await _service.fetchPincodeDetails(
+        pincode: pincode,
+        token: token,
+      );
+      if (!mounted || requestId != _pincodeLookupRequestId) return;
+      if (details == null || details.isEmpty) {
+        setState(() {
+          _pincodeLookupBusy = false;
+          _pincodeLookupError =
+              'Pincode details not found. Select state and city manually.';
+          _pincodeLookupMessage = null;
+        });
+        return;
+      }
+
+      final stateCodeHint = _extractLookupText([
+        details['gstStateCode'],
+        details['stateCode'],
+      ]);
+      final stateNameHint = _extractLookupText([
+        details['stateName'],
+        details['state'],
+      ]);
+      final cityHint = _extractLookupText([
+        details['district'],
+        details['city'],
+      ]);
+      final localityHint = _extractLookupText([
+        details['officeName'],
+        details['locality'],
+      ]);
+
+      final matchedState = _findStateFromLookup(stateCodeHint, stateNameHint);
+      if (matchedState == null) {
+        setState(() {
+          _pincodeLookupBusy = false;
+          _pincodeLookupError =
+              'Unable to map this pincode to configured states.';
+          _pincodeLookupMessage = null;
+        });
+        return;
+      }
+
+      final resolvedStateCode = (matchedState['gstCode'] ?? '').toString();
+      final resolvedStateName = (matchedState['name'] ?? '').toString();
+
+      setState(() {
+        _selectedStateCode = resolvedStateCode;
+        _selectedStateName = resolvedStateName;
+        _selectedCity = null;
+      });
+
+      await _loadCities(
+        resolvedStateCode,
+        preferredCity: cityHint,
+        pincodeRequestId: requestId,
+      );
+      if (!mounted || requestId != _pincodeLookupRequestId) return;
+
+      if (_localityController.text.trim().isEmpty && localityHint.isNotEmpty) {
+        _localityController.text = localityHint;
+      }
+
+      final cityAutoSelected = (_selectedCity ?? '').isNotEmpty;
+      setState(() {
+        _lastResolvedPincode = pincode;
+        _pincodeLookupBusy = false;
+        _pincodeLookupError = null;
+        _pincodeLookupMessage = cityAutoSelected
+            ? 'Address auto-filled from pincode.'
+            : 'State auto-filled. Select city manually if needed.';
+      });
+    } on OnboardingUnauthorizedException {
+      await auth.logout();
+    } catch (_) {
+      if (!mounted || requestId != _pincodeLookupRequestId) return;
+      setState(() {
+        _pincodeLookupBusy = false;
+        _pincodeLookupError =
+            'Unable to fetch pincode details now. Please enter manually.';
+        _pincodeLookupMessage = null;
+      });
+    }
+  }
+
+  String _extractLookupText(List<dynamic> values) {
+    for (final value in values) {
+      final text = (value ?? '').toString().trim();
+      if (text.isNotEmpty) return text;
+    }
+    return '';
+  }
+
+  String _normalizeLookupToken(String value) {
+    return value.trim().toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
+  }
+
+  Map<String, dynamic>? _findStateFromLookup(
+    String stateCodeHint,
+    String stateNameHint,
+  ) {
+    final codeDigits = stateCodeHint.replaceAll(RegExp(r'[^0-9]'), '');
+    final trimmedCodeDigits =
+        codeDigits.length > 2 ? codeDigits.substring(0, 2) : codeDigits;
+    final normalizedCode =
+        trimmedCodeDigits.isEmpty ? '' : trimmedCodeDigits.padLeft(2, '0');
+    if (normalizedCode.isNotEmpty) {
+      final byCode = _states.where((row) {
+        final code = (row['gstCode'] ?? '').toString().padLeft(2, '0');
+        return code == normalizedCode;
+      });
+      if (byCode.isNotEmpty) return byCode.first;
+    }
+
+    final normalizedStateName = _normalizeLookupToken(stateNameHint);
+    if (normalizedStateName.isEmpty) return null;
+
+    final byName = _states.where((row) {
+      final stateName = _normalizeLookupToken((row['name'] ?? '').toString());
+      if (stateName.isEmpty) return false;
+      return stateName == normalizedStateName ||
+          stateName.contains(normalizedStateName) ||
+          normalizedStateName.contains(stateName);
+    });
+    if (byName.isEmpty) return null;
+    return byName.first;
+  }
+
+  Map<String, dynamic>? _findCityFromLookup(
+    List<Map<String, dynamic>> cities,
+    String cityHint,
+  ) {
+    final normalizedHint = _normalizeLookupToken(cityHint);
+    if (normalizedHint.isEmpty) return null;
+
+    final exact = cities.where((row) {
+      final cityName = _normalizeLookupToken((row['name'] ?? '').toString());
+      return cityName == normalizedHint;
+    });
+    if (exact.isNotEmpty) return exact.first;
+
+    final fuzzy = cities.where((row) {
+      final cityName = _normalizeLookupToken((row['name'] ?? '').toString());
+      if (cityName.isEmpty) return false;
+      return cityName.contains(normalizedHint) ||
+          normalizedHint.contains(cityName);
+    });
+    if (fuzzy.isNotEmpty) return fuzzy.first;
+
+    return null;
   }
 
   bool get _isTrialPlan {
@@ -241,6 +472,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final email = _emailController.text.trim();
     final phone =
         _phoneController.text.trim().replaceAll(RegExp(r'[^0-9+]'), '');
+    final pincode = _pincodeController.text.trim();
     final gstin = _gstinController.text.trim().toUpperCase();
 
     if (_businessNameController.text.trim().isEmpty ||
@@ -252,9 +484,16 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         (_selectedStateCode ?? '').isEmpty ||
         (_selectedStateName ?? '').isEmpty ||
         (_selectedCity ?? '').isEmpty ||
-        _pincodeController.text.trim().isEmpty) {
+        pincode.isEmpty) {
       setState(() {
         _error = 'Please fill all required business and address fields.';
+      });
+      return false;
+    }
+
+    if (!RegExp(r'^[0-9]{6}$').hasMatch(pincode)) {
+      setState(() {
+        _error = 'Pincode must be exactly 6 digits.';
       });
       return false;
     }
@@ -859,6 +1098,29 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           ),
         ),
         const SizedBox(height: 12),
+        TextFormField(
+          controller: _pincodeController,
+          keyboardType: TextInputType.number,
+          decoration: InputDecoration(
+            labelText: 'Pincode *',
+            hintText: 'Enter 6-digit pincode first',
+            border: const OutlineInputBorder(),
+            errorText: _pincodeLookupError,
+            helperText:
+                _pincodeLookupError == null ? _pincodeLookupMessage : null,
+            suffixIcon: _pincodeLookupBusy
+                ? const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  )
+                : null,
+          ),
+        ),
+        const SizedBox(height: 12),
         DropdownButtonFormField<String>(
           key: ValueKey('state_$_selectedStateCode'),
           initialValue: _selectedStateCode,
@@ -882,6 +1144,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               _selectedStateCode = value;
               _selectedStateName = (state['name'] ?? '').toString();
               _selectedCity = null;
+              _pincodeLookupError = null;
+              _pincodeLookupMessage = null;
             });
             _loadCities(value);
           },
@@ -920,15 +1184,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           },
           decoration: const InputDecoration(
             labelText: 'City *',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        const SizedBox(height: 12),
-        TextFormField(
-          controller: _pincodeController,
-          keyboardType: TextInputType.number,
-          decoration: const InputDecoration(
-            labelText: 'Pincode *',
             border: OutlineInputBorder(),
           ),
         ),

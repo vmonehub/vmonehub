@@ -174,9 +174,9 @@ export class SubscriptionsService {
       (row.addOn?.features || []).map((feature) => feature.featureKey),
     );
 
-    const sourceConfig = this.isActiveTrial(tenant as any)
-      ? plan?.config ?? subscription?.planSnapshot
-      : subscription?.planSnapshot || plan?.config;
+    // Prefer live plan config so admin plan edits apply immediately.
+    // Keep snapshot as fallback for legacy rows where plan.config may be empty.
+    const sourceConfig = plan?.config ?? subscription?.planSnapshot;
 
     return normalizePlanConfig({
       config: sourceConfig,
@@ -199,8 +199,12 @@ export class SubscriptionsService {
     config: PlanConfigShape,
   ) {
     if (this.isActiveTrial(tenant as any)) {
-      // Trial limits must follow admin plan config first, then fallback to legacy columns.
+      // Trial limits should use plan columns first (admin plan updates sync these),
+      // then fall back to config/legacy defaults.
       const plan = tenant.subscription?.plan;
+      const rawSnapshot = (tenant.subscription as any)?.planSnapshot;
+      const hasSnapshotConfig =
+        rawSnapshot && typeof rawSnapshot === 'object' && !Array.isArray(rawSnapshot);
       return {
         userLimit: Math.max(
           1,
@@ -217,7 +221,11 @@ export class SubscriptionsService {
         invoiceLimit: Math.max(
           1,
           Math.floor(
-            Number(config.limits.invoicesPerYear ?? plan?.invoiceLimit ?? 100),
+            Number(
+              plan?.invoiceLimit ??
+              (hasSnapshotConfig ? config.limits.invoicesPerYear : undefined) ??
+              100,
+            ),
           ),
         ),
       };

@@ -108,7 +108,7 @@ export default function PurchaseDebitNoteDetailsPage({ params }: { params: Promi
         payload.refund_amount = Number(refundAmount);
         payload.refund_mode = refundMode;
         if (refundRef) payload.refund_reference = refundRef;
-        if (refundDate) payload.refund_date = refundDate;
+        if (refundDate) payload.date = refundDate;
       }
 
       let res = await fetch(`${API_URL}/debit-note/settle`, {
@@ -203,7 +203,7 @@ export default function PurchaseDebitNoteDetailsPage({ params }: { params: Promi
             </span>
           </h1>
           <p className="text-sm text-[var(--text-secondary)] mt-1">
-            Issued on {formatDate(note.date)} • Related Purchase: {note?.purchase?.number || '-'}
+            Issued on {formatDate(note.date)} • Related Purchase: {note?.purchase?.invoiceNo || '-'}
           </p>
         </div>
         <div className="ml-auto flex gap-2">
@@ -406,9 +406,6 @@ export default function PurchaseDebitNoteDetailsPage({ params }: { params: Promi
               </h3>
               <p className="text-2xl font-black text-blue-600 dark:text-blue-400">
                 {formatMoney(note.supplierCredit.balanceAmount)}
-              </p>
-              <p className="text-xs text-blue-600/70 mt-1">
-                From total credit: {formatMoney(note.supplierCredit.totalAmount)}
               </p>
             </GlassCard>
           )}

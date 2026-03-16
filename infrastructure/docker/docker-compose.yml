@@ -210,6 +210,7 @@ services:
       dockerfile: Dockerfile
     env_file:
       - ../../env/services/erp.env
+
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-platform}:${POSTGRES_PASSWORD:-platform_change_me}@postgres:5432/erp_db?schema=public
       DIRECT_URL: postgresql://${POSTGRES_USER:-platform}:${POSTGRES_PASSWORD:-platform_change_me}@postgres:5432/erp_db?schema=public
@@ -231,8 +232,13 @@ services:
       - traefik.http.middlewares.erp-api-strip.stripprefix.prefixes=/api
       - traefik.http.services.erp.loadbalancer.server.port=4000
     restart: unless-stopped
+
+    dns:
+      - 8.8.8.8
+      - 1.1.1.1
     networks:
       - platform
+      - edge
 
   invoice-service:
 

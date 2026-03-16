@@ -1,161 +1,17 @@
 import Link from 'next/link';
+import Image from 'next/image';
 import { Button } from '@/components/ui/Button';
 import { GlassCard } from '@/components/ui/GlassCard';
-
-const features = [
-  {
-    icon: '🧾',
-    color: 'teal',
-    title: 'GST Invoice in 8 Seconds',
-    body: 'Generate fully GST-compliant invoices in under 8 seconds. Customise your template, add your logo, and share via WhatsApp or email — all from one screen.',
-    tags: ['GST Bills', 'Tax Invoice', 'Proforma', 'Delivery Challan'],
-  },
-  {
-    icon: '📦',
-    color: 'emerald',
-    title: 'Real-Time Inventory',
-    body: 'Stock updates automatically on every sale and purchase. Get low-stock alerts, manage multiple warehouses (godowns), and never oversell again.',
-    tags: ['Multi-Godown', 'Low Stock Alerts', 'Barcode Support'],
-  },
-  {
-    icon: '💳',
-    color: 'blue',
-    title: 'Collect 97% Payments on Time',
-    body: 'Send automated payment reminders via WhatsApp and SMS. Accept UPI, bank transfers, and record cash payments — all tracked in one ledger.',
-    tags: ['UPI Payments', 'WhatsApp Reminders', 'Ledger'],
-  },
-  {
-    icon: '📊',
-    color: 'purple',
-    title: 'GST Reports & E-Filing Ready',
-    body: 'Generate GSTR-1, GSTR-3B, and profit/loss reports with one click. Our e-invoicing integration ensures you stay compliant with zero manual effort.',
-    tags: ['GSTR-1', 'GSTR-3B', 'E-Invoicing', 'E-Way Bill'],
-  },
-  {
-    icon: '📱',
-    color: 'orange',
-    title: 'Mobile App for Owners',
-    body: 'Monitor daily sales, outstanding dues, and inventory health from your phone. The VmBillX mobile app gives you full visibility — even when you\'re away from your shop.',
-    tags: ['iOS & Android', 'Offline Mode', 'Owner Dashboard'],
-  },
-  {
-    icon: '👥',
-    color: 'rose',
-    title: 'Multi-User & Role Control',
-    body: 'Add your staff, CA, or business partner with specific permissions. Each user sees exactly what they need — nothing more, nothing less.',
-    tags: ['Staff Accounts', 'Permission Roles', 'Audit Trail'],
-  },
-  {
-    icon: '🚚',
-    color: 'amber',
-    title: 'Purchase & Supplier Management',
-    body: 'Manage vendor relationships end to end — raise purchase orders, track deliveries, record payments, and maintain supplier ledgers automatically.',
-    tags: ['Purchase Orders', 'Vendor Ledger', 'Payment History'],
-  },
-  {
-    icon: '🤖',
-    color: 'cyan',
-    title: 'Automated Recurring Billing',
-    body: 'Set up automatic invoices for subscription or recurring customers. VmBillX generates and sends them on schedule without any manual intervention.',
-    tags: ['Recurring Invoices', 'Auto-Send', 'Subscription'],
-  },
-];
-
-const industries = [
-  { name: 'Retail & Wholesale', icon: '🏪' },
-  { name: 'Restaurants & Cafes', icon: '🍽️' },
-  { name: 'Medical & Pharmacy', icon: '💊' },
-  { name: 'Manufacturing', icon: '🏭' },
-  { name: 'Freelancers & Agencies', icon: '💼' },
-  { name: 'Construction & Contractors', icon: '🏗️' },
-  { name: 'Education & Coaching', icon: '📚' },
-  { name: 'Logistics & Transport', icon: '🚛' },
-];
-
-const faqs = [
-  {
-    q: 'What is VmBillX?',
-    a: 'VmBillX is a comprehensive cloud-based billing and invoicing platform designed for modern businesses. While it offers full GST compliance for the Indian market, its robust feature set—including automated recurring billing, inventory management, and multi-user control—is built to handle business operations worldwide with ease.',
-  },
-  {
-    q: 'Is VmBillX free to start?',
-    a: 'Yes! VmBillX offers a free trial with no setup cost and no credit card required. You can explore all features before choosing a plan that suits your business size.',
-  },
-  {
-    q: 'Does VmBillX support GST e-invoicing and e-way bills?',
-    a: 'Absolutely. VmBillX is integrated with the GST portal for e-invoicing (for businesses with turnover above ₹5 crore) and supports e-way bill generation for inter-state goods movement.',
-  },
-  {
-    q: 'Can I use VmBillX on my mobile phone?',
-    a: 'Yes. VmBillX is available as a mobile app for both iOS and Android. You can create invoices, check inventory, and monitor sales from anywhere with an internet connection.',
-  },
-  {
-    q: 'What is the difference between an invoice and a bill?',
-    a: 'A bill is typically issued immediately at the point of sale (like a supermarket receipt). An invoice is issued after delivery and includes a payment due date — commonly used for B2B transactions, services, and businesses that extend credit to customers.',
-  },
-  {
-    q: 'Can multiple staff members use VmBillX?',
-    a: 'Yes. You can add staff members with specific roles and permissions. For example, your cashier can only raise invoices while your manager can access reports and inventory. Every action is logged in an audit trail.',
-  },
-];
-
-const colorMap: Record<string, string> = {
-  teal: 'rgba(13,148,136,0.1)',
-  emerald: 'rgba(16,185,129,0.1)',
-  blue: 'rgba(59,130,246,0.1)',
-  purple: 'rgba(139,92,246,0.1)',
-  orange: 'rgba(249,115,22,0.1)',
-  rose: 'rgba(244,63,94,0.1)',
-  amber: 'rgba(245,158,11,0.1)',
-  cyan: 'rgba(6,182,212,0.1)',
-};
-
-const textColorMap: Record<string, string> = {
-  teal: '#0F766E',
-  emerald: '#047857',
-  blue: '#1D4ED8',
-  purple: '#6D28D9',
-  orange: '#C2410C',
-  rose: '#BE123C',
-  amber: '#92400E',
-  cyan: '#0E7490',
-};
+import { MarketingNavbar } from '@/components/layout/MarketingNavbar';
+import { MarketingFooter } from '@/components/layout/MarketingFooter';
+import { features, industries, faqs, colorMap, textColorMap } from '@/data/marketing';
 
 export default function Home() {
   return (
     <div className="theme-light min-h-[100dvh] flex flex-col bg-gradient-to-br from-teal-50 via-white to-emerald-50 text-slate-900">
+      <MarketingNavbar />
 
-      {/* ── Navbar ────────────────────────────────────────────────── */}
-      <nav className="fixed top-0 w-full z-50 px-6 py-0 border-b border-slate-100 bg-white/90 backdrop-blur-xl shadow-sm">
-        <div className="max-w-7xl mx-auto flex justify-between items-center h-16">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-teal-500 to-emerald-600 flex items-center justify-center text-white text-xs font-black shadow-md shadow-teal-200">
-              BX
-            </div>
-            <span className="text-xl font-black bg-clip-text text-transparent bg-gradient-to-r from-teal-600 to-emerald-600">
-              VmBillX
-            </span>
-          </div>
-          <div className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-500">
-            <a href="#features" className="hover:text-teal-600 transition-colors">Features</a>
-            <a href="#industries" className="hover:text-teal-600 transition-colors">Industries</a>
-            <a href="#faq" className="hover:text-teal-600 transition-colors">FAQ</a>
-            <a href="https://www.vmonehub.com" className="hover:text-teal-600 transition-colors">VMOneHub</a>
-          </div>
-          <div className="flex items-center gap-3">
-            <Link href="/auth/login">
-              <Button variant="fresh" className="text-sm font-semibold">
-                Login
-              </Button>
-            </Link>
-            <Link href="/auth/login">
-              <Button variant="cosmos" className="text-sm font-semibold px-5">
-                Start Free Trial
-              </Button>
-            </Link>
-          </div>
-        </div>
-      </nav>
+
 
       {/* ── Hero ──────────────────────────────────────────────────── */}
       <main className="flex-1">
@@ -217,6 +73,99 @@ export default function Home() {
                   </div>
                 ))}
               </div>
+            </div>
+          </div>
+        </section>
+
+        {/* ── Premium Visual Showcase ─────────────────────────────── */}
+        <section className="py-16 px-6 bg-slate-900 border-y border-slate-800 relative overflow-hidden">
+          <div className="absolute inset-0 pointer-events-none opacity-20">
+            <div className="absolute top-0 right-1/4 w-96 h-96 rounded-full bg-teal-500 blur-[100px]" />
+            <div className="absolute bottom-0 left-1/4 w-96 h-96 rounded-full bg-indigo-500 blur-[100px]" />
+          </div>
+          <div className="max-w-7xl mx-auto relative z-10">
+            <div className="text-center mb-12">
+              <span className="text-teal-400 font-bold uppercase tracking-widest text-xs mb-3 block">Premium Experience</span>
+              <h2 className="text-3xl md:text-4xl font-black tracking-tight text-white mb-4">
+                Designed to Impress Your Customers
+              </h2>
+              <p className="text-slate-400 text-lg max-w-2xl mx-auto">
+                Beautiful, intuitive, and professional interfaces that elevate your brand image.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+              {/* Image 1: GST Dashboard */}
+              <div className="group rounded-2xl overflow-hidden border border-slate-700 bg-slate-800/50 p-2 shadow-2xl transition-all duration-300 hover:border-teal-500/50 hover:shadow-teal-500/20">
+                <div className="relative rounded-xl overflow-hidden aspect-video">
+                  <Image 
+                    src="/assets/gst_compliance_dashboard_1773650420528.png" 
+                    alt="GST Compliance Dashboard" 
+                    fill 
+                    className="object-cover transition-transform duration-700 group-hover:scale-105"
+                  />
+                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-900 via-slate-900/60 to-transparent p-6 pt-12">
+                    <h3 className="text-xl font-bold text-white mb-2">E-Invoice Ready GST Dashboard</h3>
+                    <p className="text-slate-300 text-sm">Monitor input tax credit, GSTR-1, GSTR-3B filings, and E-way bills in one unified view.</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Image 2: VMonehub Brand */}
+              <div className="group rounded-2xl overflow-hidden border border-slate-700 bg-slate-800/50 p-2 shadow-2xl transition-all duration-300 hover:border-indigo-500/50 hover:shadow-indigo-500/20">
+                <div className="relative rounded-xl overflow-hidden aspect-video">
+                  <Image 
+                    src="/assets/vmonehub_brand_premium_1773650893362.png" 
+                    alt="VMonehub Premium Websites" 
+                    fill 
+                    className="object-cover transition-transform duration-700 group-hover:scale-105"
+                  />
+                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-900 via-slate-900/60 to-transparent p-6 pt-12">
+                    <h3 className="text-xl font-bold text-white mb-2">Premium VMonehub Showcase</h3>
+                    <p className="text-slate-300 text-sm">Build stunning websites for your business natively integrated with your billing backend.</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Image 3: GST Invoice Gen */}
+              <div className="group rounded-2xl overflow-hidden border border-slate-700 bg-slate-800/50 p-2 shadow-2xl transition-all duration-300 hover:border-emerald-500/50 hover:shadow-emerald-500/20">
+                <div className="relative rounded-xl overflow-hidden aspect-video">
+                  <Image 
+                    src="/assets/gst_invoice_generator_1773650919660.png" 
+                    alt="Rapid GST Invoicing" 
+                    fill 
+                    className="object-cover transition-transform duration-700 group-hover:scale-105"
+                  />
+                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-900 via-slate-900/60 to-transparent p-6 pt-12">
+                    <h3 className="text-xl font-bold text-white mb-2">Rapid 8-Second GST Invoicing</h3>
+                    <p className="text-slate-300 text-sm">Generate fully compliant tax invoices instantly with auto-calculated HSN codes and taxes.</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Image 4: Analytics */}
+              <div className="group rounded-2xl overflow-hidden border border-slate-700 bg-slate-800/50 p-2 shadow-2xl transition-all duration-300 hover:border-purple-500/50 hover:shadow-purple-500/20">
+                <div className="relative rounded-xl overflow-hidden aspect-video">
+                  <Image 
+                    src="/assets/gst_analytics_report_1773650943721.png" 
+                    alt="GST Analytics Report" 
+                    fill 
+                    className="object-cover transition-transform duration-700 group-hover:scale-105"
+                  />
+                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-900 via-slate-900/60 to-transparent p-6 pt-12">
+                    <h3 className="text-xl font-bold text-white mb-2">Advanced GST Analytics</h3>
+                    <p className="text-slate-300 text-sm">Visualize your growth with detailed transaction reports, sales trends, and tax utilization.</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+            
+            <div className="text-center mt-12">
+               <Link href="/auth/login">
+                  <Button className="text-base px-8 py-3 h-auto font-semibold" variant="fresh">
+                    Experience it yourself →
+                  </Button>
+                </Link>
             </div>
           </div>
         </section>
@@ -423,52 +372,8 @@ export default function Home() {
         </section>
       </main>
 
-      {/* ── Footer ──────────────────────────────────────────────── */}
-      <footer className="py-14 px-6 bg-slate-900 text-slate-400">
-        <div className="max-w-7xl mx-auto">
-          <div className="flex flex-col md:flex-row justify-between items-start gap-10 mb-10">
-            <div className="max-w-xs">
-              <div className="flex items-center gap-2.5 mb-4">
-                <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-teal-400 to-emerald-500 flex items-center justify-center text-white text-xs font-black">BX</div>
-                <span className="text-white font-black text-lg">VmBillX</span>
-              </div>
-              <p className="text-sm leading-relaxed">
-                India&apos;s fastest GST billing software. Built for small businesses that want to move fast and stay compliant.
-              </p>
-              <p className="text-xs mt-4 text-slate-500">A product of <a href="https://www.vmonehub.com" className="text-teal-400 hover:text-teal-300">VMOneHub</a></p>
-            </div>
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-8 text-sm">
-              <div>
-                <p className="text-white font-bold mb-3">Product</p>
-                <ul className="space-y-2">
-                  <li><a href="#features" className="hover:text-teal-400 transition-colors">Features</a></li>
-                  <li><a href="#industries" className="hover:text-teal-400 transition-colors">Industries</a></li>
-                  <li><a href="#faq" className="hover:text-teal-400 transition-colors">FAQ</a></li>
-                </ul>
-              </div>
-              <div>
-                <p className="text-white font-bold mb-3">Account</p>
-                <ul className="space-y-2">
-                  <li><Link href="/auth/login" className="hover:text-teal-400 transition-colors">Login</Link></li>
-                  <li><Link href="/auth/login" className="hover:text-teal-400 transition-colors">Free Trial</Link></li>
-                </ul>
-              </div>
-              <div>
-                <p className="text-white font-bold mb-3">Platform</p>
-                <ul className="space-y-2">
-                  <li><a href="https://www.vmonehub.com" className="hover:text-teal-400 transition-colors">VMOneHub</a></li>
-                  <a href="https://www.vmonehub.com/about" className="hover:text-teal-400 transition-colors">About</a>
-                  <li><a href="https://www.vmonehub.com/contact" className="hover:text-teal-400 transition-colors">Contact</a></li>
-                </ul>
-              </div>
-            </div>
-          </div>
-          <div className="border-t border-slate-800 pt-6 flex flex-col md:flex-row justify-between items-center gap-4 text-xs">
-            <p>© {new Date().getFullYear()} VmBillX · VMOneHub. All rights reserved.</p>
-            <p>Built for Bharat 🇮🇳</p>
-          </div>
-        </div>
-      </footer>
+      <MarketingFooter />
+
     </div>
   );
 }

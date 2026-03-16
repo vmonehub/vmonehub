@@ -1,4 +1,5 @@
 import {
+  BadGatewayException,
   BadRequestException,
   Injectable,
   NotFoundException,
@@ -504,23 +505,49 @@ export class PaymentService {
     }
 
     const authHeader = Buffer.from(`${keyId}:${keySecret}`).toString('base64');
-    const orderResponse = await fetch('https://api.razorpay.com/v1/orders', {
-      method: 'POST',
-      headers: {
-        Authorization: `Basic ${authHeader}`,
-        'Content-Type': 'application/json',
+    const gatewayPayload = {
+      amount: amountInPaise,
+      currency: 'INR',
+      receipt: payment.quotationNumber,
+      notes: {
+        paymentRequestId: payment.id,
+        quotationNumber: payment.quotationNumber,
+        businessName: payment.businessName,
       },
-      body: JSON.stringify({
-        amount: amountInPaise,
-        currency: 'INR',
-        receipt: payment.quotationNumber,
-        notes: {
-          paymentRequestId: payment.id,
-          quotationNumber: payment.quotationNumber,
-          businessName: payment.businessName,
+    };
+    const requestTimeoutMs = Number(
+      process.env.RAZORPAY_REQUEST_TIMEOUT_MS || 15000,
+    );
+    const controller = new AbortController();
+    const timeoutHandle = setTimeout(() => controller.abort(), requestTimeoutMs);
+    let orderResponse: Response;
+    try {
+      orderResponse = await fetch('https://api.razorpay.com/v1/orders', {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${authHeader}`,
+          'Content-Type': 'application/json',
         },
-      }),
-    });
+        body: JSON.stringify(gatewayPayload),
+        signal: controller.signal,
+      });
+    } catch (error) {
+      const err = error as {
+        message?: string;
+        code?: string;
+        cause?: { message?: string; code?: string };
+      };
+      const code = String(err?.code || err?.cause?.code || '').trim();
+      const rawMessage = String(
+        err?.cause?.message || err?.message || 'fetch failed',
+      ).trim();
+      const message = rawMessage
+        ? `Unable to reach Razorpay gateway (${code || 'NETWORK_ERROR'}): ${rawMessage}`
+        : `Unable to reach Razorpay gateway (${code || 'NETWORK_ERROR'})`;
+      throw new BadGatewayException(message);
+    } finally {
+      clearTimeout(timeoutHandle);
+    }
 
     const raw = await orderResponse.text();
     let payload: any = null;
@@ -535,6 +562,11 @@ export class PaymentService {
         payload?.error?.description ||
         payload?.description ||
         'Failed to create gateway order';
+      if (orderResponse.status === 401 || orderResponse.status === 403) {
+        throw new BadRequestException(
+          `Razorpay authentication failed. Check RAZORPAY_KEY_ID/RAZORPAY_KEY_SECRET. ${reason}`,
+        );
+      }
       throw new BadRequestException(reason);
     }
 
@@ -909,7 +941,7 @@ export class PaymentService {
 
         const tenantRecord = await tx.tenant.findUnique({
           where: { id: tenantId },
-          select: { businessConfig: true },
+          select: { businessConfig: true, isTrial: true },
         });
 
         const existingBusinessConfig =
@@ -917,6 +949,29 @@ export class PaymentService {
             typeof tenantRecord.businessConfig === 'object'
             ? (tenantRecord.businessConfig as Record<string, unknown>)
             : {};
+        const wasTrialBeforeUpgrade = Boolean(tenantRecord?.isTrial);
+        const previousMigrationState =
+          existingBusinessConfig.subscriptionMigration &&
+          typeof existingBusinessConfig.subscriptionMigration === 'object' &&
+          !Array.isArray(existingBusinessConfig.subscriptionMigration)
+            ? (existingBusinessConfig.subscriptionMigration as Record<
+                string,
+                unknown
+              >)
+            : {};
+        const nextMigrationState = wasTrialBeforeUpgrade
+          ? {
+              ...previousMigrationState,
+              required: true,
+              mode: null,
+              completedAt: null,
+              completedBy: null,
+              requiredAt: new Date().toISOString(),
+            }
+          : {
+              ...previousMigrationState,
+              required: false,
+            };
 
         await tx.tenant.update({
           where: { id: tenantId },
@@ -930,6 +985,7 @@ export class PaymentService {
               ...existingBusinessConfig,
               selectedPlanId: plan.id,
               selectedPlanName: plan.name,
+              subscriptionMigration: nextMigrationState,
             } as any,
           },
         });

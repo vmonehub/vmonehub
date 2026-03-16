@@ -57,13 +57,16 @@ export function IssueDebitNoteModal({ isOpen, onClose, invoice, onSuccess }: { i
                 body: JSON.stringify({
                     invoice_id: invoice.id,
                     reason,
-                    items: items.map(item => ({
-                        description: item.description,
-                        qty: Number(item.qty),
-                        rate: Number(item.rate),
-                        amount: Number(item.amount),
-                        gstRate: Number(item.gstRate)
-                    }))
+                    additional_charges: items.map(item => {
+                        const qty = Number(item.qty) || 0;
+                        const rate = Number(item.rate) || 0;
+                        const taxableAmount = qty * rate;
+                        return {
+                            name: item.description,
+                            amount: taxableAmount,
+                            gst_rate: Number(item.gstRate) || 0,
+                        };
+                    }),
                 })
             });
 
@@ -167,4 +170,3 @@ export function IssueDebitNoteModal({ isOpen, onClose, invoice, onSuccess }: { i
         </PortalModal>
     );
 }
-

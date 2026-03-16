@@ -85,7 +85,15 @@ function PortalLayoutContent({ children }: { children: React.ReactNode }) {
         new Date(shopDetails.trialEndDate).getTime() < new Date().getTime()
     );
     const isTrialBlocked = isTrialExpired;
-    const isUpgradePage = pathname === '/portal/subscription';
+    const readOnlyAllowedPaths = [
+        '/portal/subscription',
+        '/portal/dashboard',
+        '/portal/reports',
+        '/portal/billing/list',
+    ];
+    const isReadOnlyAllowedPath = readOnlyAllowedPaths.some((prefix) =>
+        pathname.startsWith(prefix),
+    );
     const isNonGstMode = String(shopDetails?.taxMode || 'GST')
         .trim()
         .toUpperCase() === 'NON_GST';
@@ -147,14 +155,17 @@ function PortalLayoutContent({ children }: { children: React.ReactNode }) {
 
 
     useEffect(() => {
-        if (isTrialBlocked && !isUpgradePage) {
-            router.replace('/portal/subscription?expired=1');
+        if (isTrialBlocked && !isReadOnlyAllowedPath) {
+            router.replace('/portal/reports?trialReadonly=1');
         }
-    }, [isTrialBlocked, isUpgradePage, router]);
+    }, [isReadOnlyAllowedPath, isTrialBlocked, router]);
 
     const goToUpgrade = () => router.push('/portal/subscription');
 
     const links: SidebarLink[] = isTrialBlocked ? [
+        { label: 'Dashboard', href: '/portal/dashboard', icon: <LayoutDashboard size={20} /> },
+        { label: 'Sales Invoice List', href: '/portal/billing/list', icon: <ShoppingCart size={20} /> },
+        { label: 'Reports', href: '/portal/reports', icon: <FileText size={20} /> },
         { label: 'Upgrade Plan', href: '/portal/subscription', icon: <Truck size={20} /> },
     ] : [
         { label: 'Dashboard', href: '/portal/dashboard', icon: <LayoutDashboard size={20} /> },
@@ -312,27 +323,15 @@ function PortalLayoutContent({ children }: { children: React.ReactNode }) {
 
                 <main className="flex-1 lg:flex lg:flex-col lg:min-h-0 p-4 md:p-6 lg:p-8 overflow-y-auto overflow-x-hidden">
                     <div className="max-w-[1600px] mx-auto w-full animate-fade-in lg:flex-1 lg:flex lg:flex-col lg:min-h-0">
-                        {isTrialBlocked && !isUpgradePage ? (
-                            <div className="max-w-3xl mx-auto mt-10">
-                                <div className="rounded-xl border border-amber-400/40 bg-amber-500/10 p-6 md:p-8 text-center">
-                                    <h2 className="text-2xl md:text-3xl font-bold text-[var(--text-primary)]">Trial Expired</h2>
-                                    <p className="mt-3 text-[var(--text-secondary)]">
-                                        Your free trial has ended. Billing, purchasing, inventory, reports, import/export, and all edit/add actions are now blocked.
-                                    </p>
-                                    <p className="mt-2 text-[var(--text-secondary)]">
-                                        Please upgrade your plan to continue using VM BillX.
-                                    </p>
-                                    <button
-                                        onClick={() => router.replace('/portal/subscription?expired=1')}
-                                        className="mt-6 inline-flex items-center rounded-lg bg-[var(--primary)] px-5 py-2.5 text-white font-semibold hover:opacity-90 transition-opacity"
-                                    >
-                                        Upgrade Now
-                                    </button>
-                                </div>
+                        {isTrialBlocked && (
+                            <div className="mb-4 rounded-xl border border-amber-400/40 bg-amber-500/10 p-4 md:p-5">
+                                <p className="font-bold text-[var(--text-primary)]">Trial expired: read-only mode enabled.</p>
+                                <p className="mt-1 text-sm text-[var(--text-secondary)]">
+                                    You can view invoices/reports and export data. Create/edit/delete actions remain blocked until upgrade.
+                                </p>
                             </div>
-                        ) : (
-                            <div className="admin-page-shell lg:flex-1 lg:flex lg:flex-col lg:min-h-0">{children}</div>
                         )}
+                        <div className="admin-page-shell lg:flex-1 lg:flex lg:flex-col lg:min-h-0">{children}</div>
                     </div>
                 </main>
             </div>

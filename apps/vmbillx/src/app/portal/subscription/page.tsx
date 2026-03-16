@@ -1,15 +1,18 @@
 'use client';
 
-import React, { Suspense, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Image from 'next/image';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { Button } from '@/components/ui/Button';
 import { ArrowLeft, ArrowRight, Check, Loader2, ShieldCheck, Zap } from 'lucide-react';
 import { getAuthTenantIdFromStorage, getTokenFromStorage } from '@/lib/auth/token';
 import { useSystemState } from '@/context/SystemStateContext';
+import { useTenantCapabilities } from '@/context/TenantCapabilitiesContext';
+import { useShop } from '@/context/ShopContext';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
-const SALES_CONTACT_EMAIL = process.env.NEXT_PUBLIC_SALES_CONTACT_EMAIL || 'sales@vmtechlabs.com';
+const SALES_CONTACT_EMAIL = process.env.NEXT_PUBLIC_SALES_CONTACT_EMAIL || 'sales@vmonehub.com';
 const SALES_CONTACT_PHONE = process.env.NEXT_PUBLIC_SALES_CONTACT_PHONE || '';
 
 declare global {
@@ -47,17 +50,30 @@ interface PricingPreview {
     termYears?: number;
 }
 
+type UpgradeMigrationMode =
+    | 'CONTINUE_TRIAL_DATA'
+    | 'START_FRESH'
+    | 'CONTINUE_EXTERNAL_SYSTEM';
+
 const PLAN_ORDER: Record<string, number> = {
     STARTER: 1,
     STANDARD: 2,
     PREMIUM: 3,
 };
 
+const UNLIMITED_LIMIT = 999999;
+
 const DEFAULT_TERMS = [
     { years: 1, discountPercent: 0 },
     { years: 2, discountPercent: 10 },
     { years: 3, discountPercent: 18 },
 ];
+
+const isPremiumPlanLabel = (value: unknown) =>
+    String(value || '')
+        .trim()
+        .toUpperCase()
+        .includes('PREMIUM');
 
 const toNumber = (value: unknown, fallback = 0) => {
     const n = Number(value);
@@ -160,66 +176,98 @@ const calculatePlanPrice = (plan: Plan, termYears: number) => {
 const getPlanLimits = (plan: Plan) => {
     const config = getPlanConfig(plan);
     const limits = asObject(config.limits);
+    const usersRaw = Math.max(
+        0,
+        Math.floor(
+            firstFiniteNumber(
+                limits.users,
+                limits.userLimit,
+                plan.userLimit,
+                0,
+            ),
+        ),
+    );
+    const branchesRaw = Math.max(
+        0,
+        Math.floor(
+            firstFiniteNumber(
+                limits.branches,
+                limits.branchLimit,
+                plan.branchLimit,
+                0,
+            ),
+        ),
+    );
+    const invoicesRaw = Math.max(
+        0,
+        Math.floor(
+            firstFiniteNumber(
+                limits.invoicesPerYear,
+                limits.invoiceLimit,
+                plan.invoiceLimit,
+                0,
+            ),
+        ),
+    );
+    const usersUnlimited = Boolean(limits.usersUnlimited) || usersRaw >= UNLIMITED_LIMIT;
+    const branchesUnlimited = Boolean(limits.branchesUnlimited) || branchesRaw >= UNLIMITED_LIMIT;
+    const invoicesUnlimited = Boolean(limits.invoicesPerYearUnlimited) || invoicesRaw >= UNLIMITED_LIMIT;
+
     return {
-        users: Math.max(
-            0,
-            Math.floor(
-                firstFiniteNumber(
-                    limits.users,
-                    limits.userLimit,
-                    plan.userLimit,
-                    0,
-                ),
-            ),
-        ),
-        branches: Math.max(
-            0,
-            Math.floor(
-                firstFiniteNumber(
-                    limits.branches,
-                    limits.branchLimit,
-                    plan.branchLimit,
-                    0,
-                ),
-            ),
-        ),
-        invoicesPerYear: Math.max(
-            0,
-            Math.floor(
-                firstFiniteNumber(
-                    limits.invoicesPerYear,
-                    limits.invoiceLimit,
-                    plan.invoiceLimit,
-                    0,
-                ),
-            ),
-        ),
+        users: usersRaw,
+        usersUnlimited,
+        branches: branchesRaw,
+        branchesUnlimited,
+        invoicesPerYear: invoicesRaw,
+        invoicesPerYearUnlimited: invoicesUnlimited,
     };
 };
 
 const getPlanHighlights = (plan: Plan) => {
     const config = getPlanConfig(plan);
     const modules = asObject(config.modules);
-    const enabledFeatureKeys = new Set(
-        (Array.isArray(plan?.features) ? plan.features : [])
-            .filter((row) => Boolean(row?.isEnabled))
-            .map((row) => String(row?.featureKey || '').trim())
-            .filter(Boolean),
-    );
-    const hasFeature = (key: string) => enabledFeatureKeys.has(key);
+    const planCode = normalizePlanCode(plan);
+    const showBasicHighlights = !['STANDARD', 'PREMIUM'].includes(planCode);
     const highlights: string[] = [];
 
-    if (modules.billing?.basic || hasFeature('billing_basic')) highlights.push('Basic Billing');
-    if (modules.billing?.advanced || hasFeature('billing_advanced')) highlights.push('Advanced Billing');
-    if (modules.inventory?.basic || hasFeature('inventory_basic')) highlights.push('Basic Inventory');
-    if (modules.inventory?.advanced || hasFeature('inventory_advanced')) highlights.push('Advanced Inventory');
-    if (modules.reports?.basic || hasFeature('reports_basic')) highlights.push('Basic Reports');
-    if (modules.reports?.advanced || hasFeature('reports_advanced')) highlights.push('Advanced Reports');
-    if (modules.einvoice?.enabled || hasFeature('einvoice_basic')) {
+    if (showBasicHighlights && modules.contacts?.basic) highlights.push('Basic Contacts');
+    if (modules.contacts?.advanced) highlights.push('Advanced Contacts');
+    if (modules.contacts?.bulk) highlights.push('Contacts Bulk Import');
+
+    if (showBasicHighlights && modules.inventory?.basic) highlights.push('Basic Inventory');
+    if (modules.inventory?.advanced) highlights.push('Advanced Inventory');
+    if (modules.inventory?.bulk) highlights.push('Inventory Bulk Import');
+
+    if (showBasicHighlights && modules.purchases?.basic) highlights.push('Basic Purchases');
+    if (modules.purchases?.advanced) highlights.push('Advanced Purchases');
+
+    if (showBasicHighlights && modules.expenses?.basic) highlights.push('Basic Expenses');
+    if (modules.expenses?.advanced) highlights.push('Advanced Expenses');
+
+    if (showBasicHighlights && modules.reports?.basic) highlights.push('Basic Reports');
+    if (modules.reports?.advanced) highlights.push('Advanced Reports');
+
+    if (showBasicHighlights && modules.billing?.basic) highlights.push('Basic Billing');
+    if (modules.billing?.advanced) highlights.push('Advanced Billing');
+    if (
+        ['STANDARD', 'PREMIUM'].includes(planCode) &&
+        (modules.billing?.advanced || modules.billing?.basic)
+    ) {
+        highlights.push('Invoice Sharing');
+        highlights.push('WhatsApp Reminders');
+    }
+
+    if (modules.einvoice?.enabled) {
         highlights.push(`eInvoice (${toNumber(modules.einvoice?.monthlyLimit, 0)}/month)`);
     }
-    if (modules.eway?.enabled || hasFeature('eway_basic')) {
+    if (modules.einvoice?.advanced) {
+        highlights.push('Advanced eInvoice');
+    }
+    if (modules.eway?.enabled) {
         highlights.push(`eWay Bill (${toNumber(modules.eway?.monthlyLimit, 0)}/month)`);
+    }
+    if (modules.eway?.advanced) {
+        highlights.push('Advanced eWay Bill');
     }
 
     return highlights;
@@ -229,6 +277,8 @@ function SubscriptionPageContent() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const { showServerError } = useSystemState();
+    const { refreshCapabilities } = useTenantCapabilities();
+    const { fetchShopDetails } = useShop();
 
     const [loading, setLoading] = useState(true);
     const [plans, setPlans] = useState<Plan[]>([]);
@@ -243,11 +293,27 @@ function SubscriptionPageContent() {
     const [busy, setBusy] = useState(false);
     const [paymentRequest, setPaymentRequest] = useState<any>(null);
     const [isPolling, setIsPolling] = useState(false);
+    const activationHandledRef = useRef(false);
+    const wasTrialAtLoadRef = useRef(false);
+
+    const [requiresMigrationChoice, setRequiresMigrationChoice] = useState(false);
+    const [migrationMode, setMigrationMode] = useState<UpgradeMigrationMode>('CONTINUE_TRIAL_DATA');
+    const [migrationPrefix, setMigrationPrefix] = useState('INV');
+    const [migrationLastInvoiceNumber, setMigrationLastInvoiceNumber] = useState('');
+    const [migrationSubmitting, setMigrationSubmitting] = useState(false);
 
     const isExpiredRedirect = searchParams.get('expired') === '1';
 
     const currentPlanName = resolvedSubscription?.plan?.name || tenantDetails?.subscription?.plan?.name || 'N/A';
     const currentPlanId = resolvedSubscription?.plan?.id || tenantDetails?.subscription?.planId || '';
+    const trialRetentionUntilLabel = useMemo(() => {
+        if (!tenantDetails?.trialEndDate) return '';
+        const base = new Date(tenantDetails.trialEndDate);
+        if (Number.isNaN(base.getTime())) return '';
+        const retention = new Date(base);
+        retention.setDate(retention.getDate() + 30);
+        return retention.toLocaleDateString('en-IN');
+    }, [tenantDetails?.trialEndDate]);
 
     useEffect(() => {
         const load = async () => {
@@ -278,6 +344,10 @@ function SubscriptionPageContent() {
                 const tenantPayload = await tenantRes.json();
                 const plansPayload = await plansRes.json();
                 const resolvedPayload = resolvedRes.ok ? await resolvedRes.json() : null;
+                const migrationState = asObject(tenantPayload?.businessConfig).subscriptionMigration;
+                const isMigrationRequired =
+                    !tenantPayload?.isTrial &&
+                    Boolean(asObject(migrationState).required);
                 const resolvedCurrentPlanId =
                     resolvedPayload?.plan?.id || tenantPayload?.subscription?.planId || '';
 
@@ -292,6 +362,30 @@ function SubscriptionPageContent() {
                 setTenantDetails(tenantPayload);
                 setResolvedSubscription(resolvedPayload);
                 setPlans(filteredPlans);
+                wasTrialAtLoadRef.current = Boolean(tenantPayload?.isTrial);
+                setRequiresMigrationChoice(isMigrationRequired);
+
+                if (isMigrationRequired) {
+                    const prevMode = String(asObject(migrationState).mode || '')
+                        .trim()
+                        .toUpperCase();
+                    if (
+                        prevMode === 'CONTINUE_TRIAL_DATA' ||
+                        prevMode === 'START_FRESH' ||
+                        prevMode === 'CONTINUE_EXTERNAL_SYSTEM'
+                    ) {
+                        setMigrationMode(prevMode as UpgradeMigrationMode);
+                    }
+                    const prevPrefix = String(asObject(migrationState).prefix || '').trim();
+                    if (prevPrefix) {
+                        setMigrationPrefix(prevPrefix);
+                    }
+                    const prevLastNo = Number(asObject(migrationState).lastInvoiceNumber);
+                    if (Number.isFinite(prevLastNo) && prevLastNo >= 0) {
+                        setMigrationLastInvoiceNumber(String(Math.floor(prevLastNo)));
+                    }
+                    setStep('success');
+                }
 
                 const defaultPlanId =
                     filteredPlans.find((plan) => plan.id === resolvedCurrentPlanId)?.id ||
@@ -320,42 +414,54 @@ function SubscriptionPageContent() {
             plans.find((plan) => normalizePlanCode(plan) === String(currentPlanName || '').trim().toUpperCase()) ||
             null;
         const currentPlanLimits = currentPlan ? getPlanLimits(currentPlan) : null;
+        const usersRaw = Math.max(
+            0,
+            Math.floor(
+                firstFiniteNumber(
+                    resolvedSubscription?.limits?.userLimit,
+                    resolvedSubscription?.limits?.users,
+                    currentPlanLimits?.users,
+                    0,
+                ),
+            ),
+        );
+        const branchesRaw = Math.max(
+            0,
+            Math.floor(
+                firstFiniteNumber(
+                    resolvedSubscription?.limits?.branchLimit,
+                    resolvedSubscription?.limits?.branches,
+                    currentPlanLimits?.branches,
+                    0,
+                ),
+            ),
+        );
+        const invoicesRaw = Math.max(
+            0,
+            Math.floor(
+                firstFiniteNumber(
+                    resolvedSubscription?.limits?.invoiceLimit,
+                    resolvedSubscription?.limits?.invoicesPerYear,
+                    resolvedSubscription?.limits?.invoices,
+                    currentPlanLimits?.invoicesPerYear,
+                    0,
+                ),
+            ),
+        );
 
         return {
-            users: Math.max(
-                0,
-                Math.floor(
-                    firstFiniteNumber(
-                        resolvedSubscription?.limits?.userLimit,
-                        resolvedSubscription?.limits?.users,
-                        currentPlanLimits?.users,
-                        0,
-                    ),
-                ),
-            ),
-            branches: Math.max(
-                0,
-                Math.floor(
-                    firstFiniteNumber(
-                        resolvedSubscription?.limits?.branchLimit,
-                        resolvedSubscription?.limits?.branches,
-                        currentPlanLimits?.branches,
-                        0,
-                    ),
-                ),
-            ),
-            invoices: Math.max(
-                0,
-                Math.floor(
-                    firstFiniteNumber(
-                        resolvedSubscription?.limits?.invoiceLimit,
-                        resolvedSubscription?.limits?.invoicesPerYear,
-                        resolvedSubscription?.limits?.invoices,
-                        currentPlanLimits?.invoicesPerYear,
-                        0,
-                    ),
-                ),
-            ),
+            users: usersRaw,
+            usersUnlimited:
+                Boolean(resolvedSubscription?.limits?.usersUnlimited) ||
+                usersRaw >= UNLIMITED_LIMIT,
+            branches: branchesRaw,
+            branchesUnlimited:
+                Boolean(resolvedSubscription?.limits?.branchesUnlimited) ||
+                branchesRaw >= UNLIMITED_LIMIT,
+            invoices: invoicesRaw,
+            invoicesUnlimited:
+                Boolean(resolvedSubscription?.limits?.invoicesPerYearUnlimited) ||
+                invoicesRaw >= UNLIMITED_LIMIT,
         };
     }, [plans, currentPlanId, currentPlanName, resolvedSubscription]);
 
@@ -363,6 +469,36 @@ function SubscriptionPageContent() {
         if (!selectedPlan) return null;
         return calculatePlanPrice(selectedPlan, selectedTermYears);
     }, [selectedPlan, selectedTermYears]);
+
+    const isPremiumSelection = useMemo(() => {
+        if (selectedPlan && normalizePlanCode(selectedPlan) === 'PREMIUM') return true;
+        if (isPremiumPlanLabel(preview?.plan?.name)) return true;
+        return false;
+    }, [preview?.plan?.name, selectedPlan]);
+
+    const goToDashboard = useCallback(() => {
+        if (typeof window !== 'undefined') {
+            window.location.assign('/portal/dashboard?upgraded=1');
+            return;
+        }
+        router.replace('/portal/dashboard');
+    }, [router]);
+
+    const completeActivation = useCallback(async () => {
+        if (activationHandledRef.current) return;
+        activationHandledRef.current = true;
+        setIsPolling(false);
+        setStep('success');
+        await Promise.allSettled([
+            refreshCapabilities(),
+            fetchShopDetails(),
+        ]);
+        if (wasTrialAtLoadRef.current || requiresMigrationChoice) {
+            setRequiresMigrationChoice(true);
+            return;
+        }
+        setTimeout(goToDashboard, 1200);
+    }, [fetchShopDetails, goToDashboard, refreshCapabilities, requiresMigrationChoice]);
 
     useEffect(() => {
         if (!isPolling || !paymentRequest?.id) return;
@@ -377,9 +513,8 @@ function SubscriptionPageContent() {
                 if (!res.ok) return;
                 const payload = await res.json();
                 if (payload.status === 'VERIFIED') {
-                    setIsPolling(false);
-                    setStep('success');
-                    setTimeout(() => router.replace('/portal/dashboard'), 2200);
+                    setPaymentRequest(payload);
+                    await completeActivation();
                 }
             } catch {
                 // keep polling silently
@@ -387,7 +522,7 @@ function SubscriptionPageContent() {
         }, 3000);
 
         return () => clearInterval(timer);
-    }, [isPolling, paymentRequest, router]);
+    }, [completeActivation, isPolling, paymentRequest]);
 
     const openContactSales = () => {
         const subject = encodeURIComponent('Enterprise Plan Enquiry');
@@ -510,6 +645,7 @@ function SubscriptionPageContent() {
             }
 
             setPaymentRequest(payload.paymentRequest);
+            activationHandledRef.current = false;
             setIsPolling(true);
             setStep('payment');
         } catch (error: any) {
@@ -543,8 +679,7 @@ function SubscriptionPageContent() {
             if (orderPayload?.alreadyCompleted) {
                 setBusy(false);
                 if (orderPayload?.status === 'VERIFIED') {
-                    setStep('success');
-                    setTimeout(() => router.replace('/portal/dashboard'), 2200);
+                    await completeActivation();
                 } else {
                     showServerError('Payment is pending verification. Please contact support.');
                 }
@@ -594,9 +729,7 @@ function SubscriptionPageContent() {
                         setPaymentRequest(confirmed);
                         const confirmedStatus = String(confirmed?.status || '').toUpperCase();
                         if (confirmedStatus === 'VERIFIED') {
-                            setIsPolling(false);
-                            setStep('success');
-                            setTimeout(() => router.replace('/portal/dashboard'), 2200);
+                            await completeActivation();
                         } else {
                             setIsPolling(true);
                             setStep('payment');
@@ -617,6 +750,72 @@ function SubscriptionPageContent() {
         } catch (error: any) {
             showServerError(error?.message || 'Unable to start payment gateway');
             setBusy(false);
+        }
+    };
+
+    const handleExportData = () => {
+        router.push('/portal/reports?tab=sales');
+    };
+
+    const handleApplyMigrationChoice = async () => {
+        const token = getTokenFromStorage();
+        const tenantId = getAuthTenantIdFromStorage();
+        if (!token || !tenantId) return;
+
+        try {
+            if (migrationMode === 'START_FRESH') {
+                const confirmed = await appConfirm(
+                    'Start fresh setup?',
+                    'This will delete trial invoices, customers, products and related operational data. Company settings will be kept.',
+                    {
+                        confirmText: 'Delete Trial Data',
+                        cancelText: 'Cancel',
+                        tone: 'danger',
+                    },
+                );
+                if (!confirmed) return;
+            }
+
+            const payload: Record<string, unknown> = {
+                mode: migrationMode,
+            };
+            if (migrationMode === 'CONTINUE_EXTERNAL_SYSTEM') {
+                const lastNumber = Math.max(
+                    0,
+                    Math.floor(Number(migrationLastInvoiceNumber || 0)),
+                );
+                if (!migrationPrefix.trim()) {
+                    throw new Error('Invoice prefix is required.');
+                }
+                payload.prefix = migrationPrefix.trim();
+                payload.lastInvoiceNumber = lastNumber;
+            }
+
+            setMigrationSubmitting(true);
+            const res = await fetch(`${API_URL}/tenants/${tenantId}/upgrade/migration`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${token}`,
+                },
+                body: JSON.stringify(payload),
+            });
+            const result = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                throw new Error(result?.message || 'Failed to apply migration setup');
+            }
+
+            setRequiresMigrationChoice(false);
+            await Promise.allSettled([
+                refreshCapabilities(),
+                fetchShopDetails(),
+            ]);
+            appNotify('Upgrade setup completed successfully.', 'success');
+            goToDashboard();
+        } catch (error: any) {
+            showServerError(error?.message || 'Failed to complete post-upgrade setup');
+        } finally {
+            setMigrationSubmitting(false);
         }
     };
 
@@ -648,7 +847,25 @@ function SubscriptionPageContent() {
                     <div className="bg-amber-100 p-2 rounded-full text-amber-600 mt-1"><Zap size={18} /></div>
                     <div>
                         <p className="font-bold text-[var(--text-primary)]">Trial expired. Upgrade required.</p>
-                        <p className="text-sm text-[var(--text-secondary)] mt-1">Access is blocked until you upgrade to an active yearly plan.</p>
+                        <p className="text-sm text-[var(--text-secondary)] mt-1">
+                            Your trial has expired. Your data is safe for 30 days. Upgrade now to continue billing.
+                        </p>
+                        {trialRetentionUntilLabel && (
+                            <p className="text-xs text-[var(--text-secondary)] mt-1">
+                                Data retention until: {trialRetentionUntilLabel}
+                            </p>
+                        )}
+                        <div className="mt-3 flex flex-wrap gap-2">
+                            <Button variant="cosmos" onClick={() => setStep('select')}>
+                                Upgrade Plan
+                            </Button>
+                            <Button variant="outline" onClick={handleExportData}>
+                                Export Data
+                            </Button>
+                            <Button variant="ghost" onClick={openContactSales}>
+                                Contact Support
+                            </Button>
+                        </div>
                     </div>
                 </div>
             )}
@@ -666,15 +883,21 @@ function SubscriptionPageContent() {
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-5 text-sm">
                     <div className="rounded-lg border border-[var(--card-border)] p-3">
                         <p className="text-[var(--text-secondary)]">Users</p>
-                        <p className="font-bold text-[var(--text-primary)] mt-1">{tenantDetails?._count?.users || 0} / {resolvedUsageLimits.users}</p>
+                        <p className="font-bold text-[var(--text-primary)] mt-1">
+                            {tenantDetails?._count?.users || 0} / {resolvedUsageLimits.usersUnlimited ? 'Unlimited' : resolvedUsageLimits.users}
+                        </p>
                     </div>
                     <div className="rounded-lg border border-[var(--card-border)] p-3">
                         <p className="text-[var(--text-secondary)]">Branches</p>
-                        <p className="font-bold text-[var(--text-primary)] mt-1">{tenantDetails?._count?.branches || 0} / {resolvedUsageLimits.branches}</p>
+                        <p className="font-bold text-[var(--text-primary)] mt-1">
+                            {tenantDetails?._count?.branches || 0} / {resolvedUsageLimits.branchesUnlimited ? 'Unlimited' : resolvedUsageLimits.branches}
+                        </p>
                     </div>
                     <div className="rounded-lg border border-[var(--card-border)] p-3">
                         <p className="text-[var(--text-secondary)]">Invoices</p>
-                        <p className="font-bold text-[var(--text-primary)] mt-1">{tenantDetails?._count?.invoices || 0} / {resolvedUsageLimits.invoices}</p>
+                        <p className="font-bold text-[var(--text-primary)] mt-1">
+                            {tenantDetails?._count?.invoices || 0} / {resolvedUsageLimits.invoicesUnlimited ? 'Unlimited' : resolvedUsageLimits.invoices}
+                        </p>
                     </div>
                 </div>
             </GlassCard>
@@ -724,18 +947,33 @@ function SubscriptionPageContent() {
                                     </div>
 
                                     <div className="mt-4 space-y-1.5 text-xs text-[var(--text-secondary)]">
-                                        <div>Users: {limits.users}</div>
-                                        <div>Branches: {limits.branches}</div>
-                                        <div>Invoices/year: {limits.invoicesPerYear}</div>
+                                        <div>Users: {limits.usersUnlimited ? 'Unlimited' : limits.users}</div>
+                                        <div>Branches: {limits.branchesUnlimited ? 'Unlimited' : limits.branches}</div>
+                                        <div>Invoices/year: {limits.invoicesPerYearUnlimited ? 'Unlimited' : limits.invoicesPerYear}</div>
                                     </div>
 
                                     <div className="mt-4 space-y-1">
-                                        {highlights.slice(0, 5).map((entry) => (
+                                        {highlights.map((entry) => (
                                             <div key={entry} className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
                                                 <Check size={14} className="text-emerald-600" /> {entry}
                                             </div>
                                         ))}
                                     </div>
+
+                                    {code === 'PREMIUM' && (
+                                        <div className="mt-4 rounded-xl border border-indigo-200/70 bg-gradient-to-br from-indigo-50 via-white to-teal-50 p-3">
+                                            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-indigo-700">
+                                                Website Plan Details
+                                            </p>
+                                            <div className="mt-2 space-y-1">
+                                                {['Premium Website Builder', 'Integrated E-Commerce Store', 'Custom Domain Support', 'SEO & Analytics Tools'].map((entry) => (
+                                                    <div key={entry} className="flex items-center gap-2 text-xs text-indigo-900/80">
+                                                        <Check size={14} className="text-indigo-600" /> {entry}
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
                                 </GlassCard>
                             );
                         })}
@@ -840,6 +1078,21 @@ function SubscriptionPageContent() {
                                         <p className="text-base font-bold text-[var(--text-primary)]">{formatInr(toNumber(preview.total, 0))}</p>
                                     </div>
                                 </div>
+
+                                {isPremiumSelection && (
+                                    <div className="rounded-xl border border-indigo-200/70 bg-gradient-to-br from-indigo-50 via-white to-teal-50 p-3">
+                                        <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-indigo-700">
+                                            Website Plan Details
+                                        </p>
+                                        <div className="mt-2 space-y-1">
+                                            {['Premium Website Builder', 'Integrated E-Commerce Store', 'Custom Domain Support', 'SEO & Analytics Tools'].map((entry) => (
+                                                <div key={entry} className="flex items-center gap-2 text-xs text-indigo-900/80">
+                                                    <Check size={14} className="text-indigo-600" /> {entry}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
                             </div>
 
                             <div className="rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)]/90 p-5 md:p-6">
@@ -939,6 +1192,21 @@ function SubscriptionPageContent() {
                                         </p>
                                     </div>
                                 </div>
+
+                                {isPremiumSelection && (
+                                    <div className="rounded-xl border border-indigo-200/70 bg-gradient-to-br from-indigo-50 via-white to-teal-50 p-3">
+                                        <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-indigo-700">
+                                            Website Plan Details
+                                        </p>
+                                        <div className="mt-2 space-y-1">
+                                            {['Premium Website Builder', 'Integrated E-Commerce Store', 'Custom Domain Support', 'SEO & Analytics Tools'].map((entry) => (
+                                                <div key={entry} className="flex items-center gap-2 text-xs text-indigo-900/80">
+                                                    <Check size={14} className="text-indigo-600" /> {entry}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
                             </div>
 
                             <div className="rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)]/90 p-5 md:p-6 space-y-4">
@@ -1004,28 +1272,140 @@ function SubscriptionPageContent() {
                         <p className="text-xs uppercase tracking-[0.12em] text-emerald-50/90">Payment Success</p>
                         <h2 className="mt-1 text-2xl md:text-3xl font-black text-white">Subscription Activated</h2>
                     </div>
-                    <div className="p-6 md:p-8 grid grid-cols-1 md:grid-cols-[auto_1fr] gap-5 items-center">
-                        <div className="mx-auto md:mx-0 bg-gradient-to-tr from-emerald-500 to-teal-500 w-20 h-20 rounded-2xl flex items-center justify-center">
-                            <ShieldCheck size={42} className="text-white" />
-                        </div>
-                        <div>
-                            <p className="text-base font-semibold text-[var(--text-primary)]">
-                                Payment verified and your plan is now active.
-                            </p>
-                            <p className="text-sm text-[var(--text-secondary)] mt-1">
-                                Redirecting to dashboard automatically.
-                            </p>
-                            {paymentRequest?.totalAmount !== undefined && (
-                                <p className="mt-3 text-sm text-[var(--text-secondary)]">
-                                    Captured Amount: <span className="font-bold text-[var(--text-primary)]">{formatInr(toNumber(paymentRequest.totalAmount, 0))}</span>
-                                </p>
-                            )}
-                            <div className="mt-4">
-                                <Button variant="cosmos" onClick={() => router.replace('/portal/dashboard')} className="h-11 font-bold">
-                                    Go to Dashboard
-                                </Button>
+                    <div className="p-6 md:p-8 space-y-5">
+                        {!requiresMigrationChoice ? (
+                            <div className="grid grid-cols-1 md:grid-cols-[auto_1fr] gap-5 items-center">
+                                <div className="mx-auto md:mx-0 bg-gradient-to-tr from-emerald-500 to-teal-500 w-20 h-20 rounded-2xl flex items-center justify-center">
+                                    <ShieldCheck size={42} className="text-white" />
+                                </div>
+                                <div>
+                                    <p className="text-base font-semibold text-[var(--text-primary)]">
+                                        Payment verified and your plan is now active.
+                                    </p>
+                                    <p className="text-sm text-[var(--text-secondary)] mt-1">
+                                        Redirecting to dashboard automatically.
+                                    </p>
+                                    {paymentRequest?.totalAmount !== undefined && (
+                                        <p className="mt-3 text-sm text-[var(--text-secondary)]">
+                                            Captured Amount: <span className="font-bold text-[var(--text-primary)]">{formatInr(toNumber(paymentRequest.totalAmount, 0))}</span>
+                                        </p>
+                                    )}
+                                    <div className="mt-4">
+                                        <Button variant="cosmos" onClick={goToDashboard} className="h-11 font-bold">
+                                            Go to Dashboard
+                                        </Button>
+                                    </div>
+                                </div>
                             </div>
-                        </div>
+                        ) : (
+                            <>
+                                <div>
+                                    <p className="text-base font-semibold text-[var(--text-primary)]">
+                                        How would you like to continue?
+                                    </p>
+                                    <p className="text-sm text-[var(--text-secondary)] mt-1">
+                                        Select one migration mode to complete your upgrade setup.
+                                    </p>
+                                </div>
+
+                                <div className="space-y-3">
+                                    <button
+                                        onClick={() => setMigrationMode('CONTINUE_TRIAL_DATA')}
+                                        className={`w-full text-left rounded-xl border p-4 transition ${migrationMode === 'CONTINUE_TRIAL_DATA'
+                                            ? 'border-emerald-500 bg-emerald-50'
+                                            : 'border-[var(--card-border)] bg-[var(--card-bg)]'
+                                            }`}
+                                    >
+                                        <p className="font-bold text-[var(--text-primary)]">Continue Trial Data</p>
+                                        <p className="text-sm text-[var(--text-secondary)] mt-1">
+                                            Keep all current invoices/customers/products and continue invoice numbering.
+                                        </p>
+                                    </button>
+
+                                    <button
+                                        onClick={() => setMigrationMode('START_FRESH')}
+                                        className={`w-full text-left rounded-xl border p-4 transition ${migrationMode === 'START_FRESH'
+                                            ? 'border-rose-500 bg-rose-50'
+                                            : 'border-[var(--card-border)] bg-[var(--card-bg)]'
+                                            }`}
+                                    >
+                                        <p className="font-bold text-[var(--text-primary)]">Start Fresh</p>
+                                        <p className="text-sm text-[var(--text-secondary)] mt-1">
+                                            Delete trial operational data and restart invoicing from 1. Company settings stay unchanged.
+                                        </p>
+                                    </button>
+
+                                    <div
+                                        className={`rounded-xl border p-4 transition ${migrationMode === 'CONTINUE_EXTERNAL_SYSTEM'
+                                            ? 'border-indigo-500 bg-indigo-50'
+                                            : 'border-[var(--card-border)] bg-[var(--card-bg)]'
+                                            }`}
+                                    >
+                                        <button
+                                            onClick={() => setMigrationMode('CONTINUE_EXTERNAL_SYSTEM')}
+                                            className="w-full text-left"
+                                        >
+                                            <p className="font-bold text-[var(--text-primary)]">Continue From Existing System</p>
+                                            <p className="text-sm text-[var(--text-secondary)] mt-1">
+                                                Set last invoice number + prefix from previous software to avoid duplicates.
+                                            </p>
+                                        </button>
+
+                                        {migrationMode === 'CONTINUE_EXTERNAL_SYSTEM' && (
+                                            <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                                <label className="text-sm">
+                                                    <span className="text-[var(--text-secondary)]">Prefix</span>
+                                                    <input
+                                                        value={migrationPrefix}
+                                                        onChange={(e) => setMigrationPrefix(e.target.value)}
+                                                        className="mt-1 w-full rounded-lg border border-[var(--card-border)] px-3 py-2 bg-white"
+                                                        placeholder="INV"
+                                                    />
+                                                </label>
+                                                <label className="text-sm">
+                                                    <span className="text-[var(--text-secondary)]">Last Invoice Number</span>
+                                                    <input
+                                                        type="number"
+                                                        min={0}
+                                                        value={migrationLastInvoiceNumber}
+                                                        onChange={(e) => setMigrationLastInvoiceNumber(e.target.value)}
+                                                        className="mt-1 w-full rounded-lg border border-[var(--card-border)] px-3 py-2 bg-white"
+                                                        placeholder="4589"
+                                                    />
+                                                </label>
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+
+                                <div className="flex flex-wrap gap-2">
+                                    <Button
+                                        variant="cosmos"
+                                        onClick={handleApplyMigrationChoice}
+                                        disabled={migrationSubmitting}
+                                        className="h-11 font-bold"
+                                    >
+                                        {migrationSubmitting ? 'Applying...' : 'Apply & Continue'}
+                                    </Button>
+                                    <Button
+                                        variant="outline"
+                                        onClick={handleExportData}
+                                        disabled={migrationSubmitting}
+                                        className="h-11"
+                                    >
+                                        Export Data
+                                    </Button>
+                                    <Button
+                                        variant="ghost"
+                                        onClick={openContactSales}
+                                        disabled={migrationSubmitting}
+                                        className="h-11"
+                                    >
+                                        Contact Support
+                                    </Button>
+                                </div>
+                            </>
+                        )}
                     </div>
                 </GlassCard>
             )}

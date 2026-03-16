@@ -163,6 +163,9 @@ export default function RootLayout({
                   <main className="flex-1 w-full overflow-auto">
                     <GlobalApiLoading>{children}</GlobalApiLoading>
                   </main>
+                  <footer className="w-full border-t border-[var(--card-border)] bg-[var(--card-bg)] px-4 py-2 text-center text-xs text-[var(--text-secondary)]">
+                    Developed by vmtechlabs.com
+                  </footer>
                 </AppDialogProvider>
               </MonitoringProvider>
             </SystemStateProvider>

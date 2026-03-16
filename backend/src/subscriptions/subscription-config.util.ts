@@ -26,13 +26,21 @@ export interface PlanConfigShape {
   modules: Record<ModuleName, ModuleConfig>;
   limits: {
     users: number;
+    usersUnlimited?: boolean;
     branches: number;
+    branchesUnlimited?: boolean;
     invoicesPerYear: number;
+    invoicesPerYearUnlimited?: boolean;
     products?: number;
+    productsUnlimited?: boolean;
     customers?: number;
+    customersUnlimited?: boolean;
     suppliers?: number;
+    suppliersUnlimited?: boolean;
     importRows?: number;
+    importRowsUnlimited?: boolean;
     exportRows?: number;
+    exportRowsUnlimited?: boolean;
   };
   pricing: {
     yearlyBasePrice: number;
@@ -50,14 +58,24 @@ const DEFAULT_TERMS = [
 
 const DEFAULT_LIMITS: PlanConfigShape['limits'] = {
   users: 1,
+  usersUnlimited: false,
   branches: 1,
+  branchesUnlimited: false,
   invoicesPerYear: 1200,
+  invoicesPerYearUnlimited: false,
   products: 0,
+  productsUnlimited: false,
   customers: 0,
+  customersUnlimited: false,
   suppliers: 0,
+  suppliersUnlimited: false,
   importRows: 0,
+  importRowsUnlimited: false,
   exportRows: 0,
+  exportRowsUnlimited: false,
 };
+
+export const UNLIMITED_LIMIT = 999999;
 
 const DEFAULT_MODULES: Record<ModuleName, ModuleConfig> = {
   contacts: { basic: false, advanced: false, bulk: false, api: false },
@@ -174,6 +192,27 @@ const normalizeModuleConfig = (value: unknown, fallback: ModuleConfig): ModuleCo
 const getNormalizedLegacyKey = (featureKey: string) => {
   const key = String(featureKey || '').trim();
   return LEGACY_FEATURE_ALIASES[key] || key;
+};
+
+const normalizeLimitWithUnlimited = (
+  rawLimits: Record<string, unknown>,
+  key: keyof PlanConfigShape['limits'],
+  fallback: number,
+  min: number,
+) => {
+  const unlimitedKey = `${String(key)}Unlimited` as keyof PlanConfigShape['limits'];
+  const explicitUnlimited = Boolean(rawLimits[unlimitedKey as string]);
+  const normalizedValue = Math.max(
+    min,
+    Math.floor(toFiniteNumber(rawLimits[String(key)], fallback)),
+  );
+  const inferredUnlimited = normalizedValue >= UNLIMITED_LIMIT;
+  const isUnlimited = explicitUnlimited || inferredUnlimited;
+
+  return {
+    value: isUnlimited ? UNLIMITED_LIMIT : normalizedValue,
+    unlimited: isUnlimited,
+  };
 };
 
 export const buildLegacyModuleConfigFromFeatures = (
@@ -309,33 +348,72 @@ export const normalizePlanConfig = (args: {
       ? (raw.limits as Record<string, unknown>)
       : {};
 
+  const usersLimit = normalizeLimitWithUnlimited(
+    rawLimits,
+    'users',
+    Number(args.plan?.userLimit || DEFAULT_LIMITS.users),
+    1,
+  );
+  const branchesLimit = normalizeLimitWithUnlimited(
+    rawLimits,
+    'branches',
+    Number(args.plan?.branchLimit || DEFAULT_LIMITS.branches),
+    1,
+  );
+  const invoicesLimit = normalizeLimitWithUnlimited(
+    rawLimits,
+    'invoicesPerYear',
+    Number(args.plan?.invoiceLimit || DEFAULT_LIMITS.invoicesPerYear),
+    1,
+  );
+  const productsLimit = normalizeLimitWithUnlimited(
+    rawLimits,
+    'products',
+    DEFAULT_LIMITS.products || 0,
+    0,
+  );
+  const customersLimit = normalizeLimitWithUnlimited(
+    rawLimits,
+    'customers',
+    DEFAULT_LIMITS.customers || 0,
+    0,
+  );
+  const suppliersLimit = normalizeLimitWithUnlimited(
+    rawLimits,
+    'suppliers',
+    DEFAULT_LIMITS.suppliers || 0,
+    0,
+  );
+  const importRowsLimit = normalizeLimitWithUnlimited(
+    rawLimits,
+    'importRows',
+    DEFAULT_LIMITS.importRows || 0,
+    0,
+  );
+  const exportRowsLimit = normalizeLimitWithUnlimited(
+    rawLimits,
+    'exportRows',
+    DEFAULT_LIMITS.exportRows || 0,
+    0,
+  );
+
   const limits: PlanConfigShape['limits'] = {
-    users: Math.max(
-      1,
-      Math.floor(
-        toFiniteNumber(rawLimits.users, Number(args.plan?.userLimit || DEFAULT_LIMITS.users)),
-      ),
-    ),
-    branches: Math.max(
-      1,
-      Math.floor(
-        toFiniteNumber(rawLimits.branches, Number(args.plan?.branchLimit || DEFAULT_LIMITS.branches)),
-      ),
-    ),
-    invoicesPerYear: Math.max(
-      1,
-      Math.floor(
-        toFiniteNumber(
-          rawLimits.invoicesPerYear,
-          Number(args.plan?.invoiceLimit || DEFAULT_LIMITS.invoicesPerYear),
-        ),
-      ),
-    ),
-    products: Math.max(0, Math.floor(toFiniteNumber(rawLimits.products, DEFAULT_LIMITS.products || 0))),
-    customers: Math.max(0, Math.floor(toFiniteNumber(rawLimits.customers, DEFAULT_LIMITS.customers || 0))),
-    suppliers: Math.max(0, Math.floor(toFiniteNumber(rawLimits.suppliers, DEFAULT_LIMITS.suppliers || 0))),
-    importRows: Math.max(0, Math.floor(toFiniteNumber(rawLimits.importRows, DEFAULT_LIMITS.importRows || 0))),
-    exportRows: Math.max(0, Math.floor(toFiniteNumber(rawLimits.exportRows, DEFAULT_LIMITS.exportRows || 0))),
+    users: usersLimit.value,
+    usersUnlimited: usersLimit.unlimited,
+    branches: branchesLimit.value,
+    branchesUnlimited: branchesLimit.unlimited,
+    invoicesPerYear: invoicesLimit.value,
+    invoicesPerYearUnlimited: invoicesLimit.unlimited,
+    products: productsLimit.value,
+    productsUnlimited: productsLimit.unlimited,
+    customers: customersLimit.value,
+    customersUnlimited: customersLimit.unlimited,
+    suppliers: suppliersLimit.value,
+    suppliersUnlimited: suppliersLimit.unlimited,
+    importRows: importRowsLimit.value,
+    importRowsUnlimited: importRowsLimit.unlimited,
+    exportRows: exportRowsLimit.value,
+    exportRowsUnlimited: exportRowsLimit.unlimited,
   };
 
   const rawPricing =

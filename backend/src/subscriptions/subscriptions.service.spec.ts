@@ -164,4 +164,53 @@ describe('SubscriptionsService', () => {
     expect(capabilities.features.inventory_bulk_import).toBe(true);
     expect(capabilities.features.reports_advanced).toBe(true);
   });
+
+  it('prefers live plan config over subscription snapshot for limits', async () => {
+    const prismaMock: any = {
+      tenant: {
+        findUnique: jest.fn().mockResolvedValue(
+          buildTenant({
+            subscription: {
+              status: 'ACTIVE',
+              termYears: 1,
+              plan: {
+                name: 'Standard',
+                userLimit: 2,
+                branchLimit: 1,
+                invoiceLimit: 1200,
+                features: [],
+                config: {
+                  code: 'STANDARD',
+                  limits: {
+                    users: 9,
+                    branches: 4,
+                    invoicesPerYear: 7777,
+                  },
+                },
+              },
+              planSnapshot: {
+                code: 'STANDARD',
+                limits: {
+                  users: 2,
+                  branches: 1,
+                  invoicesPerYear: 1200,
+                },
+              },
+              addOns: [],
+            },
+          }),
+        ),
+      },
+      featureUsageLog: {
+        findUnique: jest.fn().mockResolvedValue(null),
+      },
+    };
+
+    const service: any = new SubscriptionsService(prismaMock);
+    const capabilities = await service.getCapabilities('tenant-1');
+
+    expect(capabilities.limits.userLimit).toBe(9);
+    expect(capabilities.limits.branchLimit).toBe(4);
+    expect(capabilities.limits.invoiceLimit).toBe(7777);
+  });
 });

@@ -760,6 +760,15 @@ export class ReportsService {
             totalAmount: true,
           },
         },
+        _count: {
+          select: {
+            creditNotes: {
+              where: {
+                status: 'ISSUED',
+              },
+            },
+          },
+        },
       },
     });
 
@@ -850,6 +859,7 @@ export class ReportsService {
         displayStatus,
         isRefunded,
         refundedAmount,
+        hasIssuedCreditNote: Number(i?._count?.creditNotes || 0) > 0,
         paymentStatus: i.paymentStatus,
         paymentMode: i.paymentMode,
         taxMode: i.taxMode,

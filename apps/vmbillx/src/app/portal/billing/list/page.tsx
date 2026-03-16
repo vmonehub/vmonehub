@@ -14,6 +14,7 @@ import { appConfirm, appNotify, appPrompt } from '@/lib/appDialog';
 import { RecordPaymentModal } from '@/components/billing/modals/RecordPaymentModal';
 import { IssueDebitNoteModal } from '@/components/billing/modals/IssueDebitNoteModal';
 import { EditInvoiceModal } from '@/components/billing/modals/EditInvoiceModal';
+import { useShop } from '@/context/ShopContext';
 
 const BILLING_INVOICE_PRINT_ROOT_ID = 'billing-invoice-print-root';
 const BILLING_BULK_PRINT_ROOT_ID = 'billing-bulk-print-root';
@@ -65,6 +66,7 @@ const getApiErrorMessage = (payload: any, fallbackMessage: string) => {
 
 export default function SalesInvoiceList() {
     const { state, showServerError, resetState } = useSystemState();
+    const { shopDetails } = useShop();
     const [salesData, setSalesData] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const [search, setSearch] = useState('');
@@ -83,6 +85,11 @@ export default function SalesInvoiceList() {
     const [editInvoice, setEditInvoice] = useState<any>(null);
     const [isBulkPrinting, setIsBulkPrinting] = useState(false);
     const [bulkPrintInvoices, setBulkPrintInvoices] = useState<any[]>([]);
+    const isTrialReadOnly = Boolean(
+        shopDetails?.isTrial &&
+        shopDetails?.trialEndDate &&
+        new Date(shopDetails.trialEndDate).getTime() < new Date().getTime(),
+    );
 
     const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
 
@@ -788,6 +795,11 @@ export default function SalesInvoiceList() {
             return;
         }
 
+        if (Boolean(invoice?.hasIssuedCreditNote)) {
+            await handleCreditNoteSettlement(invoice);
+            return;
+        }
+
         if (status === 'CANCELLED') {
             await handleSetPaidToCredit(invoice, token);
             return;
@@ -943,7 +955,11 @@ export default function SalesInvoiceList() {
 
     const isCancelSettlementActionEligible = (invoice: any) => {
         const status = normalizeInvoiceStatus(invoice?.status);
+        const displayStatus = getDisplayStatus(invoice);
         if (isRefundedInvoice(invoice)) return false;
+        if (['CN_ADJUSTED', 'CN_PARTIAL', 'CN_CREDIT'].includes(displayStatus)) {
+            return false;
+        }
         if (['QUOTATION', 'DRAFT', 'CREDIT_NOTE'].includes(status)) return false;
         if (status === 'CANCELLED' && Number(invoice?.amountPaid || 0) > 0.009) return false;
         return true;
@@ -1038,6 +1054,14 @@ export default function SalesInvoiceList() {
 
     return (
         <div className="space-y-6">
+            {isTrialReadOnly && (
+                <div className="rounded-xl border border-amber-300/40 bg-amber-500/10 p-4">
+                    <p className="font-semibold text-[var(--text-primary)]">Trial expired: read-only mode.</p>
+                    <p className="mt-1 text-sm text-[var(--text-secondary)]">
+                        You can view, print, and export invoices. Edit/payment/credit-debit actions are blocked until upgrade.
+                    </p>
+                </div>
+            )}
             <div className="rounded-2xl border p-5 md:p-6 admin-card-hover" style={{ borderColor: 'var(--card-border)', backgroundColor: 'var(--card-bg)' }}>
                 <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                     <div>
@@ -1291,7 +1315,7 @@ export default function SalesInvoiceList() {
                                 className: 'text-right',
                                 render: (r) => (
                                     <div className="flex justify-end gap-1.5">
-                                        {!r.gstr1Filed && String(r.status || '').toUpperCase() !== 'CANCELLED' && (
+                                        {!isTrialReadOnly && !r.gstr1Filed && String(r.status || '').toUpperCase() !== 'CANCELLED' && (
                                             <button
                                                 onClick={async () => {
                                                     const fullInvoice = await fetchInvoiceDetails(r.id);
@@ -1329,7 +1353,8 @@ export default function SalesInvoiceList() {
                                         >
                                             <MessageCircle size={16} />
                                         </button>
-                                        {Number(r.balanceDue || 0) > 0 &&
+                                        {!isTrialReadOnly &&
+                                            Number(r.balanceDue || 0) > 0 &&
                                             !['QUOTATION', 'DRAFT', 'CANCELLED', 'CREDIT_NOTE'].includes(String(r.status || '').toUpperCase()) && (
                                                 <button
                                                     onClick={() => handleRecordPayment(r)}
@@ -1340,17 +1365,23 @@ export default function SalesInvoiceList() {
                                                     <Wallet size={16} />
                                                 </button>
                                             )}
-                                        {isCancelSettlementActionEligible(r) && (
+                                        {!isTrialReadOnly && isCancelSettlementActionEligible(r) && (
                                             <button
                                                 onClick={() => handleCancelSettlementAction(r)}
                                                 disabled={actionInvoiceId === r.id}
                                                 className="p-2 hover:bg-rose-100 text-rose-600 rounded-lg transition-all disabled:opacity-50"
-                                                title="Cancel / refund / adjust / customer credit"
+                                                title={
+                                                    r?.hasIssuedCreditNote
+                                                        ? 'Resume issued credit note settlement'
+                                                        : 'Cancel / refund / adjust / customer credit'
+                                                }
                                             >
                                                 <Ban size={16} />
                                             </button>
                                         )}
-                                        {Number(r.amount || 0) > 0 && String(r.status || '').toUpperCase() !== 'CANCELLED' && (
+                                        {!isTrialReadOnly &&
+                                            Number(r.amount || 0) > 0 &&
+                                            String(r.status || '').toUpperCase() !== 'CANCELLED' && (
                                             <button
                                                 onClick={() => {
                                                     setDebitNoteInvoice(r);

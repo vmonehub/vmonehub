@@ -98,6 +98,26 @@ export class NotesService {
     return reason;
   }
 
+  private isIssuedCreditNoteUniqueViolation(error: unknown) {
+    if (!(error instanceof Prisma.PrismaClientKnownRequestError)) {
+      return false;
+    }
+    if (error.code !== 'P2002') {
+      return false;
+    }
+    const message = String(error.message || '');
+    if (message.includes('CreditNote_invoiceId_issued_unique')) {
+      return true;
+    }
+    const target = (error.meta as { target?: unknown } | undefined)?.target;
+    if (Array.isArray(target)) {
+      return target.some((entry) =>
+        String(entry || '').includes('CreditNote_invoiceId_issued_unique'),
+      );
+    }
+    return String(target || '').includes('CreditNote_invoiceId_issued_unique');
+  }
+
   private getInvoiceItemTaxableAmount(item: {
     total: unknown;
     cgst: unknown;
@@ -1744,48 +1764,65 @@ export class NotesService {
     const reason = this.normalizeReason(data?.reason);
     const noteDate = this.normalizeOptionalDate(data?.date) || new Date();
 
-    return this.prisma.$transaction(async (tx) => {
-      const invoice = await tx.invoice.findFirst({
-        where: { id: invoiceId, tenantId },
-        include: {
-          items: true,
-        },
-      });
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const invoice = await tx.invoice.findFirst({
+          where: { id: invoiceId, tenantId },
+          include: {
+            items: true,
+          },
+        });
 
-      if (!invoice) {
-        throw new NotFoundException('Invoice not found');
-      }
+        if (!invoice) {
+          throw new NotFoundException('Invoice not found');
+        }
 
-      if (!invoice.customerId) {
-        throw new BadRequestException(
-          'Credit note can be created only for customer invoices',
+        if (!invoice.customerId) {
+          throw new BadRequestException(
+            'Credit note can be created only for customer invoices',
+          );
+        }
+
+        if (
+          ['DRAFT', 'QUOTATION', 'CANCELLED'].includes(
+            String(invoice.status || ''),
+          )
+        ) {
+          throw new BadRequestException(
+            `Credit note cannot be created for ${String(invoice.status || '').toLowerCase()} invoice`,
+          );
+        }
+
+        const existingIssuedCreditNote = await tx.creditNote.findFirst({
+          where: {
+            tenantId,
+            invoiceId: invoice.id,
+            status: 'ISSUED',
+          },
+          select: {
+            id: true,
+          },
+        });
+        if (existingIssuedCreditNote) {
+          throw new BadRequestException(
+            'An issued credit note already exists for this invoice. Settle or cancel it before creating a new one.',
+          );
+        }
+
+        const requestedReceivingBranchId = String(
+          data?.receiving_branch_id ??
+            data?.receivingBranchId ??
+            data?.return_branch_id ??
+            data?.returnBranchId ??
+            '',
+        ).trim();
+        const returnToOriginalBranch = Boolean(
+          data?.return_to_original_branch ??
+            data?.returnToOriginalBranch ??
+            !requestedReceivingBranchId,
         );
-      }
-
-      if (
-        ['DRAFT', 'QUOTATION', 'CANCELLED'].includes(
-          String(invoice.status || ''),
-        )
-      ) {
-        throw new BadRequestException(
-          `Credit note cannot be created for ${String(invoice.status || '').toLowerCase()} invoice`,
-        );
-      }
-
-      const requestedReceivingBranchId = String(
-        data?.receiving_branch_id ??
-          data?.receivingBranchId ??
-          data?.return_branch_id ??
-          data?.returnBranchId ??
-          '',
-      ).trim();
-      const returnToOriginalBranch = Boolean(
-        data?.return_to_original_branch ??
-        data?.returnToOriginalBranch ??
-        !requestedReceivingBranchId,
-      );
-      const originalBranchId = invoice.branchId || null;
-      let receivingBranchId: string | null = null;
+        const originalBranchId = invoice.branchId || null;
+        let receivingBranchId: string | null = null;
 
       if (returnToOriginalBranch && originalBranchId) {
         receivingBranchId = originalBranchId;
@@ -2050,44 +2087,52 @@ export class NotesService {
         tx,
       );
 
-      return tx.creditNote.findUnique({
-        where: { id: creditNote.id },
-        include: {
-          invoice: {
-            select: {
-              id: true,
-              number: true,
-              date: true,
-              grandTotal: true,
-              balanceDue: true,
-              gstr1Filed: true,
+        return tx.creditNote.findUnique({
+          where: { id: creditNote.id },
+          include: {
+            invoice: {
+              select: {
+                id: true,
+                number: true,
+                date: true,
+                grandTotal: true,
+                balanceDue: true,
+                gstr1Filed: true,
+              },
             },
-          },
-          customer: {
-            select: {
-              id: true,
-              name: true,
-              phone: true,
+            customer: {
+              select: {
+                id: true,
+                name: true,
+                phone: true,
+              },
             },
-          },
-          originalBranch: {
-            select: {
-              id: true,
-              name: true,
-              code: true,
+            originalBranch: {
+              select: {
+                id: true,
+                name: true,
+                code: true,
+              },
             },
-          },
-          receivingBranch: {
-            select: {
-              id: true,
-              name: true,
-              code: true,
+            receivingBranch: {
+              select: {
+                id: true,
+                name: true,
+                code: true,
+              },
             },
+            items: true,
           },
-          items: true,
-        },
+        });
       });
-    });
+    } catch (error) {
+      if (this.isIssuedCreditNoteUniqueViolation(error)) {
+        throw new BadRequestException(
+          'An issued credit note already exists for this invoice. Settle or cancel it before creating a new one.',
+        );
+      }
+      throw error;
+    }
   }
 
   async settleCreditNote(tenantId: string, data: any, actor?: NoteActor) {
@@ -3113,6 +3158,10 @@ export class NotesService {
               purchaseId: debitNote.purchaseId,
               amount: totalAmount,
             });
+          } else if (settlementType === 'REDUCE_PAYABLE') {
+            throw new BadRequestException(
+              'No purchase available for debit adjustment',
+            );
           } else {
             targetAdjustAmount = requestedAdjustAmount;
           }
@@ -3120,18 +3169,59 @@ export class NotesService {
           let targetRefundAmount = 0;
           if (settlementType === 'PARTIAL') {
             targetRefundAmount = requestedRefundAmount;
-            if (
-              Math.abs(targetAdjustAmount + targetRefundAmount - totalAmount) >
-              0.009
-            ) {
+            if (targetAdjustAmount < 0 || targetRefundAmount < 0) {
               throw new BadRequestException(
-                'Partial settlement allocations sum must match debit note total amount',
+                'Adjust/refund amounts cannot be negative',
+              );
+            }
+            if (targetAdjustAmount + targetRefundAmount <= 0) {
+              throw new BadRequestException(
+                'Partial settlement requires a positive adjustment or refund amount',
+              );
+            }
+            if (targetAdjustAmount + targetRefundAmount > totalAmount + 0.009) {
+              throw new BadRequestException(
+                'Partial settlement amount cannot exceed debit note total amount',
               );
             }
           } else if (settlementType === 'REDUCE_PAYABLE') {
             if (Math.abs(targetAdjustAmount - totalAmount) > 0.009) {
               throw new BadRequestException(
                 'Settlement amounts must match debit note amount',
+              );
+            }
+          } else {
+            targetRefundAmount = requestedRefundAmount;
+            if (targetRefundAmount > 0) {
+              throw new BadRequestException(
+                'NEXT_INVOICE settlement does not support refund amount',
+              );
+            }
+          }
+
+          if (
+            targetAdjustAmount > 0 &&
+            purchaseAllocations.length === 0 &&
+            settlementType === 'PARTIAL' &&
+            debitNote.purchaseId
+          ) {
+            purchaseAllocations.push({
+              purchaseId: debitNote.purchaseId,
+              amount: targetAdjustAmount,
+            });
+          }
+
+          if (targetAdjustAmount > 0 && purchaseAllocations.length === 0) {
+            throw new BadRequestException(
+              'Provide purchase allocations for adjustment amount',
+            );
+          }
+
+          if (purchaseAllocations.length > 0) {
+            const totalAllocated = this.sumAmounts(purchaseAllocations);
+            if (Math.abs(totalAllocated - targetAdjustAmount) > 0.009) {
+              throw new BadRequestException(
+                'Settlement amounts must sum correctly',
               );
             }
           }
@@ -3141,7 +3231,8 @@ export class NotesService {
               String(data?.mode || data?.refund_mode || 'Bank').trim() ||
               'Bank';
             const refundDate =
-              this.normalizeOptionalDate(data?.date) || new Date();
+              this.normalizeOptionalDate(data?.date ?? data?.refund_date) ||
+              new Date();
             const reference =
               String(data?.refund_reference || data?.reference || '').trim() ||
               null;
@@ -3166,8 +3257,27 @@ export class NotesService {
             );
           }
 
-          appliedAmount = totalAmount;
-          pendingAmount = 0;
+          appliedAmount = this.roundMoney(targetAdjustAmount + targetRefundAmount);
+          if (appliedAmount > totalAmount + 0.009) {
+            throw new BadRequestException(
+              'Settlement amount cannot exceed debit note total amount',
+            );
+          }
+          pendingAmount = this.roundMoney(Math.max(0, totalAmount - appliedAmount));
+
+          if (
+            pendingAmount > 0 &&
+            (settlementType === 'NEXT_INVOICE' || settlementType === 'PARTIAL')
+          ) {
+            await tx.supplierCredit.create({
+              data: {
+                tenantId,
+                supplierId: debitNote.supplierId,
+                debitNoteId: debitNote.id,
+                balanceAmount: pendingAmount,
+              },
+            });
+          }
         }
 
         if (settlementType === 'SUPPLIER_CREDIT') {

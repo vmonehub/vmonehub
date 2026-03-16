@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { SettingScope, TaxMode, Tenant, UserRole } from '@prisma/client';
+import { Prisma, SettingScope, TaxMode, Tenant, UserRole } from '@prisma/client';
 import { SalesService } from '../sales/sales.service';
 import {
   ADMIN_GST_MASTER_SECTION,
@@ -116,6 +116,102 @@ export class TenantsService {
     }
 
     return raw;
+  }
+
+  private normalizeUpgradeMigrationMode(value: unknown) {
+    const normalized = String(value || '').trim().toUpperCase();
+    if (
+      normalized === 'CONTINUE_TRIAL_DATA' ||
+      normalized === 'START_FRESH' ||
+      normalized === 'CONTINUE_EXTERNAL_SYSTEM'
+    ) {
+      return normalized as
+        | 'CONTINUE_TRIAL_DATA'
+        | 'START_FRESH'
+        | 'CONTINUE_EXTERNAL_SYSTEM';
+    }
+    throw new BadRequestException(
+      'Invalid migration mode. Use CONTINUE_TRIAL_DATA, START_FRESH, or CONTINUE_EXTERNAL_SYSTEM.',
+    );
+  }
+
+  private getCurrentFinancialYearMeta(date = new Date()) {
+    const month = date.getMonth();
+    const year = date.getFullYear();
+    const startYear = month >= 3 ? year : year - 1;
+    const fyShort = (startYear % 100).toString();
+    const fyDb = `${startYear % 100}-${(startYear + 1) % 100}`;
+    return { fyDb, fyShort };
+  }
+
+  private normalizeInvoicePrefix(value: unknown) {
+    const normalized = String(value || '')
+      .trim()
+      .toUpperCase()
+      .replace(/\s+/g, '-')
+      .replace(/[^A-Z0-9-_]/g, '');
+    if (!normalized) {
+      throw new BadRequestException('Invoice prefix is required.');
+    }
+    if (normalized.length > 20) {
+      throw new BadRequestException('Invoice prefix is too long (max 20 chars).');
+    }
+    return normalized;
+  }
+
+  private async purgeTenantOperationalData(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+  ) {
+    await tx.invoiceShareLog.deleteMany({ where: { tenantId } });
+    await tx.featureUsageLog.deleteMany({ where: { tenantId } });
+    await tx.importRowLog.deleteMany({ where: { tenantId } });
+    await tx.importLog.deleteMany({ where: { tenantId } });
+    await tx.bankStatementEntry.deleteMany({ where: { tenantId } });
+    await tx.journalLine.deleteMany({
+      where: { journalEntry: { tenantId } },
+    });
+    await tx.journalEntry.deleteMany({ where: { tenantId } });
+    await tx.customerLedger.deleteMany({ where: { tenantId } });
+    await tx.inventoryLedger.deleteMany({ where: { tenantId } });
+    await tx.branchInventoryBalance.deleteMany({ where: { tenantId } });
+    await tx.stockAdjustment.deleteMany({ where: { tenantId } });
+    await tx.stockTransferItem.deleteMany({
+      where: { stockTransfer: { tenantId } },
+    });
+    await tx.stockTransfer.deleteMany({ where: { tenantId } });
+    await tx.refund.deleteMany({
+      where: {
+        OR: [{ creditNote: { tenantId } }, { debitNote: { tenantId } }],
+      },
+    });
+    await tx.creditAdjustment.deleteMany({
+      where: { creditNote: { tenantId } },
+    });
+    await tx.debitAdjustment.deleteMany({
+      where: { debitNote: { tenantId } },
+    });
+    await tx.customerCredit.deleteMany({ where: { tenantId } });
+    await tx.supplierCredit.deleteMany({ where: { tenantId } });
+    await tx.creditNote.deleteMany({ where: { tenantId } });
+    await tx.debitNote.deleteMany({ where: { tenantId } });
+    await tx.payment.deleteMany({ where: { invoice: { tenantId } } });
+    const deletedInvoices = await tx.invoice.deleteMany({ where: { tenantId } });
+    await tx.purchasePayment.deleteMany({
+      where: { purchase: { tenantId } },
+    });
+    await tx.purchase.deleteMany({ where: { tenantId } });
+    await tx.expense.deleteMany({ where: { tenantId } });
+    await tx.supplier.deleteMany({ where: { tenantId } });
+    const deletedCustomers = await tx.customer.deleteMany({ where: { tenantId } });
+    await tx.stockLayer.deleteMany({ where: { tenantId } });
+    const deletedItems = await tx.item.deleteMany({ where: { tenantId } });
+
+    return {
+      invoices: deletedInvoices.count,
+      customers: deletedCustomers.count,
+      items: deletedItems.count,
+    };
   }
 
   private async getGlobalGstMasterConfig() {
@@ -997,6 +1093,233 @@ export class TenantsService {
       quotationNumber,
       pricing,
       paymentRequest,
+    };
+  }
+
+  async applyUpgradeMigration(
+    tenantId: string,
+    data: {
+      mode: string;
+      prefix?: string;
+      lastInvoiceNumber?: number;
+    },
+    actorUserId?: string,
+  ) {
+    const mode = this.normalizeUpgradeMigrationMode(data?.mode);
+
+    return this.prisma.$transaction(async (tx) => {
+      const tenant = await tx.tenant.findUnique({
+        where: { id: tenantId },
+        include: {
+          subscription: {
+            select: { id: true, status: true },
+          },
+          branches: {
+            select: { id: true, code: true, isMain: true },
+            orderBy: [{ isMain: 'desc' }, { createdAt: 'asc' }],
+          },
+        },
+      });
+
+      if (!tenant) {
+        throw new NotFoundException('Tenant not found');
+      }
+      if (!tenant.subscription) {
+        throw new BadRequestException('Active subscription not found.');
+      }
+      if (
+        !['ACTIVE', 'TRIAL', 'PAST_DUE'].includes(
+          String(tenant.subscription.status || '').toUpperCase(),
+        )
+      ) {
+        throw new BadRequestException(
+          'Subscription is not active. Complete upgrade first.',
+        );
+      }
+      if (tenant.isTrial) {
+        throw new BadRequestException(
+          'Migration setup is available only after trial upgrade activation.',
+        );
+      }
+
+      const mainBranch = tenant.branches.find((row) => row.isMain) || tenant.branches[0];
+      if (!mainBranch) {
+        throw new BadRequestException('No branch is configured for this tenant.');
+      }
+
+      const { fyDb, fyShort } = this.getCurrentFinancialYearMeta(new Date());
+      const businessConfig = this.toBusinessConfigRecord(tenant.businessConfig);
+      const existingMigration =
+        businessConfig.subscriptionMigration &&
+        typeof businessConfig.subscriptionMigration === 'object' &&
+        !Array.isArray(businessConfig.subscriptionMigration)
+          ? (businessConfig.subscriptionMigration as Record<string, unknown>)
+          : {};
+      const isMigrationRequired = Boolean(existingMigration.required);
+      if (!isMigrationRequired) {
+        throw new BadRequestException(
+          'No pending migration setup found for this tenant.',
+        );
+      }
+      const migrationCompletedAt = new Date().toISOString();
+      let migrationContext: Record<string, unknown> = {};
+
+      let result: Record<string, unknown> = {
+        mode,
+      };
+
+      if (mode === 'START_FRESH') {
+        const deleted = await this.purgeTenantOperationalData(tx, tenantId);
+        await tx.invoiceSeries.deleteMany({
+          where: {
+            tenantId,
+            documentType: 'INV',
+          },
+        });
+
+        const defaultPrefix = `${mainBranch.code}-IV`;
+        await tx.invoiceSeries.create({
+          data: {
+            tenantId,
+            branchId: mainBranch.id,
+            documentType: 'INV',
+            financialYear: fyDb,
+            prefix: defaultPrefix,
+            nextNumber: 1,
+          },
+        });
+
+        result = {
+          ...result,
+          deleted,
+          resetInvoiceSeries: {
+            prefix: defaultPrefix,
+            nextInvoicePreview: `${defaultPrefix}-${fyShort}-000001`,
+          },
+        };
+      }
+
+      if (mode === 'CONTINUE_EXTERNAL_SYSTEM') {
+        const prefix = this.normalizeInvoicePrefix(data?.prefix);
+        const lastInvoiceNumber = Math.max(
+          0,
+          Math.floor(Number(data?.lastInvoiceNumber || 0)),
+        );
+
+        await tx.invoiceSeries.upsert({
+          where: {
+            tenantId_branchId_documentType_financialYear: {
+              tenantId,
+              branchId: mainBranch.id,
+              documentType: 'INV',
+              financialYear: fyDb,
+            },
+          },
+          update: {
+            prefix,
+            nextNumber: lastInvoiceNumber + 1,
+          },
+          create: {
+            tenantId,
+            branchId: mainBranch.id,
+            documentType: 'INV',
+            financialYear: fyDb,
+            prefix,
+            nextNumber: lastInvoiceNumber + 1,
+          },
+        });
+
+        result = {
+          ...result,
+          series: {
+            prefix,
+            lastInvoiceNumber,
+            nextInvoicePreview: `${prefix}-${fyShort}-${String(lastInvoiceNumber + 1).padStart(6, '0')}`,
+          },
+        };
+        migrationContext = {
+          prefix,
+          lastInvoiceNumber,
+        };
+      }
+
+      const nextMigrationState = {
+        ...existingMigration,
+        ...migrationContext,
+        required: false,
+        mode,
+        completedAt: migrationCompletedAt,
+        completedBy: actorUserId || null,
+      };
+
+      await tx.tenant.update({
+        where: { id: tenantId },
+        data: {
+          businessConfig: {
+            ...businessConfig,
+            subscriptionMigration: nextMigrationState,
+          } as any,
+        },
+      });
+
+      return {
+        ok: true,
+        tenantId,
+        ...result,
+        migration: nextMigrationState,
+      };
+    });
+  }
+
+  async purgeExpiredTrials(
+    actorUserId: string,
+    options?: { graceDays?: number; dryRun?: boolean },
+  ) {
+    const graceDays = Math.max(1, Math.floor(Number(options?.graceDays || 30)));
+    const dryRun = Boolean(options?.dryRun ?? true);
+    const cutoff = new Date();
+    cutoff.setDate(cutoff.getDate() - graceDays);
+
+    const expiredTrials = await this.prisma.tenant.findMany({
+      where: {
+        isTrial: true,
+        status: { not: 'REMOVED' as any },
+        trialEndDate: {
+          not: null,
+          lt: cutoff,
+        },
+      },
+      select: {
+        id: true,
+        name: true,
+        trialEndDate: true,
+      },
+      orderBy: { trialEndDate: 'asc' },
+    });
+
+    if (dryRun) {
+      return {
+        dryRun: true,
+        graceDays,
+        cutoff,
+        totalCandidates: expiredTrials.length,
+        tenants: expiredTrials,
+      };
+    }
+
+    let deleted = 0;
+    for (const tenant of expiredTrials) {
+      await this.permanentDelete(tenant.id);
+      deleted += 1;
+    }
+
+    return {
+      dryRun: false,
+      graceDays,
+      cutoff,
+      totalCandidates: expiredTrials.length,
+      deleted,
+      actorUserId,
     };
   }
 

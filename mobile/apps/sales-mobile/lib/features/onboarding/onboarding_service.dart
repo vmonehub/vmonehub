@@ -59,6 +59,33 @@ class OnboardingService {
         .toList();
   }
 
+  Future<Map<String, dynamic>?> fetchPincodeDetails({
+    required String pincode,
+    String? token,
+  }) async {
+    final normalized = pincode.replaceAll(RegExp(r'[^0-9]'), '');
+    if (normalized.length != 6) return null;
+
+    final headers = <String, String>{};
+    if ((token ?? '').isNotEmpty) {
+      headers.addAll(_authHeaders(token!));
+    }
+
+    final response = await http.get(
+      Uri.parse('${AppConfig.apiBaseUrl}/master/pincode/$normalized'),
+      headers: headers,
+    );
+    _throwIfUnauthorized(response);
+    if (response.statusCode == 404) return null;
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw OnboardingApiException('Failed to fetch pincode details');
+    }
+
+    final dynamic payload = jsonDecode(response.body);
+    if (payload is! Map<String, dynamic>) return null;
+    return payload;
+  }
+
   Future<Map<String, dynamic>> generateQuotation({
     required String token,
     required String businessName,

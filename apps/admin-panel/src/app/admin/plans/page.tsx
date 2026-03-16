@@ -28,12 +28,12 @@ const PLAN_ORDER: Record<string, number> = {
 };
 
 const MODULE_ROWS = [
-    { key: 'contacts', label: 'Contacts' },
-    { key: 'inventory', label: 'Inventory' },
-    { key: 'purchases', label: 'Purchases' },
-    { key: 'expenses', label: 'Expenses' },
-    { key: 'reports', label: 'Reports' },
-    { key: 'billing', label: 'Billing' },
+    { key: 'contacts', label: 'Contacts', supportsBulk: true },
+    { key: 'inventory', label: 'Inventory', supportsBulk: true },
+    { key: 'purchases', label: 'Purchases', supportsBulk: false },
+    { key: 'expenses', label: 'Expenses', supportsBulk: false },
+    { key: 'reports', label: 'Reports', supportsBulk: false },
+    { key: 'billing', label: 'Billing', supportsBulk: false },
 ];
 
 const DEFAULT_TERMS = [
@@ -41,6 +41,25 @@ const DEFAULT_TERMS = [
     { years: 2, discountPercent: 10 },
     { years: 3, discountPercent: 18 },
 ];
+
+const UNLIMITED_LIMIT = 999999;
+
+const LIMIT_FIELDS = [
+    { key: 'users', label: 'User Limit', min: 1 },
+    { key: 'branches', label: 'Branch Limit', min: 1 },
+    { key: 'invoicesPerYear', label: 'Invoices / Year', min: 1 },
+    { key: 'products', label: 'Products Limit', min: 0 },
+    { key: 'customers', label: 'Customers Limit', min: 0 },
+    { key: 'suppliers', label: 'Suppliers Limit', min: 0 },
+    { key: 'importRows', label: 'Import Rows Limit', min: 0 },
+    { key: 'exportRows', label: 'Export Rows Limit', min: 0 },
+] as const;
+
+const getUnlimitedKey = (key: string) => `${key}Unlimited`;
+const isLimitUnlimited = (limits: any, key: string) =>
+    Boolean(limits?.[getUnlimitedKey(key)]) || toNumber(limits?.[key], 0) >= UNLIMITED_LIMIT;
+const displayLimit = (limits: any, key: string) =>
+    isLimitUnlimited(limits, key) ? 'Unlimited' : toNumber(limits?.[key], 0);
 
 const toNumber = (value: unknown, fallback = 0) => {
     const n = Number(value);
@@ -89,8 +108,8 @@ const getDefaultConfig = (code: PlanCode) => {
                 expenses: { basic: true, advanced: false },
                 reports: { basic: true, advanced: false },
                 billing: { basic: true, advanced: false },
-                einvoice: { enabled: false, monthlyLimit: 0 },
-                eway: { enabled: false, monthlyLimit: 0 },
+                einvoice: { enabled: false, advanced: false, monthlyLimit: 0 },
+                eway: { enabled: false, advanced: false, monthlyLimit: 0 },
             },
             limits: {
                 users: 1,
@@ -120,8 +139,8 @@ const getDefaultConfig = (code: PlanCode) => {
                 expenses: { basic: true, advanced: false },
                 reports: { basic: true, advanced: false },
                 billing: { basic: true, advanced: false },
-                einvoice: { enabled: false, monthlyLimit: 0 },
-                eway: { enabled: false, monthlyLimit: 0 },
+                einvoice: { enabled: false, advanced: false, monthlyLimit: 0 },
+                eway: { enabled: false, advanced: false, monthlyLimit: 0 },
             },
             limits: {
                 users: 2,
@@ -152,8 +171,8 @@ const getDefaultConfig = (code: PlanCode) => {
                 expenses: { basic: true, advanced: true },
                 reports: { basic: true, advanced: true },
                 billing: { basic: true, advanced: true },
-                einvoice: { enabled: true, monthlyLimit: 100 },
-                eway: { enabled: true, monthlyLimit: 150 },
+                einvoice: { enabled: true, advanced: false, monthlyLimit: 100 },
+                eway: { enabled: true, advanced: false, monthlyLimit: 150 },
             },
             limits: {
                 users: 5,
@@ -183,8 +202,8 @@ const getDefaultConfig = (code: PlanCode) => {
             expenses: { basic: true, advanced: true },
             reports: { basic: true, advanced: true },
             billing: { basic: true, advanced: true },
-            einvoice: { enabled: true, monthlyLimit: 2000 },
-            eway: { enabled: true, monthlyLimit: 2500 },
+            einvoice: { enabled: true, advanced: true, monthlyLimit: 2000 },
+            eway: { enabled: true, advanced: true, monthlyLimit: 2500 },
         },
         limits: {
             users: 15,
@@ -211,6 +230,7 @@ const normalizeConfig = (plan: Plan | null) => {
     const isKnownCode = (['TRIAL', 'STARTER', 'STANDARD', 'PREMIUM'] as PlanCode[]).includes(code);
     const defaults = getDefaultConfig(isKnownCode ? code : 'STARTER');
     const config = plan.config || {};
+    const rawLimits = config?.limits || {};
 
     const terms = Array.isArray(config?.pricing?.terms)
         ? config.pricing.terms
@@ -220,6 +240,24 @@ const normalizeConfig = (plan: Plan | null) => {
             }))
             .sort((a: any, b: any) => a.years - b.years)
         : defaults.pricing.terms;
+
+    const usersRaw = toNumber(rawLimits?.users, toNumber(plan.userLimit, defaults.limits.users));
+    const branchesRaw = toNumber(rawLimits?.branches, toNumber(plan.branchLimit, defaults.limits.branches));
+    const invoicesRaw = toNumber(rawLimits?.invoicesPerYear, toNumber(plan.invoiceLimit, defaults.limits.invoicesPerYear));
+    const productsRaw = toNumber(rawLimits?.products, defaults.limits.products);
+    const customersRaw = toNumber(rawLimits?.customers, defaults.limits.customers);
+    const suppliersRaw = toNumber(rawLimits?.suppliers, defaults.limits.suppliers);
+    const importRowsRaw = toNumber(rawLimits?.importRows, defaults.limits.importRows);
+    const exportRowsRaw = toNumber(rawLimits?.exportRows, defaults.limits.exportRows);
+
+    const usersUnlimited = Boolean(rawLimits?.usersUnlimited) || usersRaw >= UNLIMITED_LIMIT;
+    const branchesUnlimited = Boolean(rawLimits?.branchesUnlimited) || branchesRaw >= UNLIMITED_LIMIT;
+    const invoicesUnlimited = Boolean(rawLimits?.invoicesPerYearUnlimited) || invoicesRaw >= UNLIMITED_LIMIT;
+    const productsUnlimited = Boolean(rawLimits?.productsUnlimited) || productsRaw >= UNLIMITED_LIMIT;
+    const customersUnlimited = Boolean(rawLimits?.customersUnlimited) || customersRaw >= UNLIMITED_LIMIT;
+    const suppliersUnlimited = Boolean(rawLimits?.suppliersUnlimited) || suppliersRaw >= UNLIMITED_LIMIT;
+    const importRowsUnlimited = Boolean(rawLimits?.importRowsUnlimited) || importRowsRaw >= UNLIMITED_LIMIT;
+    const exportRowsUnlimited = Boolean(rawLimits?.exportRowsUnlimited) || exportRowsRaw >= UNLIMITED_LIMIT;
 
     return {
         code,
@@ -237,14 +275,22 @@ const normalizeConfig = (plan: Plan | null) => {
         },
         limits: {
             ...defaults.limits,
-            users: toNumber(config?.limits?.users, toNumber(plan.userLimit, defaults.limits.users)),
-            branches: toNumber(config?.limits?.branches, toNumber(plan.branchLimit, defaults.limits.branches)),
-            invoicesPerYear: toNumber(config?.limits?.invoicesPerYear, toNumber(plan.invoiceLimit, defaults.limits.invoicesPerYear)),
-            products: toNumber(config?.limits?.products, defaults.limits.products),
-            customers: toNumber(config?.limits?.customers, defaults.limits.customers),
-            suppliers: toNumber(config?.limits?.suppliers, defaults.limits.suppliers),
-            importRows: toNumber(config?.limits?.importRows, defaults.limits.importRows),
-            exportRows: toNumber(config?.limits?.exportRows, defaults.limits.exportRows),
+            users: usersUnlimited ? UNLIMITED_LIMIT : usersRaw,
+            usersUnlimited,
+            branches: branchesUnlimited ? UNLIMITED_LIMIT : branchesRaw,
+            branchesUnlimited,
+            invoicesPerYear: invoicesUnlimited ? UNLIMITED_LIMIT : invoicesRaw,
+            invoicesPerYearUnlimited: invoicesUnlimited,
+            products: productsUnlimited ? UNLIMITED_LIMIT : productsRaw,
+            productsUnlimited,
+            customers: customersUnlimited ? UNLIMITED_LIMIT : customersRaw,
+            customersUnlimited,
+            suppliers: suppliersUnlimited ? UNLIMITED_LIMIT : suppliersRaw,
+            suppliersUnlimited,
+            importRows: importRowsUnlimited ? UNLIMITED_LIMIT : importRowsRaw,
+            importRowsUnlimited,
+            exportRows: exportRowsUnlimited ? UNLIMITED_LIMIT : exportRowsRaw,
+            exportRowsUnlimited,
         },
         pricing: {
             yearlyBasePrice: toNumber(config?.pricing?.yearlyBasePrice, toNumber(plan.yearlyPrice, defaults.pricing.yearlyBasePrice)),
@@ -302,16 +348,45 @@ export default function AdminPlansPage() {
     }, [selectedPlan]);
 
     const updateModule = (moduleKey: string, field: string, value: boolean | number) => {
-        setEditor((prev: any) => ({
-            ...prev,
-            modules: {
-                ...prev.modules,
-                [moduleKey]: {
-                    ...(prev.modules?.[moduleKey] || {}),
-                    [field]: value,
+        setEditor((prev: any) => {
+            const nextModule = {
+                ...(prev?.modules?.[moduleKey] || {}),
+                [field]: value,
+            };
+
+            if (field === 'advanced' && value === true) {
+                nextModule.basic = true;
+                if (moduleKey === 'contacts' || moduleKey === 'inventory') {
+                    nextModule.bulk = true;
+                }
+                if (moduleKey === 'einvoice' || moduleKey === 'eway') {
+                    nextModule.enabled = true;
+                }
+            }
+
+            if (field === 'basic' && value === false) {
+                nextModule.advanced = false;
+                if (moduleKey === 'contacts' || moduleKey === 'inventory') {
+                    nextModule.bulk = false;
+                }
+            }
+
+            if (field === 'bulk' && value === true) {
+                nextModule.basic = true;
+            }
+
+            if (field === 'enabled' && value === false && (moduleKey === 'einvoice' || moduleKey === 'eway')) {
+                nextModule.advanced = false;
+            }
+
+            return {
+                ...prev,
+                modules: {
+                    ...prev.modules,
+                    [moduleKey]: nextModule,
                 },
-            },
-        }));
+            };
+        });
     };
 
     const updateLimit = (key: string, value: string) => {
@@ -324,14 +399,44 @@ export default function AdminPlansPage() {
         }));
     };
 
+    const getLimitMin = (key: string) =>
+        LIMIT_FIELDS.find((field) => field.key === key)?.min ?? 0;
+
     const normalizeLimit = (key: string, min = 0, max?: number) => {
-        setEditor((prev: any) => ({
-            ...prev,
-            limits: {
+        setEditor((prev: any) => {
+            if (isLimitUnlimited(prev?.limits, key)) {
+                return prev;
+            }
+            return {
+                ...prev,
+                limits: {
+                    ...prev.limits,
+                    [key]: finalizeWholeNumber(prev?.limits?.[key], { min, max, fallback: min }),
+                },
+            };
+        });
+    };
+
+    const toggleLimitUnlimited = (key: string, checked: boolean) => {
+        const min = getLimitMin(key);
+        setEditor((prev: any) => {
+            const nextLimits = {
                 ...prev.limits,
-                [key]: finalizeWholeNumber(prev?.limits?.[key], { min, max, fallback: min }),
-            },
-        }));
+                [getUnlimitedKey(key)]: checked,
+            };
+
+            if (checked) {
+                nextLimits[key] = UNLIMITED_LIMIT;
+            } else {
+                const currentValue = finalizeWholeNumber(prev?.limits?.[key], { min, fallback: min });
+                nextLimits[key] = currentValue >= UNLIMITED_LIMIT ? min : currentValue;
+            }
+
+            return {
+                ...prev,
+                limits: nextLimits,
+            };
+        });
     };
 
     const updatePricing = (key: string, value: any) => {
@@ -446,9 +551,15 @@ export default function AdminPlansPage() {
                     isActive: selectedPlan.isActive ?? true,
                     config: editor,
                     yearlyPrice: toNumber(editor?.pricing?.yearlyBasePrice, toNumber(selectedPlan.yearlyPrice, 0)),
-                    userLimit: toNumber(editor?.limits?.users, toNumber(selectedPlan.userLimit, 1)),
-                    branchLimit: toNumber(editor?.limits?.branches, toNumber(selectedPlan.branchLimit, 1)),
-                    invoiceLimit: toNumber(editor?.limits?.invoicesPerYear, toNumber(selectedPlan.invoiceLimit, 1200)),
+                    userLimit: isLimitUnlimited(editor?.limits, 'users')
+                        ? UNLIMITED_LIMIT
+                        : toNumber(editor?.limits?.users, toNumber(selectedPlan.userLimit, 1)),
+                    branchLimit: isLimitUnlimited(editor?.limits, 'branches')
+                        ? UNLIMITED_LIMIT
+                        : toNumber(editor?.limits?.branches, toNumber(selectedPlan.branchLimit, 1)),
+                    invoiceLimit: isLimitUnlimited(editor?.limits, 'invoicesPerYear')
+                        ? UNLIMITED_LIMIT
+                        : toNumber(editor?.limits?.invoicesPerYear, toNumber(selectedPlan.invoiceLimit, 1200)),
                 }),
             });
             if (!res.ok) {
@@ -507,9 +618,9 @@ export default function AdminPlansPage() {
                                         <span className={`text-xs font-bold ${isSelected ? 'text-[var(--primary)]' : 'text-[var(--text-secondary)]'}`}>₹{toNumber(config?.pricing?.yearlyBasePrice, 0).toLocaleString('en-IN')}/yr</span>
                                     </div>
                                     <div className="mt-2 text-xs text-[var(--text-secondary)] space-y-1">
-                                        <div>Users: {toNumber(config?.limits?.users, 0)}</div>
-                                        <div>Branches: {toNumber(config?.limits?.branches, 0)}</div>
-                                        <div>Invoices/year: {toNumber(config?.limits?.invoicesPerYear, 0)}</div>
+                                        <div>Users: {displayLimit(config?.limits, 'users')}</div>
+                                        <div>Branches: {displayLimit(config?.limits, 'branches')}</div>
+                                        <div>Invoices/year: {displayLimit(config?.limits, 'invoicesPerYear')}</div>
                                         <div>eInvoice: {config?.modules?.einvoice?.enabled ? toNumber(config?.modules?.einvoice?.monthlyLimit, 0) : 'Disabled'}</div>
                                         <div>eWay: {config?.modules?.eway?.enabled ? toNumber(config?.modules?.eway?.monthlyLimit, 0) : 'Disabled'}</div>
                                     </div>
@@ -527,7 +638,10 @@ export default function AdminPlansPage() {
                                     <h2 className="text-lg font-bold text-[var(--text-primary)]">Modules & Features</h2>
                                     <div className="mt-4 space-y-3">
                                         {MODULE_ROWS.map((row) => (
-                                            <div key={row.key} className="grid grid-cols-3 gap-3 items-center rounded-lg border border-[var(--card-border)] p-3">
+                                            <div
+                                                key={row.key}
+                                                className={`grid gap-3 items-center rounded-lg border border-[var(--card-border)] p-3 ${row.supportsBulk ? 'grid-cols-4' : 'grid-cols-3'}`}
+                                            >
                                                 <div className="text-sm font-semibold text-[var(--text-primary)]">{row.label}</div>
                                                 <label className="text-xs text-[var(--text-secondary)] inline-flex items-center gap-2">
                                                     <input
@@ -545,6 +659,16 @@ export default function AdminPlansPage() {
                                                     />
                                                     Advanced
                                                 </label>
+                                                {row.supportsBulk ? (
+                                                    <label className="text-xs text-[var(--text-secondary)] inline-flex items-center gap-2">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={Boolean(editor.modules?.[row.key]?.bulk)}
+                                                            onChange={(e) => updateModule(row.key, 'bulk', e.target.checked)}
+                                                        />
+                                                        Bulk Import
+                                                    </label>
+                                                ) : null}
                                             </div>
                                         ))}
                                     </div>
@@ -553,28 +677,34 @@ export default function AdminPlansPage() {
                                 <GlassCard className="p-5">
                                     <h2 className="text-lg font-bold text-[var(--text-primary)]">Limits</h2>
                                     <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3">
-                                        {[
-                                            { key: 'users', label: 'User Limit' },
-                                            { key: 'branches', label: 'Branch Limit' },
-                                            { key: 'invoicesPerYear', label: 'Invoices / Year' },
-                                            { key: 'products', label: 'Products Limit' },
-                                            { key: 'customers', label: 'Customers Limit' },
-                                            { key: 'suppliers', label: 'Suppliers Limit' },
-                                            { key: 'importRows', label: 'Import Rows Limit' },
-                                            { key: 'exportRows', label: 'Export Rows Limit' },
-                                        ].map((field) => (
-                                            <label key={field.key} className="text-sm">
-                                                <span className="text-[var(--text-secondary)]">{field.label}</span>
-                                                <input
-                                                    type="text"
-                                                    inputMode="numeric"
-                                                    value={editor?.limits?.[field.key] ?? ''}
-                                                    onChange={(e) => updateLimit(field.key, e.target.value)}
-                                                    onBlur={() => normalizeLimit(field.key, 0)}
-                                                    className="mt-1 w-full rounded-lg border border-[var(--card-border)] px-3 py-2 bg-[var(--card-bg)]"
-                                                />
-                                            </label>
-                                        ))}
+                                        {LIMIT_FIELDS.map((field) => {
+                                            const unlimited = isLimitUnlimited(editor?.limits, field.key);
+                                            return (
+                                                <div key={field.key} className="text-sm">
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <span className="text-[var(--text-secondary)]">{field.label}</span>
+                                                        <label className="inline-flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={unlimited}
+                                                                onChange={(e) => toggleLimitUnlimited(field.key, e.target.checked)}
+                                                            />
+                                                            Unlimited
+                                                        </label>
+                                                    </div>
+                                                    <input
+                                                        type="text"
+                                                        inputMode="numeric"
+                                                        disabled={unlimited}
+                                                        value={unlimited ? '' : (editor?.limits?.[field.key] ?? '')}
+                                                        placeholder={unlimited ? 'Unlimited' : 'Enter limit'}
+                                                        onChange={(e) => updateLimit(field.key, e.target.value)}
+                                                        onBlur={() => normalizeLimit(field.key, field.min)}
+                                                        className="mt-1 w-full rounded-lg border border-[var(--card-border)] px-3 py-2 bg-[var(--card-bg)] disabled:opacity-70 disabled:cursor-not-allowed"
+                                                    />
+                                                </div>
+                                            );
+                                        })}
                                     </div>
                                 </GlassCard>
 
@@ -589,6 +719,14 @@ export default function AdminPlansPage() {
                                                     onChange={(e) => updateModule('einvoice', 'enabled', e.target.checked)}
                                                 />
                                                 eInvoice Enabled
+                                            </label>
+                                            <label className="mt-3 inline-flex items-center gap-2 text-sm text-[var(--text-secondary)]">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={Boolean(editor.modules?.einvoice?.advanced)}
+                                                    onChange={(e) => updateModule('einvoice', 'advanced', e.target.checked)}
+                                                />
+                                                Advanced eInvoice
                                             </label>
                                             <label className="block mt-3 text-sm text-[var(--text-secondary)]">
                                                 Monthly Limit
@@ -611,6 +749,14 @@ export default function AdminPlansPage() {
                                                     onChange={(e) => updateModule('eway', 'enabled', e.target.checked)}
                                                 />
                                                 eWay Enabled
+                                            </label>
+                                            <label className="mt-3 inline-flex items-center gap-2 text-sm text-[var(--text-secondary)]">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={Boolean(editor.modules?.eway?.advanced)}
+                                                    onChange={(e) => updateModule('eway', 'advanced', e.target.checked)}
+                                                />
+                                                Advanced eWay
                                             </label>
                                             <label className="block mt-3 text-sm text-[var(--text-secondary)]">
                                                 Monthly Limit

@@ -1402,7 +1402,10 @@ export class InvoicesService {
     // Use (nextNumber - 1) as the current number
     const currentSeq = series.nextNumber - 1;
     const seqStr = currentSeq.toString().padStart(6, '0');
-    return `${branchCode}-${docShort}-${fyShort}-${seqStr}`;
+    const prefix =
+      String(series?.prefix || `${branchCode}-${docShort}`).trim() ||
+      `${branchCode}-${docShort}`;
+    return `${prefix}-${fyShort}-${seqStr}`;
   }
 
   async create(
