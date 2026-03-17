@@ -54,6 +54,23 @@ interface FinalizeBillingStepProps {
 }
 
 export const BILLING_PREVIEW_PRINT_ROOT_ID = 'billing-finalize-preview-print-root';
+const INVOICE_COPY_VARIANTS = [
+    { key: 'original', label: 'ORIGINAL FOR RECIPIENT' },
+    { key: 'duplicate', label: 'DUPLICATE' },
+    { key: 'triplicate', label: 'TRIPLICATE' },
+] as const;
+const INVOICE_COPY_PAGE_BREAK_STYLE = `
+    @media print {
+        .invoice-copy-page-break {
+            page-break-after: always;
+            break-after: page;
+        }
+        .invoice-copy-page-break:last-child {
+            page-break-after: auto;
+            break-after: auto;
+        }
+    }
+`;
 
 export function FinalizeBillingStep({
     customer,
@@ -353,10 +370,30 @@ export function FinalizeBillingStep({
                 </div>
 
                 <div id={BILLING_PREVIEW_PRINT_ROOT_ID} className="w-full mb-12">
-                    <OriginalInvoiceDocument
-                        invoice={previewInvoice}
-                        shopDetailsOverride={{ paperSize: selectedPaperSize }}
+                    <style
+                        dangerouslySetInnerHTML={{
+                            __html: INVOICE_COPY_PAGE_BREAK_STYLE,
+                        }}
                     />
+                    {INVOICE_COPY_VARIANTS.map((copy, index) => (
+                        <div
+                            key={`${copy.key}-${previewInvoice.number || previewInvoice.id || 'preview'}`}
+                            className={[
+                                index > 0 ? 'hidden print:block' : '',
+                                index < INVOICE_COPY_VARIANTS.length - 1
+                                    ? 'invoice-copy-page-break'
+                                    : '',
+                            ]
+                                .filter(Boolean)
+                                .join(' ')}
+                        >
+                            <OriginalInvoiceDocument
+                                invoice={previewInvoice}
+                                shopDetailsOverride={{ paperSize: selectedPaperSize }}
+                                copyLabel={copy.label}
+                            />
+                        </div>
+                    ))}
                 </div>
             </div>
 

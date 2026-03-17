@@ -15,9 +15,27 @@ import { RecordPaymentModal } from '@/components/billing/modals/RecordPaymentMod
 import { IssueDebitNoteModal } from '@/components/billing/modals/IssueDebitNoteModal';
 import { EditInvoiceModal } from '@/components/billing/modals/EditInvoiceModal';
 import { useShop } from '@/context/ShopContext';
+import { getAuthClaimsFromStorage } from '@/lib/auth/token';
 
 const BILLING_INVOICE_PRINT_ROOT_ID = 'billing-invoice-print-root';
 const BILLING_BULK_PRINT_ROOT_ID = 'billing-bulk-print-root';
+const INVOICE_COPY_VARIANTS = [
+    { key: 'original', label: 'ORIGINAL FOR RECIPIENT' },
+    { key: 'duplicate', label: 'DUPLICATE' },
+    { key: 'triplicate', label: 'TRIPLICATE' },
+] as const;
+const INVOICE_COPY_PAGE_BREAK_STYLE = `
+    @media print {
+        .invoice-copy-page-break {
+            page-break-after: always;
+            break-after: page;
+        }
+        .invoice-copy-page-break:last-child {
+            page-break-after: auto;
+            break-after: auto;
+        }
+    }
+`;
 type InvoiceStatusFilter = 'ALL' | 'PAID' | 'UNPAID' | 'CANCELLED';
 const STATUS_FILTERS: Array<{ id: InvoiceStatusFilter; label: string }> = [
     { id: 'ALL', label: 'All' },
@@ -64,6 +82,32 @@ const getApiErrorMessage = (payload: any, fallbackMessage: string) => {
     return String(message || fallbackMessage);
 };
 
+const renderInvoiceCopies = (
+    invoice: any,
+    options?: { hideExtraCopiesOnScreen?: boolean; keyPrefix?: string },
+) =>
+    INVOICE_COPY_VARIANTS.map((copy, index) => {
+        const shouldHideOnScreen = Boolean(
+            options?.hideExtraCopiesOnScreen && index > 0,
+        );
+        const hasPageBreak = index < INVOICE_COPY_VARIANTS.length - 1;
+        const className = [
+            shouldHideOnScreen ? 'hidden print:block' : '',
+            hasPageBreak ? 'invoice-copy-page-break' : '',
+        ]
+            .filter(Boolean)
+            .join(' ');
+
+        return (
+            <div
+                key={`${options?.keyPrefix || invoice?.id || 'invoice'}-${copy.key}`}
+                className={className}
+            >
+                <OriginalInvoiceDocument invoice={invoice} copyLabel={copy.label} />
+            </div>
+        );
+    });
+
 export default function SalesInvoiceList() {
     const { state, showServerError, resetState } = useSystemState();
     const { shopDetails } = useShop();
@@ -85,11 +129,15 @@ export default function SalesInvoiceList() {
     const [editInvoice, setEditInvoice] = useState<any>(null);
     const [isBulkPrinting, setIsBulkPrinting] = useState(false);
     const [bulkPrintInvoices, setBulkPrintInvoices] = useState<any[]>([]);
-    const isTrialReadOnly = Boolean(
+    const role = getAuthClaimsFromStorage()?.role;
+    const isCAAccount = role === 'TENANT_CA';
+    
+    const isTrialExpired = Boolean(
         shopDetails?.isTrial &&
         shopDetails?.trialEndDate &&
         new Date(shopDetails.trialEndDate).getTime() < new Date().getTime(),
     );
+    const isReadOnly = isTrialExpired || isCAAccount;
 
     const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
 
@@ -1054,14 +1102,6 @@ export default function SalesInvoiceList() {
 
     return (
         <div className="space-y-6">
-            {isTrialReadOnly && (
-                <div className="rounded-xl border border-amber-300/40 bg-amber-500/10 p-4">
-                    <p className="font-semibold text-[var(--text-primary)]">Trial expired: read-only mode.</p>
-                    <p className="mt-1 text-sm text-[var(--text-secondary)]">
-                        You can view, print, and export invoices. Edit/payment/credit-debit actions are blocked until upgrade.
-                    </p>
-                </div>
-            )}
             <div className="rounded-2xl border p-5 md:p-6 admin-card-hover" style={{ borderColor: 'var(--card-border)', backgroundColor: 'var(--card-bg)' }}>
                 <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                     <div>
@@ -1315,7 +1355,7 @@ export default function SalesInvoiceList() {
                                 className: 'text-right',
                                 render: (r) => (
                                     <div className="flex justify-end gap-1.5">
-                                        {!isTrialReadOnly && !r.gstr1Filed && String(r.status || '').toUpperCase() !== 'CANCELLED' && (
+                                        {!isReadOnly && !r.gstr1Filed && String(r.status || '').toUpperCase() !== 'CANCELLED' && (
                                             <button
                                                 onClick={async () => {
                                                     const fullInvoice = await fetchInvoiceDetails(r.id);
@@ -1353,7 +1393,7 @@ export default function SalesInvoiceList() {
                                         >
                                             <MessageCircle size={16} />
                                         </button>
-                                        {!isTrialReadOnly &&
+                                        {!isReadOnly &&
                                             Number(r.balanceDue || 0) > 0 &&
                                             !['QUOTATION', 'DRAFT', 'CANCELLED', 'CREDIT_NOTE'].includes(String(r.status || '').toUpperCase()) && (
                                                 <button
@@ -1365,7 +1405,7 @@ export default function SalesInvoiceList() {
                                                     <Wallet size={16} />
                                                 </button>
                                             )}
-                                        {!isTrialReadOnly && isCancelSettlementActionEligible(r) && (
+                                        {!isReadOnly && isCancelSettlementActionEligible(r) && (
                                             <button
                                                 onClick={() => handleCancelSettlementAction(r)}
                                                 disabled={actionInvoiceId === r.id}
@@ -1379,7 +1419,7 @@ export default function SalesInvoiceList() {
                                                 <Ban size={16} />
                                             </button>
                                         )}
-                                        {!isTrialReadOnly &&
+                                        {!isReadOnly &&
                                             Number(r.amount || 0) > 0 &&
                                             String(r.status || '').toUpperCase() !== 'CANCELLED' && (
                                             <button
@@ -1418,7 +1458,16 @@ export default function SalesInvoiceList() {
                             id={BILLING_INVOICE_PRINT_ROOT_ID}
                             className="p-6 overflow-y-auto custom-scrollbar flex-1 space-y-6"
                         >
-                            {selectedInvoice && <OriginalInvoiceDocument invoice={selectedInvoice} />}
+                            <style
+                                dangerouslySetInnerHTML={{
+                                    __html: INVOICE_COPY_PAGE_BREAK_STYLE,
+                                }}
+                            />
+                            {selectedInvoice &&
+                                renderInvoiceCopies(selectedInvoice, {
+                                    hideExtraCopiesOnScreen: true,
+                                    keyPrefix: 'selected',
+                                })}
                         </div>
 
                         <div className="px-6 py-4 bg-[var(--bg-secondary)] border-t border-[var(--card-border)] flex justify-end gap-3">
@@ -1487,11 +1536,22 @@ export default function SalesInvoiceList() {
                                 .print-page-break:last-child {
                                     page-break-after: auto;
                                 }
+                                .invoice-copy-page-break {
+                                    page-break-after: always;
+                                    break-after: page;
+                                }
+                                .invoice-copy-page-break:last-child {
+                                    page-break-after: auto;
+                                    break-after: auto;
+                                }
                             }
                         `}} />
                         {bulkPrintInvoices.map((bulkInv, idx) => (
                             <div key={bulkInv.id || idx} className="print-page-break print:w-full bg-white mb-0 print:mb-0">
-                                <OriginalInvoiceDocument invoice={bulkInv} />
+                                {renderInvoiceCopies(bulkInv, {
+                                    hideExtraCopiesOnScreen: false,
+                                    keyPrefix: `bulk-${bulkInv.id || idx}`,
+                                })}
                             </div>
                         ))}
                     </div>

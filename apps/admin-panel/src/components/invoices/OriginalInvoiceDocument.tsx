@@ -89,6 +89,7 @@ interface OriginalInvoiceDocumentProps {
     invoice: InvoiceView;
     className?: string;
     shopDetailsOverride?: InvoiceShopDetails | null;
+    copyLabel?: string;
 }
 
 const toNumber = (value: unknown) => {
@@ -124,6 +125,7 @@ export function OriginalInvoiceDocument({
     invoice,
     className = '',
     shopDetailsOverride = null,
+    copyLabel = 'ORIGINAL FOR RECIPIENT',
 }: OriginalInvoiceDocumentProps) {
     const { shopDetails } = useShop();
     const resolvedPaymentProfile = normalizePaymentProfile(
@@ -303,6 +305,9 @@ export function OriginalInvoiceDocument({
                         {resolveDocumentLabel(invoice, isGstMode)} #{invoice?.number || '-'}
                     </p>
                     <p className="text-[10px] text-slate-600">Date: {currentDate}</p>
+                    <p className="text-[10px] font-bold uppercase tracking-wide text-slate-700 mt-1">
+                        {copyLabel}
+                    </p>
                     {dueDateDisplay && (
                         <p className="text-[10px] text-slate-600">Due: {dueDateDisplay} (Net {paymentDays})</p>
                     )}
@@ -501,6 +506,9 @@ export function OriginalInvoiceDocument({
                     </h2>
                     <p className="text-sm font-bold text-[var(--text-primary)] tracking-tight">#{invoice?.number || '-'}</p>
                     <p className="text-xs font-medium text-[var(--text-secondary)] mt-1">Date: {currentDate}</p>
+                    <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-emerald-600 mt-1">
+                        {copyLabel}
+                    </p>
                     {dueDateDisplay && (
                         <p className="text-xs font-medium text-amber-600 mt-0.5">Due: {dueDateDisplay} <span className="text-[var(--text-muted)] font-normal">(Net {paymentDays} days)</span></p>
                     )}

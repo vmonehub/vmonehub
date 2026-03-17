@@ -89,6 +89,7 @@ interface OriginalInvoiceDocumentProps {
     invoice: InvoiceView;
     className?: string;
     shopDetailsOverride?: InvoiceShopDetails | null;
+    copyLabel?: string;
 }
 
 const toNumber = (value: unknown) => {
@@ -124,6 +125,7 @@ export function OriginalInvoiceDocument({
     invoice,
     className = '',
     shopDetailsOverride = null,
+    copyLabel = 'ORIGINAL FOR RECIPIENT',
 }: OriginalInvoiceDocumentProps) {
     const { shopDetails } = useShop();
     const resolvedPaymentProfile = normalizePaymentProfile(
@@ -303,6 +305,9 @@ export function OriginalInvoiceDocument({
                         {resolveDocumentLabel(invoice, isGstMode)} #{invoice?.number || '-'}
                     </p>
                     <p className="text-[10px] text-slate-600">Date: {currentDate}</p>
+                    <p className="text-[10px] font-bold uppercase tracking-wide text-slate-700 mt-1">
+                        {copyLabel}
+                    </p>
                     {dueDateDisplay && (
                         <p className="text-[10px] text-slate-600">Due: {dueDateDisplay} (Net {paymentDays})</p>
                     )}
@@ -409,6 +414,14 @@ export function OriginalInvoiceDocument({
                 <div className="mt-4 pt-2 border-t border-slate-200 text-center text-[8px] text-slate-500 italic">
                     software developed by: VM TechLabs. for software contact: 9442317887
                 </div>
+
+                {/* Invoice Terms */}
+                <div className="mt-3 pt-2 border-t border-dashed border-slate-300 text-[8px] text-slate-500 space-y-0.5">
+                    <p>1. Goods once sold will not be taken back or exchanged.</p>
+                    {effectiveShopDetails.jurisdictionCity && (
+                        <p>2. All disputes are subject to {effectiveShopDetails.jurisdictionCity} jurisdiction only.</p>
+                    )}
+                </div>
             </div>
         );
     }
@@ -501,6 +514,9 @@ export function OriginalInvoiceDocument({
                     </h2>
                     <p className="text-sm font-bold text-[var(--text-primary)] tracking-tight">#{invoice?.number || '-'}</p>
                     <p className="text-xs font-medium text-[var(--text-secondary)] mt-1">Date: {currentDate}</p>
+                    <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-emerald-600 mt-1">
+                        {copyLabel}
+                    </p>
                     {dueDateDisplay && (
                         <p className="text-xs font-medium text-amber-600 mt-0.5">Due: {dueDateDisplay} <span className="text-[var(--text-muted)] font-normal">(Net {paymentDays} days)</span></p>
                     )}
@@ -721,6 +737,14 @@ export function OriginalInvoiceDocument({
 
                 <div className="mt-4 mb-2 text-center text-[9px] text-[var(--text-muted)] opacity-60 font-medium">
                     software developed by: VM TechLabs. for software contact: 9442317887
+                </div>
+
+                {/* Invoice Terms */}
+                <div className="mx-6 mb-4 pt-3 border-t border-[var(--card-border)] text-[9px] text-[var(--text-muted)] space-y-0.5">
+                    <p>1. Goods once sold will not be taken back or exchanged.</p>
+                    {effectiveShopDetails.jurisdictionCity && (
+                        <p>2. All disputes are subject to {effectiveShopDetails.jurisdictionCity} jurisdiction only.</p>
+                    )}
                 </div>
             </div>
         </div>
