@@ -28,6 +28,7 @@ import {
 } from './dto/sales-executive.dto';
 import { RegisterTenantDto } from './dto/register-tenant.dto';
 import { SettingsService } from '../settings/settings.service';
+import { ObjectStorageService } from '../common/storage/object-storage.service';
 
 @Controller('sales')
 @UseGuards(AuthGuard('jwt'))
@@ -35,7 +36,8 @@ export class SalesController {
   constructor(
     private salesService: SalesService,
     private settingsService: SettingsService,
-  ) { }
+    private objectStorageService: ObjectStorageService,
+  ) {}
 
   private async assertSalesOnboardingEnabled() {
     const [allowSalesOnboarding, readOnlyMode] = await Promise.all([
@@ -210,7 +212,17 @@ export class SalesController {
     @UploadedFile() file: Express.Multer.File,
   ) {
     if (!file) throw new BadRequestException('No file uploaded');
-    const imageUrl = `/ uploads / sales - profiles / ${file.filename} `;
+    if (!file.buffer?.length) {
+      throw new BadRequestException('Uploaded image is empty');
+    }
+    const uploaded = await this.objectStorageService.uploadBuffer({
+      buffer: file.buffer,
+      originalName: file.originalname,
+      contentType: file.mimetype,
+      scope: 'sales/profiles',
+      tenantId: id,
+    });
+    const imageUrl = uploaded.url;
     return this.salesService.updateProfileImage(id, imageUrl);
   }
 
@@ -222,8 +234,15 @@ export class SalesController {
   ) {
     await this.assertSalesOnboardingEnabled();
     // Add file path to data if file was uploaded
-    if (file) {
-      body.profileImage = `/ uploads / sales - profiles / ${file.filename} `;
+    if (file?.buffer?.length) {
+      const uploaded = await this.objectStorageService.uploadBuffer({
+        buffer: file.buffer,
+        originalName: file.originalname,
+        contentType: file.mimetype,
+        scope: 'sales/profiles',
+        tenantId: body?.email || 'common',
+      });
+      body.profileImage = uploaded.url;
     }
     return this.salesService.createExecutive(body);
   }
@@ -238,9 +257,11 @@ export class SalesController {
     @Body()
     body: {
       planId: string;
+      productCode?: string;
       region: 'RURAL' | 'SEMI_URBAN' | 'URBAN';
       addOnIds?: string[];
       hasGST: boolean;
+      email?: string;
       termYears?: number;
     },
   ) {
@@ -258,6 +279,7 @@ export class SalesController {
       address?: string;
       gstin?: string;
       planId: string;
+      productCode?: string;
       region: 'RURAL' | 'SEMI_URBAN' | 'URBAN';
       addOnIds?: string[];
       hasGST: boolean;
@@ -438,7 +460,6 @@ export class SalesController {
     });
   }
 
-
   @Post('payment/:id/verify')
   async verifyPayment(
     @Param('id') id: string,
@@ -501,7 +522,6 @@ export class SalesController {
     }
     return this.salesService.reconcileTenantPaymentStatus(tenantId);
   }
-
 
   // ========================================
   // Sales Executive Status Management

@@ -34,7 +34,10 @@ import {
 } from '../common/config/gst-master.config';
 import { getPincodeDetailsFromPostalApi } from '../common/utils/postal-pincode.util';
 import {
+  PlanConfigShape,
+  getProductLabel,
   normalizePlanConfig,
+  normalizeProductCode,
   resolveSubscriptionPricing,
 } from '../subscriptions/subscription-config.util';
 
@@ -46,7 +49,7 @@ export class SalesService {
     private subscriptionsService: SubscriptionsService,
     private tenantAccountsService: TenantAccountsService,
     private notificationsService: NotificationsService,
-  ) { }
+  ) {}
 
   private getScalarString(value: unknown) {
     if (
@@ -167,6 +170,140 @@ export class SalesService {
     ].sort();
   }
 
+  private roundToCurrency(value: number) {
+    return Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100;
+  }
+
+  private normalizeOptionalProductCode(value: unknown) {
+    const raw = String(value || '').trim();
+    if (!raw) return '';
+    return normalizeProductCode(raw);
+  }
+
+  private resolveProductContextFromPlanConfig(config: PlanConfigShape | null) {
+    const productCode = normalizeProductCode(config?.productCode);
+    const productLabel =
+      String(config?.productLabel || getProductLabel(productCode)).trim() ||
+      getProductLabel(productCode);
+    return {
+      productCode,
+      productLabel,
+    };
+  }
+
+  private resolveActivationCommissionAdjustment(config: PlanConfigShape | null) {
+    const commissionSettings: PlanConfigShape['productSettings']['salesCommission'] =
+      config?.productSettings?.salesCommission || {
+        activationMultiplier: 1,
+        activationFlatBonus: 0,
+        renewalMultiplier: 1,
+        renewalFlatBonus: 0,
+      };
+    const activationMultiplierRaw = Number(
+      commissionSettings.activationMultiplier ?? 1,
+    );
+    const activationFlatBonusRaw = Number(
+      commissionSettings.activationFlatBonus ?? 0,
+    );
+    const activationMultiplier = Number.isFinite(activationMultiplierRaw)
+      ? Math.max(0, activationMultiplierRaw)
+      : 1;
+    const activationFlatBonus = Number.isFinite(activationFlatBonusRaw)
+      ? Math.max(0, activationFlatBonusRaw)
+      : 0;
+    return {
+      activationMultiplier,
+      activationFlatBonus,
+    };
+  }
+
+  private applyActivationCommissionAdjustment(
+    baseCommissionAmount: number,
+    config: PlanConfigShape | null,
+  ) {
+    const adjustment = this.resolveActivationCommissionAdjustment(config);
+    const normalizedBase = Number(baseCommissionAmount || 0);
+    const adjustedAmount =
+      normalizedBase * adjustment.activationMultiplier +
+      adjustment.activationFlatBonus;
+    return this.roundToCurrency(Math.max(0, adjustedAmount));
+  }
+
+  private resolveBusinessBillingConfig(config: PlanConfigShape) {
+    const includedBusinesses = Math.max(
+      1,
+      Math.floor(Number(config.businessAccounts?.includedBusinesses || 1)),
+    );
+    const additionalBusinessBillingEnabled = Boolean(
+      config.businessAccounts?.additionalBusinessBillingEnabled,
+    );
+    const additionalBusinessYearlyPrice = this.roundToCurrency(
+      Math.max(
+        0,
+        Number(config.businessAccounts?.additionalBusinessYearlyPrice || 0),
+      ),
+    );
+
+    return {
+      includedBusinesses,
+      additionalBusinessBillingEnabled,
+      additionalBusinessYearlyPrice,
+    };
+  }
+
+  private async getActiveBusinessCountForEmail(
+    email: string,
+    tx?: Prisma.TransactionClient,
+  ) {
+    const normalizedEmail = this.normalizeEmail(email);
+    if (!normalizedEmail) return 0;
+
+    const db = tx ?? this.prisma;
+    const user = await db.user.findFirst({
+      where: {
+        email: {
+          equals: normalizedEmail,
+          mode: 'insensitive',
+        },
+      },
+      select: {
+        tenantId: true,
+        tenant: {
+          select: {
+            id: true,
+            status: true,
+          },
+        },
+        tenantMemberships: {
+          select: {
+            tenantId: true,
+            tenant: {
+              select: {
+                id: true,
+                status: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!user) return 0;
+
+    const activeTenantIds = new Set<string>();
+    if (user.tenantId && user.tenant?.status === TenantStatus.ACTIVE) {
+      activeTenantIds.add(user.tenantId);
+    }
+
+    for (const membership of user.tenantMemberships || []) {
+      if (membership.tenant?.status === TenantStatus.ACTIVE) {
+        activeTenantIds.add(membership.tenantId);
+      }
+    }
+
+    return activeTenantIds.size;
+  }
+
   private async getGlobalGstMasterTx(tx: Prisma.TransactionClient) {
     const setting = await tx.platformSetting.findUnique({
       where: {
@@ -284,6 +421,7 @@ export class SalesService {
       contactEmail: string;
       contactPhone: string;
       planId?: string;
+      productCode?: string;
       region?: string;
       addOnIds: string[];
       termYears?: number;
@@ -298,17 +436,28 @@ export class SalesService {
         ? (metadata.addOnIds as string[])
         : undefined,
     );
+    const paymentProductCode = this.normalizeOptionalProductCode(
+      metadata.productCode,
+    );
+    const intentProductCode = this.normalizeOptionalProductCode(
+      intent.productCode,
+    );
+    const sameProductCode =
+      !intentProductCode ||
+      !paymentProductCode ||
+      paymentProductCode === intentProductCode;
 
     return (
       this.normalizeEmail(payment.contactEmail) ===
-      this.normalizeEmail(intent.contactEmail) &&
+        this.normalizeEmail(intent.contactEmail) &&
       this.normalizePhone(payment.contactPhone) ===
-      this.normalizePhone(intent.contactPhone) &&
+        this.normalizePhone(intent.contactPhone) &&
       this.getScalarString(metadata.type) === 'TENANT_ONBOARDING' &&
       this.getScalarString(metadata.planId) ===
-      this.getScalarString(intent.planId) &&
+        this.getScalarString(intent.planId) &&
+      sameProductCode &&
       this.getScalarString(metadata.region) ===
-      this.getScalarString(intent.region) &&
+        this.getScalarString(intent.region) &&
       JSON.stringify(paymentAddOns) === JSON.stringify(intent.addOnIds) &&
       Number(metadata.termYears || 1) === Number(intent.termYears || 1)
     );
@@ -369,11 +518,11 @@ export class SalesService {
 
         const fallbackAmount = useMonthly
           ? Number(addOnEntry.addOn?.priceMonthly || 0) ||
-          Number(addOnEntry.addOn?.priceYearly || 0) ||
-          Number(addOnEntry.addOn?.price || 0)
+            Number(addOnEntry.addOn?.priceYearly || 0) ||
+            Number(addOnEntry.addOn?.price || 0)
           : Number(addOnEntry.addOn?.priceYearly || 0) ||
-          Number(addOnEntry.addOn?.priceMonthly || 0) ||
-          Number(addOnEntry.addOn?.price || 0);
+            Number(addOnEntry.addOn?.priceMonthly || 0) ||
+            Number(addOnEntry.addOn?.price || 0);
         return sum + fallbackAmount;
       },
       0,
@@ -415,6 +564,7 @@ export class SalesService {
     salesId: string,
     region: 'RURAL' | 'SEMI_URBAN' | 'URBAN',
     contractValue: number,
+    planConfig?: PlanConfigShape | null,
   ) {
     const individualRule = await tx.salesCommissionRule.findUnique({
       where: {
@@ -426,10 +576,14 @@ export class SalesService {
     });
 
     if (individualRule && individualRule.isActive) {
-      return this.calculateCommissionAmount(
+      const baseAmount = this.calculateCommissionAmount(
         contractValue,
         Number(individualRule.amount || 0),
         individualRule.calcType || CommissionCalcType.FIXED,
+      );
+      return this.applyActivationCommissionAdjustment(
+        baseAmount,
+        planConfig || null,
       );
     }
 
@@ -447,11 +601,12 @@ export class SalesService {
         ? CommissionCalcType.PERCENTAGE
         : CommissionCalcType.FIXED;
 
-    return this.calculateCommissionAmount(
+    const baseAmount = this.calculateCommissionAmount(
       contractValue,
       Number(fallbackRule?.amount || 0),
       fallbackCalcType,
     );
+    return this.applyActivationCommissionAdjustment(baseAmount, planConfig || null);
   }
 
   private async backfillZeroActivationCommissions(
@@ -563,17 +718,17 @@ export class SalesService {
     const globalRules =
       regions.length > 0
         ? await tx.commissionRule.findMany({
-          where: {
-            action: 'ACTIVATION',
-            region: {
-              in: regions as any,
+            where: {
+              action: 'ACTIVATION',
+              region: {
+                in: regions as any,
+              },
             },
-          },
-          select: {
-            region: true,
-            amount: true,
-          },
-        })
+            select: {
+              region: true,
+              amount: true,
+            },
+          })
         : [];
     const globalAmountByRegion = new Map(
       globalRules.map((rule) => [
@@ -600,19 +755,36 @@ export class SalesService {
 
       const breakdown =
         this.getActivationBreakdownFromSubscription(subscription);
+      const snapshotConfig =
+        subscription.planSnapshot && typeof subscription.planSnapshot === 'object'
+          ? ({
+              productSettings: (subscription.planSnapshot as Record<
+                string,
+                unknown
+              >).productSettings,
+            } as PlanConfigShape)
+          : null;
       const contractValue = breakdown.contractValue;
-      const recalculatedAmount = this.calculateCommissionAmount(
+      const recalculatedBaseAmount = this.calculateCommissionAmount(
         contractValue,
         ruleAmount,
         calcType,
       );
+      const recalculatedAmount = this.applyActivationCommissionAdjustment(
+        recalculatedBaseAmount,
+        snapshotConfig,
+      );
 
       if (recalculatedAmount <= 0) continue;
       const existingAmount = Number(commission.amount || 0);
-      const planOnlyAmount = this.calculateCommissionAmount(
+      const planOnlyBaseAmount = this.calculateCommissionAmount(
         breakdown.planAmount,
         ruleAmount,
         calcType,
+      );
+      const planOnlyAmount = this.applyActivationCommissionAdjustment(
+        planOnlyBaseAmount,
+        snapshotConfig,
       );
       const hasAddOnValue = Number(breakdown.addOnAmount || 0) > 0.009;
       const hasZeroAmount = existingAmount <= 0.009;
@@ -850,6 +1022,7 @@ export class SalesService {
       businessType: string;
       phone: string;
       planId?: string | null;
+      productCode?: string;
       email: string;
       password?: string;
       isTrial?: boolean;
@@ -911,23 +1084,47 @@ export class SalesService {
     const tenant = await this.prisma.$transaction(async (tx) => {
       await this.assertGstinOnboardingEligibility(tx, data.gstin);
 
+      let existingAdminUser: {
+        id: string;
+        role: UserRole;
+      } | null = null;
+
       // Check for existing user email/phone to prevent late transaction failures.
       if (data.email) {
-        const existingEmail = await tx.user.findUnique({
-          where: { email: data.email },
+        const existingEmail = await tx.user.findFirst({
+          where: {
+            email: {
+              equals: data.email,
+              mode: 'insensitive',
+            },
+          },
+          select: {
+            id: true,
+            role: true,
+          },
         });
         if (existingEmail) {
-          throw new BadRequestException(
-            `Email '${data.email}' is already registered`,
-          );
+          if (
+            existingEmail.role === UserRole.SUPER_ADMIN ||
+            existingEmail.role === UserRole.SALES_EXECUTIVE
+          ) {
+            throw new BadRequestException(
+              `Email '${data.email}' belongs to a platform account and cannot be used as tenant admin.`,
+            );
+          }
+          existingAdminUser = existingEmail;
         }
       }
 
       if (data.phone) {
         const existingPhone = await tx.user.findUnique({
           where: { phone: data.phone },
+          select: { id: true },
         });
-        if (existingPhone) {
+        if (
+          existingPhone &&
+          (!existingAdminUser || existingPhone.id !== existingAdminUser.id)
+        ) {
           throw new BadRequestException(
             `Phone number '${data.phone}' is already registered`,
           );
@@ -936,9 +1133,15 @@ export class SalesService {
 
       let planId = data.planId;
       let selectedPlanName = isTrial ? 'Trial' : null;
+      const requestedProductCode = this.normalizeOptionalProductCode(
+        data.productCode,
+      );
+      let selectedProductCode = normalizeProductCode(requestedProductCode);
+      let selectedProductLabel = getProductLabel(selectedProductCode);
       let totalAmount = 0;
       const termYears = Math.max(1, Math.floor(Number(data.termYears || 1)));
       let resolvedPlanSnapshot: Prisma.JsonObject | null = null;
+      let resolvedPlanConfig: PlanConfigShape | null = null;
 
       // 0. Verify Pricing & Plan
       if (!isTrial) {
@@ -960,6 +1163,7 @@ export class SalesService {
           config: plan.config,
           plan: {
             name: plan.name,
+            productCode: plan.productCode,
             yearlyPrice: plan.yearlyPrice,
             monthlyPrice: plan.monthlyPrice,
             userLimit: plan.userLimit,
@@ -970,19 +1174,50 @@ export class SalesService {
             .filter((feature) => feature.isEnabled)
             .map((feature) => feature.featureKey),
         });
+        const planProduct = this.resolveProductContextFromPlanConfig(
+          normalizedPlanConfig,
+        );
+        if (
+          requestedProductCode &&
+          planProduct.productCode !== requestedProductCode
+        ) {
+          throw new BadRequestException(
+            `Plan '${plan.name}' does not belong to product '${requestedProductCode}'.`,
+          );
+        }
+        selectedProductCode = planProduct.productCode;
+        selectedProductLabel = planProduct.productLabel;
         const pricingBreakdown = resolveSubscriptionPricing(
           normalizedPlanConfig,
           termYears,
         );
         totalAmount = pricingBreakdown.netAmount;
+        resolvedPlanConfig = normalizedPlanConfig;
         resolvedPlanSnapshot =
           normalizedPlanConfig as unknown as Prisma.JsonObject;
       } else {
         // Trial onboarding must always bind to a dedicated Trial plan.
         // This avoids UI confusion where trial tenants appear as Starter.
-        let trialPlan = await tx.plan.findFirst({
+        const targetTrialProductCode = normalizeProductCode(
+          requestedProductCode || selectedProductCode,
+        );
+        const trialPlans = await tx.plan.findMany({
           where: { name: { equals: 'Trial', mode: 'insensitive' } },
+          include: {
+            features: true,
+          },
         });
+        let trialPlan =
+          trialPlans.find((candidate) => {
+            const candidateConfig =
+              candidate.config && typeof candidate.config === 'object'
+                ? (candidate.config as Record<string, unknown>)
+                : {};
+            return (
+              normalizeProductCode(candidateConfig.productCode) ===
+              targetTrialProductCode
+            );
+          }) || null;
         if (!trialPlan) {
           trialPlan = await tx.plan.create({
             data: {
@@ -995,11 +1230,58 @@ export class SalesService {
               invoiceLimit: 100,
               trialDays: 7,
               isActive: true,
+              config: {
+                code: 'TRIAL',
+                productCode: targetTrialProductCode,
+                productLabel: getProductLabel(targetTrialProductCode),
+              },
+            },
+            include: {
+              features: true,
             },
           });
         }
         planId = trialPlan.id;
         selectedPlanName = 'Trial';
+        resolvedPlanConfig = normalizePlanConfig({
+          config: trialPlan.config,
+          plan: {
+            name: trialPlan.name,
+            productCode: trialPlan.productCode,
+            yearlyPrice: trialPlan.yearlyPrice,
+            monthlyPrice: trialPlan.monthlyPrice,
+            userLimit: trialPlan.userLimit,
+            branchLimit: trialPlan.branchLimit,
+            invoiceLimit: trialPlan.invoiceLimit,
+          },
+          featureKeys: (trialPlan.features || [])
+            .filter((feature) => feature.isEnabled)
+            .map((feature) => feature.featureKey),
+        });
+        const trialPlanProduct = this.resolveProductContextFromPlanConfig(
+          resolvedPlanConfig,
+        );
+        selectedProductCode = trialPlanProduct.productCode;
+        selectedProductLabel = trialPlanProduct.productLabel;
+        resolvedPlanSnapshot = resolvedPlanConfig as unknown as Prisma.JsonObject;
+      }
+
+      if (data.email && resolvedPlanConfig) {
+        const existingBusinessCount = await this.getActiveBusinessCountForEmail(
+          data.email,
+          tx,
+        );
+        const businessBilling = this.resolveBusinessBillingConfig(
+          resolvedPlanConfig,
+        );
+        if (
+          !businessBilling.additionalBusinessBillingEnabled &&
+          existingBusinessCount >= businessBilling.includedBusinesses
+        ) {
+          throw new BadRequestException(
+            `Plan '${selectedPlanName || 'selected'}' allows up to ${businessBilling.includedBusinesses} businesses in current pricing. You already have ${existingBusinessCount}. Ask admin to enable extra business billing for this plan.`,
+          );
+        }
       }
 
       const isAdminOnboarding =
@@ -1021,6 +1303,7 @@ export class SalesService {
           name: data.name,
           businessType: data.businessType,
           phone: data.phone,
+          productCode: selectedProductCode,
           street: data.street,
           city: data.city,
           locality: data.locality,
@@ -1047,6 +1330,8 @@ export class SalesService {
             onboardingStatus: 'COMPLETED',
             selectedPlanId: planId || null,
             selectedPlanName: selectedPlanName || (isTrial ? 'Trial' : null),
+            selectedProductCode,
+            selectedProductLabel,
             inventoryCostingMethod: 'MOVING_AVERAGE',
             gstRates: globalGstMaster.rates,
             defaultGstRate: primary,
@@ -1083,6 +1368,7 @@ export class SalesService {
           contactEmail: data.email,
           contactPhone: data.phone,
           planId: planId || undefined,
+          productCode: selectedProductCode,
           region,
           addOnIds: normalizedAddOnIds,
           termYears: isTrial ? 1 : termYears,
@@ -1193,6 +1479,7 @@ export class SalesService {
           data: {
             tenantId: tenant.id,
             planId: planId,
+            productCode: selectedProductCode,
             termYears: isTrial ? 1 : termYears,
             planSnapshot: resolvedPlanSnapshot || undefined,
             region: region as any,
@@ -1215,11 +1502,14 @@ export class SalesService {
           await tx.paymentRequest.updateMany({
             where: { id: linkedPayment.id },
             data: {
+              productCode: selectedProductCode,
               metadata: {
                 ...existingMetadata,
                 type: 'TENANT_ONBOARDING',
                 tenantId: tenant.id,
                 planId,
+                productCode: selectedProductCode,
+                productLabel: selectedProductLabel,
                 region,
                 termYears: isTrial ? 1 : termYears,
                 quotationNumber: data.quotationNumber || null,
@@ -1241,7 +1531,8 @@ export class SalesService {
         : [];
 
       const needsAdminAccount = Boolean(data.email);
-      if (needsAdminAccount && !data.password) {
+      const isLinkingExistingAdmin = Boolean(existingAdminUser);
+      if (needsAdminAccount && !isLinkingExistingAdmin && !data.password) {
         throw new BadRequestException(
           'Password is required to create the tenant admin account',
         );
@@ -1301,7 +1592,7 @@ export class SalesService {
           tenant.id,
           {
             email: data.email,
-            password: data.password!,
+            password: isLinkingExistingAdmin ? '' : data.password!,
             phone: data.phone,
             role: UserRole.TENANT_ADMIN,
             branchId: mainBranch.id,
@@ -1346,16 +1637,18 @@ export class SalesService {
           salesId,
           region as any,
           totalAmount,
+          resolvedPlanConfig,
         );
 
         await tx.commission.create({
           data: {
             salesId,
             tenantId: tenant.id,
+            productCode: selectedProductCode,
             amount: commissionAmount,
             type: CommissionType.ACTIVATION,
             status: CommissionStatus.PENDING,
-            description: `Activation commission for ${data.name}`,
+            description: `Activation commission for ${data.name} (${selectedProductCode})`,
           },
         });
       }
@@ -1479,21 +1772,21 @@ export class SalesService {
           { salesId: profile.id },
           ...(tenantEmails.length > 0
             ? [
-              {
-                contactEmail: {
-                  in: tenantEmails,
+                {
+                  contactEmail: {
+                    in: tenantEmails,
+                  },
                 },
-              },
-            ]
+              ]
             : []),
           ...(tenantPhones.length > 0
             ? [
-              {
-                contactPhone: {
-                  in: tenantPhones,
+                {
+                  contactPhone: {
+                    in: tenantPhones,
+                  },
                 },
-              },
-            ]
+              ]
             : []),
           ...metadataTenantClauses,
         ],
@@ -1615,6 +1908,10 @@ export class SalesService {
     if (tenantIds.length === 0) {
       return commissions.map((commission) => ({
         ...commission,
+        productCode:
+          this.normalizeOptionalProductCode((commission as any).productCode) ||
+          null,
+        productLabel: null,
         planValue: null,
         addOnValue: null,
         contractValue: null,
@@ -1712,21 +2009,21 @@ export class SalesService {
           ...metadataTenantClauses,
           ...(tenantEmails.length > 0
             ? [
-              {
-                contactEmail: {
-                  in: tenantEmails,
+                {
+                  contactEmail: {
+                    in: tenantEmails,
+                  },
                 },
-              },
-            ]
+              ]
             : []),
           ...(tenantPhones.length > 0
             ? [
-              {
-                contactPhone: {
-                  in: tenantPhones,
+                {
+                  contactPhone: {
+                    in: tenantPhones,
+                  },
                 },
-              },
-            ]
+              ]
             : []),
         ],
       },
@@ -1760,15 +2057,15 @@ export class SalesService {
     const paymentPlans =
       paymentPlanIds.length > 0
         ? await this.prisma.plan.findMany({
-          where: {
-            id: { in: paymentPlanIds },
-          },
-          select: {
-            id: true,
-            monthlyPrice: true,
-            yearlyPrice: true,
-          },
-        })
+            where: {
+              id: { in: paymentPlanIds },
+            },
+            select: {
+              id: true,
+              monthlyPrice: true,
+              yearlyPrice: true,
+            },
+          })
         : [];
     const paymentPlanById = new Map(
       paymentPlans.map((plan) => [
@@ -1782,17 +2079,17 @@ export class SalesService {
     const extractMetadataAddOnIds = (metadata: Record<string, unknown>) => {
       const idsFromRoot = Array.isArray(metadata.addOnIds)
         ? (metadata.addOnIds as unknown[])
-          .map((id) => String(id || '').trim())
-          .filter(Boolean)
+            .map((id) => String(id || '').trim())
+            .filter(Boolean)
         : [];
       const idsFromEntries = Array.isArray(metadata.addOns)
         ? (metadata.addOns as unknown[])
-          .map((entry) => {
-            if (!entry || typeof entry !== 'object') return '';
-            const record = entry as Record<string, unknown>;
-            return String(record.id || record.addOnId || '').trim();
-          })
-          .filter(Boolean)
+            .map((entry) => {
+              if (!entry || typeof entry !== 'object') return '';
+              const record = entry as Record<string, unknown>;
+              return String(record.id || record.addOnId || '').trim();
+            })
+            .filter(Boolean)
         : [];
 
       return [...new Set([...idsFromRoot, ...idsFromEntries])];
@@ -1811,16 +2108,16 @@ export class SalesService {
     const paymentAddOns =
       paymentAddOnIds.length > 0
         ? await this.prisma.addOn.findMany({
-          where: {
-            id: { in: paymentAddOnIds },
-          },
-          select: {
-            id: true,
-            price: true,
-            priceMonthly: true,
-            priceYearly: true,
-          },
-        })
+            where: {
+              id: { in: paymentAddOnIds },
+            },
+            select: {
+              id: true,
+              price: true,
+              priceMonthly: true,
+              priceYearly: true,
+            },
+          })
         : [];
     const paymentAddOnById = new Map(
       paymentAddOns.map((addOn) => [addOn.id, addOn]),
@@ -1920,6 +2217,10 @@ export class SalesService {
       if (commission.type !== CommissionType.ACTIVATION) {
         return {
           ...commission,
+          productCode:
+            this.normalizeOptionalProductCode((commission as any).productCode) ||
+            null,
+          productLabel: null,
           planValue: null,
           addOnValue: null,
           contractValue: null,
@@ -1951,6 +2252,10 @@ export class SalesService {
       if (!subscription && !linkedPayment) {
         return {
           ...commission,
+          productCode:
+            this.normalizeOptionalProductCode((commission as any).productCode) ||
+            null,
+          productLabel: null,
           planValue: null,
           addOnValue: null,
           contractValue: null,
@@ -1979,6 +2284,31 @@ export class SalesService {
         linkedPayment?.metadata && typeof linkedPayment.metadata === 'object'
           ? (linkedPayment.metadata as Record<string, unknown>)
           : {};
+      const planSnapshot =
+        subscription?.planSnapshot && typeof subscription.planSnapshot === 'object'
+          ? (subscription.planSnapshot as Record<string, unknown>)
+          : {};
+      const paymentProductCode = this.normalizeOptionalProductCode(
+        metadata.productCode,
+      );
+      const subscriptionProductCode = this.normalizeOptionalProductCode(
+        planSnapshot.productCode,
+      );
+      const commissionProductCode = this.normalizeOptionalProductCode(
+        (commission as any).productCode,
+      );
+      const resolvedProductCode =
+        paymentProductCode ||
+        subscriptionProductCode ||
+        commissionProductCode ||
+        null;
+      const resolvedProductLabel = resolvedProductCode
+        ? String(
+            metadata.productLabel ||
+              planSnapshot.productLabel ||
+              getProductLabel(resolvedProductCode),
+          ).trim() || getProductLabel(resolvedProductCode)
+        : null;
       const paymentPlanId = String(metadata.planId || '').trim();
       const metadataInterval = this.getScalarString(metadata.interval)
         .trim()
@@ -2020,14 +2350,14 @@ export class SalesService {
         metadata.addOns,
       )
         ? (metadata.addOns as unknown[]).reduce<number>((sum, entry) => {
-          if (!entry || typeof entry !== 'object') return sum;
-          const record = entry as Record<string, unknown>;
-          const explicitAmount =
-            Number(record.price || 0) ||
-            Number(record.amount || 0) ||
-            Number(record.value || 0);
-          return explicitAmount > 0 ? sum + explicitAmount : sum;
-        }, 0)
+            if (!entry || typeof entry !== 'object') return sum;
+            const record = entry as Record<string, unknown>;
+            const explicitAmount =
+              Number(record.price || 0) ||
+              Number(record.amount || 0) ||
+              Number(record.value || 0);
+            return explicitAmount > 0 ? sum + explicitAmount : sum;
+          }, 0)
         : 0;
       const paymentAddOnValueByMetadata = metadataAddOnIds.reduce(
         (sum, addOnId) => {
@@ -2035,11 +2365,11 @@ export class SalesService {
           if (!addOn) return sum;
           const price = useMonthly
             ? Number(addOn.priceMonthly || 0) ||
-            Number(addOn.priceYearly || 0) ||
-            Number(addOn.price || 0)
+              Number(addOn.priceYearly || 0) ||
+              Number(addOn.price || 0)
             : Number(addOn.priceYearly || 0) ||
-            Number(addOn.priceMonthly || 0) ||
-            Number(addOn.price || 0);
+              Number(addOn.priceMonthly || 0) ||
+              Number(addOn.price || 0);
           return sum + price;
         },
         0,
@@ -2098,10 +2428,10 @@ export class SalesService {
       const subscriptionGstValue =
         subscriptionTotalValue > 0
           ? Math.max(
-            subscriptionTotalValue -
-            (subscriptionActualValue + subscriptionAddOnValue),
-            0,
-          )
+              subscriptionTotalValue -
+                (subscriptionActualValue + subscriptionAddOnValue),
+              0,
+            )
           : paymentGstValue;
       const subscriptionMode =
         subscription?.paymentMethod || paymentRequestMode || null;
@@ -2116,9 +2446,9 @@ export class SalesService {
       const inferredGst =
         normalizedTotalPaid > 0
           ? Math.max(
-            normalizedTotalPaid - Number(breakdown.contractValue || 0),
-            0,
-          )
+              normalizedTotalPaid - Number(breakdown.contractValue || 0),
+              0,
+            )
           : 0;
       const gstValue = explicitGst > 0 ? explicitGst : inferredGst;
       const normalizedPlanValue =
@@ -2138,6 +2468,8 @@ export class SalesService {
 
       return {
         ...commission,
+        productCode: resolvedProductCode,
+        productLabel: resolvedProductLabel,
         planValue: normalizedPlanValue,
         addOnValue: normalizedAddOnValue,
         contractValue: normalizedContractValue,
@@ -2360,9 +2692,11 @@ export class SalesService {
 
   async calculatePricing(data: {
     planId: string;
+    productCode?: string;
     region?: 'RURAL' | 'SEMI_URBAN' | 'URBAN';
     addOnIds?: string[];
     hasGST: boolean;
+    email?: string;
     interval?: 'MONTHLY' | 'YEARLY';
     termYears?: number;
     gstInclusive?: boolean; // New parameter
@@ -2391,6 +2725,7 @@ export class SalesService {
       config: plan.config,
       plan: {
         name: plan.name,
+        productCode: plan.productCode,
         yearlyPrice: plan.yearlyPrice,
         monthlyPrice: plan.monthlyPrice,
         userLimit: plan.userLimit,
@@ -2401,6 +2736,20 @@ export class SalesService {
         .filter((feature) => feature.isEnabled)
         .map((feature) => feature.featureKey),
     });
+    const planProduct = this.resolveProductContextFromPlanConfig(
+      normalizedConfig,
+    );
+    const requestedProductCode = this.normalizeOptionalProductCode(
+      data.productCode,
+    );
+    if (
+      requestedProductCode &&
+      requestedProductCode !== planProduct.productCode
+    ) {
+      throw new BadRequestException(
+        `Selected plan does not belong to product '${requestedProductCode}'.`,
+      );
+    }
 
     const termYearsFromInterval = 1;
     const selectedTermYears = Math.max(
@@ -2420,13 +2769,44 @@ export class SalesService {
     }
 
     const basePrice = pricingFromConfig.netAmount;
-    const addOnsTotal = 0;
+    const businessBilling = this.resolveBusinessBillingConfig(normalizedConfig);
+    const includedBusinessCount = businessBilling.includedBusinesses;
+    const additionalBusinessYearlyPrice =
+      businessBilling.additionalBusinessYearlyPrice;
+    const existingBusinessCount = await this.getActiveBusinessCountForEmail(
+      String(data.email || ''),
+    );
+    const projectedBusinessCount = existingBusinessCount + 1;
+    const additionalBusinessUnits =
+      projectedBusinessCount > includedBusinessCount ? 1 : 0;
+    if (
+      additionalBusinessUnits > 0 &&
+      !businessBilling.additionalBusinessBillingEnabled
+    ) {
+      throw new BadRequestException(
+        `Plan '${plan.name}' allows up to ${includedBusinessCount} businesses in current pricing. You already have ${existingBusinessCount}. Ask admin to enable extra business billing for this plan.`,
+      );
+    }
+    const additionalBusinessCharge =
+      businessBilling.additionalBusinessBillingEnabled
+        ? additionalBusinessUnits * additionalBusinessYearlyPrice
+        : 0;
+
+    const addOnsTotal = additionalBusinessCharge;
     const addOnsDetails: Array<{
       id: string;
       name: string;
       price: number;
       isIncluded: boolean;
     }> = [];
+    if (additionalBusinessCharge > 0) {
+      addOnsDetails.push({
+        id: 'additional_business',
+        name: 'Additional Business Account',
+        price: additionalBusinessCharge,
+        isIncluded: false,
+      });
+    }
 
     // Calculate pricing based on GST mode
     const gstInclusive = data.gstInclusive || false;
@@ -2452,10 +2832,18 @@ export class SalesService {
       addOnsWithoutGst = addOnsTotal;
     }
 
+    subtotal = this.roundToCurrency(subtotal);
+    gst = this.roundToCurrency(gst);
+    total = this.roundToCurrency(total);
+    baseWithoutGst = this.roundToCurrency(baseWithoutGst);
+    addOnsWithoutGst = this.roundToCurrency(addOnsWithoutGst);
+
     return {
       plan: {
         id: plan.id,
         name: plan.name,
+        productCode: planProduct.productCode,
+        productLabel: planProduct.productLabel,
         price: basePrice,
         priceWithoutGst: baseWithoutGst,
         yearlyBasePrice: pricingFromConfig.yearlyBasePrice,
@@ -2466,6 +2854,20 @@ export class SalesService {
         netAmount: pricingFromConfig.netAmount,
       },
       addOns: addOnsDetails,
+      businessCharge: {
+        existingBusinessCount,
+        projectedBusinessCount,
+        includedBusinessCount,
+        additionalBusinessUnits,
+        additionalBusinessBillingEnabled:
+          businessBilling.additionalBusinessBillingEnabled,
+        additionalBusinessCharge: this.roundToCurrency(
+          additionalBusinessCharge,
+        ),
+        additionalBusinessChargePerBusiness: this.roundToCurrency(
+          additionalBusinessYearlyPrice,
+        ),
+      },
       region,
       basePrice,
       addOnsTotal,
@@ -2478,6 +2880,8 @@ export class SalesService {
       interval: 'YEARLY',
       termYears: pricingFromConfig.termYears,
       terms: pricingFromConfig.terms,
+      productCode: planProduct.productCode,
+      productLabel: planProduct.productLabel,
     };
   }
 
@@ -2489,6 +2893,7 @@ export class SalesService {
     address?: string;
     gstin?: string;
     planId: string;
+    productCode?: string;
     region: 'RURAL' | 'SEMI_URBAN' | 'URBAN';
     addOnIds?: string[];
     hasGST: boolean;
@@ -2498,9 +2903,11 @@ export class SalesService {
     // Calculate pricing
     const pricing = await this.calculatePricing({
       planId: data.planId,
+      productCode: data.productCode,
       region: data.region,
       addOnIds: data.addOnIds,
       hasGST: data.hasGST,
+      email: data.email,
       termYears: data.termYears,
       gstInclusive: data.gstInclusive,
     });
@@ -2519,6 +2926,8 @@ export class SalesService {
         phone: data.phone,
         address: data.address,
         gstin: data.gstin,
+        productCode: pricing.productCode,
+        productLabel: pricing.productLabel,
       },
       pricing,
       validUntil: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(), // 30 days
@@ -2594,6 +3003,7 @@ export class SalesService {
           data: {
             name: 'Trial',
             description: 'System trial plan',
+            productCode: 'VMBILLX',
             monthlyPrice: 0,
             yearlyPrice: 0,
             userLimit: 50,
@@ -2608,6 +3018,7 @@ export class SalesService {
         config: trialPlan.config,
         plan: {
           name: trialPlan.name,
+          productCode: trialPlan.productCode,
           yearlyPrice: trialPlan.yearlyPrice,
           monthlyPrice: trialPlan.monthlyPrice,
           userLimit: trialPlan.userLimit,
@@ -2637,6 +3048,7 @@ export class SalesService {
             where: { id: sub.id },
             data: {
               planId: trialPlan.id,
+              productCode: trialPlan.productCode,
               termYears: 1,
               planSnapshot: trialPlanSnapshot,
               billingCycle: 'YEARLY',
@@ -2653,6 +3065,7 @@ export class SalesService {
             data: {
               tenantId: tenant.id,
               planId: trialPlan.id,
+              productCode: trialPlan.productCode,
               termYears: 1,
               planSnapshot: trialPlanSnapshot,
               billingCycle: 'YEARLY',
@@ -2758,15 +3171,15 @@ export class SalesService {
           subscriptionPaymentStatus,
           latestPayment: latestPayment
             ? {
-              id: latestPayment.id,
-              status: latestPayment.status,
-              quotationNumber: latestPayment.quotationNumber,
-              totalAmount: Number(latestPayment.totalAmount || 0),
-              createdAt: latestPayment.createdAt,
-              paidAt: latestPayment.paidAt,
-              verifiedAt: latestPayment.verifiedAt,
-              consumed: paymentConsumed,
-            }
+                id: latestPayment.id,
+                status: latestPayment.status,
+                quotationNumber: latestPayment.quotationNumber,
+                totalAmount: Number(latestPayment.totalAmount || 0),
+                createdAt: latestPayment.createdAt,
+                paidAt: latestPayment.paidAt,
+                verifiedAt: latestPayment.verifiedAt,
+                consumed: paymentConsumed,
+              }
             : null,
         };
       }
@@ -2789,15 +3202,15 @@ export class SalesService {
           subscriptionPaymentStatus,
           latestPayment: latestPayment
             ? {
-              id: latestPayment.id,
-              status: latestPayment.status,
-              quotationNumber: latestPayment.quotationNumber,
-              totalAmount: Number(latestPayment.totalAmount || 0),
-              createdAt: latestPayment.createdAt,
-              paidAt: latestPayment.paidAt,
-              verifiedAt: latestPayment.verifiedAt,
-              consumed: paymentConsumed,
-            }
+                id: latestPayment.id,
+                status: latestPayment.status,
+                quotationNumber: latestPayment.quotationNumber,
+                totalAmount: Number(latestPayment.totalAmount || 0),
+                createdAt: latestPayment.createdAt,
+                paidAt: latestPayment.paidAt,
+                verifiedAt: latestPayment.verifiedAt,
+                consumed: paymentConsumed,
+              }
             : null,
         };
       }
@@ -2817,15 +3230,15 @@ export class SalesService {
           subscriptionPaymentStatus,
           latestPayment: latestPayment
             ? {
-              id: latestPayment.id,
-              status: latestPayment.status,
-              quotationNumber: latestPayment.quotationNumber,
-              totalAmount: Number(latestPayment.totalAmount || 0),
-              createdAt: latestPayment.createdAt,
-              paidAt: latestPayment.paidAt,
-              verifiedAt: latestPayment.verifiedAt,
-              consumed: paymentConsumed,
-            }
+                id: latestPayment.id,
+                status: latestPayment.status,
+                quotationNumber: latestPayment.quotationNumber,
+                totalAmount: Number(latestPayment.totalAmount || 0),
+                createdAt: latestPayment.createdAt,
+                paidAt: latestPayment.paidAt,
+                verifiedAt: latestPayment.verifiedAt,
+                consumed: paymentConsumed,
+              }
             : null,
         };
       }
@@ -2901,15 +3314,15 @@ export class SalesService {
       subscriptionPaymentStatus: null,
       latestPayment: latestPayment
         ? {
-          id: latestPayment.id,
-          status: latestPayment.status,
-          quotationNumber: latestPayment.quotationNumber,
-          totalAmount: Number(latestPayment.totalAmount || 0),
-          createdAt: latestPayment.createdAt,
-          paidAt: latestPayment.paidAt,
-          verifiedAt: latestPayment.verifiedAt,
-          consumed: paymentConsumed,
-        }
+            id: latestPayment.id,
+            status: latestPayment.status,
+            quotationNumber: latestPayment.quotationNumber,
+            totalAmount: Number(latestPayment.totalAmount || 0),
+            createdAt: latestPayment.createdAt,
+            paidAt: latestPayment.paidAt,
+            verifiedAt: latestPayment.verifiedAt,
+            consumed: paymentConsumed,
+          }
         : null,
     };
   }
@@ -3028,11 +3441,11 @@ export class SalesService {
           },
           ...(email
             ? [
-              {
-                contactEmail: email,
-                ...(phone ? { contactPhone: phone } : {}),
-              },
-            ]
+                {
+                  contactEmail: email,
+                  ...(phone ? { contactPhone: phone } : {}),
+                },
+              ]
             : []),
         ],
       },
@@ -3166,12 +3579,21 @@ export class SalesService {
       0,
     );
 
-    // Delete profile image file if exists
-    if (sales.profileImage) {
+    // Delete locally stored profile image file if exists.
+    // Remote URLs (S3/CDN) are intentionally not deleted from here.
+    if (
+      sales.profileImage &&
+      String(sales.profileImage || '')
+        .trim()
+        .startsWith('/uploads/')
+    ) {
       try {
         const fs = require('fs');
         const path = require('path');
-        const filePath = path.join(process.cwd(), sales.profileImage);
+        const normalizedUrl = String(sales.profileImage || '')
+          .trim()
+          .replace(/^\/+/, '');
+        const filePath = path.join(process.cwd(), normalizedUrl);
         if (fs.existsSync(filePath)) {
           fs.unlinkSync(filePath);
           console.log(`✅ Deleted profile image: ${filePath}`);

@@ -49,8 +49,8 @@ export class CreateTenantUserDto {
   phone?: string;
 
   @IsOptional()
-  @IsIn([UserRole.TENANT_ADMIN, UserRole.TENANT_USER])
-  role?: 'TENANT_ADMIN' | 'TENANT_USER';
+  @IsIn([UserRole.TENANT_ADMIN, UserRole.TENANT_USER, UserRole.TENANT_CA])
+  role?: 'TENANT_ADMIN' | 'TENANT_USER' | 'TENANT_CA';
 
   @IsOptional()
   @IsString()

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { Button } from '@/components/ui/Button';
 
-type PlanCode = 'TRIAL' | 'STARTER' | 'STANDARD' | 'PREMIUM';
+type PlanCode = 'TRIAL' | 'STARTER' | 'STANDARD' | 'PREMIUM' | 'ENTERPRISE';
 
 type Plan = {
     id: string;
@@ -18,13 +18,40 @@ type Plan = {
     yearlyPrice?: number;
 };
 
+type Product = {
+    code: string;
+    label: string;
+    isDefault?: boolean;
+};
+
 const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
+const DEFAULT_PRODUCT_CODE = 'VMBILLX';
+const DEFAULT_PRODUCTS: Product[] = [
+    { code: 'VMBILLX', label: 'VM BillX', isDefault: true },
+    { code: 'ERPX', label: 'ERPX', isDefault: false },
+];
+
+const normalizeProductCode = (value: unknown, fallback = DEFAULT_PRODUCT_CODE) => {
+    const normalized = String(value || '')
+        .trim()
+        .toUpperCase()
+        .replace(/[^A-Z0-9_]/g, '');
+    return normalized || fallback;
+};
+
+const normalizeProductLabel = (value: unknown, productCode: string) => {
+    const label = String(value || '').trim();
+    if (label) return label;
+    const fallback = DEFAULT_PRODUCTS.find((row) => row.code === productCode)?.label;
+    return fallback || productCode;
+};
 
 const PLAN_ORDER: Record<string, number> = {
     TRIAL: 0,
     STARTER: 1,
     STANDARD: 2,
     PREMIUM: 3,
+    ENTERPRISE: 4,
 };
 
 const MODULE_ROWS = [
@@ -94,13 +121,31 @@ const normalizeCode = (plan: Plan): string => {
     if (name.includes('STARTER')) return 'STARTER';
     if (name.includes('STANDARD')) return 'STANDARD';
     if (name.includes('PREMIUM')) return 'PREMIUM';
+    if (name.includes('ENTERPRISE')) return 'ENTERPRISE';
     return name || 'UNKNOWN';
 };
 
-const getDefaultConfig = (code: PlanCode) => {
+const getDefaultConfig = (code: PlanCode, productCodeInput?: string) => {
+    const productCode = normalizeProductCode(productCodeInput);
+    const productLabel = normalizeProductLabel('', productCode);
+    const productSettings = {
+        options: {
+            requireGstinForPaidPlans: true,
+            allowOfflinePayments: true,
+        },
+        salesCommission: {
+            activationMultiplier: 1,
+            activationFlatBonus: 0,
+            renewalMultiplier: 1,
+            renewalFlatBonus: 0,
+        },
+    };
+
     if (code === 'TRIAL') {
         return {
             code,
+            productCode,
+            productLabel,
             modules: {
                 contacts: { basic: true, advanced: false, bulk: false },
                 inventory: { basic: true, advanced: false, bulk: false },
@@ -127,11 +172,19 @@ const getDefaultConfig = (code: PlanCode) => {
                 monthlyEnabled: false,
                 terms: [...DEFAULT_TERMS],
             },
+            businessAccounts: {
+                includedBusinesses: 1,
+                additionalBusinessBillingEnabled: false,
+                additionalBusinessYearlyPrice: 0,
+            },
+            productSettings,
         };
     }
     if (code === 'STARTER') {
         return {
             code,
+            productCode,
+            productLabel,
             modules: {
                 contacts: { basic: true, advanced: false, bulk: false },
                 inventory: { basic: true, advanced: false, bulk: false },
@@ -158,12 +211,20 @@ const getDefaultConfig = (code: PlanCode) => {
                 monthlyEnabled: false,
                 terms: [...DEFAULT_TERMS],
             },
+            businessAccounts: {
+                includedBusinesses: 1,
+                additionalBusinessBillingEnabled: false,
+                additionalBusinessYearlyPrice: 0,
+            },
+            productSettings,
         };
     }
 
     if (code === 'STANDARD') {
         return {
             code,
+            productCode,
+            productLabel,
             modules: {
                 contacts: { basic: true, advanced: true, bulk: true },
                 inventory: { basic: true, advanced: true, bulk: true },
@@ -190,11 +251,19 @@ const getDefaultConfig = (code: PlanCode) => {
                 monthlyEnabled: false,
                 terms: [...DEFAULT_TERMS],
             },
+            businessAccounts: {
+                includedBusinesses: 1,
+                additionalBusinessBillingEnabled: false,
+                additionalBusinessYearlyPrice: 0,
+            },
+            productSettings,
         };
     }
 
     return {
         code,
+        productCode,
+        productLabel,
         modules: {
             contacts: { basic: true, advanced: true, bulk: true },
             inventory: { basic: true, advanced: true, bulk: true },
@@ -221,16 +290,27 @@ const getDefaultConfig = (code: PlanCode) => {
             monthlyEnabled: false,
             terms: [...DEFAULT_TERMS],
         },
+        businessAccounts: {
+            includedBusinesses: 2,
+            additionalBusinessBillingEnabled: false,
+            additionalBusinessYearlyPrice: 0,
+        },
+        productSettings,
     };
 };
 
 const normalizeConfig = (plan: Plan | null) => {
     if (!plan) return null;
     const code = normalizeCode(plan) as PlanCode;
-    const isKnownCode = (['TRIAL', 'STARTER', 'STANDARD', 'PREMIUM'] as PlanCode[]).includes(code);
-    const defaults = getDefaultConfig(isKnownCode ? code : 'STARTER');
+    const isKnownCode = (['TRIAL', 'STARTER', 'STANDARD', 'PREMIUM', 'ENTERPRISE'] as PlanCode[]).includes(code);
     const config = plan.config || {};
+    const productCode = normalizeProductCode(config?.productCode, DEFAULT_PRODUCT_CODE);
+    const productLabel = normalizeProductLabel(config?.productLabel, productCode);
+    const defaults = getDefaultConfig(isKnownCode ? code : 'STARTER', productCode);
     const rawLimits = config?.limits || {};
+    const rawBusinessAccounts = config?.businessAccounts || {};
+    const rawProductSettings = config?.productSettings || {};
+    const rawSalesCommission = rawProductSettings?.salesCommission || rawProductSettings?.commission || {};
 
     const terms = Array.isArray(config?.pricing?.terms)
         ? config.pricing.terms
@@ -261,6 +341,8 @@ const normalizeConfig = (plan: Plan | null) => {
 
     return {
         code,
+        productCode,
+        productLabel,
         modules: {
             ...defaults.modules,
             ...(config.modules || {}),
@@ -298,12 +380,71 @@ const normalizeConfig = (plan: Plan | null) => {
             monthlyEnabled: false,
             terms: terms.length ? terms : [...DEFAULT_TERMS],
         },
+        businessAccounts: {
+            includedBusinesses: Math.max(
+                1,
+                Math.floor(
+                    toNumber(
+                        rawBusinessAccounts?.includedBusinesses,
+                        defaults.businessAccounts.includedBusinesses,
+                    ),
+                ),
+            ),
+            additionalBusinessBillingEnabled: Boolean(
+                rawBusinessAccounts?.additionalBusinessBillingEnabled,
+            ),
+            additionalBusinessYearlyPrice: Math.max(
+                0,
+                toNumber(
+                    rawBusinessAccounts?.additionalBusinessYearlyPrice,
+                    defaults.businessAccounts.additionalBusinessYearlyPrice,
+                ),
+            ),
+        },
+        productSettings: {
+            options: {
+                ...(defaults.productSettings?.options || {}),
+                ...(rawProductSettings?.options || {}),
+            },
+            salesCommission: {
+                activationMultiplier: Math.max(
+                    0,
+                    toNumber(
+                        rawSalesCommission?.activationMultiplier,
+                        defaults.productSettings?.salesCommission?.activationMultiplier || 1,
+                    ),
+                ),
+                activationFlatBonus: Math.max(
+                    0,
+                    toNumber(
+                        rawSalesCommission?.activationFlatBonus,
+                        defaults.productSettings?.salesCommission?.activationFlatBonus || 0,
+                    ),
+                ),
+                renewalMultiplier: Math.max(
+                    0,
+                    toNumber(
+                        rawSalesCommission?.renewalMultiplier,
+                        defaults.productSettings?.salesCommission?.renewalMultiplier || 1,
+                    ),
+                ),
+                renewalFlatBonus: Math.max(
+                    0,
+                    toNumber(
+                        rawSalesCommission?.renewalFlatBonus,
+                        defaults.productSettings?.salesCommission?.renewalFlatBonus || 0,
+                    ),
+                ),
+            },
+        },
     };
 };
 
 export default function AdminPlansPage() {
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
+    const [products, setProducts] = useState<Product[]>(DEFAULT_PRODUCTS);
+    const [selectedProductCode, setSelectedProductCode] = useState(DEFAULT_PRODUCT_CODE);
     const [plans, setPlans] = useState<Plan[]>([]);
     const [selectedPlanId, setSelectedPlanId] = useState('');
     const [message, setMessage] = useState('');
@@ -317,31 +458,79 @@ export default function AdminPlansPage() {
 
     const [editor, setEditor] = useState<any>(null);
 
-    const loadPlans = async () => {
+    const loadProducts = async () => {
+        try {
+            const res = await fetch(`${API_URL}/plans/products`, {
+                headers: token ? { Authorization: `Bearer ${token}` } : {},
+            });
+            if (!res.ok) throw new Error('Failed to fetch products');
+            const payload = await res.json();
+            const list = (Array.isArray(payload) ? payload : [])
+                .map((row: any) => {
+                    const code = normalizeProductCode(row?.code);
+                    return {
+                        code,
+                        label: normalizeProductLabel(row?.label, code),
+                        isDefault: Boolean(row?.isDefault),
+                    } as Product;
+                })
+                .filter((row: Product) => Boolean(row.code));
+            const resolvedProducts = list.length ? list : [...DEFAULT_PRODUCTS];
+            setProducts(resolvedProducts);
+            setSelectedProductCode((prev) => {
+                if (resolvedProducts.some((row) => row.code === prev)) {
+                    return prev;
+                }
+                return (
+                    resolvedProducts.find((row) => row.isDefault)?.code ||
+                    resolvedProducts[0]?.code ||
+                    DEFAULT_PRODUCT_CODE
+                );
+            });
+        } catch {
+            setProducts([...DEFAULT_PRODUCTS]);
+            setSelectedProductCode((prev) => prev || DEFAULT_PRODUCT_CODE);
+        }
+    };
+
+    const loadPlans = async (productCodeInput?: string) => {
+        const targetProductCode = normalizeProductCode(
+            productCodeInput || selectedProductCode,
+        );
         try {
             setLoading(true);
             setMessage('');
-            const res = await fetch(`${API_URL}/plans`, {
+            const res = await fetch(
+                `${API_URL}/plans?productCode=${encodeURIComponent(targetProductCode)}`,
+                {
                 headers: token ? { Authorization: `Bearer ${token}` } : {},
-            });
+                },
+            );
             if (!res.ok) throw new Error('Failed to fetch plans');
             const payload = await res.json();
             const corePlans = (Array.isArray(payload) ? payload : [])
-                .filter((plan: Plan) => ['TRIAL', 'STARTER', 'STANDARD', 'PREMIUM'].includes(normalizeCode(plan)))
+                .filter((plan: Plan) => ['TRIAL', 'STARTER', 'STANDARD', 'PREMIUM', 'ENTERPRISE'].includes(normalizeCode(plan)))
                 .sort((a: Plan, b: Plan) => (PLAN_ORDER[normalizeCode(a)] ?? 99) - (PLAN_ORDER[normalizeCode(b)] ?? 99));
             setPlans(corePlans);
             const firstPlanId = corePlans[0]?.id || '';
             setSelectedPlanId((prev) => (corePlans.some((plan: Plan) => plan.id === prev) ? prev : firstPlanId));
         } catch (error: any) {
             setMessage(error?.message || 'Failed to load plans');
+            setPlans([]);
+            setSelectedPlanId('');
         } finally {
             setLoading(false);
         }
     };
 
     useEffect(() => {
-        void loadPlans();
+        void loadProducts();
     }, []);
+
+    useEffect(() => {
+        if (!selectedProductCode) return;
+        void loadPlans(selectedProductCode);
+    }, [selectedProductCode]);
 
     useEffect(() => {
         setEditor(normalizeConfig(selectedPlan));
@@ -469,6 +658,85 @@ export default function AdminPlansPage() {
         }));
     };
 
+    const updateBusinessAccounts = (key: string, value: any) => {
+        setEditor((prev: any) => ({
+            ...prev,
+            businessAccounts: {
+                ...prev.businessAccounts,
+                [key]: value,
+            },
+        }));
+    };
+
+    const updateBusinessAccountsNumber = (key: string, value: string) => {
+        setEditor((prev: any) => ({
+            ...prev,
+            businessAccounts: {
+                ...prev.businessAccounts,
+                [key]: sanitizeWholeNumberInput(value),
+            },
+        }));
+    };
+
+    const normalizeBusinessAccountsNumber = (key: string, min = 0, max?: number) => {
+        setEditor((prev: any) => ({
+            ...prev,
+            businessAccounts: {
+                ...prev.businessAccounts,
+                [key]: finalizeWholeNumber(prev?.businessAccounts?.[key], { min, max, fallback: min }),
+            },
+        }));
+    };
+
+    const updateProductMeta = (key: 'productCode' | 'productLabel', value: string) => {
+        setEditor((prev: any) => ({
+            ...prev,
+            [key]: key === 'productCode' ? normalizeProductCode(value) : value,
+        }));
+    };
+
+    const updateProductOption = (optionKey: string, value: boolean) => {
+        setEditor((prev: any) => ({
+            ...prev,
+            productSettings: {
+                ...(prev?.productSettings || {}),
+                options: {
+                    ...(prev?.productSettings?.options || {}),
+                    [optionKey]: value,
+                },
+            },
+        }));
+    };
+
+    const updateSalesCommissionNumber = (key: string, value: string) => {
+        setEditor((prev: any) => ({
+            ...prev,
+            productSettings: {
+                ...(prev?.productSettings || {}),
+                salesCommission: {
+                    ...(prev?.productSettings?.salesCommission || {}),
+                    [key]: sanitizeWholeNumberInput(value),
+                },
+            },
+        }));
+    };
+
+    const normalizeSalesCommissionNumber = (key: string, min = 0, max?: number) => {
+        setEditor((prev: any) => ({
+            ...prev,
+            productSettings: {
+                ...(prev?.productSettings || {}),
+                salesCommission: {
+                    ...(prev?.productSettings?.salesCommission || {}),
+                    [key]: finalizeWholeNumber(
+                        prev?.productSettings?.salesCommission?.[key],
+                        { min, max, fallback: min },
+                    ),
+                },
+            },
+        }));
+    };
+
     const updateModuleNumber = (moduleKey: string, field: string, value: string) => {
         setEditor((prev: any) => ({
             ...prev,
@@ -497,18 +765,18 @@ export default function AdminPlansPage() {
 
     const createMissingPlans = async () => {
         const existingCodes = new Set(plans.map((plan) => normalizeCode(plan)));
-        const missing: PlanCode[] = (['STARTER', 'STANDARD', 'PREMIUM'] as PlanCode[])
+        const missing: PlanCode[] = (['STARTER', 'STANDARD', 'PREMIUM', 'ENTERPRISE'] as PlanCode[])
             .filter((code) => !existingCodes.has(code));
         if (!missing.length) {
-            setMessage('All 3 plans already exist.');
+            setMessage('All default plans already exist.');
             return;
         }
 
         try {
             setSaving(true);
             for (const code of missing) {
-                const config = getDefaultConfig(code);
-                await fetch(`${API_URL}/plans`, {
+                const config = getDefaultConfig(code, selectedProductCode);
+                const createRes = await fetch(`${API_URL}/plans`, {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
@@ -521,12 +789,17 @@ export default function AdminPlansPage() {
                         userLimit: config.limits.users,
                         branchLimit: config.limits.branches,
                         invoiceLimit: config.limits.invoicesPerYear,
+                        productCode: selectedProductCode,
                         config,
                     }),
                 });
+                if (!createRes.ok) {
+                    const payload = await createRes.text();
+                    throw new Error(payload || `Failed to create ${code} plan`);
+                }
             }
-            setMessage('Missing plans created.');
-            await loadPlans();
+            setMessage(`Missing plans created for ${selectedProductCode}.`);
+            await loadPlans(selectedProductCode);
         } catch (error: any) {
             setMessage(error?.message || 'Failed to create missing plans');
         } finally {
@@ -539,6 +812,14 @@ export default function AdminPlansPage() {
         try {
             setSaving(true);
             setMessage('');
+            const nextConfig = {
+                ...editor,
+                productCode: normalizeProductCode(editor?.productCode || selectedProductCode),
+                productLabel: normalizeProductLabel(
+                    editor?.productLabel,
+                    normalizeProductCode(editor?.productCode || selectedProductCode),
+                ),
+            };
             const res = await fetch(`${API_URL}/plans/${selectedPlan.id}`, {
                 method: 'PUT',
                 headers: {
@@ -549,7 +830,8 @@ export default function AdminPlansPage() {
                     name: selectedPlan.name,
                     description: selectedPlan.description,
                     isActive: selectedPlan.isActive ?? true,
-                    config: editor,
+                    productCode: nextConfig.productCode,
+                    config: nextConfig,
                     yearlyPrice: toNumber(editor?.pricing?.yearlyBasePrice, toNumber(selectedPlan.yearlyPrice, 0)),
                     userLimit: isLimitUnlimited(editor?.limits, 'users')
                         ? UNLIMITED_LIMIT
@@ -567,7 +849,7 @@ export default function AdminPlansPage() {
                 throw new Error(payload || 'Failed to save plan');
             }
             setMessage('Plan updated successfully.');
-            await loadPlans();
+            await loadPlans(selectedProductCode);
         } catch (error: any) {
             setMessage(error?.message || 'Failed to save plan');
         } finally {
@@ -581,11 +863,27 @@ export default function AdminPlansPage() {
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                         <h1 className="text-2xl font-black text-[var(--text-primary)]">Plans & Pricing</h1>
-                        <p className="text-sm text-[var(--text-secondary)] mt-1">Compact 3-plan editor: modules, limits, compliance quotas, and yearly terms.</p>
+                        <p className="text-sm text-[var(--text-secondary)] mt-1">Plan editor: modules, limits, compliance quotas, yearly terms, and business account billing.</p>
                     </div>
-                    <Button variant="outline" onClick={createMissingPlans} disabled={saving || loading}>
-                        Create Missing Plans
-                    </Button>
+                    <div className="flex items-center gap-2">
+                        <label className="text-sm text-[var(--text-secondary)]">
+                            Product
+                        </label>
+                        <select
+                            value={selectedProductCode}
+                            onChange={(e) => setSelectedProductCode(normalizeProductCode(e.target.value))}
+                            className="rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] px-3 py-2 text-sm"
+                        >
+                            {products.map((product) => (
+                                <option key={product.code} value={product.code}>
+                                    {product.label} ({product.code})
+                                </option>
+                            ))}
+                        </select>
+                        <Button variant="outline" onClick={createMissingPlans} disabled={saving || loading}>
+                            Create Missing Plans
+                        </Button>
+                    </div>
                 </div>
                 {message && <p className="text-sm mt-3 text-[var(--text-secondary)]">{message}</p>}
             </GlassCard>
@@ -621,6 +919,12 @@ export default function AdminPlansPage() {
                                         <div>Users: {displayLimit(config?.limits, 'users')}</div>
                                         <div>Branches: {displayLimit(config?.limits, 'branches')}</div>
                                         <div>Invoices/year: {displayLimit(config?.limits, 'invoicesPerYear')}</div>
+                                        <div>Included businesses: {toNumber(config?.businessAccounts?.includedBusinesses, 1)}</div>
+                                        <div>
+                                            Extra business billing: {config?.businessAccounts?.additionalBusinessBillingEnabled
+                                                ? `Enabled (₹${toNumber(config?.businessAccounts?.additionalBusinessYearlyPrice, 0).toLocaleString('en-IN')}/year)`
+                                                : 'Disabled'}
+                                        </div>
                                         <div>eInvoice: {config?.modules?.einvoice?.enabled ? toNumber(config?.modules?.einvoice?.monthlyLimit, 0) : 'Disabled'}</div>
                                         <div>eWay: {config?.modules?.eway?.enabled ? toNumber(config?.modules?.eway?.monthlyLimit, 0) : 'Disabled'}</div>
                                     </div>
@@ -853,6 +1157,140 @@ export default function AdminPlansPage() {
                                                 </label>
                                             </div>
                                         ))}
+                                    </div>
+                                </GlassCard>
+
+                                <GlassCard className="p-5">
+                                    <h2 className="text-lg font-bold text-[var(--text-primary)]">Business Accounts Billing</h2>
+                                    <p className="mt-1 text-sm text-[var(--text-secondary)]">
+                                        Configure how many businesses are included in this plan and whether extra businesses should be charged.
+                                    </p>
+                                    <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        <label className="text-sm">
+                                            <span className="text-[var(--text-secondary)]">Included Businesses</span>
+                                            <input
+                                                type="text"
+                                                inputMode="numeric"
+                                                value={editor.businessAccounts?.includedBusinesses ?? ''}
+                                                onChange={(e) => updateBusinessAccountsNumber('includedBusinesses', e.target.value)}
+                                                onBlur={() => normalizeBusinessAccountsNumber('includedBusinesses', 1)}
+                                                className="mt-1 w-full rounded-lg border border-[var(--card-border)] px-3 py-2 bg-[var(--card-bg)]"
+                                            />
+                                        </label>
+
+                                        <label className="text-sm">
+                                            <span className="text-[var(--text-secondary)]">Extra Business Price / Year</span>
+                                            <input
+                                                type="text"
+                                                inputMode="numeric"
+                                                disabled={!editor.businessAccounts?.additionalBusinessBillingEnabled}
+                                                value={editor.businessAccounts?.additionalBusinessYearlyPrice ?? ''}
+                                                onChange={(e) => updateBusinessAccountsNumber('additionalBusinessYearlyPrice', e.target.value)}
+                                                onBlur={() => normalizeBusinessAccountsNumber('additionalBusinessYearlyPrice', 0)}
+                                                className="mt-1 w-full rounded-lg border border-[var(--card-border)] px-3 py-2 bg-[var(--card-bg)] disabled:opacity-70 disabled:cursor-not-allowed"
+                                            />
+                                        </label>
+                                    </div>
+                                    <label className="mt-4 inline-flex items-center gap-2 text-sm text-[var(--text-secondary)]">
+                                        <input
+                                            type="checkbox"
+                                            checked={Boolean(editor.businessAccounts?.additionalBusinessBillingEnabled)}
+                                            onChange={(e) => updateBusinessAccounts('additionalBusinessBillingEnabled', e.target.checked)}
+                                        />
+                                        Enable extra business billing
+                                    </label>
+                                </GlassCard>
+
+                                <GlassCard className="p-5">
+                                    <h2 className="text-lg font-bold text-[var(--text-primary)]">Product Settings & Sales Commission</h2>
+                                    <p className="mt-1 text-sm text-[var(--text-secondary)]">
+                                        Product-level options and commission tuning for this product&apos;s plans.
+                                    </p>
+                                    <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        <label className="text-sm">
+                                            <span className="text-[var(--text-secondary)]">Product Code</span>
+                                            <input
+                                                type="text"
+                                                value={String(editor?.productCode || selectedProductCode)}
+                                                onChange={(e) => updateProductMeta('productCode', e.target.value)}
+                                                className="mt-1 w-full rounded-lg border border-[var(--card-border)] px-3 py-2 bg-[var(--card-bg)]"
+                                            />
+                                        </label>
+                                        <label className="text-sm">
+                                            <span className="text-[var(--text-secondary)]">Product Label</span>
+                                            <input
+                                                type="text"
+                                                value={String(editor?.productLabel || '')}
+                                                onChange={(e) => updateProductMeta('productLabel', e.target.value)}
+                                                className="mt-1 w-full rounded-lg border border-[var(--card-border)] px-3 py-2 bg-[var(--card-bg)]"
+                                            />
+                                        </label>
+                                    </div>
+
+                                    <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3">
+                                        <label className="inline-flex items-center gap-2 text-sm text-[var(--text-secondary)]">
+                                            <input
+                                                type="checkbox"
+                                                checked={Boolean(editor?.productSettings?.options?.requireGstinForPaidPlans)}
+                                                onChange={(e) => updateProductOption('requireGstinForPaidPlans', e.target.checked)}
+                                            />
+                                            Require GSTIN for paid plans
+                                        </label>
+                                        <label className="inline-flex items-center gap-2 text-sm text-[var(--text-secondary)]">
+                                            <input
+                                                type="checkbox"
+                                                checked={Boolean(editor?.productSettings?.options?.allowOfflinePayments)}
+                                                onChange={(e) => updateProductOption('allowOfflinePayments', e.target.checked)}
+                                            />
+                                            Allow offline onboarding payment methods
+                                        </label>
+                                    </div>
+
+                                    <div className="mt-5 grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        <label className="text-sm">
+                                            <span className="text-[var(--text-secondary)]">Activation Multiplier</span>
+                                            <input
+                                                type="text"
+                                                inputMode="numeric"
+                                                value={editor?.productSettings?.salesCommission?.activationMultiplier ?? ''}
+                                                onChange={(e) => updateSalesCommissionNumber('activationMultiplier', e.target.value)}
+                                                onBlur={() => normalizeSalesCommissionNumber('activationMultiplier', 0)}
+                                                className="mt-1 w-full rounded-lg border border-[var(--card-border)] px-3 py-2 bg-[var(--card-bg)]"
+                                            />
+                                        </label>
+                                        <label className="text-sm">
+                                            <span className="text-[var(--text-secondary)]">Activation Flat Bonus</span>
+                                            <input
+                                                type="text"
+                                                inputMode="numeric"
+                                                value={editor?.productSettings?.salesCommission?.activationFlatBonus ?? ''}
+                                                onChange={(e) => updateSalesCommissionNumber('activationFlatBonus', e.target.value)}
+                                                onBlur={() => normalizeSalesCommissionNumber('activationFlatBonus', 0)}
+                                                className="mt-1 w-full rounded-lg border border-[var(--card-border)] px-3 py-2 bg-[var(--card-bg)]"
+                                            />
+                                        </label>
+                                        <label className="text-sm">
+                                            <span className="text-[var(--text-secondary)]">Renewal Multiplier</span>
+                                            <input
+                                                type="text"
+                                                inputMode="numeric"
+                                                value={editor?.productSettings?.salesCommission?.renewalMultiplier ?? ''}
+                                                onChange={(e) => updateSalesCommissionNumber('renewalMultiplier', e.target.value)}
+                                                onBlur={() => normalizeSalesCommissionNumber('renewalMultiplier', 0)}
+                                                className="mt-1 w-full rounded-lg border border-[var(--card-border)] px-3 py-2 bg-[var(--card-bg)]"
+                                            />
+                                        </label>
+                                        <label className="text-sm">
+                                            <span className="text-[var(--text-secondary)]">Renewal Flat Bonus</span>
+                                            <input
+                                                type="text"
+                                                inputMode="numeric"
+                                                value={editor?.productSettings?.salesCommission?.renewalFlatBonus ?? ''}
+                                                onChange={(e) => updateSalesCommissionNumber('renewalFlatBonus', e.target.value)}
+                                                onBlur={() => normalizeSalesCommissionNumber('renewalFlatBonus', 0)}
+                                                className="mt-1 w-full rounded-lg border border-[var(--card-border)] px-3 py-2 bg-[var(--card-bg)]"
+                                            />
+                                        </label>
                                     </div>
                                 </GlassCard>
 

@@ -14,6 +14,9 @@ import { ExpensesService } from './expenses.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { FeatureGuard } from '../common/guards/feature.guard';
 import { Feature } from '../common/decorators/feature.decorator';
+import { UserRole } from '@prisma/client';
+import { Roles } from '../auth/roles.decorator';
+import { RolesGuard } from '../auth/roles.guard';
 
 @Controller('expenses')
 @UseGuards(JwtAuthGuard, FeatureGuard)
@@ -22,6 +25,8 @@ export class ExpensesController {
 
   @Feature('expenses_basic')
   @Post()
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
   create(@Body() body: any, @Request() req: any) {
     const tenantId = req.user.tenantId;
     return this.expensesService.create(body, tenantId);
@@ -89,6 +94,8 @@ export class ExpensesController {
 
   @Feature('expenses_basic')
   @Post('master/select')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
   selectExpenseMaster(
     @Body() body: { masterIds: string[] },
     @Request() req: any,
@@ -102,6 +109,8 @@ export class ExpensesController {
 
   @Feature('expenses_basic')
   @Post('master')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
   createTenantExpenseMaster(
     @Body() body: { category: string; description?: string },
     @Request() req: any,
@@ -112,6 +121,8 @@ export class ExpensesController {
 
   @Feature('expenses_basic')
   @Put('master/:id')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
   updateTenantExpenseMaster(
     @Param('id') id: string,
     @Body() body: { category?: string; description?: string },
@@ -123,6 +134,8 @@ export class ExpensesController {
 
   @Feature('expenses_basic')
   @Delete('master/:id')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
   deleteTenantExpenseMaster(@Param('id') id: string, @Request() req: any) {
     const tenantId = req.user.tenantId;
     return this.expensesService.deleteTenantExpenseMaster(id, tenantId);
@@ -137,6 +150,8 @@ export class ExpensesController {
 
   @Feature('expenses_basic')
   @Put(':id')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
   update(@Param('id') id: string, @Body() body: any, @Request() req: any) {
     const tenantId = req.user.tenantId;
     return this.expensesService.update(id, body, tenantId);
@@ -144,6 +159,8 @@ export class ExpensesController {
 
   @Feature('expenses_basic')
   @Delete(':id')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
   delete(@Param('id') id: string, @Request() req: any) {
     const tenantId = req.user.tenantId;
     return this.expensesService.delete(id, tenantId);

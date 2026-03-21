@@ -25,6 +25,7 @@ type InvoiceLine = {
     cgst?: number | string;
     sgst?: number | string;
     igst?: number | string;
+    discountAmount?: number | string;
 };
 
 type PaperSize = 'thermal' | 'a4' | 'a5';
@@ -381,10 +382,17 @@ export function OriginalInvoiceDocument({
                             const lineTax = toNumber(line.cgst) + toNumber(line.sgst) + toNumber(line.igst);
                             const lineTotal = toNumber(line.total);
                             const lineTaxable = Math.max(0, lineTotal - lineTax);
+                            const lineDiscount = toNumber(line.discountAmount) || Math.max(0, (qty * rate) - lineTaxable);
                             return (
                                 <div key={`${line.description || 'line'}-${idx}`} className="text-[11px] border-b border-slate-50 pb-1 last:border-0 last:pb-0">
-                                    <div className="flex justify-between font-medium">
-                                        <span>{line.description || '-'} {line.hsnCode ? <span className="text-[9px] text-slate-500">({line.hsnCode})</span> : ''}</span>
+                                    <div className="flex justify-between items-start gap-2 font-medium">
+                                        <div className="flex flex-col">
+                                            <span className="whitespace-pre-line break-words">{line.description || '-'}</span>
+                                            {lineDiscount > 0 && (
+                                                <span className="text-[9px] text-slate-500 italic mt-0.5">Discount: {formatInr(lineDiscount)}</span>
+                                            )}
+                                        </div>
+                                        {line.hsnCode ? <span className="text-[9px] text-slate-500 shrink-0">({line.hsnCode})</span> : null}
                                     </div>
                                     <div className="flex justify-between text-[10px] text-slate-600 mt-0.5">
                                         <span>{formatInr(rate)} x {qty.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</span>
@@ -685,11 +693,11 @@ export function OriginalInvoiceDocument({
                             const lineTotal = toNumber(line.total);
                             const lineTaxable = Math.max(0, lineTotal - lineTax);
                             const netUnitPrice = qty > 0 ? lineTaxable / qty : baseUnitPrice;
-                            const lineDiscount = Math.max(0, (qty * baseUnitPrice) - lineTaxable);
+                            const lineDiscount = toNumber(line.discountAmount) || Math.max(0, (qty * baseUnitPrice) - lineTaxable);
                             return (
                                 <tr key={`${line.description || 'line'}-${idx}`} className="group print-compact-row">
                                     <td className="py-4 print:py-1.5 pl-10 print:pl-6">
-                                        <p className="text-sm font-bold text-[var(--text-primary)]">{line.description || '-'}</p>
+                                        <p className="text-sm font-bold text-[var(--text-primary)] whitespace-pre-line">{line.description || '-'}</p>
                                         {lineDiscount > 0 && (
                                             <p className="text-[10px] font-medium text-[var(--text-secondary)] mt-1 italic uppercase tracking-wider">
                                                 Discount: {formatInr(lineDiscount)}
@@ -750,6 +758,28 @@ export function OriginalInvoiceDocument({
                                 <span className="text-[var(--text-primary)] font-black tracking-tight">{formatInr(igstTotal)}</span>
                             </div>
                         ))}
+
+                        {toNumber(invoice?.itemDiscountAmount) > 0 && (
+                            <div className="flex justify-between text-xs font-bold text-red-500">
+                                <span>Item Discount</span>
+                                <span className="font-black">-{formatInr(invoice.itemDiscountAmount)}</span>
+                            </div>
+                        )}
+                        {toNumber(invoice?.billDiscountAmount) > 0 && (
+                            <div className="flex justify-between text-xs font-bold text-red-500">
+                                <span>Bill Discount</span>
+                                <span className="font-black">-{formatInr(invoice.billDiscountAmount)}</span>
+                            </div>
+                        )}
+                        {toNumber(invoice?.roundOffAmount) !== 0 && (
+                            <div className="flex justify-between text-xs font-bold italic text-[var(--text-muted)]">
+                                <span>Round-off</span>
+                                <span className="font-black">
+                                    {toNumber(invoice?.roundOffAmount) > 0 ? '+' : ''}
+                                    {formatInr(invoice?.roundOffAmount)}
+                                </span>
+                            </div>
+                        )}
                         <div className="pt-3 border-t border-[var(--card-border)]">
                             <div className="flex justify-between items-center">
                                 <span className="text-lg font-black text-[var(--text-primary)] tracking-tighter uppercase">{isGstMode ? 'Total' : 'Net Total'}</span>

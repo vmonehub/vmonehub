@@ -5,7 +5,13 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { Prisma, SettingScope, TaxMode, Tenant, UserRole } from '@prisma/client';
+import {
+  Prisma,
+  SettingScope,
+  TaxMode,
+  Tenant,
+  UserRole,
+} from '@prisma/client';
 import { SalesService } from '../sales/sales.service';
 import {
   ADMIN_GST_MASTER_SECTION,
@@ -29,7 +35,7 @@ export class TenantsService {
   constructor(
     private prisma: PrismaService,
     private salesService: SalesService,
-  ) { }
+  ) {}
 
   private normalizeInventoryCostingMethod(value: unknown) {
     const normalized = String(value || '')
@@ -119,16 +125,15 @@ export class TenantsService {
   }
 
   private normalizeUpgradeMigrationMode(value: unknown) {
-    const normalized = String(value || '').trim().toUpperCase();
+    const normalized = String(value || '')
+      .trim()
+      .toUpperCase();
     if (
       normalized === 'CONTINUE_TRIAL_DATA' ||
       normalized === 'START_FRESH' ||
       normalized === 'CONTINUE_EXTERNAL_SYSTEM'
     ) {
-      return normalized as
-        | 'CONTINUE_TRIAL_DATA'
-        | 'START_FRESH'
-        | 'CONTINUE_EXTERNAL_SYSTEM';
+      return normalized;
     }
     throw new BadRequestException(
       'Invalid migration mode. Use CONTINUE_TRIAL_DATA, START_FRESH, or CONTINUE_EXTERNAL_SYSTEM.',
@@ -154,7 +159,9 @@ export class TenantsService {
       throw new BadRequestException('Invoice prefix is required.');
     }
     if (normalized.length > 20) {
-      throw new BadRequestException('Invoice prefix is too long (max 20 chars).');
+      throw new BadRequestException(
+        'Invoice prefix is too long (max 20 chars).',
+      );
     }
     return normalized;
   }
@@ -196,14 +203,18 @@ export class TenantsService {
     await tx.creditNote.deleteMany({ where: { tenantId } });
     await tx.debitNote.deleteMany({ where: { tenantId } });
     await tx.payment.deleteMany({ where: { invoice: { tenantId } } });
-    const deletedInvoices = await tx.invoice.deleteMany({ where: { tenantId } });
+    const deletedInvoices = await tx.invoice.deleteMany({
+      where: { tenantId },
+    });
     await tx.purchasePayment.deleteMany({
       where: { purchase: { tenantId } },
     });
     await tx.purchase.deleteMany({ where: { tenantId } });
     await tx.expense.deleteMany({ where: { tenantId } });
     await tx.supplier.deleteMany({ where: { tenantId } });
-    const deletedCustomers = await tx.customer.deleteMany({ where: { tenantId } });
+    const deletedCustomers = await tx.customer.deleteMany({
+      where: { tenantId },
+    });
     await tx.stockLayer.deleteMany({ where: { tenantId } });
     const deletedItems = await tx.item.deleteMany({ where: { tenantId } });
 
@@ -241,24 +252,27 @@ export class TenantsService {
     return normalized;
   }
 
-  async create(data: {
-    name: string;
-    businessType: string;
-    address?: string;
-    pincode?: string;
-    phone?: string;
-    gstin?: string;
-    email?: string;
-    state?: string;
-    stateCode?: string;
-    city?: string;
-    profileImageUrl?: string | null;
-    onboardingChoice?: 'TRIAL' | 'SUBSCRIPTION';
-    planId?: string;
-    onboardedBy?: 'TENANT' | 'ADMIN' | 'SALES';
-    onboardedById?: string;
-    createdById?: string;
-  }, options?: { actorUserId?: string; actorRole?: UserRole }) {
+  async create(
+    data: {
+      name: string;
+      businessType: string;
+      address?: string;
+      pincode?: string;
+      phone?: string;
+      gstin?: string;
+      email?: string;
+      state?: string;
+      stateCode?: string;
+      city?: string;
+      profileImageUrl?: string | null;
+      onboardingChoice?: 'TRIAL' | 'SUBSCRIPTION';
+      planId?: string;
+      onboardedBy?: 'TENANT' | 'ADMIN' | 'SALES';
+      onboardedById?: string;
+      createdById?: string;
+    },
+    options?: { actorUserId?: string; actorRole?: UserRole },
+  ) {
     const globalGstMaster = await this.getGlobalGstMasterConfig();
     const { primary, secondary } = resolveTenantDefaultsFromGlobal(
       globalGstMaster,
@@ -286,12 +300,12 @@ export class TenantsService {
         pincode: data.pincode,
         state: data.state,
         stateCode: data.stateCode,
-          city: data.city,
-          phone: data.phone,
-          gstin: data.gstin,
-          email: data.email,
-          createdById: data.createdById || options?.actorUserId || null,
-          profileImageUrl: this.normalizeTenantProfileImage(data.profileImageUrl),
+        city: data.city,
+        phone: data.phone,
+        gstin: data.gstin,
+        email: data.email,
+        createdById: data.createdById || options?.actorUserId || null,
+        profileImageUrl: this.normalizeTenantProfileImage(data.profileImageUrl),
         defaultTaxMode: tenantDefaultTaxMode,
         onboardingChoice: onboardingChoice as any,
         isTrial: isTrial,
@@ -346,6 +360,7 @@ export class TenantsService {
           config: plan.config,
           plan: {
             name: plan.name,
+            productCode: plan.productCode,
             yearlyPrice: plan.yearlyPrice,
             monthlyPrice: plan.monthlyPrice,
             userLimit: plan.userLimit,
@@ -363,6 +378,7 @@ export class TenantsService {
           data: {
             tenantId: tenant.id,
             planId: data.planId,
+            productCode: plan.productCode,
             termYears: 1,
             planSnapshot: planSnapshot as any,
             billingCycle: 'YEARLY',
@@ -403,10 +419,7 @@ export class TenantsService {
     }
 
     // Tenant admin can own multiple tenants under a single global login.
-    if (
-      options?.actorUserId &&
-      options?.actorRole === UserRole.TENANT_ADMIN
-    ) {
+    if (options?.actorUserId && options?.actorRole === UserRole.TENANT_ADMIN) {
       await this.prisma.tenantUser.upsert({
         where: {
           tenantId_userId: {
@@ -533,27 +546,27 @@ export class TenantsService {
 
     const selectedBranch = effectiveBranchId
       ? await this.prisma.branch.findFirst({
-        where: { id: effectiveBranchId, tenantId: id },
-        select: {
-          id: true,
-          name: true,
-          code: true,
-          address: true,
-          phone: true,
-          email: true,
-          gstin: true,
-          taxMode: true,
-          nonGstBillingMode: true,
-          upiId: true,
-          upiPayeeName: true,
-          upiQrEnabled: true,
-          bankAccountName: true,
-          bankAccountNumber: true,
-          bankIFSC: true,
-          bankName: true,
-          bankBranch: true,
-        },
-      })
+          where: { id: effectiveBranchId, tenantId: id },
+          select: {
+            id: true,
+            name: true,
+            code: true,
+            address: true,
+            phone: true,
+            email: true,
+            gstin: true,
+            taxMode: true,
+            nonGstBillingMode: true,
+            upiId: true,
+            upiPayeeName: true,
+            upiQrEnabled: true,
+            bankAccountName: true,
+            bankAccountNumber: true,
+            bankIFSC: true,
+            bankName: true,
+            bankBranch: true,
+          },
+        })
       : null;
 
     const globalGstMaster = await this.getGlobalGstMasterConfig();
@@ -576,25 +589,25 @@ export class TenantsService {
     );
     const resolvedPaymentProfile = isTenantUser
       ? resolveBranchOnlyPaymentProfile({
-        branch: selectedBranch,
-        fallbackPayeeName: tenant.name,
-      })
+          branch: selectedBranch,
+          fallbackPayeeName: tenant.name,
+        })
       : resolvePaymentProfile({
-        tenantBusinessConfig,
-        branch: selectedBranch,
-        fallbackPayeeName: tenant.name,
-      });
+          tenantBusinessConfig,
+          branch: selectedBranch,
+          fallbackPayeeName: tenant.name,
+        });
     const tenantPaymentConfig = this.normalizeAndValidatePaymentConfig(
       tenantBusinessConfig,
       tenant.name,
     );
     const scopedPaymentConfig = isTenantUser
       ? {
-        upiId: resolvedPaymentProfile.upiId,
-        upiPayeeName: resolvedPaymentProfile.upiPayeeName || tenant.name,
-        upiQrEnabled: resolvedPaymentProfile.upiQrEnabled,
-        bankDetails: resolvedPaymentProfile.bankDetails,
-      }
+          upiId: resolvedPaymentProfile.upiId,
+          upiPayeeName: resolvedPaymentProfile.upiPayeeName || tenant.name,
+          upiQrEnabled: resolvedPaymentProfile.upiQrEnabled,
+          bankDetails: resolvedPaymentProfile.bankDetails,
+        }
       : tenantPaymentConfig;
 
     // Format response to match frontend expectations
@@ -623,28 +636,28 @@ export class TenantsService {
       nonGstBillingMode: taxModeContext.nonGstBillingMode,
       selectedBranch: selectedBranch
         ? {
-          id: selectedBranch.id,
-          name: selectedBranch.name,
-          code: selectedBranch.code,
-          contactOverrides: {
-            address: selectedBranch.address || '',
-            phone: selectedBranch.phone || '',
-            email: selectedBranch.email || '',
-            gstin: selectedBranch.gstin || '',
-          },
-          paymentOverrides: {
-            upiId: selectedBranch.upiId || '',
-            upiPayeeName: selectedBranch.upiPayeeName || '',
-            upiQrEnabled: selectedBranch.upiQrEnabled ?? null,
-            bankDetails: {
-              bankAccountName: selectedBranch.bankAccountName || '',
-              bankAccountNumber: selectedBranch.bankAccountNumber || '',
-              bankIFSC: selectedBranch.bankIFSC || '',
-              bankName: selectedBranch.bankName || '',
-              bankBranch: selectedBranch.bankBranch || '',
+            id: selectedBranch.id,
+            name: selectedBranch.name,
+            code: selectedBranch.code,
+            contactOverrides: {
+              address: selectedBranch.address || '',
+              phone: selectedBranch.phone || '',
+              email: selectedBranch.email || '',
+              gstin: selectedBranch.gstin || '',
             },
-          },
-        }
+            paymentOverrides: {
+              upiId: selectedBranch.upiId || '',
+              upiPayeeName: selectedBranch.upiPayeeName || '',
+              upiQrEnabled: selectedBranch.upiQrEnabled ?? null,
+              bankDetails: {
+                bankAccountName: selectedBranch.bankAccountName || '',
+                bankAccountNumber: selectedBranch.bankAccountNumber || '',
+                bankIFSC: selectedBranch.bankIFSC || '',
+                bankName: selectedBranch.bankName || '',
+                bankBranch: selectedBranch.bankBranch || '',
+              },
+            },
+          }
         : null,
       paymentProfile: {
         ...resolvedPaymentProfile,
@@ -778,13 +791,13 @@ export class TenantsService {
 
     const primaryTenantAdmin = normalizedTenantEmail
       ? await this.prisma.user.findFirst({
-        where: {
-          tenantId: id,
-          role: UserRole.TENANT_ADMIN,
-        },
-        orderBy: { createdAt: 'asc' },
-        select: { id: true, email: true },
-      })
+          where: {
+            tenantId: id,
+            role: UserRole.TENANT_ADMIN,
+          },
+          orderBy: { createdAt: 'asc' },
+          select: { id: true, email: true },
+        })
       : null;
 
     if (normalizedTenantEmail) {
@@ -862,6 +875,7 @@ export class TenantsService {
           config: updatedPlan.config,
           plan: {
             name: updatedPlan.name,
+            productCode: updatedPlan.productCode,
             yearlyPrice: updatedPlan.yearlyPrice,
             monthlyPrice: updatedPlan.monthlyPrice,
             userLimit: updatedPlan.userLimit,
@@ -876,10 +890,27 @@ export class TenantsService {
           where: { id: tenant.subscription.id },
           data: {
             planId: data.planId,
+            productCode: updatedPlan.productCode,
             termYears: (tenant.subscription as any).termYears || 1,
             planSnapshot: planSnapshot as any,
             billingCycle: 'YEARLY',
           } as any,
+        });
+        const currentBusinessConfig =
+          tenant.businessConfig && typeof tenant.businessConfig === 'object'
+            ? (tenant.businessConfig as Record<string, unknown>)
+            : {};
+        await tx.tenant.update({
+          where: { id },
+          data: {
+            productCode: updatedPlan.productCode,
+            businessConfig: {
+              ...currentBusinessConfig,
+              selectedPlanId: data.planId,
+              selectedPlanName: updatedPlan.name,
+              selectedProductCode: updatedPlan.productCode,
+            } as any,
+          },
         });
       }
     });
@@ -906,34 +937,34 @@ export class TenantsService {
 
     const branch = branchId
       ? await this.prisma.branch.findFirst({
-        where: { id: branchId, tenantId },
-        select: {
-          id: true,
-          name: true,
-          code: true,
-          upiId: true,
-          upiPayeeName: true,
-          upiQrEnabled: true,
-          bankAccountName: true,
-          bankAccountNumber: true,
-          bankIFSC: true,
-          bankName: true,
-          bankBranch: true,
-        },
-      })
+          where: { id: branchId, tenantId },
+          select: {
+            id: true,
+            name: true,
+            code: true,
+            upiId: true,
+            upiPayeeName: true,
+            upiQrEnabled: true,
+            bankAccountName: true,
+            bankAccountNumber: true,
+            bankIFSC: true,
+            bankName: true,
+            bankBranch: true,
+          },
+        })
       : null;
 
     const includeTenantFallback = options?.includeTenantFallback !== false;
     const paymentProfile = includeTenantFallback
       ? resolvePaymentProfile({
-        tenantBusinessConfig: tenant.businessConfig,
-        branch,
-        fallbackPayeeName: tenant.name,
-      })
+          tenantBusinessConfig: tenant.businessConfig,
+          branch,
+          fallbackPayeeName: tenant.name,
+        })
       : resolveBranchOnlyPaymentProfile({
-        branch,
-        fallbackPayeeName: tenant.name,
-      });
+          branch,
+          fallbackPayeeName: tenant.name,
+        });
 
     return {
       ...paymentProfile,
@@ -943,10 +974,10 @@ export class TenantsService {
       legacyBankDetails: toLegacyBankDetails(paymentProfile.bankDetails),
       branch: branch
         ? {
-          id: branch.id,
-          name: branch.name,
-          code: branch.code,
-        }
+            id: branch.id,
+            name: branch.name,
+            code: branch.code,
+          }
         : null,
     };
   }
@@ -1142,9 +1173,12 @@ export class TenantsService {
         );
       }
 
-      const mainBranch = tenant.branches.find((row) => row.isMain) || tenant.branches[0];
+      const mainBranch =
+        tenant.branches.find((row) => row.isMain) || tenant.branches[0];
       if (!mainBranch) {
-        throw new BadRequestException('No branch is configured for this tenant.');
+        throw new BadRequestException(
+          'No branch is configured for this tenant.',
+        );
       }
 
       const { fyDb, fyShort } = this.getCurrentFinancialYearMeta(new Date());
@@ -1365,10 +1399,17 @@ export class TenantsService {
       return Number.isFinite(n) && n > 0 ? Math.floor(n) : null;
     };
 
-    const userLimit = data.userLimit !== undefined ? toIntOrNull(data.userLimit) : undefined;
-    const branchLimit = data.branchLimit !== undefined ? toIntOrNull(data.branchLimit) : undefined;
+    const userLimit =
+      data.userLimit !== undefined ? toIntOrNull(data.userLimit) : undefined;
+    const branchLimit =
+      data.branchLimit !== undefined
+        ? toIntOrNull(data.branchLimit)
+        : undefined;
     // Enterprise invoices → unlimited (999999)
-    const invoiceLimit = data.invoiceLimit !== undefined ? toIntOrNull(data.invoiceLimit) : undefined;
+    const invoiceLimit =
+      data.invoiceLimit !== undefined
+        ? toIntOrNull(data.invoiceLimit)
+        : undefined;
 
     const enabledFeatures: string[] = Array.isArray(data.enabledFeatures)
       ? data.enabledFeatures.map((f) => String(f).trim()).filter(Boolean)
@@ -1384,7 +1425,7 @@ export class TenantsService {
     // Merge enterprise pricing into overrideLimits JSON
     const existingOverrideLimits =
       (tenant.overrides as any)?.overrideLimits &&
-        typeof (tenant.overrides as any).overrideLimits === 'object'
+      typeof (tenant.overrides as any).overrideLimits === 'object'
         ? (tenant.overrides as any).overrideLimits
         : {};
 
@@ -1392,18 +1433,42 @@ export class TenantsService {
     if (data.enterprisePricing !== undefined) {
       if (data.enterprisePricing === null) {
         // Clear pricing
-        const { dealYearlyRate, dealTermYears, dealDiscountPercent, dealTotalAmount, dealCurrency, dealStartDate, dealEndDate, dealNotes, ...rest } = overrideLimits;
-        void dealYearlyRate; void dealTermYears; void dealDiscountPercent; void dealTotalAmount; void dealCurrency; void dealStartDate; void dealEndDate; void dealNotes;
+        const {
+          dealYearlyRate,
+          dealTermYears,
+          dealDiscountPercent,
+          dealTotalAmount,
+          dealCurrency,
+          dealStartDate,
+          dealEndDate,
+          dealNotes,
+          ...rest
+        } = overrideLimits;
+        void dealYearlyRate;
+        void dealTermYears;
+        void dealDiscountPercent;
+        void dealTotalAmount;
+        void dealCurrency;
+        void dealStartDate;
+        void dealEndDate;
+        void dealNotes;
         overrideLimits = rest;
       } else {
         const p = data.enterprisePricing;
-        if (p.dealYearlyRate !== undefined) overrideLimits.dealYearlyRate = p.dealYearlyRate;
-        if (p.dealTermYears !== undefined) overrideLimits.dealTermYears = p.dealTermYears;
-        if (p.dealDiscountPercent !== undefined) overrideLimits.dealDiscountPercent = p.dealDiscountPercent;
-        if (p.dealTotalAmount !== undefined) overrideLimits.dealTotalAmount = p.dealTotalAmount;
-        if (p.dealCurrency !== undefined) overrideLimits.dealCurrency = p.dealCurrency || 'INR';
-        if (p.dealStartDate !== undefined) overrideLimits.dealStartDate = p.dealStartDate;
-        if (p.dealEndDate !== undefined) overrideLimits.dealEndDate = p.dealEndDate;
+        if (p.dealYearlyRate !== undefined)
+          overrideLimits.dealYearlyRate = p.dealYearlyRate;
+        if (p.dealTermYears !== undefined)
+          overrideLimits.dealTermYears = p.dealTermYears;
+        if (p.dealDiscountPercent !== undefined)
+          overrideLimits.dealDiscountPercent = p.dealDiscountPercent;
+        if (p.dealTotalAmount !== undefined)
+          overrideLimits.dealTotalAmount = p.dealTotalAmount;
+        if (p.dealCurrency !== undefined)
+          overrideLimits.dealCurrency = p.dealCurrency || 'INR';
+        if (p.dealStartDate !== undefined)
+          overrideLimits.dealStartDate = p.dealStartDate;
+        if (p.dealEndDate !== undefined)
+          overrideLimits.dealEndDate = p.dealEndDate;
         if (p.dealNotes !== undefined) overrideLimits.dealNotes = p.dealNotes;
       }
     }
@@ -1415,15 +1480,24 @@ export class TenantsService {
         ...(userLimit !== undefined && { userLimit }),
         ...(branchLimit !== undefined && { branchLimit }),
         ...(invoiceLimit !== undefined && { invoiceLimit }),
-        overrideFeatures: Object.keys(overrideFeatures).length > 0 ? overrideFeatures : undefined,
-        overrideLimits: Object.keys(overrideLimits).length > 0 ? overrideLimits as any : undefined,
+        overrideFeatures:
+          Object.keys(overrideFeatures).length > 0
+            ? overrideFeatures
+            : undefined,
+        overrideLimits:
+          Object.keys(overrideLimits).length > 0
+            ? (overrideLimits as any)
+            : undefined,
       },
       update: {
         ...(userLimit !== undefined && { userLimit }),
         ...(branchLimit !== undefined && { branchLimit }),
         ...(invoiceLimit !== undefined && { invoiceLimit }),
         ...(Object.keys(overrideFeatures).length > 0 && { overrideFeatures }),
-        overrideLimits: Object.keys(overrideLimits).length > 0 ? overrideLimits as any : undefined,
+        overrideLimits:
+          Object.keys(overrideLimits).length > 0
+            ? (overrideLimits as any)
+            : undefined,
       },
     });
 

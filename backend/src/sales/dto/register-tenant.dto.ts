@@ -154,6 +154,11 @@ export class RegisterTenantDto {
 
   @IsOptional()
   @IsString()
+  @Transform(normalizeText)
+  productCode?: string;
+
+  @IsOptional()
+  @IsString()
   paymentRequestId?: string;
 
   @IsOptional()

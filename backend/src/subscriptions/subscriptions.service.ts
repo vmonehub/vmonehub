@@ -15,13 +15,13 @@ import {
   resolveSubscriptionPricing,
 } from './subscription-config.util';
 
-type LimitKey = 'user' | 'branch' | 'invoice';
+type LimitKey = 'user' | 'branch' | 'invoice' | 'ca';
 
 type QuotaKey = 'einvoice' | 'eway';
 
 @Injectable()
 export class SubscriptionsService {
-  constructor(private prisma: PrismaService) { }
+  constructor(private prisma: PrismaService) {}
 
   private static readonly FEATURE_ALIAS_MAP: Record<string, string> = {
     basic_customer: 'contacts_basic',
@@ -161,9 +161,11 @@ export class SubscriptionsService {
     return tenant;
   }
 
-  private resolvePlanConfig(tenant: Awaited<
-    ReturnType<SubscriptionsService['loadTenantEntitlementContext']>
-  >): PlanConfigShape {
+  private resolvePlanConfig(
+    tenant: Awaited<
+      ReturnType<SubscriptionsService['loadTenantEntitlementContext']>
+    >,
+  ): PlanConfigShape {
     const plan = tenant.subscription?.plan;
     const subscription = tenant.subscription as any;
 
@@ -182,20 +184,23 @@ export class SubscriptionsService {
       config: sourceConfig,
       plan: plan
         ? {
-          name: plan.name,
-          yearlyPrice: plan.yearlyPrice,
-          monthlyPrice: plan.monthlyPrice,
-          userLimit: plan.userLimit,
-          branchLimit: plan.branchLimit,
-          invoiceLimit: plan.invoiceLimit,
-        }
+            name: plan.name,
+            productCode: plan.productCode,
+            yearlyPrice: plan.yearlyPrice,
+            monthlyPrice: plan.monthlyPrice,
+            userLimit: plan.userLimit,
+            branchLimit: plan.branchLimit,
+            invoiceLimit: plan.invoiceLimit,
+          }
         : undefined,
       featureKeys: [...planFeatureKeys, ...addonFeatureKeys],
     });
   }
 
   private getResolvedLimitsFromTenant(
-    tenant: Awaited<ReturnType<SubscriptionsService['loadTenantEntitlementContext']>>,
+    tenant: Awaited<
+      ReturnType<SubscriptionsService['loadTenantEntitlementContext']>
+    >,
     config: PlanConfigShape,
   ) {
     if (this.isActiveTrial(tenant as any)) {
@@ -204,27 +209,28 @@ export class SubscriptionsService {
       const plan = tenant.subscription?.plan;
       const rawSnapshot = (tenant.subscription as any)?.planSnapshot;
       const hasSnapshotConfig =
-        rawSnapshot && typeof rawSnapshot === 'object' && !Array.isArray(rawSnapshot);
+        rawSnapshot &&
+        typeof rawSnapshot === 'object' &&
+        !Array.isArray(rawSnapshot);
       return {
         userLimit: Math.max(
           1,
-          Math.floor(
-            Number(config.limits.users ?? plan?.userLimit ?? 1),
-          ),
+          Math.floor(Number(config.limits.users ?? plan?.userLimit ?? 1)),
         ),
+        caLimit: Math.max(0, Math.floor(Number(config.limits.caLimit ?? 1))),
         branchLimit: Math.max(
           1,
-          Math.floor(
-            Number(config.limits.branches ?? plan?.branchLimit ?? 1),
-          ),
+          Math.floor(Number(config.limits.branches ?? plan?.branchLimit ?? 1)),
         ),
         invoiceLimit: Math.max(
           1,
           Math.floor(
             Number(
               plan?.invoiceLimit ??
-              (hasSnapshotConfig ? config.limits.invoicesPerYear : undefined) ??
-              100,
+                (hasSnapshotConfig
+                  ? config.limits.invoicesPerYear
+                  : undefined) ??
+                100,
             ),
           ),
         ),
@@ -232,15 +238,29 @@ export class SubscriptionsService {
     }
 
     const isEnterprisePlan =
-      String(tenant.subscription?.plan?.name || '').toLowerCase() === 'enterprise';
+      String(tenant.subscription?.plan?.name || '').toLowerCase() ===
+      'enterprise';
 
     if (isEnterprisePlan) {
       // Enterprise: unlimited invoices; user/branch from overrides or plan
       const userOverride = tenant.overrides?.userLimit;
       const branchOverride = tenant.overrides?.branchLimit;
       return {
-        userLimit: Math.max(1, Math.floor(Number(userOverride ?? tenant.subscription?.plan?.userLimit ?? 5))),
-        branchLimit: Math.max(1, Math.floor(Number(branchOverride ?? tenant.subscription?.plan?.branchLimit ?? 5))),
+        userLimit: Math.max(
+          1,
+          Math.floor(
+            Number(userOverride ?? tenant.subscription?.plan?.userLimit ?? 5),
+          ),
+        ),
+        caLimit: 999999, // Unlimited CA accounts for enterprise
+        branchLimit: Math.max(
+          1,
+          Math.floor(
+            Number(
+              branchOverride ?? tenant.subscription?.plan?.branchLimit ?? 5,
+            ),
+          ),
+        ),
         invoiceLimit: 999999, // Unlimited for enterprise
       };
     }
@@ -251,19 +271,19 @@ export class SubscriptionsService {
 
     const userLimitFromOverride =
       Number.isFinite(Number(tenant.overrides?.userLimit)) &&
-        tenant.overrides?.userLimit !== null
+      tenant.overrides?.userLimit !== null
         ? Number(tenant.overrides?.userLimit)
         : undefined;
 
     const branchLimitFromOverride =
       Number.isFinite(Number(tenant.overrides?.branchLimit)) &&
-        tenant.overrides?.branchLimit !== null
+      tenant.overrides?.branchLimit !== null
         ? Number(tenant.overrides?.branchLimit)
         : undefined;
 
     const invoiceLimitFromOverride =
       Number.isFinite(Number(tenant.overrides?.invoiceLimit)) &&
-        tenant.overrides?.invoiceLimit !== null
+      tenant.overrides?.invoiceLimit !== null
         ? Number(tenant.overrides?.invoiceLimit)
         : undefined;
 
@@ -272,10 +292,10 @@ export class SubscriptionsService {
       Math.floor(
         Number(
           userLimitFromOverride ??
-          overrideLimits.users ??
-          config.limits.users ??
-          tenant.subscription?.plan?.userLimit ??
-          1,
+            overrideLimits.users ??
+            config.limits.users ??
+            tenant.subscription?.plan?.userLimit ??
+            1,
         ),
       ),
     );
@@ -285,10 +305,10 @@ export class SubscriptionsService {
       Math.floor(
         Number(
           branchLimitFromOverride ??
-          overrideLimits.branches ??
-          config.limits.branches ??
-          tenant.subscription?.plan?.branchLimit ??
-          1,
+            overrideLimits.branches ??
+            config.limits.branches ??
+            tenant.subscription?.plan?.branchLimit ??
+            1,
         ),
       ),
     );
@@ -298,23 +318,39 @@ export class SubscriptionsService {
       Math.floor(
         Number(
           invoiceLimitFromOverride ??
-          overrideLimits.invoicesPerYear ??
-          config.limits.invoicesPerYear ??
-          tenant.subscription?.plan?.invoiceLimit ??
-          1,
+            overrideLimits.invoicesPerYear ??
+            config.limits.invoicesPerYear ??
+            tenant.subscription?.plan?.invoiceLimit ??
+            1,
+        ),
+      ),
+    );
+
+    const caLimit = Math.max(
+      0,
+      Math.floor(
+        Number(
+          overrideLimits.caLimit ??
+            config.limits.caLimit ??
+            (tenant.subscription?.plan?.name?.toUpperCase().includes('STARTER')
+              ? 0
+              : 1),
         ),
       ),
     );
 
     return {
       userLimit,
+      caLimit,
       branchLimit,
       invoiceLimit,
     };
   }
 
   private getResolvedQuotasFromTenant(
-    tenant: Awaited<ReturnType<SubscriptionsService['loadTenantEntitlementContext']>>,
+    tenant: Awaited<
+      ReturnType<SubscriptionsService['loadTenantEntitlementContext']>
+    >,
     config: PlanConfigShape,
   ) {
     if (this.isActiveTrial(tenant as any)) {
@@ -330,28 +366,28 @@ export class SubscriptionsService {
 
     const einvoiceLimit = config.modules.einvoice.enabled
       ? Math.max(
-        0,
-        Math.floor(
-          Number(
-            overrideLimits.einvoiceMonthlyLimit ??
-            config.modules.einvoice.monthlyLimit ??
-            0,
+          0,
+          Math.floor(
+            Number(
+              overrideLimits.einvoiceMonthlyLimit ??
+                config.modules.einvoice.monthlyLimit ??
+                0,
+            ),
           ),
-        ),
-      )
+        )
       : 0;
 
     const ewayLimit = config.modules.eway.enabled
       ? Math.max(
-        0,
-        Math.floor(
-          Number(
-            overrideLimits.ewayMonthlyLimit ??
-            config.modules.eway.monthlyLimit ??
-            0,
+          0,
+          Math.floor(
+            Number(
+              overrideLimits.ewayMonthlyLimit ??
+                config.modules.eway.monthlyLimit ??
+                0,
+            ),
           ),
-        ),
-      )
+        )
       : 0;
 
     return {
@@ -532,6 +568,7 @@ export class SubscriptionsService {
     const limits = this.getResolvedLimitsFromTenant(tenant, config);
 
     if (limitKey === 'user') return limits.userLimit;
+    if (limitKey === 'ca') return limits.caLimit;
     if (limitKey === 'branch') return limits.branchLimit;
     return limits.invoiceLimit;
   }
@@ -541,18 +578,22 @@ export class SubscriptionsService {
     tx?: Prisma.TransactionClient,
   ): Promise<{
     users: number;
+    cas: number;
     branches: number;
     invoices: number;
   }> {
     const db = this.getDbClient(tx);
 
-    const [users, branches, invoices] = await Promise.all([
-      db.user.count({ where: { tenantId } }),
+    const [users, cas, branches, invoices] = await Promise.all([
+      db.tenantUser.count({
+        where: { tenantId, role: { in: ['TENANT_ADMIN', 'TENANT_USER'] } },
+      }),
+      db.tenantUser.count({ where: { tenantId, role: 'TENANT_CA' } }),
       db.branch.count({ where: { tenantId } }),
       db.invoice.count({ where: { tenantId } }),
     ]);
 
-    return { users, branches, invoices };
+    return { users, cas, branches, invoices };
   }
 
   async getQuotaLimit(tenantId: string, quotaKey: QuotaKey) {
@@ -571,7 +612,8 @@ export class SubscriptionsService {
     const now = new Date();
     const month = now.getMonth() + 1;
     const year = now.getFullYear();
-    const featureKey = quotaKey === 'einvoice' ? 'einvoice_generate' : 'eway_generate';
+    const featureKey =
+      quotaKey === 'einvoice' ? 'einvoice_generate' : 'eway_generate';
 
     const row = await db.featureUsageLog.findUnique({
       where: {
@@ -642,7 +684,8 @@ export class SubscriptionsService {
     const now = new Date();
     const month = now.getMonth() + 1;
     const year = now.getFullYear();
-    const featureKey = quotaKey === 'einvoice' ? 'einvoice_generate' : 'eway_generate';
+    const featureKey =
+      quotaKey === 'einvoice' ? 'einvoice_generate' : 'eway_generate';
 
     if (increment <= 0) return;
 
@@ -686,9 +729,11 @@ export class SubscriptionsService {
       const current =
         limitKey === 'user'
           ? usage.users
-          : limitKey === 'branch'
-            ? usage.branches
-            : usage.invoices;
+          : limitKey === 'ca'
+            ? usage.cas
+            : limitKey === 'branch'
+              ? usage.branches
+              : usage.invoices;
       return { limit, current, projected: current };
     }
 
@@ -697,9 +742,11 @@ export class SubscriptionsService {
     const current =
       limitKey === 'user'
         ? usage.users
-        : limitKey === 'branch'
-          ? usage.branches
-          : usage.invoices;
+        : limitKey === 'ca'
+          ? usage.cas
+          : limitKey === 'branch'
+            ? usage.branches
+            : usage.invoices;
     const projected = current + increment;
 
     const isUnlimited = limit >= 999999;
@@ -707,9 +754,11 @@ export class SubscriptionsService {
       const label =
         limitKey === 'user'
           ? 'User'
-          : limitKey === 'branch'
-            ? 'Branch'
-            : 'Invoice';
+          : limitKey === 'ca'
+            ? 'CA Account'
+            : limitKey === 'branch'
+              ? 'Branch'
+              : 'Invoice';
       throw new BadRequestException(
         `${label} limit reached (${limit}). Current usage: ${current}.`,
       );

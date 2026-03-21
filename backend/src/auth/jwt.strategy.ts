@@ -131,7 +131,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
     if (
       user.tenantId &&
-      (user.role === UserRole.TENANT_ADMIN || user.role === UserRole.TENANT_USER)
+      (user.role === UserRole.TENANT_ADMIN ||
+        user.role === UserRole.TENANT_USER ||
+        user.role === UserRole.TENANT_CA)
     ) {
       this.pushTenantMembership(membershipMap, {
         tenantId: user.tenantId,
@@ -158,7 +160,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     );
 
     const isTenantUserRole =
-      user.role === UserRole.TENANT_ADMIN || user.role === UserRole.TENANT_USER;
+      user.role === UserRole.TENANT_ADMIN ||
+      user.role === UserRole.TENANT_USER ||
+      user.role === UserRole.TENANT_CA;
     if (isTenantUserRole && activeMemberships.length === 0) {
       if (allMemberships.some((m) => m.status === TenantStatus.SUSPENDED)) {
         throw new UnauthorizedException(

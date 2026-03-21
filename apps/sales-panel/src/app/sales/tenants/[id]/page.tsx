@@ -88,7 +88,7 @@ export default function TenantDetailsPage() {
 
     const fetchPlans = async () => {
         try {
-            const res = await fetch(`${API_URL}/plans`);
+            const res = await fetch(`${API_URL}/plans?includeAll=true`);
             const data = await res.json();
             setPlans(data);
         } catch (error) {

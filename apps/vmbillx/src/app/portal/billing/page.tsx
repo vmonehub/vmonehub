@@ -1,6 +1,6 @@
 'use client';
-import { BillingWizard } from '@/components/billing/BillingWizard';
+import { OnepageBillingForm } from '@/components/billing/OnepageBillingForm';
 
 export default function BillingPage() {
-    return <BillingWizard />;
+    return <OnepageBillingForm />;
 }

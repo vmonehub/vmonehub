@@ -16,6 +16,12 @@ interface HeaderProps {
     profileLink?: string;
     notificationCount?: number;
     notificationLink?: string;
+    tenantSwitcher?: {
+        options: Array<{ id: string; label: string }>;
+        activeTenantId: string;
+        onChange: (tenantId: string) => void;
+        disabled?: boolean;
+    };
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -25,6 +31,7 @@ export const Header: React.FC<HeaderProps> = ({
     profileLink,
     notificationCount = 0,
     notificationLink,
+    tenantSwitcher,
 }) => {
     const { theme, toggleTheme } = useTheme();
     const isDark = theme === 'dark';
@@ -57,6 +64,29 @@ export const Header: React.FC<HeaderProps> = ({
 
             {/* Right: Actions */}
             <div className="flex items-center gap-1.5 md:gap-2">
+                {tenantSwitcher && tenantSwitcher.options.length > 1 && (
+                    <div className="mr-1 hidden md:flex items-center">
+                        <label htmlFor="tenant-switcher" className="sr-only">Select business</label>
+                        <select
+                            id="tenant-switcher"
+                            value={tenantSwitcher.activeTenantId}
+                            disabled={tenantSwitcher.disabled}
+                            onChange={(event) => tenantSwitcher.onChange(event.target.value)}
+                            className={`h-9 min-w-[190px] rounded-[12px] border px-3 text-xs font-medium outline-none transition-all duration-150 ${isDark
+                                ? 'border-[var(--header-border-dark)] bg-[var(--header-hover-dark)] text-[var(--header-text-dark)]'
+                                : 'border-[var(--header-border-light)] bg-[var(--header-hover-light)] text-[var(--header-text-light)]'
+                                }`}
+                            title="Switch business"
+                        >
+                            {tenantSwitcher.options.map((option) => (
+                                <option key={option.id} value={option.id}>
+                                    {option.label}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+                )}
+
                 {/* Theme Toggle */}
                 <button
                     onClick={toggleTheme}

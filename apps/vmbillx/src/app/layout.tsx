@@ -64,6 +64,13 @@ export const metadata: Metadata = {
     index: true,
     follow: true,
   },
+  icons: {
+    icon: [
+      { url: "/icon.png?v=5", type: "image/png" },
+    ],
+    shortcut: "/icon.png?v=5",
+    apple: "/icon.png?v=5",
+  },
 };
 
 const authStorageIsolationScript = `

@@ -64,6 +64,20 @@ const formatMoney = (amount: number) =>
         maximumFractionDigits: 2,
     });
 
+const formatInvoiceStatus = (status: string) => {
+    const normalized = String(status || '').trim().toUpperCase();
+    if (normalized === 'PARTIAL') return 'Partially Paid';
+    if (normalized === 'UNPAID') return 'Unpaid';
+    if (normalized === 'PAID') return 'Paid';
+    if (normalized === 'CANCELLED') return 'Cancelled';
+    if (!normalized) return 'Not Set';
+    return normalized
+        .toLowerCase()
+        .split('_')
+        .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+        .join(' ');
+};
+
 const normalizeWhatsappPhone = (value?: string) => {
     const digits = String(value || '').replace(/\D/g, '');
     if (!digits) return '';
@@ -654,7 +668,7 @@ export default function CustomerLedgerModal({ customer, onClose }: { customer: C
                                             <th className="text-left p-3 text-[10px] font-bold text-[var(--text-secondary)] uppercase tracking-widest">Status</th>
                                             <th className="text-right p-3 text-[10px] font-bold text-[var(--text-secondary)] uppercase tracking-widest">Amount</th>
                                             <th className="text-right p-3 text-[10px] font-bold text-[var(--text-secondary)] uppercase tracking-widest">Paid</th>
-                                            <th className="text-right p-3 text-[10px] font-bold text-[var(--text-secondary)] uppercase tracking-widest">Due</th>
+                                            <th className="text-right p-3 text-[10px] font-bold text-[var(--text-secondary)] uppercase tracking-widest">Balance Due</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-[var(--card-border)]">
@@ -683,13 +697,13 @@ export default function CustomerLedgerModal({ customer, onClose }: { customer: C
                                                     <td className="p-3">
                                                         <div className="text-sm font-bold text-[var(--text-primary)]">{invoice.number}</div>
                                                         <div className="text-[10px] text-[var(--text-secondary)]">
-                                                            {new Date(invoice.date).toLocaleDateString()} • {invoice.paymentMode || 'NA'}
+                                                            {new Date(invoice.date).toLocaleDateString()} • {invoice.paymentMode || 'Not Set'}
                                                         </div>
                                                     </td>
                                                     <td className="p-3">
                                                         <div className="flex flex-col items-start gap-1">
                                                             <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${statusBadgeClass}`}>
-                                                                {invoiceStatus}
+                                                                {formatInvoiceStatus(invoiceStatus)}
                                                             </span>
                                                             {paidToCredit && (
                                                                 <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 text-[9px] font-bold uppercase tracking-wide">

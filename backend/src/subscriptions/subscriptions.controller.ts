@@ -1,10 +1,4 @@
-import {
-  Controller,
-  Get,
-  Param,
-  UseGuards,
-  Request,
-} from '@nestjs/common';
+import { Controller, Get, Param, UseGuards, Request } from '@nestjs/common';
 import { SubscriptionsService } from './subscriptions.service';
 import { AuthGuard } from '@nestjs/passport';
 import { assertTenantAccess as assertTenantMembershipAccess } from '../common/auth/tenant-access.util';
@@ -47,11 +41,16 @@ export class SubscriptionsController {
       tenantId,
       'invoice',
     );
+    const caLimit = await this.subscriptionsService.getLimit(
+      tenantId,
+      'ca',
+    );
 
     return {
       userLimit,
       branchLimit,
       invoiceLimit,
+      caLimit,
     };
   }
 
@@ -65,10 +64,7 @@ export class SubscriptionsController {
   }
 
   @Get(':tenantId/resolved')
-  async getResolved(
-    @Request() req: any,
-    @Param('tenantId') tenantId: string,
-  ) {
+  async getResolved(@Request() req: any, @Param('tenantId') tenantId: string) {
     this.assertTenantAccess(req, tenantId);
     return this.subscriptionsService.resolveTenantSubscription(tenantId);
   }

@@ -24,7 +24,7 @@ import {
 
 import { useShop } from '@/context/ShopContext';
 import { TrialBanner } from '@/components/common/TrialBanner';
-import { enforceAuthOrRedirect, logoutAndRedirect } from '@/lib/auth/session';
+import { enforceAuthOrRedirect, logoutAndRedirect, seedSessionIdentityFromToken } from '@/lib/auth/session';
 import { useSystemAlerts } from '@/hooks/useSystemAlerts';
 import { SystemAlertBanner } from '@/components/system-alerts/SystemAlertBanner';
 import { SystemAlertModal } from '@/components/system-alerts/SystemAlertModal';
@@ -54,16 +54,25 @@ function PortalLayoutContent({ children }: { children: React.ReactNode }) {
     const pathname = usePathname();
     const { shopDetails } = useShop();
     const { hasCapability, loadingCapabilities } = useTenantCapabilities();
+    const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
     const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
     const { bannerAlerts, pendingPopup, dismissBanner, markPopupShown } = useSystemAlerts();
     const [authRole, setAuthRole] = useState('Business Owner');
     const [authEmail, setAuthEmail] = useState('');
+    const [tenantOptions, setTenantOptions] = useState<Array<{ id: string; label: string }>>([]);
+    const [activeTenantId, setActiveTenantId] = useState('');
+    const [switchingTenant, setSwitchingTenant] = useState(false);
 
     useEffect(() => {
         const claims = getAuthClaimsFromStorage();
         const role = String(claims?.role || '').trim();
         const email = String(claims?.username || '').trim();
+        const tenantId = String(claims?.tenantId || '').trim();
+
+        if (tenantId) {
+            setActiveTenantId(tenantId);
+        }
 
         if (role) {
             const formattedRole =
@@ -77,19 +86,103 @@ function PortalLayoutContent({ children }: { children: React.ReactNode }) {
         if (email) {
             setAuthEmail(email);
         }
+
+        if (typeof window !== 'undefined') {
+            const userRaw =
+                window.sessionStorage.getItem('user') ||
+                window.localStorage.getItem('user');
+            if (userRaw) {
+                try {
+                    const parsed = JSON.parse(userRaw);
+                    const tenants = Array.isArray(parsed?.tenants) ? parsed.tenants : [];
+                    const options = tenants
+                        .map((tenant: any, index: number) => {
+                            const id = String(tenant?.tenantId || '').trim();
+                            if (!id) return null;
+                            const name = String(tenant?.name || '').trim();
+                            return {
+                                id,
+                                label: name || `Business ${index + 1}`,
+                            };
+                        })
+                        .filter((item: { id: string; label: string } | null): item is { id: string; label: string } => Boolean(item));
+
+                    setTenantOptions(options);
+                } catch {
+                    setTenantOptions([]);
+                }
+            }
+        }
     }, []);
+
+    const switchTenant = async (nextTenantId: string) => {
+        const requestedTenantId = String(nextTenantId || '').trim();
+        if (!requestedTenantId || requestedTenantId === activeTenantId || switchingTenant) return;
+
+        const token =
+            (typeof window !== 'undefined' && (
+                window.sessionStorage.getItem('token') ||
+                window.localStorage.getItem('token')
+            )) || '';
+        if (!token) {
+            logoutAndRedirect('/auth/login');
+            return;
+        }
+
+        try {
+            setSwitchingTenant(true);
+            const res = await fetch(`${API_URL}/auth/switch-tenant`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${token}`,
+                },
+                body: JSON.stringify({ tenantId: requestedTenantId, portal: 'vmbillx' }),
+            });
+
+            if (!res.ok) {
+                throw new Error('SWITCH_TENANT_FAILED');
+            }
+
+            const payload = await res.json();
+            const nextToken = String(payload?.access_token || '').trim();
+            if (!nextToken) {
+                throw new Error('TOKEN_MISSING');
+            }
+
+            window.localStorage.setItem('token', nextToken);
+            window.sessionStorage.setItem('token', nextToken);
+            if (payload?.user) {
+                const userJson = JSON.stringify(payload.user);
+                window.localStorage.setItem('user', userJson);
+                window.sessionStorage.setItem('user', userJson);
+            }
+            seedSessionIdentityFromToken();
+            window.location.replace('/portal/dashboard');
+        } catch (error) {
+            console.error('Failed to switch tenant', error);
+            alert('Unable to switch business. Please try again.');
+        } finally {
+            setSwitchingTenant(false);
+        }
+    };
 
     const isTrialExpired = Boolean(
         shopDetails?.isTrial &&
         shopDetails?.trialEndDate &&
         new Date(shopDetails.trialEndDate).getTime() < new Date().getTime()
     );
+
+    const isCAAccount = authRole === 'TENANT_CA';
     const isTrialBlocked = isTrialExpired;
     const readOnlyAllowedPaths = [
         '/portal/subscription',
         '/portal/dashboard',
         '/portal/reports',
         '/portal/billing/list',
+        '/portal/purchases/list',
+        '/portal/expenses',
+        '/portal/accounts'
     ];
     const isReadOnlyAllowedPath = readOnlyAllowedPaths.some((prefix) =>
         pathname.startsWith(prefix),
@@ -161,21 +254,27 @@ function PortalLayoutContent({ children }: { children: React.ReactNode }) {
     }, [isReadOnlyAllowedPath, isTrialBlocked, router]);
 
     const goToUpgrade = () => router.push('/portal/subscription');
+    
+    // CA Accounts are treated similarly to expired trials in terms of allowed navigation (Read-Only)
+    const isRestrictedAccess = isTrialBlocked || isCAAccount;
 
-    const links: SidebarLink[] = isTrialBlocked ? [
+    const links: SidebarLink[] = isRestrictedAccess ? [
         { label: 'Dashboard', href: '/portal/dashboard', icon: <LayoutDashboard size={20} /> },
-        { label: 'Sales Invoice List', href: '/portal/billing/list', icon: <ShoppingCart size={20} /> },
+        { label: 'Sales List', href: '/portal/billing/list', icon: <ShoppingCart size={20} /> },
+        { label: 'Purchase Invoice List', href: '/portal/purchases/list', icon: <ShoppingCart size={20} /> },
+        { label: 'Expenses', href: '/portal/expenses', icon: <Wallet size={20} /> },
         { label: 'Reports', href: '/portal/reports', icon: <FileText size={20} /> },
-        { label: 'Upgrade Plan', href: '/portal/subscription', icon: <Truck size={20} /> },
+        { label: 'Accounts', href: '/portal/accounts', icon: <BookOpen size={20} /> },
+        ...(isTrialBlocked ? [{ label: 'Upgrade Plan', href: '/portal/subscription', icon: <Truck size={20} /> }] : []),
     ] : [
         { label: 'Dashboard', href: '/portal/dashboard', icon: <LayoutDashboard size={20} /> },
         {
-            label: 'Billing',
+            label: 'Sales',
             href: '/portal/billing',
             icon: <ShoppingCart size={20} className="text-teal-500" />,
             subLinks: [
                 { label: 'Create Invoice', href: '/portal/billing' },
-                { label: 'Sales Invoice List', href: '/portal/billing/list' },
+                { label: 'Invoice List', href: '/portal/billing/list' },
                 { label: 'Credit Note Register', href: '/portal/billing/credit-notes' },
             ]
         },
@@ -319,6 +418,16 @@ function PortalLayoutContent({ children }: { children: React.ReactNode }) {
                     }}
                     notificationCount={hasPaymentActionRequired ? 1 : 0}
                     notificationLink="/portal/notifications"
+                    tenantSwitcher={
+                        tenantOptions.length > 1
+                            ? {
+                                options: tenantOptions,
+                                activeTenantId: activeTenantId || tenantOptions[0]?.id || '',
+                                onChange: switchTenant,
+                                disabled: switchingTenant,
+                            }
+                            : undefined
+                    }
                 />
 
                 <main className="flex-1 lg:flex lg:flex-col lg:min-h-0 p-4 md:p-6 lg:p-8 overflow-y-auto overflow-x-hidden">
@@ -328,6 +437,14 @@ function PortalLayoutContent({ children }: { children: React.ReactNode }) {
                                 <p className="font-bold text-[var(--text-primary)]">Trial expired: read-only mode enabled.</p>
                                 <p className="mt-1 text-sm text-[var(--text-secondary)]">
                                     You can view invoices/reports and export data. Create/edit/delete actions remain blocked until upgrade.
+                                </p>
+                            </div>
+                        )}
+                        {isCAAccount && (
+                            <div className="mb-4 rounded-xl border border-purple-400/40 bg-purple-500/10 p-4 md:p-5">
+                                <p className="font-bold text-purple-800 dark:text-purple-300">CA Account (Read Only)</p>
+                                <p className="mt-1 text-sm text-purple-700/80 dark:text-purple-300/80">
+                                    You have read-only reporting access. You can view ledgers, invoices, and generate reports.
                                 </p>
                             </div>
                         )}

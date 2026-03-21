@@ -143,6 +143,7 @@ model PaymentRequest {
   verifiedAt      DateTime?
   verifiedBy      String?
   salesId         String?
+  productCode     String?
   metadata        Json?
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
@@ -152,12 +153,15 @@ model PaymentRequest {
   sentViaEmail    Boolean         @default(false)
   sentViaSMS      Boolean         @default(false)
   salesExecutive  SalesExecutive? @relation(fields: [salesId], references: [id], onDelete: Cascade)
+
+  @@index([productCode])
 }
 
 model Plan {
   id            String             @id @default(uuid())
   name          String
   description   String?
+  productCode   String             @default("VMBILLX")
   config        Json?
   createdAt     DateTime           @default(now())
   updatedAt     DateTime           @updatedAt
@@ -172,6 +176,8 @@ model Plan {
   features      PlanFeature[]
   pricing       PlanPricing[]
   subscriptions Subscription[]
+
+  @@index([productCode, isActive])
 }
 
 model PlanFeature {
@@ -202,6 +208,7 @@ model Tenant {
   address                 String?
   gstin                   String?
   phone                   String?
+  productCode             String                   @default("VMBILLX")
   businessConfig          Json?
   defaultTaxMode          TaxMode                  @default(GST)
   isRuntimeTaxModeEnabled Boolean                  @default(false)
@@ -261,6 +268,8 @@ model Tenant {
   stockTransfers          StockTransfer[]
   importLogs              ImportLog[]
   importRowLogs           ImportRowLog[]
+
+  @@index([productCode, status])
 }
 
 model TenantUser {
@@ -335,6 +344,7 @@ model Subscription {
   id                     String              @id @default(uuid())
   tenantId               String              @unique
   planId                 String
+  productCode            String              @default("VMBILLX")
   termYears              Int                 @default(1)
   planSnapshot           Json?
   status                 SubscriptionStatus  @default(ACTIVE)
@@ -354,6 +364,8 @@ model Subscription {
   plan                   Plan                @relation(fields: [planId], references: [id])
   tenant                 Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   addOns                 SubscriptionAddOn[]
+
+  @@index([productCode, status])
 }
 
 model SubscriptionAddOn {
@@ -403,6 +415,7 @@ model Commission {
   id             String           @id @default(uuid())
   salesId        String
   tenantId       String?
+  productCode    String?
   amount         Decimal          @db.Decimal(14, 2)
   type           CommissionType
   status         CommissionStatus @default(PENDING)
@@ -411,6 +424,8 @@ model Commission {
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
   salesExecutive SalesExecutive   @relation(fields: [salesId], references: [id], onDelete: Cascade)
+
+  @@index([productCode, type, status])
 }
 
 model Payout {
@@ -1446,6 +1461,7 @@ enum UserRole {
   SALES_EXECUTIVE
   TENANT_ADMIN
   TENANT_USER
+  TENANT_CA
 }
 
 enum CommissionType {

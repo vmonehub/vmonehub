@@ -18,24 +18,31 @@ const plans = [
   {
     name: 'Starter',
     description: 'Perfect for small retail shops getting started',
-    price: 'Free Trial',
-    features: ['GST Invoicing', 'Basic Inventory', '1 User Account', 'WhatsApp Sharing'],
+    price: '₹1,999 /yr',
+    features: ['1 Business Account', 'Web & Desktop Access Only', 'GST Invoicing', 'Basic Inventory', 'WhatsApp Sharing'],
     color: 'slate',
   },
   {
     name: 'Standard',
     description: 'For growing businesses with dedicated staff',
-    price: '₹2,999 /yr',
-    features: ['Everything in Starter', 'Unlimited GST Returns', 'Up to 3 Users', 'Purchase Management', 'Low Stock Alerts'],
+    price: '₹4,999 /yr',
+    features: ['1 Business + 1 CA Account', 'Mobile (iOS & Android), Web, Desktop', 'Unlimited GST Returns', 'Up to 3 Users', 'Purchase Management'],
     popular: true,
     color: 'teal',
   },
   {
     name: 'Premium',
     description: 'Complete suite for multi-branch empires',
-    price: '₹5,999 /yr',
-    features: ['Everything in Standard', 'Unlimited Users', 'Multiple Godowns', 'Premium Website Builder', 'Priority Support'],
+    price: '₹6,999 /yr',
+    features: ['2 Businesses + 1 CA Account', 'Mobile (iOS & Android), Web, Desktop', 'Unlimited Users', 'Premium Website Builder', 'Priority Support'],
     color: 'indigo',
+  },
+  {
+    name: 'Enterprise',
+    description: 'Custom solutions for large scale operations',
+    price: 'Custom',
+    features: ['Custom Business & CA Accounts', 'Dedicated Account Manager', 'Custom Integrations', 'On-premise Deployment', '24/7 Phone Support'],
+    color: 'slate',
   },
 ];
 
@@ -56,7 +63,7 @@ export default function PricingPage() {
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-6xl mx-auto">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8 max-w-7xl mx-auto">
             {plans.map((plan) => (
               <div
                 key={plan.name}
@@ -82,14 +89,31 @@ export default function PricingPage() {
                     </li>
                   ))}
                 </ul>
-                <Link href="/auth/login" className="mt-auto block">
-                   <Button 
-                      variant={plan.popular ? 'cosmos' : 'outline'} 
-                      className="w-full text-base font-bold py-6 rounded-xl"
-                   >
-                     {plan.price === 'Free Trial' ? 'Start Free' : 'Get Started'}
-                   </Button>
-                </Link>
+                {plan.name === 'Enterprise' ? (
+                  <div className="mt-auto flex flex-col items-center gap-4">
+                    <div className="text-center text-sm font-medium text-slate-600 bg-slate-50 px-4 py-3 rounded-lg w-full border border-slate-100">
+                      Contact <a href="mailto:sales@vmonehub.com" className="text-teal-600 hover:underline">sales@vmonehub.com</a><br/>
+                      or call <a href="tel:9442317887" className="text-teal-600 hover:underline">9442317887</a>
+                    </div>
+                    <Link href="mailto:sales@vmonehub.com" className="w-full block">
+                       <Button 
+                          variant="outline"
+                          className="w-full text-base font-bold py-6 rounded-xl bg-slate-900 border-none text-white hover:bg-slate-800 hover:text-white"
+                       >
+                         Contact Sales
+                       </Button>
+                    </Link>
+                  </div>
+                ) : (
+                  <Link href="/auth/login" className="mt-auto block">
+                     <Button 
+                        variant={plan.popular ? 'cosmos' : 'outline'} 
+                        className="w-full text-base font-bold py-6 rounded-xl"
+                     >
+                       {plan.price === 'Free Trial' ? 'Start Free' : 'Get Started'}
+                     </Button>
+                  </Link>
+                )}
               </div>
             ))}
           </div>

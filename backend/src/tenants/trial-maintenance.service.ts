@@ -27,9 +27,11 @@ export class TrialMaintenanceService implements OnModuleInit, OnModuleDestroy {
   }
 
   private isEnabled() {
-    return String(process.env.TRIAL_PURGE_ENABLED || 'false')
-      .trim()
-      .toLowerCase() === 'true';
+    return (
+      String(process.env.TRIAL_PURGE_ENABLED || 'false')
+        .trim()
+        .toLowerCase() === 'true'
+    );
   }
 
   private getGraceDays() {
@@ -94,7 +96,9 @@ export class TrialMaintenanceService implements OnModuleInit, OnModuleDestroy {
 
   private async runOnce() {
     if (this.isRunning) {
-      this.logger.warn('Trial purge skipped because previous run is still active.');
+      this.logger.warn(
+        'Trial purge skipped because previous run is still active.',
+      );
       return;
     }
     this.isRunning = true;

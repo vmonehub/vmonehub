@@ -14,6 +14,9 @@ import { ItemsService } from './items.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { FeatureGuard } from '../common/guards/feature.guard';
 import { Feature } from '../common/decorators/feature.decorator';
+import { UserRole } from '@prisma/client';
+import { Roles } from '../auth/roles.decorator';
+import { RolesGuard } from '../auth/roles.guard';
 
 @Controller('items')
 @UseGuards(JwtAuthGuard, FeatureGuard)
@@ -21,6 +24,8 @@ export class ItemsController {
   constructor(private readonly itemsService: ItemsService) {}
 
   @Post()
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
   @Feature('inventory_basic')
   async create(@Body() createItemDto: any, @Request() req) {
     try {
@@ -33,6 +38,8 @@ export class ItemsController {
   }
 
   @Post('bulk')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
   @Feature('inventory_bulk_import')
   async createBulk(@Body() bulkItems: any[], @Request() req) {
     try {
@@ -80,6 +87,8 @@ export class ItemsController {
   }
 
   @Put(':id')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
   @Feature('inventory_basic')
   async update(
     @Param('id') id: string,
@@ -96,6 +105,8 @@ export class ItemsController {
   }
 
   @Delete(':id')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
   @Feature('inventory_basic')
   remove(@Param('id') id: string, @Request() req) {
     const tenantId = req.user.tenantId;
@@ -103,6 +114,8 @@ export class ItemsController {
   }
 
   @Post('bulk-delete')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
   @Feature('inventory_basic')
   async removeBulk(@Body() body: { ids: string[] }, @Request() req) {
     const tenantId = req.user.tenantId;
@@ -110,6 +123,8 @@ export class ItemsController {
   }
 
   @Post('bulk-update')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
   @Feature('inventory_bulk_import')
   async updateBulk(@Body() bulkItems: any[], @Request() req) {
     try {

@@ -40,6 +40,7 @@ type UserDraft = {
 
 type PaymentFlowMode = 'GATEWAY' | 'CASH' | 'VMBILLX_QR';
 type OnboardingPaymentSource = 'SELF' | 'SALES' | 'ADMIN';
+type ProductRow = { code: string; label: string; isDefault?: boolean };
 
 declare global {
     interface Window {
@@ -48,6 +49,11 @@ declare global {
 }
 
 const MAIN_BRANCH_CODE = 'MAIN';
+const DEFAULT_PRODUCT_CODE = 'VMBILLX';
+const DEFAULT_PRODUCTS: ProductRow[] = [
+    { code: 'VMBILLX', label: 'VM BillX', isDefault: true },
+    { code: 'ERPX', label: 'ERPX' },
+];
 
 const createDraftId = () =>
     `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -114,6 +120,12 @@ const resolveUniqueBranchCode = (
     return '';
 };
 
+const normalizeProductCode = (value: unknown, fallback = DEFAULT_PRODUCT_CODE) =>
+    String(value || '')
+        .trim()
+        .toUpperCase()
+        .replace(/[^A-Z0-9_]/g, '') || fallback;
+
 export default function OnboardingWizard({ salesId, mode, onSuccessRedirect }: OnboardingWizardProps) {
     const router = useRouter();
     const isSelfRegistration = mode ? mode === 'self' : !salesId;
@@ -123,6 +135,7 @@ export default function OnboardingWizard({ salesId, mode, onSuccessRedirect }: O
             ? 'SALES'
             : 'SELF';
     const [currentStep, setCurrentStep] = useState(1);
+    const [products, setProducts] = useState<ProductRow[]>(DEFAULT_PRODUCTS);
     const [plans, setPlans] = useState<any[]>([]);
     const [addOns, setAddOns] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
@@ -164,6 +177,7 @@ export default function OnboardingWizard({ salesId, mode, onSuccessRedirect }: O
         businessType: 'RETAIL',
 
         // Step 2: Plan Selection
+        productCode: DEFAULT_PRODUCT_CODE,
         planId: 'trial-plan-id',
         region: 'RURAL' as 'RURAL' | 'SEMI_URBAN' | 'URBAN',
         hasGST: false,
@@ -211,48 +225,86 @@ export default function OnboardingWizard({ salesId, mode, onSuccessRedirect }: O
                 setOnboardingStatusMessage('');
             });
 
-        // Fetch Plans
-        fetch(`${API_URL}/plans`)
+        fetch(`${API_URL}/plans/products`)
+            .then(res => res.json())
+            .then(data => {
+                if (!Array.isArray(data)) {
+                    setProducts(DEFAULT_PRODUCTS);
+                    return;
+                }
+                const nextProducts = data
+                    .map((row: any) => {
+                        const code = normalizeProductCode(row?.code);
+                        return {
+                            code,
+                            label: String(row?.label || code),
+                            isDefault: Boolean(row?.isDefault),
+                        } as ProductRow;
+                    })
+                    .filter((row: ProductRow) => Boolean(row.code));
+                const resolvedProducts = nextProducts.length ? nextProducts : DEFAULT_PRODUCTS;
+                setProducts(resolvedProducts);
+                setFormData((prev) => {
+                    const existing = normalizeProductCode(prev.productCode || DEFAULT_PRODUCT_CODE);
+                    const nextCode = resolvedProducts.some((row) => row.code === existing)
+                        ? existing
+                        : (resolvedProducts.find((row) => row.isDefault)?.code || resolvedProducts[0]?.code || DEFAULT_PRODUCT_CODE);
+                    return {
+                        ...prev,
+                        productCode: nextCode,
+                    };
+                });
+            })
+            .catch(() => setProducts(DEFAULT_PRODUCTS));
+
+    }, [API_URL, isSelfRegistration]);
+
+    useEffect(() => {
+        const selectedProductCode = normalizeProductCode(formData.productCode || DEFAULT_PRODUCT_CODE);
+        fetch(`${API_URL}/plans?productCode=${encodeURIComponent(selectedProductCode)}`)
             .then(res => res.json())
             .then(data => {
                 if (!Array.isArray(data)) {
                     console.error('Expected array for plans, got:', data);
+                    setPlans([]);
                     return;
                 }
 
-                // Inject fallback Trial plan only if backend does not provide one.
                 const trialPlan = {
                     id: 'trial-plan-id',
                     name: 'Trial',
                     description: '7-Day Full Access Pass',
                     pricing: [{ region: 'RURAL', price: 0 }, { region: 'SEMI_URBAN', price: 0 }, { region: 'URBAN', price: 0 }],
                     config: {
+                        code: 'TRIAL',
+                        productCode: selectedProductCode,
                         features: ['7_day_access', 'all_features_enabled', 'no_credit_card'],
-                        limits: { users: 10, branches: 5, invoices: 100 }
+                        limits: { users: 10, branches: 5, invoices: 100 },
                     }
                 };
 
-                // Sort plans: Trial -> Starter -> Standard -> Professional -> Enterprise
-                const order = ['Trial', 'Starter', 'Standard', 'Professional', 'Enterprise'];
-
-                // Filter out unwanted plans (like 'Business')
-                const filteredData = data.filter((p: any) => order.includes(p.name));
+                const order = ['Trial', 'Starter', 'Standard', 'Professional', 'Premium', 'Enterprise'];
+                const filteredData = data.filter((p: any) => order.includes(String(p?.name || '')));
                 const hasBackendTrial = filteredData.some((p: any) => String(p.name).toLowerCase() === 'trial');
                 const sorted = [...(hasBackendTrial ? [] : [trialPlan]), ...filteredData].sort((a, b) => {
                     return order.indexOf(a.name) - order.indexOf(b.name);
                 });
 
                 setPlans(sorted);
-                const defaultPlan =
-                    sorted.find((p: any) => String(p?.name || '').toLowerCase() === 'trial')
-                    || sorted[0];
-                if (defaultPlan?.id) {
-                    setFormData(prev => ({ ...prev, planId: defaultPlan.id }));
-                }
+                setFormData((prev) => {
+                    const currentPlanStillValid = sorted.some((p: any) => p.id === prev.planId);
+                    if (currentPlanStillValid) return prev;
+                    const defaultPlan =
+                        sorted.find((p: any) => String(p?.name || '').toLowerCase() === 'trial')
+                        || sorted[0];
+                    return {
+                        ...prev,
+                        planId: defaultPlan?.id || '',
+                    };
+                });
             })
             .catch(err => console.error('Failed to fetch plans:', err));
-
-    }, [API_URL, isSelfRegistration]);
+    }, [API_URL, formData.productCode]);
 
     const isOnboardingBlocked = Boolean(onboardingStatusMessage);
     const isTrialPlan = (planId: string) => {
@@ -308,7 +360,9 @@ export default function OnboardingWizard({ salesId, mode, onSuccessRedirect }: O
         if (formData.addOnIds.length > 0) {
             setFormData((prev) => ({ ...prev, addOnIds: [] }));
         }
-    }, [formData.planId]);
+        setQuotation(null);
+        setPaymentRequest(null);
+    }, [formData.planId, formData.productCode]);
 
     const generateQuotation = async () => {
         if (isTrialPlan(formData.planId)) {
@@ -329,6 +383,7 @@ export default function OnboardingWizard({ salesId, mode, onSuccessRedirect }: O
                 headers: getAuthHeaders(true),
                 body: JSON.stringify({
                     planId: formData.planId,
+                    productCode: formData.productCode,
                     addOnIds: effectiveAddOnIds,
                     region: formData.region,
                     hasGST: formData.hasGST,
@@ -407,6 +462,7 @@ export default function OnboardingWizard({ salesId, mode, onSuccessRedirect }: O
                         onboardingSource: onboardingPaymentSource,
                         createdByRole: actorRole || undefined,
                         planId: formData.planId,
+                        productCode: formData.productCode,
                         addOnIds: effectiveAddOnIds,
                         region: formData.region,
                         gstin: formData.gstin
@@ -1140,6 +1196,7 @@ export default function OnboardingWizard({ salesId, mode, onSuccessRedirect }: O
                     contactPerson: formData.contactPerson,
                     businessType: formData.businessType,
                     phone: formData.phone,
+                    productCode: formData.productCode,
                     planId: isTrial ? null : formData.planId,
                     isTrial: isTrial,
                     email: formData.email,
@@ -1419,6 +1476,28 @@ export default function OnboardingWizard({ salesId, mode, onSuccessRedirect }: O
                     <div className="space-y-6">
                         <h2 className="text-2xl font-bold text-[var(--text-primary)] mb-4">Business Information</h2>
 
+                        {!isSelfRegistration && (
+                            <div className="rounded-lg border border-[var(--border-primary)] bg-[var(--card-bg)] p-4">
+                                <label className="text-sm text-[var(--text-secondary)] mb-2 block">
+                                    Product
+                                </label>
+                                <select
+                                    value={formData.productCode}
+                                    onChange={(e) => handleChange('productCode', normalizeProductCode(e.target.value))}
+                                    className="w-full rounded-lg border border-[var(--border-primary)] bg-[var(--bg-secondary)] px-3 py-2 text-sm text-[var(--text-primary)]"
+                                >
+                                    {products.map((product) => (
+                                        <option key={product.code} value={product.code}>
+                                            {product.label} ({product.code})
+                                        </option>
+                                    ))}
+                                </select>
+                                <p className="mt-2 text-xs text-[var(--text-secondary)]">
+                                    Plan list is filtered by selected product.
+                                </p>
+                            </div>
+                        )}
+
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div className="min-h-[92px]">
                                 <Input
@@ -1598,6 +1677,25 @@ export default function OnboardingWizard({ salesId, mode, onSuccessRedirect }: O
                     currentStep === 2 && (
                         <div className="space-y-6">
                             <h2 className="text-2xl font-bold text-[var(--text-primary)] mb-4">Choose Your Plan</h2>
+
+                            {!isSelfRegistration && (
+                                <div className="rounded-lg border border-[var(--border-primary)] bg-[var(--card-bg)] p-4">
+                                    <label className="text-sm text-[var(--text-secondary)] mb-2 block">
+                                        Product
+                                    </label>
+                                    <select
+                                        value={formData.productCode}
+                                        onChange={(e) => handleChange('productCode', normalizeProductCode(e.target.value))}
+                                        className="w-full rounded-lg border border-[var(--border-primary)] bg-[var(--bg-secondary)] px-3 py-2 text-sm text-[var(--text-primary)]"
+                                    >
+                                        {products.map((product) => (
+                                            <option key={product.code} value={product.code}>
+                                                {product.label} ({product.code})
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                            )}
 
                             {/* Plan Cards */}
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

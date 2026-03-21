@@ -29,7 +29,7 @@ import {
     PremiumPanel,
     PremiumKpiCard,
 } from '@/components/dashboard/premium';
-import { getAuthTenantIdFromStorage, getTokenFromStorage } from '@/lib/auth/token';
+import { getAuthClaimsFromStorage, getAuthTenantIdFromStorage, getTokenFromStorage } from '@/lib/auth/token';
 
 type DatePreset = 'today' | 'week' | 'month' | 'all';
 
@@ -241,6 +241,9 @@ export default function CustomerDashboard() {
         shopDetails?.paymentProfile?.upiQrEnabled
         && !shopDetails?.paymentProfile?.isUpiComplete,
     );
+    
+    const role = getAuthClaimsFromStorage()?.role;
+    const isCAAccount = role === 'TENANT_CA';
 
     if (state === 'ERROR') {
         return (
@@ -376,13 +379,15 @@ export default function CustomerDashboard() {
                             </div>
 
                             <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                                <Button
-                                    variant="fresh"
-                                    className="h-11 rounded-[12px] text-sm font-semibold"
-                                    onClick={() => router.push('/portal/billing')}
-                                >
-                                    New Bill
-                                </Button>
+                                {!isCAAccount && (
+                                    <Button
+                                        variant="fresh"
+                                        className="h-11 rounded-[12px] text-sm font-semibold"
+                                        onClick={() => router.push('/portal/billing')}
+                                    >
+                                        New Bill
+                                    </Button>
+                                )}
                                 <Button
                                     variant="ghost"
                                     className="h-11 rounded-[12px] border border-[var(--dashboard-border)] bg-[var(--dashboard-surface-alt)] text-[var(--dashboard-heading)] hover:bg-[var(--dashboard-hover)]"
@@ -390,13 +395,15 @@ export default function CustomerDashboard() {
                                 >
                                     Reports
                                 </Button>
-                                <Button
-                                    variant="ghost"
-                                    className="h-11 rounded-[12px] border border-[var(--dashboard-border)] bg-[var(--dashboard-surface-alt)] text-[var(--dashboard-heading)] hover:bg-[var(--dashboard-hover)]"
-                                    onClick={() => router.push('/portal/settings')}
-                                >
-                                    Settings
-                                </Button>
+                                {!isCAAccount && (
+                                    <Button
+                                        variant="ghost"
+                                        className="h-11 rounded-[12px] border border-[var(--dashboard-border)] bg-[var(--dashboard-surface-alt)] text-[var(--dashboard-heading)] hover:bg-[var(--dashboard-hover)]"
+                                        onClick={() => router.push('/portal/settings')}
+                                    >
+                                        Settings
+                                    </Button>
+                                )}
                             </div>
                         </div>
                     </PremiumPanel>
@@ -425,20 +432,24 @@ export default function CustomerDashboard() {
                             ) : null}
                         </div>
                         <div className="flex flex-wrap gap-2 lg:justify-end">
-                            <Button
-                                variant="ghost"
-                                onClick={() => router.push('/portal/settings?tab=subscription-plan')}
-                                className="rounded-[12px] border border-[var(--dashboard-border)] bg-[var(--dashboard-surface-alt)] text-[var(--dashboard-heading)] hover:bg-[var(--dashboard-hover)]"
-                            >
-                                Manage Plan
-                            </Button>
-                            <Button
-                                variant="ghost"
-                                onClick={() => router.push('/portal/settings')}
-                                className="rounded-[12px] border border-[var(--dashboard-border)] bg-[var(--dashboard-surface-alt)] text-[var(--dashboard-heading)] hover:bg-[var(--dashboard-hover)]"
-                            >
-                                Workspace Settings
-                            </Button>
+                            {!isCAAccount && (
+                                <>
+                                    <Button
+                                        variant="ghost"
+                                        onClick={() => router.push('/portal/settings?tab=subscription-plan')}
+                                        className="rounded-[12px] border border-[var(--dashboard-border)] bg-[var(--dashboard-surface-alt)] text-[var(--dashboard-heading)] hover:bg-[var(--dashboard-hover)]"
+                                    >
+                                        Manage Plan
+                                    </Button>
+                                    <Button
+                                        variant="ghost"
+                                        onClick={() => router.push('/portal/settings')}
+                                        className="rounded-[12px] border border-[var(--dashboard-border)] bg-[var(--dashboard-surface-alt)] text-[var(--dashboard-heading)] hover:bg-[var(--dashboard-hover)]"
+                                    >
+                                        Workspace Settings
+                                    </Button>
+                                </>
+                            )}
                         </div>
                     </div>
                 </PremiumPanel>

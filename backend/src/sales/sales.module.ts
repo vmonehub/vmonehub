@@ -8,6 +8,7 @@ import { SettingsModule } from '../settings/settings.module';
 import { TenantAccountsModule } from '../tenant-accounts/tenant-accounts.module';
 import { SubscriptionsModule } from '../subscriptions/subscriptions.module';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { ObjectStorageModule } from '../common/storage/object-storage.module';
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
     TenantAccountsModule,
     SubscriptionsModule,
     NotificationsModule,
+    ObjectStorageModule,
   ],
   controllers: [SalesController, SalesPublicController],
   providers: [SalesService, PaymentService],

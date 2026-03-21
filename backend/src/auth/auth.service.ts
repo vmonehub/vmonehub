@@ -43,7 +43,9 @@ export class AuthService {
   ) {}
 
   private normalizeEmail(email: string) {
-    return String(email || '').trim().toLowerCase();
+    return String(email || '')
+      .trim()
+      .toLowerCase();
   }
 
   private normalizeTenantId(tenantId: unknown) {
@@ -182,7 +184,9 @@ export class AuthService {
 
     if (
       user?.tenantId &&
-      (role === UserRole.TENANT_ADMIN || role === UserRole.TENANT_USER)
+      (role === UserRole.TENANT_ADMIN ||
+        role === UserRole.TENANT_USER ||
+        role === UserRole.TENANT_CA)
     ) {
       this.pushTenantMembership(membershipMap, {
         tenantId: user.tenantId,
@@ -204,15 +208,21 @@ export class AuthService {
     }
 
     const tenants = Array.from(membershipMap.values());
-    const activeTenants = tenants.filter((t) => t.status === TenantStatus.ACTIVE);
-    const requestedTenantId = this.normalizeTenantId(options?.preferredTenantId);
+    const activeTenants = tenants.filter(
+      (t) => t.status === TenantStatus.ACTIVE,
+    );
+    const requestedTenantId = this.normalizeTenantId(
+      options?.preferredTenantId,
+    );
 
     let activeTenant: ResolvedTenantContext | null = null;
     if (requestedTenantId) {
       activeTenant =
         activeTenants.find((t) => t.tenantId === requestedTenantId) || null;
       if (!activeTenant) {
-        const knownTenant = tenants.find((t) => t.tenantId === requestedTenantId);
+        const knownTenant = tenants.find(
+          (t) => t.tenantId === requestedTenantId,
+        );
         if (knownTenant) {
           throw new UnauthorizedException(
             knownTenant.status === TenantStatus.SUSPENDED
@@ -229,13 +239,17 @@ export class AuthService {
     if (!activeTenant) {
       activeTenant =
         activeTenants.find((t) => t.isDefault) ||
-        activeTenants.find((t) => t.tenantId === this.normalizeTenantId(user?.tenantId)) ||
+        activeTenants.find(
+          (t) => t.tenantId === this.normalizeTenantId(user?.tenantId),
+        ) ||
         activeTenants[0] ||
         null;
     }
 
     if (
-      (role === UserRole.TENANT_ADMIN || role === UserRole.TENANT_USER) &&
+      (role === UserRole.TENANT_ADMIN ||
+        role === UserRole.TENANT_USER ||
+        role === UserRole.TENANT_CA) &&
       !activeTenant
     ) {
       if (tenants.some((t) => t.status === TenantStatus.SUSPENDED)) {
@@ -398,14 +412,10 @@ export class AuthService {
 
     if (user.role === UserRole.SALES_EXECUTIVE && user.salesProfile) {
       if (user.salesProfile.status === SalesStatus.INACTIVE) {
-        throw new UnauthorizedException(
-          'Your account is currently inactive.',
-        );
+        throw new UnauthorizedException('Your account is currently inactive.');
       }
       if (user.salesProfile.status === SalesStatus.REMOVED) {
-        throw new UnauthorizedException(
-          'Your account has been removed.',
-        );
+        throw new UnauthorizedException('Your account has been removed.');
       }
     }
 
@@ -532,7 +542,11 @@ export class AuthService {
           : scope === 'tenant'
             ? {
                 role: {
-                  in: [UserRole.TENANT_ADMIN, UserRole.TENANT_USER],
+                  in: [
+                    UserRole.TENANT_ADMIN,
+                    UserRole.TENANT_USER,
+                    UserRole.TENANT_CA,
+                  ],
                 },
               }
             : {}),

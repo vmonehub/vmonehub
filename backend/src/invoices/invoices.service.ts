@@ -27,6 +27,7 @@ import {
   resolvePaymentProfile,
   toLegacyBankDetails,
 } from '../common/config/payment-profile.config';
+import { ObjectStorageService } from '../common/storage/object-storage.service';
 
 type InventoryCostingMethod =
   | 'MOVING_AVERAGE'
@@ -105,7 +106,8 @@ export class InvoicesService {
     private tenantAccountsService: TenantAccountsService,
     private accountingService: AccountingService,
     private branchInventoryService: BranchInventoryService,
-  ) { }
+    private objectStorageService: ObjectStorageService,
+  ) {}
 
   private getInvoiceShareSecret() {
     return (
@@ -388,7 +390,7 @@ export class InvoicesService {
         if (
           parsed &&
           typeof parsed === 'object' &&
-          Array.isArray((parsed as any).invoiceAttachments)
+          Array.isArray(parsed.invoiceAttachments)
         ) {
           const nextPayload = { ...(parsed as Record<string, unknown>) };
           delete (nextPayload as any).invoiceAttachments;
@@ -419,30 +421,147 @@ export class InvoicesService {
     return JSON.stringify(payload);
   }
 
+  private parseStoredInvoiceAttachments(
+    existingPaymentTerms: unknown,
+  ): InvoiceAttachmentMeta[] {
+    const trimmed = String(existingPaymentTerms || '').trim();
+    if (!trimmed) return [];
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (
+        parsed &&
+        typeof parsed === 'object' &&
+        Array.isArray((parsed as Record<string, unknown>).invoiceAttachments)
+      ) {
+        return this.normalizeInvoiceAttachments(
+          (parsed as Record<string, unknown>).invoiceAttachments,
+        );
+      }
+      return [];
+    } catch {
+      return [];
+    }
+  }
+
+  private resolveGeneratedInvoiceName(
+    invoiceNumber: string,
+    originalname?: string,
+  ) {
+    const original = String(originalname || '').trim();
+    if (original.toLowerCase().endsWith('.pdf')) return original;
+    const safeNumber =
+      String(invoiceNumber || '')
+        .trim()
+        .replace(/[^a-zA-Z0-9_-]+/g, '-') || 'invoice';
+    return `${safeNumber}.pdf`;
+  }
+
   async uploadInvoiceAttachments(
     tenantId: string,
     files: Array<{
       originalname?: string;
       size?: number;
       mimetype?: string;
-      filename?: string;
-      path?: string;
+      buffer?: Buffer;
     }>,
   ) {
     const safeTenantId =
       String(tenantId || '').replace(/[^a-zA-Z0-9_-]/g, '') || 'common';
-    const normalizedFiles = (Array.isArray(files) ? files : [])
-      .filter((file) => Boolean(file?.filename))
-      .map((file) => ({
-        name: String(file.originalname || '').trim() || 'attachment',
-        size: Number(file.size || 0),
-        type: String(file.mimetype || '').trim() || undefined,
-        url: `/uploads/invoices/${safeTenantId}/${String(file.filename || '').trim()}`,
-        lastModified: Date.now(),
-      }));
+    const uploadableFiles = (Array.isArray(files) ? files : []).filter(
+      (file) => Boolean(file?.buffer?.length),
+    );
+    const normalizedFiles = await Promise.all(
+      uploadableFiles.map(async (file) => {
+        const uploaded = await this.objectStorageService.uploadBuffer({
+          buffer: file.buffer as Buffer,
+          originalName: file.originalname,
+          contentType: file.mimetype,
+          scope: 'invoices/attachments',
+          tenantId: safeTenantId,
+        });
+        return {
+          name: String(file.originalname || '').trim() || 'attachment',
+          size: Number(file.size || uploaded.size || 0),
+          type: String(file.mimetype || '').trim() || undefined,
+          url: uploaded.url,
+          lastModified: Date.now(),
+        };
+      }),
+    );
 
     return {
       files: normalizedFiles,
+    };
+  }
+
+  async uploadGeneratedInvoiceFile(
+    tenantId: string,
+    invoiceId: string,
+    file: {
+      originalname?: string;
+      size?: number;
+      mimetype?: string;
+      buffer?: Buffer;
+    },
+    actor?: { id?: string },
+  ) {
+    if (!file?.buffer?.length) {
+      throw new BadRequestException('Generated invoice PDF is empty.');
+    }
+
+    const invoice = await this.prisma.invoice.findFirst({
+      where: { id: invoiceId, tenantId },
+      select: {
+        id: true,
+        number: true,
+        paymentTerms: true,
+      },
+    });
+
+    if (!invoice) {
+      throw new NotFoundException('Invoice not found');
+    }
+
+    const safeTenantId =
+      String(tenantId || '').replace(/[^a-zA-Z0-9_-]/g, '') || 'common';
+    const uploaded = await this.objectStorageService.uploadBuffer({
+      buffer: file.buffer as Buffer,
+      originalName: file.originalname,
+      contentType: file.mimetype || 'application/pdf',
+      scope: 'invoices/generated',
+      tenantId: safeTenantId,
+    });
+
+    const generatedAttachment: InvoiceAttachmentMeta = {
+      name: this.resolveGeneratedInvoiceName(invoice.number, file.originalname),
+      size: Number(file.size || uploaded.size || 0),
+      type: 'application/pdf',
+      lastModified: Date.now(),
+      url: uploaded.url,
+    };
+    const existingAttachments = this.parseStoredInvoiceAttachments(
+      invoice.paymentTerms,
+    );
+    const nextAttachments = [generatedAttachment, ...existingAttachments].slice(
+      0,
+      10,
+    );
+    const paymentTerms = this.serializeInvoiceAttachmentPayload(
+      invoice.paymentTerms,
+      nextAttachments,
+    );
+
+    await this.prisma.invoice.update({
+      where: { id: invoice.id },
+      data: {
+        paymentTerms,
+      },
+    });
+
+    return {
+      invoiceId: invoice.id,
+      file: generatedAttachment,
+      actorUserId: actor?.id || null,
     };
   }
 
@@ -707,10 +826,10 @@ export class InvoicesService {
         where: options?.allowNegative
           ? { id: itemId, tenantId }
           : {
-            id: itemId,
-            tenantId,
-            stock: { gte: quantity },
-          },
+              id: itemId,
+              tenantId,
+              stock: { gte: quantity },
+            },
         data: {
           stock: {
             decrement: quantity,
@@ -800,33 +919,33 @@ export class InvoicesService {
     const itemRows =
       uniqueItemIds.length > 0
         ? await tx.item.findMany({
-          where: { tenantId, id: { in: uniqueItemIds } },
-          select: {
-            id: true,
-            averageCost: true,
-            standardCost: true,
-          },
-        })
+            where: { tenantId, id: { in: uniqueItemIds } },
+            select: {
+              id: true,
+              averageCost: true,
+              standardCost: true,
+            },
+          })
         : [];
     const stockLayers =
       uniqueItemIds.length > 0
         ? await tx.stockLayer.findMany({
-          where: {
-            tenantId,
-            itemId: { in: uniqueItemIds },
-            remainingQty: { gt: 0 },
-          },
-          select: {
-            id: true,
-            itemId: true,
-            remainingQty: true,
-            unitCost: true,
-            receivedAt: true,
-            expiryDate: true,
-            batchNo: true,
-            lotNo: true,
-          },
-        })
+            where: {
+              tenantId,
+              itemId: { in: uniqueItemIds },
+              remainingQty: { gt: 0 },
+            },
+            select: {
+              id: true,
+              itemId: true,
+              remainingQty: true,
+              unitCost: true,
+              receivedAt: true,
+              expiryDate: true,
+              batchNo: true,
+              lotNo: true,
+            },
+          })
         : [];
     const [tenant, latestCostByItemId] = await Promise.all([
       tx.tenant.findUnique({
@@ -1115,8 +1234,8 @@ export class InvoicesService {
     const profitCostCoveragePercent =
       safeSubtotal > 0
         ? round(
-          Math.min(100, Math.max(0, (knownCostRevenue / safeSubtotal) * 100)),
-        )
+            Math.min(100, Math.max(0, (knownCostRevenue / safeSubtotal) * 100)),
+          )
         : 100;
 
     return {
@@ -1581,10 +1700,11 @@ export class InvoicesService {
       const normalizedInvoiceAttachments = this.normalizeInvoiceAttachments(
         data.invoiceAttachments,
       );
-      const serializedAttachmentPayload = this.serializeInvoiceAttachmentPayload(
-        data.paymentTerms,
-        normalizedInvoiceAttachments,
-      );
+      const serializedAttachmentPayload =
+        this.serializeInvoiceAttachmentPayload(
+          data.paymentTerms,
+          normalizedInvoiceAttachments,
+        );
 
       // 1. Create Customer if needed
       let customerId = data.customerId;
@@ -1662,7 +1782,9 @@ export class InvoicesService {
         if (existingCustomer) {
           customerId = existingCustomer.id;
           customerGstin = existingCustomer.gstin;
-          customerStateCode = this.normalizeStateCode(existingCustomer.stateCode);
+          customerStateCode = this.normalizeStateCode(
+            existingCustomer.stateCode,
+          );
           customerStateName = String(existingCustomer.stateName || '').trim();
           console.log(`[S9] Reusing existing customer: ${customerId}`);
         } else {
@@ -1717,11 +1839,14 @@ export class InvoicesService {
 
       if (isGstMode) {
         const gstStateLookup = await this.getGstStateLookup();
-        supplierStateCode = this.resolveSupplierStateCode({
-          gstin: branchTaxConfig.gstin || tenant.gstin,
-          stateCode: tenant.stateCode,
-          state: tenant.state,
-        }, gstStateLookup);
+        supplierStateCode = this.resolveSupplierStateCode(
+          {
+            gstin: branchTaxConfig.gstin || tenant.gstin,
+            stateCode: tenant.stateCode,
+            state: tenant.state,
+          },
+          gstStateLookup,
+        );
         resolvedSupplierPlaceOfSupply = await this.getStateLabelFromCode(
           supplierStateCode,
           gstStateLookup,
@@ -1734,10 +1859,11 @@ export class InvoicesService {
             customerStateName,
             gstStateLookup,
           );
-        const buyerStateCodeFromPos = await this.extractStateCodeFromPlaceOfSupply(
-          data.placeOfSupply,
-          gstStateLookup,
-        );
+        const buyerStateCodeFromPos =
+          await this.extractStateCodeFromPlaceOfSupply(
+            data.placeOfSupply,
+            gstStateLookup,
+          );
         buyerStateCode =
           buyerStateCodeFromGstin ||
           buyerStateCodeFromCustomerState ||
@@ -1896,29 +2022,31 @@ export class InvoicesService {
         const isRealItem = Boolean(resolvedItemId);
         const resolvedCost = isRealItem
           ? this.resolveLineCost(
-            resolvedItemId as string,
-            quantity,
-            inventoryCostContext,
-            {
-              batchNo: item.batchNo,
-              lotNo: item.lotNo,
-            },
-          )
+              resolvedItemId as string,
+              quantity,
+              inventoryCostContext,
+              {
+                batchNo: item.batchNo,
+                lotNo: item.lotNo,
+              },
+            )
           : {
-            unitCost: 0,
-            costTotal: 0,
-            hasResolvedCost: false,
-            layerConsumptions: [],
-          };
+              unitCost: 0,
+              costTotal: 0,
+              hasResolvedCost: false,
+              layerConsumptions: [],
+            };
         const hasResolvedCost = resolvedCost.hasResolvedCost;
         const costUnitPrice = hasResolvedCost
           ? round(Number(resolvedCost.unitCost || 0))
           : 0;
         const costTotal = round(Number(resolvedCost.costTotal || 0));
+        const lineDescription =
+          String(item.description || item.name || '').trim() || 'Unknown Item';
 
         rawInvoiceItemsData.push({
           itemId: resolvedItemId,
-          description: item.name || 'Unknown Item',
+          description: lineDescription,
           hsnCode: item.hsnCode,
           unit: item.unit,
           quantity: round(quantity),
@@ -1956,9 +2084,9 @@ export class InvoicesService {
       );
       const requestedBillDiscountValue = Number(
         data.billDiscountValue ??
-        (billDiscountType === 'AMOUNT'
-          ? (data.billDiscountAmount ?? data.discountAmount)
-          : data.discountPercent),
+          (billDiscountType === 'AMOUNT'
+            ? (data.billDiscountAmount ?? data.discountAmount)
+            : data.discountPercent),
       );
       const billDiscountAmount = round(
         this.resolveDiscountAmount(
@@ -1970,7 +2098,7 @@ export class InvoicesService {
       const billDiscountFactor =
         subtotalAfterItemDiscount > 0
           ? (subtotalAfterItemDiscount - billDiscountAmount) /
-          subtotalAfterItemDiscount
+            subtotalAfterItemDiscount
           : 1;
       const invoiceItemsData = rawInvoiceItemsData.map((item) => {
         const discountedLineSubtotal = round(
@@ -2119,8 +2247,8 @@ export class InvoicesService {
       const preferredRoutingAction =
         String(
           tenantBusinessConfig.multiBranchRoutingMode ||
-          tenantBusinessConfig.branchRoutingMode ||
-          'PREFER_TRANSFER',
+            tenantBusinessConfig.branchRoutingMode ||
+            'PREFER_TRANSFER',
         )
           .trim()
           .toUpperCase() === 'PREFER_MULTI_INVOICE'
@@ -2240,9 +2368,9 @@ export class InvoicesService {
               taxModeContext.effectiveTaxMode === TaxMode.NON_GST
                 ? null
                 : resolvedPlaceOfSupply ||
-                data.placeOfSupply ||
-                resolvedSupplierPlaceOfSupply ||
-                null,
+                  data.placeOfSupply ||
+                  resolvedSupplierPlaceOfSupply ||
+                  null,
             placeOfDelivery: data.placeOfDelivery,
             paymentTerms: serializedAttachmentPayload,
             dueDate: data.dueDate ? new Date(data.dueDate) : null,
@@ -2567,8 +2695,8 @@ export class InvoicesService {
       const preferredRoutingAction =
         String(
           tenantBusinessConfig.multiBranchRoutingMode ||
-          tenantBusinessConfig.branchRoutingMode ||
-          'PREFER_TRANSFER',
+            tenantBusinessConfig.branchRoutingMode ||
+            'PREFER_TRANSFER',
         )
           .trim()
           .toUpperCase() === 'PREFER_MULTI_INVOICE'
@@ -2700,16 +2828,16 @@ export class InvoicesService {
         const resolvedCost =
           item.itemId !== null
             ? this.resolveLineCost(
-              item.itemId,
-              Number(item.quantity || 0),
-              inventoryCostContext,
-            )
+                item.itemId,
+                Number(item.quantity || 0),
+                inventoryCostContext,
+              )
             : {
-              unitCost: 0,
-              costTotal: 0,
-              hasResolvedCost: false,
-              layerConsumptions: [],
-            };
+                unitCost: 0,
+                costTotal: 0,
+                hasResolvedCost: false,
+                layerConsumptions: [],
+              };
         const hasResolvedCost = resolvedCost.hasResolvedCost;
         const costUnitPrice = hasResolvedCost
           ? round(Number(resolvedCost.unitCost || 0))
@@ -3431,11 +3559,14 @@ export class InvoicesService {
 
     if (isGstMode) {
       const gstStateLookup = await this.getGstStateLookup();
-      supplierStateCode = this.resolveSupplierStateCode({
-        gstin: branchTaxConfig.gstin || tenant.gstin,
-        stateCode: tenant.stateCode,
-        state: tenant.state,
-      }, gstStateLookup);
+      supplierStateCode = this.resolveSupplierStateCode(
+        {
+          gstin: branchTaxConfig.gstin || tenant.gstin,
+          stateCode: tenant.stateCode,
+          state: tenant.state,
+        },
+        gstStateLookup,
+      );
       const buyerStateCodeFromGstin =
         this.extractStateCodeFromGstin(cleanCustomerGstin);
       const buyerStateCodeFromCustomerState =
@@ -3444,10 +3575,11 @@ export class InvoicesService {
           customerStateName,
           gstStateLookup,
         );
-      const buyerStateCodeFromPos = await this.extractStateCodeFromPlaceOfSupply(
-        data.placeOfSupply,
-        gstStateLookup,
-      );
+      const buyerStateCodeFromPos =
+        await this.extractStateCodeFromPlaceOfSupply(
+          data.placeOfSupply,
+          gstStateLookup,
+        );
       buyerStateCode =
         buyerStateCodeFromGstin ||
         buyerStateCodeFromCustomerState ||
@@ -3525,10 +3657,12 @@ export class InvoicesService {
         item.itemId && inventoryCostContext.itemCostById.has(item.itemId)
           ? item.itemId
           : null;
+      const lineDescription =
+        String(item.description || item.name || '').trim() || 'Unknown Item';
 
       rawInvoiceItemsData.push({
         itemId: verifiedItemId,
-        description: item.name || item.description || 'Unknown Item',
+        description: lineDescription,
         hsnCode: item.hsnCode,
         unit: item.unit,
         quantity: round(quantity),
@@ -3552,9 +3686,9 @@ export class InvoicesService {
     );
     const requestedBillDiscountValue = Number(
       data.billDiscountValue ??
-      (billDiscountType === 'AMOUNT'
-        ? data.billDiscountAmount
-        : data.discountPercent),
+        (billDiscountType === 'AMOUNT'
+          ? data.billDiscountAmount
+          : data.discountPercent),
     );
     const billDiscountAmount = round(
       this.resolveDiscountAmount(
@@ -3573,17 +3707,17 @@ export class InvoicesService {
       igst: round(item.igst * billDiscountFactor),
       total: round(
         item.lineSubtotal * billDiscountFactor +
-        (item.cgst * billDiscountFactor +
-          item.sgst * billDiscountFactor +
-          item.igst * billDiscountFactor),
+          (item.cgst * billDiscountFactor +
+            item.sgst * billDiscountFactor +
+            item.igst * billDiscountFactor),
       ),
     }));
 
     const finalSubtotal = round(subtotal - billDiscountAmount);
     const finalTaxTotal = round(
       cgstTotal * billDiscountFactor +
-      sgstTotal * billDiscountFactor +
-      igstTotal * billDiscountFactor,
+        sgstTotal * billDiscountFactor +
+        igstTotal * billDiscountFactor,
     );
     const isRoundOffEnabled = Boolean(data.roundOff ?? data.roundoff);
     const rawGrandTotal = round(finalSubtotal + finalTaxTotal);
@@ -3757,8 +3891,8 @@ export class InvoicesService {
           discountPercent: round(
             originalSubtotal > 0
               ? ((itemLevelDiscountAmount + billDiscountAmount) /
-                originalSubtotal) *
-              100
+                  originalSubtotal) *
+                  100
               : 0,
           ),
           discountAmount: round(itemLevelDiscountAmount + billDiscountAmount),
@@ -4001,9 +4135,9 @@ export class InvoicesService {
           amountPaid: nextAmountPaid,
           ...(data?.paymentMode !== undefined
             ? {
-              paymentMode:
-                String(data.paymentMode || '').trim() || invoice.paymentMode,
-            }
+                paymentMode:
+                  String(data.paymentMode || '').trim() || invoice.paymentMode,
+              }
             : {}),
           paymentStatus: 'CANCELLED',
         },
@@ -4043,21 +4177,21 @@ export class InvoicesService {
     const [directItems, skuItems] = await Promise.all([
       directItemIds.length > 0
         ? this.prisma.item.findMany({
-          where: {
-            tenantId,
-            id: { in: directItemIds },
-          },
-          select: { id: true },
-        })
+            where: {
+              tenantId,
+              id: { in: directItemIds },
+            },
+            select: { id: true },
+          })
         : Promise.resolve<Array<{ id: string }>>([]),
       skuCandidates.length > 0
         ? this.prisma.item.findMany({
-          where: {
-            tenantId,
-            sku: { in: skuCandidates },
-          },
-          select: { id: true, sku: true },
-        })
+            where: {
+              tenantId,
+              sku: { in: skuCandidates },
+            },
+            select: { id: true, sku: true },
+          })
         : Promise.resolve<Array<{ id: string; sku: string | null }>>([]),
     ]);
 
@@ -4098,8 +4232,8 @@ export class InvoicesService {
   async getBranchStockAvailability(tenantId: string, body: any) {
     const fromRequest: string[] = Array.isArray(body?.itemIds)
       ? body.itemIds
-        .map((id: unknown) => String(id || '').trim())
-        .filter(Boolean)
+          .map((id: unknown) => String(id || '').trim())
+          .filter(Boolean)
       : [];
 
     let itemIds = Array.from(new Set(fromRequest));

@@ -24,7 +24,9 @@ export class WaitlistController {
     @Req() req: Request,
     @Headers('x-waitlist-key') waitlistKey?: string,
   ) {
-    const configuredKey = (this.configService.get<string>('WAITLIST_API_KEY') || '').trim();
+    const configuredKey = (
+      this.configService.get<string>('WAITLIST_API_KEY') || ''
+    ).trim();
     if (configuredKey.length > 0 && waitlistKey !== configuredKey) {
       throw new UnauthorizedException('Invalid waitlist key.');
     }
@@ -55,7 +57,9 @@ export class WaitlistController {
     return req.ip || null;
   }
 
-  private resolveHeaderValue(value: string | string[] | undefined): string | null {
+  private resolveHeaderValue(
+    value: string | string[] | undefined,
+  ): string | null {
     if (typeof value === 'string' && value.trim().length > 0) {
       return value.trim();
     }

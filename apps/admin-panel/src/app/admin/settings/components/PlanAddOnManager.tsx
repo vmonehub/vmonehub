@@ -100,7 +100,7 @@ export default function PlanAddOnManager({ density = 'expanded' }: { density?: '
         setMessage('');
         try {
             const [plansRes, addOnsRes] = await Promise.all([
-                fetch(`${API_URL}/plans`, { headers: authHeaders }),
+                fetch(`${API_URL}/plans?includeAll=true`, { headers: authHeaders }),
                 fetch(`${API_URL}/add-ons`, { headers: authHeaders }),
             ]);
             const plansData = plansRes.ok ? await plansRes.json() : [];

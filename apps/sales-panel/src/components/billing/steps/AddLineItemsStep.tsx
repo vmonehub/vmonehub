@@ -1131,7 +1131,7 @@ export function AddLineItemsStep({
                                                                 className={`h-9 w-[100px] rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] px-2 text-xs font-bold text-[var(--text-secondary)] outline-none focus:border-[var(--primary)] shadow-sm ${isEdit ? 'opacity-70 cursor-not-allowed' : 'cursor-pointer'}`}
                                                                 disabled={isEdit}
                                                             >
-                                                                <option value="NONE">No Disc</option>
+                                                                <option value="NONE">No Discount</option>
                                                                 <option value="PERCENT">Percent</option>
                                                                 <option value="AMOUNT">Amount</option>
                                                             </select>
@@ -1216,7 +1216,7 @@ export function AddLineItemsStep({
                                                 className={`h-8 rounded-md border border-[var(--card-border)] bg-[var(--card-bg)] px-2 text-xs font-bold text-[var(--text-secondary)] outline-none focus:border-[var(--primary)] ${isEdit ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
                                                 disabled={isEdit}
                                             >
-                                                <option value="NONE">No Disc</option>
+                                                <option value="NONE">No Discount</option>
                                                 <option value="PERCENT">Percent</option>
                                                 <option value="AMOUNT">Amount</option>
                                             </select>
@@ -1259,7 +1259,7 @@ export function AddLineItemsStep({
                                         <span className="font-bold text-red-500">-₹{totals.billDiscountAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                                     </div>
                                     <div className="flex justify-between text-sm">
-                                        <span className="text-[var(--text-secondary)]">{isGstMode ? 'Taxable Value' : 'Net Value'}</span>
+                                        <span className="text-[var(--text-secondary)]">{isGstMode ? 'Amount Before GST' : 'Amount Before Tax'}</span>
                                         <span className="font-bold text-[var(--text-primary)]">₹{totals.taxableAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                                     </div>
                                 </div>
@@ -1304,7 +1304,7 @@ export function AddLineItemsStep({
 
                                 {roundOff && Math.abs(totals.grandTotal - (totals.taxableAmount + totals.taxAmount)) > 0.01 && (
                                     <div className="flex justify-between text-xs text-[var(--primary)] italic px-2">
-                                        <span>Round off adj.</span>
+                                        <span>Round-off adjustment</span>
                                         <span>{(totals.grandTotal - (totals.taxableAmount + totals.taxAmount)).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                                     </div>
                                 )}

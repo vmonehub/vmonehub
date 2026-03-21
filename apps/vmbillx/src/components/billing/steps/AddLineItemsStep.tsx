@@ -1221,7 +1221,7 @@ export function AddLineItemsStep({
                                                                 className={`h-8 w-[92px] rounded-lg border border-[var(--card-border)] bg-[var(--bg-primary)] px-1.5 text-[11px] font-semibold text-[var(--text-secondary)] outline-none focus:border-[var(--primary)] ${isEdit ? 'opacity-70 cursor-not-allowed' : ''}`}
                                                                 disabled={isEdit}
                                                             >
-                                                                <option value="NONE">No Disc</option>
+                                                                <option value="NONE">No Discount</option>
                                                                 <option value="PERCENT">Percent</option>
                                                                 <option value="AMOUNT">Amount</option>
                                                             </select>
@@ -1343,7 +1343,7 @@ export function AddLineItemsStep({
                                                     className={`h-8 rounded-md border border-[var(--card-border)] bg-[var(--card-bg)] px-2 text-xs font-bold text-[var(--text-secondary)] outline-none focus:border-[var(--primary)] ${isEdit ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
                                                     disabled={isEdit}
                                                 >
-                                                    <option value="NONE">No Disc</option>
+                                                    <option value="NONE">No Discount</option>
                                                     <option value="PERCENT">Percent</option>
                                                     <option value="AMOUNT">Amount</option>
                                                 </select>
@@ -1390,7 +1390,7 @@ export function AddLineItemsStep({
                                         </div>
                                     )}
                                     <div className="flex justify-between text-[11px]">
-                                        <span className="text-[var(--text-secondary)] tracking-tight">{isGstMode ? 'Taxable Value' : 'Net Value'}</span>
+                                        <span className="text-[var(--text-secondary)] tracking-tight">{isGstMode ? 'Amount Before GST' : 'Amount Before Tax'}</span>
                                         <span className="min-w-[130px] text-right font-bold text-[var(--text-primary)] tabular-nums">₹{totals.taxableAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                                     </div>
                                 </div>
@@ -1432,7 +1432,7 @@ export function AddLineItemsStep({
 
                                 {roundOff && Math.abs(totals.grandTotal - (totals.taxableAmount + totals.taxAmount)) > 0.01 && (
                                     <div className="flex justify-between text-xs text-[var(--primary)] italic px-2">
-                                        <span>Round off adj.</span>
+                                        <span>Round-off adjustment</span>
                                         <span className="min-w-[130px] text-right tabular-nums">{(totals.grandTotal - (totals.taxableAmount + totals.taxAmount)).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                                     </div>
                                 )}

@@ -55,6 +55,7 @@ type UpgradeMigrationMode =
     | 'CONTINUE_TRIAL_DATA'
     | 'START_FRESH'
     | 'CONTINUE_EXTERNAL_SYSTEM';
+type SubscriptionStep = 'select' | 'review' | 'payment' | 'success';
 
 const PLAN_ORDER: Record<string, number> = {
     STARTER: 1,
@@ -69,6 +70,21 @@ const DEFAULT_TERMS = [
     { years: 2, discountPercent: 10 },
     { years: 3, discountPercent: 18 },
 ];
+
+const SUBSCRIPTION_STEPS: Array<{
+    key: SubscriptionStep;
+    label: string;
+    description: string;
+}> = [
+    { key: 'select', label: 'Choose Plan', description: 'Pick plan and duration' },
+    { key: 'review', label: 'Review Price', description: 'Confirm tax and final amount' },
+    { key: 'payment', label: 'Complete Payment', description: 'Pay and verify securely' },
+    { key: 'success', label: 'Activation', description: 'Plan is activated' },
+];
+
+const PAYMENT_POLL_INTERVAL_MS = 3000;
+const PAYMENT_POLL_SLOW_NOTICE_MS = 30000;
+const PAYMENT_POLL_TIMEOUT_MS = 90000;
 
 const isPremiumPlanLabel = (value: unknown) =>
     String(value || '')
@@ -290,12 +306,15 @@ function SubscriptionPageContent() {
     const [selectedTermYears, setSelectedTermYears] = useState(1);
     const [preview, setPreview] = useState<PricingPreview | null>(null);
 
-    const [step, setStep] = useState<'select' | 'review' | 'payment' | 'success'>('select');
+    const [step, setStep] = useState<SubscriptionStep>('select');
     const [busy, setBusy] = useState(false);
     const [paymentRequest, setPaymentRequest] = useState<any>(null);
     const [isPolling, setIsPolling] = useState(false);
+    const [paymentStatusMessage, setPaymentStatusMessage] = useState('Payment not started.');
+    const [paymentStatusIssue, setPaymentStatusIssue] = useState<'none' | 'network' | 'timeout'>('none');
     const activationHandledRef = useRef(false);
     const wasTrialAtLoadRef = useRef(false);
+    const pollingStartedAtRef = useRef<number | null>(null);
 
     const [requiresMigrationChoice, setRequiresMigrationChoice] = useState(false);
     const [migrationMode, setMigrationMode] = useState<UpgradeMigrationMode>('CONTINUE_TRIAL_DATA');
@@ -477,6 +496,11 @@ function SubscriptionPageContent() {
         return false;
     }, [preview?.plan?.name, selectedPlan]);
 
+    const currentStepIndex = useMemo(
+        () => Math.max(0, SUBSCRIPTION_STEPS.findIndex((item) => item.key === step)),
+        [step],
+    );
+
     const goToDashboard = useCallback(() => {
         if (typeof window !== 'undefined') {
             window.location.assign('/portal/dashboard?upgraded=1');
@@ -489,6 +513,9 @@ function SubscriptionPageContent() {
         if (activationHandledRef.current) return;
         activationHandledRef.current = true;
         setIsPolling(false);
+        setPaymentStatusIssue('none');
+        setPaymentStatusMessage('Payment verified. Activating your plan...');
+        pollingStartedAtRef.current = null;
         setStep('success');
         await Promise.allSettled([
             refreshCapabilities(),
@@ -501,29 +528,97 @@ function SubscriptionPageContent() {
         setTimeout(goToDashboard, 1200);
     }, [fetchShopDetails, goToDashboard, refreshCapabilities, requiresMigrationChoice]);
 
+    const checkPaymentStatus = useCallback(async () => {
+        const token = getTokenFromStorage();
+        if (!token || !paymentRequest?.id) {
+            throw new Error('Payment request is not available.');
+        }
+
+        const res = await fetch(`${API_URL}/sales/payment/${paymentRequest.id}`, {
+            headers: { Authorization: `Bearer ${token}` },
+        });
+
+        if (!res.ok) {
+            throw new Error('Unable to fetch latest payment status.');
+        }
+
+        const payload = await res.json();
+        setPaymentRequest(payload);
+        const status = String(payload?.status || '').toUpperCase();
+
+        if (status === 'VERIFIED') {
+            await completeActivation();
+            return { verified: true as const, status };
+        }
+
+        return { verified: false as const, status };
+    }, [completeActivation, paymentRequest?.id]);
+
     useEffect(() => {
         if (!isPolling || !paymentRequest?.id) return;
-        const token = getTokenFromStorage();
-        if (!token) return;
+        if (!pollingStartedAtRef.current) {
+            pollingStartedAtRef.current = Date.now();
+        }
+        setPaymentStatusIssue('none');
+        setPaymentStatusMessage((prev) =>
+            prev && prev !== 'Payment not started.'
+                ? prev
+                : 'Waiting for payment verification. This usually takes under 30 seconds.',
+        );
 
         const timer = setInterval(async () => {
+            const startedAt = pollingStartedAtRef.current || Date.now();
+            const elapsed = Date.now() - startedAt;
+            if (elapsed >= PAYMENT_POLL_TIMEOUT_MS) {
+                setIsPolling(false);
+                setPaymentStatusIssue('timeout');
+                setPaymentStatusMessage(
+                    'Verification is taking longer than usual. Click "Check Payment Status" below.',
+                );
+                return;
+            }
+
             try {
-                const res = await fetch(`${API_URL}/sales/payment/${paymentRequest.id}`, {
-                    headers: { Authorization: `Bearer ${token}` },
-                });
-                if (!res.ok) return;
-                const payload = await res.json();
-                if (payload.status === 'VERIFIED') {
-                    setPaymentRequest(payload);
-                    await completeActivation();
+                const result = await checkPaymentStatus();
+                if (!result.verified && elapsed >= PAYMENT_POLL_SLOW_NOTICE_MS) {
+                    setPaymentStatusMessage(
+                        'Payment received. Final bank verification can take up to 2 minutes.',
+                    );
                 }
             } catch {
-                // keep polling silently
+                setIsPolling(false);
+                setPaymentStatusIssue('network');
+                setPaymentStatusMessage(
+                    'Could not verify payment automatically because of a network issue.',
+                );
             }
-        }, 3000);
+        }, PAYMENT_POLL_INTERVAL_MS);
 
         return () => clearInterval(timer);
-    }, [completeActivation, isPolling, paymentRequest]);
+    }, [checkPaymentStatus, isPolling, paymentRequest?.id]);
+
+    const handleManualStatusCheck = useCallback(async () => {
+        if (!paymentRequest?.id) return;
+        try {
+            setBusy(true);
+            setPaymentStatusIssue('none');
+            setPaymentStatusMessage('Checking latest payment status...');
+            pollingStartedAtRef.current = Date.now();
+            const result = await checkPaymentStatus();
+            if (!result.verified) {
+                setPaymentStatusMessage(
+                    'Payment is still pending verification. Please retry after a few seconds.',
+                );
+                setIsPolling(true);
+            }
+        } catch (error: any) {
+            setPaymentStatusIssue('network');
+            setPaymentStatusMessage('Unable to fetch payment status right now. Please retry.');
+            showServerError(error?.message || 'Unable to verify payment status');
+        } finally {
+            setBusy(false);
+        }
+    }, [checkPaymentStatus, paymentRequest?.id, showServerError]);
 
     const openContactSales = () => {
         const subject = encodeURIComponent('Enterprise Plan Enquiry');
@@ -553,6 +648,9 @@ function SubscriptionPageContent() {
         setSelectedTermYears(1);
         setPreview(null);
         setStep('select');
+        setPaymentStatusIssue('none');
+        setPaymentStatusMessage('Payment not started.');
+        pollingStartedAtRef.current = null;
     };
 
     const handleReview = async () => {
@@ -647,6 +745,9 @@ function SubscriptionPageContent() {
 
             setPaymentRequest(payload.paymentRequest);
             activationHandledRef.current = false;
+            pollingStartedAtRef.current = Date.now();
+            setPaymentStatusIssue('none');
+            setPaymentStatusMessage('Payment initiated. Complete checkout to continue verification.');
             setIsPolling(true);
             setStep('payment');
         } catch (error: any) {
@@ -682,7 +783,11 @@ function SubscriptionPageContent() {
                 if (orderPayload?.status === 'VERIFIED') {
                     await completeActivation();
                 } else {
-                    showServerError('Payment is pending verification. Please contact support.');
+                    setStep('payment');
+                    pollingStartedAtRef.current = Date.now();
+                    setPaymentStatusIssue('none');
+                    setPaymentStatusMessage('Payment is submitted and pending verification.');
+                    setIsPolling(true);
                 }
                 return;
             }
@@ -701,7 +806,10 @@ function SubscriptionPageContent() {
                 },
                 theme: { color: '#4f46e5' },
                 modal: {
-                    ondismiss: () => setBusy(false),
+                    ondismiss: () => {
+                        setBusy(false);
+                        setPaymentStatusMessage('Checkout closed. Reopen payment when ready.');
+                    },
                 },
                 handler: async (response: {
                     razorpay_order_id: string;
@@ -732,6 +840,11 @@ function SubscriptionPageContent() {
                         if (confirmedStatus === 'VERIFIED') {
                             await completeActivation();
                         } else {
+                            pollingStartedAtRef.current = Date.now();
+                            setPaymentStatusIssue('none');
+                            setPaymentStatusMessage(
+                                'Payment submitted. Waiting for final verification from bank.',
+                            );
                             setIsPolling(true);
                             setStep('payment');
                         }
@@ -901,6 +1014,39 @@ function SubscriptionPageContent() {
                         </p>
                     </div>
                 </div>
+
+                <div className="mt-5 rounded-lg border border-[var(--card-border)] p-3">
+                    <p className="text-xs font-bold uppercase tracking-wide text-[var(--text-secondary)]">
+                        Upgrade Progress
+                    </p>
+                    <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2">
+                        {SUBSCRIPTION_STEPS.map((item, index) => {
+                            const isCompleted = index < currentStepIndex;
+                            const isActive = index === currentStepIndex;
+                            return (
+                                <div
+                                    key={item.key}
+                                    className={`rounded-md border px-3 py-2 ${isActive
+                                        ? 'border-indigo-500 bg-indigo-50'
+                                        : isCompleted
+                                            ? 'border-emerald-300 bg-emerald-50'
+                                            : 'border-[var(--card-border)] bg-[var(--card-bg)]'
+                                        }`}
+                                >
+                                    <p className={`text-xs font-bold ${isActive
+                                        ? 'text-indigo-700'
+                                        : isCompleted
+                                            ? 'text-emerald-700'
+                                            : 'text-[var(--text-secondary)]'
+                                        }`}>
+                                        {index + 1}. {item.label}
+                                    </p>
+                                    <p className="text-[11px] mt-1 text-[var(--text-secondary)]">{item.description}</p>
+                                </div>
+                            );
+                        })}
+                    </div>
+                </div>
             </GlassCard>
 
             {step === 'select' && (
@@ -1026,10 +1172,10 @@ function SubscriptionPageContent() {
                             </div>
 
                             <div className="mt-4 text-sm text-[var(--text-secondary)] space-y-1">
-                                <p>Base yearly price: ₹{selectedPlanPricing.yearlyBasePrice.toLocaleString('en-IN')}</p>
-                                <p>Gross: ₹{selectedPlanPricing.gross.toLocaleString('en-IN')}</p>
+                                <p>Base Price (Per Year): ₹{selectedPlanPricing.yearlyBasePrice.toLocaleString('en-IN')}</p>
+                                <p>Price Before Discount: ₹{selectedPlanPricing.gross.toLocaleString('en-IN')}</p>
                                 <p>Discount: {selectedPlanPricing.discountPercent}% (₹{selectedPlanPricing.discountAmount.toLocaleString('en-IN')})</p>
-                                <p className="text-lg font-bold text-[var(--text-primary)] mt-2">Net: ₹{selectedPlanPricing.net.toLocaleString('en-IN')}</p>
+                                <p className="text-lg font-bold text-[var(--text-primary)] mt-2">Final Price Before Tax: ₹{selectedPlanPricing.net.toLocaleString('en-IN')}</p>
                             </div>
 
                             <div className="mt-5 flex justify-end">
@@ -1069,13 +1215,13 @@ function SubscriptionPageContent() {
                                         <p className="text-base font-bold text-[var(--text-primary)]">{preview.plan?.name || selectedPlan?.name || '-'}</p>
                                     </div>
                                     <div className="rounded-xl border border-[var(--card-border)] bg-white/80 px-4 py-3">
-                                        <p className="text-xs text-[var(--text-secondary)]">Term</p>
+                                        <p className="text-xs text-[var(--text-secondary)]">Subscription Duration</p>
                                         <p className="text-base font-bold text-[var(--text-primary)]">
                                             {Math.max(1, Math.floor(toNumber(preview.plan?.termYears || preview.termYears || selectedTermYears, 1)))} year(s)
                                         </p>
                                     </div>
                                     <div className="rounded-xl border border-[var(--card-border)] bg-white/80 px-4 py-3">
-                                        <p className="text-xs text-[var(--text-secondary)]">Payable</p>
+                                        <p className="text-xs text-[var(--text-secondary)]">Amount to Pay Today</p>
                                         <p className="text-base font-bold text-[var(--text-primary)]">{formatInr(toNumber(preview.total, 0))}</p>
                                     </div>
                                 </div>
@@ -1145,7 +1291,7 @@ function SubscriptionPageContent() {
                                     <div className="flex flex-wrap items-start justify-between gap-4">
                                         <div>
                                             <p className="text-xs font-semibold tracking-[0.12em] uppercase text-[var(--text-secondary)]">
-                                                Total Payable
+                                                Amount to Pay Today
                                             </p>
                                             <p className="mt-2 text-4xl md:text-5xl font-black text-[var(--text-primary)]">
                                                 {formatInr(toNumber(paymentRequest.totalAmount, 0))}
@@ -1154,7 +1300,7 @@ function SubscriptionPageContent() {
                                         <div className="rounded-xl border border-[var(--card-border)] bg-white/90 px-4 py-3 text-sm text-right">
                                             <p className="text-[11px] uppercase tracking-[0.08em] text-[var(--text-secondary)]">Plan</p>
                                             <p className="font-bold text-[var(--text-primary)]">{preview?.plan?.name || selectedPlan?.name || 'Selected Plan'}</p>
-                                            <p className="mt-2 text-[11px] uppercase tracking-[0.08em] text-[var(--text-secondary)]">Term</p>
+                                            <p className="mt-2 text-[11px] uppercase tracking-[0.08em] text-[var(--text-secondary)]">Duration</p>
                                             <p className="font-semibold text-[var(--text-primary)]">
                                                 {Math.max(1, Math.floor(toNumber(
                                                     preview?.plan?.termYears
@@ -1169,7 +1315,7 @@ function SubscriptionPageContent() {
 
                                     <div className="mt-5 flex items-center gap-2 text-sm font-semibold text-indigo-700">
                                         <Loader2 className="animate-spin" size={16} />
-                                        Waiting for payment confirmation...
+                                        {paymentStatusMessage}
                                     </div>
                                 </div>
 
@@ -1243,6 +1389,15 @@ function SubscriptionPageContent() {
                                     <p>Request ID: <span className="font-semibold text-[var(--text-primary)]">{String(paymentRequest.id || '-').slice(0, 12).toUpperCase()}</span></p>
                                 </div>
 
+                                {paymentStatusIssue !== 'none' && (
+                                    <div className={`rounded-xl border p-4 text-xs ${paymentStatusIssue === 'timeout'
+                                        ? 'border-amber-300 bg-amber-50 text-amber-800'
+                                        : 'border-rose-300 bg-rose-50 text-rose-800'
+                                        }`}>
+                                        {paymentStatusMessage}
+                                    </div>
+                                )}
+
                                 <div className="space-y-2 pt-1">
                                     <Button
                                         variant="cosmos"
@@ -1253,6 +1408,14 @@ function SubscriptionPageContent() {
                                         {busy ? 'Opening Gateway...' : 'Pay Securely Now'}
                                     </Button>
                                     <Button
+                                        variant="outline"
+                                        onClick={handleManualStatusCheck}
+                                        disabled={busy}
+                                        className="w-full h-11 font-semibold"
+                                    >
+                                        {busy ? 'Checking...' : 'Check Payment Status'}
+                                    </Button>
+                                    <Button
                                         variant="ghost"
                                         onClick={() => setStep('review')}
                                         disabled={busy}
@@ -1260,6 +1423,16 @@ function SubscriptionPageContent() {
                                     >
                                         Back to Summary
                                     </Button>
+                                    {paymentStatusIssue !== 'none' && (
+                                        <Button
+                                            variant="ghost"
+                                            onClick={openContactSales}
+                                            disabled={busy}
+                                            className="w-full h-11 font-semibold"
+                                        >
+                                            Contact Support
+                                        </Button>
+                                    )}
                                 </div>
                             </div>
                         </div>

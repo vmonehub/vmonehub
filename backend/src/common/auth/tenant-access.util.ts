@@ -19,9 +19,7 @@ export const getTenantIdsFromUser = (user?: TenantScopedUser | null) => {
   const primary = normalizeTenantId(user?.tenantId);
   if (primary) ids.add(primary);
 
-  const fromClaim = Array.isArray(user?.tenantIds)
-    ? user?.tenantIds
-    : [];
+  const fromClaim = Array.isArray(user?.tenantIds) ? user?.tenantIds : [];
   for (const raw of fromClaim) {
     const tenantId = normalizeTenantId(raw);
     if (tenantId) ids.add(tenantId);

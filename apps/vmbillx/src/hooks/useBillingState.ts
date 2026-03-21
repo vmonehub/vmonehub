@@ -173,10 +173,10 @@ export function useBillingState() {
     const [invoiceId, setInvoiceId] = useState<string>('DRAFT');
     const [billingType, setBillingType] = useState<BillingType>('Invoice');
     const [tandc, setTandc] = useState(true);
-    const [billDiscountType, setBillDiscountTypeState] = useState<DiscountType>('NONE');
+    const [billDiscountType, setBillDiscountTypeState] = useState<DiscountType>('PERCENT');
     const [billDiscountValue, setBillDiscountValueState] = useState<number>(0);
     const [billDiscountSource, setBillDiscountSourceState] = useState<DiscountSource>('none');
-    const [isBillDiscountEnabled, setIsBillDiscountEnabled] = useState(false);
+    const [isBillDiscountEnabled, setIsBillDiscountEnabledState] = useState(false);
     const [invoiceNote, setInvoiceNoteState] = useState('');
     const [invoiceAttachments, setInvoiceAttachmentsState] = useState<InvoiceAttachment[]>([]);
     const [paymentRef, setPaymentRef] = useState('');
@@ -226,6 +226,7 @@ export function useBillingState() {
                 ...prev,
                 {
                     ...product,
+                    description: String(product.description || '').trim(),
                     gstRate,
                     qty: Math.max(0, Number(product.initialQty ?? 1) || 0),
                     itemDiscountType:
@@ -402,6 +403,7 @@ export function useBillingState() {
             originalSubtotal > 0 ? (totalDiscountAmount / originalSubtotal) * 100 : 0;
 
         return {
+            grossTotal: roundMoney(originalSubtotal),
             subtotal: roundMoney(subtotal),
             taxableAmount: roundMoney(taxableAmount),
             discountPercent: roundMoney(effectiveDiscountPercent),
@@ -467,10 +469,10 @@ export function useBillingState() {
         setInvoiceId('DRAFT');
         setBillingType('Invoice');
         setTandc(true);
-        setBillDiscountTypeState('NONE');
+        setBillDiscountTypeState('PERCENT');
         setBillDiscountValueState(0);
         setBillDiscountSourceState('none');
-        setIsBillDiscountEnabled(false);
+        setIsBillDiscountEnabledState(false);
         setInvoiceNoteState('');
         setInvoiceAttachmentsState([]);
         setPaymentRef('');
@@ -481,16 +483,27 @@ export function useBillingState() {
 
     const setBillDiscountType = useCallback((type: DiscountType) => {
         const normalizedType = normalizeDiscountType(type);
-        setBillDiscountTypeState(normalizedType);
-        if (normalizedType === 'NONE') {
-            setBillDiscountValueState(0);
-        }
+        setBillDiscountTypeState(normalizedType === 'NONE' ? 'PERCENT' : normalizedType);
         setBillDiscountSourceState('manual');
-    }, []);
+        if (billDiscountValue > 0) {
+            setIsBillDiscountEnabledState(true);
+        }
+    }, [billDiscountValue]);
+
+    const setIsBillDiscountEnabled = useCallback((value: boolean) => {
+        setIsBillDiscountEnabledState(value);
+        if (value && billDiscountType === 'NONE') {
+            setBillDiscountTypeState('PERCENT');
+        }
+    }, [billDiscountType]);
 
     const setBillDiscountValue = useCallback((value: number) => {
-        setBillDiscountValueState(Math.max(0, Number(value) || 0));
+        const n = Math.max(0, Number(value) || 0);
+        setBillDiscountValueState(n);
         setBillDiscountSourceState('manual');
+        if (n > 0) {
+            setIsBillDiscountEnabledState(true);
+        }
     }, []);
 
     const setCreditsUsed = useCallback((value: number) => {
@@ -595,11 +608,22 @@ export function useBillingState() {
         const rawItems = inv.items || inv.invoiceItems || inv.products || [];
         const loadedItems = (Array.isArray(rawItems) ? rawItems : []).map((item: any) => {
             const productInfo = item.item || item.product || {};
+            const resolvedName = String(
+                item.name || productInfo.name || item.description || 'Unnamed Item',
+            ).trim();
+            const resolvedDescription = String(
+                item.lineDescription || item.description || '',
+            ).trim();
             return {
                 id: (item.itemId && (item.item || item.product)) ? item.itemId : `loaded-${item.id}`,
                 itemId: (item.itemId && (item.item || item.product)) ? item.itemId : null,
                 sku: item.sku || productInfo.sku || '',
-                name: item.name || item.description || productInfo.name || 'Unnamed Item',
+                name: resolvedName || 'Unnamed Item',
+                description:
+                    resolvedDescription &&
+                    resolvedDescription.toLowerCase() !== resolvedName.toLowerCase()
+                        ? resolvedDescription
+                        : '',
                 price: Number(item.unitPrice || item.price || 0),
                 qty: Number(item.quantity || item.qty || 0),
                 stock: Number(item.stock || productInfo.stock || 9999), // Fallback for loaded items

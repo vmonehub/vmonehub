@@ -57,6 +57,7 @@ interface ShopDetails {
     };
     paymentProfile?: PaymentProfile;
     showPaymentDays?: boolean;
+    jurisdictionCity?: string;
 }
 
 export interface CustomCharge {
@@ -115,6 +116,7 @@ const DEFAULT_SHOP: ShopDetails = {
     },
     paymentProfile: normalizePaymentProfile(null, ''),
     showPaymentDays: false,
+    jurisdictionCity: '',
 };
 
 function normalizeInventoryCostingMethod(value: unknown): 'MOVING_AVERAGE' | 'STANDARD_COST' | 'FIFO' | 'FEFO' | 'BATCH_LOT' {
@@ -434,6 +436,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
                         isTrial: data.isTrial,
                         trialEndDate: data.trialEndDate,
                         showPaymentDays: Boolean(data.businessConfig?.showPaymentDays),
+                        jurisdictionCity: String(data.businessConfig?.jurisdictionCity || '').trim(),
                     };
                     setShopDetails(merged);
                     localStorage.setItem(shopStorageKey(tenantId), JSON.stringify(merged));
@@ -610,6 +613,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
                                 enabled: Boolean(charge.enabled)
                             })),
                             showPaymentDays: Boolean(normalizedMerged.showPaymentDays),
+                            jurisdictionCity: String(normalizedMerged.jurisdictionCity || '').trim() || undefined,
                         }
                     })
                 });

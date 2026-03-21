@@ -18,7 +18,7 @@ import { assertTenantAccess } from '../common/auth/tenant-access.util';
 
 @Controller('tenants')
 export class TenantsController {
-  constructor(private readonly tenantsService: TenantsService) { }
+  constructor(private readonly tenantsService: TenantsService) {}
 
   private assertTenantScope(
     req: any,
@@ -190,7 +190,9 @@ export class TenantsController {
   getOverrides(@Param('id') id: string, @Req() req: any) {
     const role = req?.user?.role;
     if (role !== UserRole.SUPER_ADMIN) {
-      throw new ForbiddenException('Only super admin can view tenant overrides');
+      throw new ForbiddenException(
+        'Only super admin can view tenant overrides',
+      );
     }
     return this.tenantsService.getOverrides(id);
   }

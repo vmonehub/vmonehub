@@ -1,13 +1,44 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import {
+  DEFAULT_PRODUCT_CODES,
+  DEFAULT_PRODUCT_CODE,
+  getProductLabel,
   getCapabilityMapFromConfig,
+  normalizeProductCode,
   normalizePlanConfig,
 } from '../subscriptions/subscription-config.util';
 
 @Injectable()
 export class PlansService {
   constructor(private prisma: PrismaService) {}
+
+  private resolvePlanProductCode(config: unknown) {
+    const raw =
+      config && typeof config === 'object'
+        ? (config as Record<string, unknown>)
+        : {};
+    return normalizeProductCode(raw.productCode, DEFAULT_PRODUCT_CODE);
+  }
+
+  private withProductDefaults(config: unknown, productCodeInput?: unknown) {
+    const raw =
+      config && typeof config === 'object'
+        ? { ...(config as Record<string, unknown>) }
+        : {};
+    const productCode = normalizeProductCode(
+      productCodeInput || raw.productCode,
+      DEFAULT_PRODUCT_CODE,
+    );
+    const productLabel =
+      String(raw.productLabel || getProductLabel(productCode)).trim() ||
+      getProductLabel(productCode);
+    return {
+      ...raw,
+      productCode,
+      productLabel,
+    };
+  }
 
   private normalizeFeatureKeys(features?: string[]): string[] {
     if (!Array.isArray(features)) return [];
@@ -34,10 +65,12 @@ export class PlansService {
   }
 
   async create(data: any) {
+    const configInput = this.withProductDefaults(data.config, data.productCode);
     const config = normalizePlanConfig({
-      config: data.config,
+      config: configInput,
       plan: {
         name: data.name,
+        productCode: data.productCode,
         yearlyPrice: data.yearlyPrice || 0,
         monthlyPrice: data.monthlyPrice || 0,
         userLimit: data.userLimit || 1,
@@ -57,6 +90,7 @@ export class PlansService {
       data: {
         name: data.name,
         description: data.description,
+        productCode: config.productCode,
         monthlyPrice: 0,
         yearlyPrice: config.pricing.yearlyBasePrice,
         userLimit: config.limits.users,
@@ -91,6 +125,52 @@ export class PlansService {
     });
   }
 
+  async findAllByProduct(args?: {
+    productCode?: string;
+    includeAll?: boolean;
+  }) {
+    const includeAll = Boolean(args?.includeAll);
+    const productCode = normalizeProductCode(
+      args?.productCode,
+      DEFAULT_PRODUCT_CODE,
+    );
+    return this.prisma.plan.findMany({
+      where: includeAll
+        ? undefined
+        : {
+            OR: [
+              { productCode },
+              {
+                config: {
+                  path: ['productCode'],
+                  equals: productCode,
+                } as any,
+              },
+            ],
+          },
+      include: {
+        features: true,
+        pricing: true,
+      },
+    });
+  }
+
+  async listProducts() {
+    const plans = await this.prisma.plan.findMany({
+      select: { config: true, productCode: true },
+    });
+    const discovered = new Set<string>(DEFAULT_PRODUCT_CODES);
+    for (const row of plans) {
+      discovered.add(normalizeProductCode(row.productCode));
+      discovered.add(this.resolvePlanProductCode(row.config));
+    }
+    return Array.from(discovered).map((code) => ({
+      code,
+      label: getProductLabel(code),
+      isDefault: code === DEFAULT_PRODUCT_CODE,
+    }));
+  }
+
   async update(id: string, data: any) {
     const existingPlan = await this.prisma.plan.findUnique({
       where: { id },
@@ -109,9 +189,24 @@ export class PlansService {
 
     const normalizedConfig = normalizePlanConfig({
       config:
-        data.config !== undefined ? data.config : (existingPlan.config as any),
+        data.config !== undefined
+          ? this.withProductDefaults(
+              data.config,
+              data.productCode ||
+                this.resolvePlanProductCode(existingPlan.config),
+            )
+          : this.withProductDefaults(
+              existingPlan.config as any,
+              data.productCode ||
+                this.resolvePlanProductCode(existingPlan.config),
+            ),
       plan: {
         name: data.name ?? existingPlan.name,
+        productCode:
+          data.productCode ||
+          this.resolvePlanProductCode(
+            data.config !== undefined ? data.config : existingPlan.config,
+          ),
         yearlyPrice:
           data.yearlyPrice !== undefined
             ? data.yearlyPrice
@@ -141,27 +236,21 @@ export class PlansService {
     });
 
     const featureKeys =
-      data.features !== undefined
-        ? requestedFeatureKeys
-        : undefined;
+      data.features !== undefined ? requestedFeatureKeys : undefined;
     const pricingData =
       data.pricing !== undefined
         ? this.normalizePricing(data.pricing)
         : undefined;
 
     const planData: any = {};
-    const assignableFields = [
-      'name',
-      'description',
-      'trialDays',
-      'isActive',
-    ];
+    const assignableFields = ['name', 'description', 'trialDays', 'isActive'];
     for (const field of assignableFields) {
       if (data[field] !== undefined) {
         planData[field] = data[field];
       }
     }
     planData.monthlyPrice = 0;
+    planData.productCode = normalizedConfig.productCode;
     planData.yearlyPrice = normalizedConfig.pricing.yearlyBasePrice;
     planData.userLimit = normalizedConfig.limits.users;
     planData.branchLimit = normalizedConfig.limits.branches;

@@ -11,6 +11,7 @@ interface TenantCapabilitiesState {
         userLimit: number;
         branchLimit: number;
         invoiceLimit: number;
+        caLimit: number;
     };
     quotas: {
         einvoice: number;
@@ -69,6 +70,7 @@ const DEFAULT_CAPABILITIES: TenantCapabilitiesState = {
         userLimit: 0,
         branchLimit: 0,
         invoiceLimit: 0,
+        caLimit: 0,
     },
     quotas: {
         einvoice: 0,

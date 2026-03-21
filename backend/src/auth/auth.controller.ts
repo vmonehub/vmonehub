@@ -51,7 +51,10 @@ export class AuthController {
 
   @Post('switch-tenant')
   @UseGuards(JwtAuthGuard)
-  async switchTenant(@Body() body: { tenantId: string; portal?: string }, @Req() req: any) {
+  async switchTenant(
+    @Body() body: { tenantId: string; portal?: string },
+    @Req() req: any,
+  ) {
     const tenantId = String(body?.tenantId || '').trim();
     if (!tenantId) {
       throw new BadRequestException('tenantId is required');
@@ -73,7 +76,9 @@ export class AuthController {
   async register(@Body() body: any) {
     const role = body.role || UserRole.TENANT_USER;
     const isTenantRole =
-      role === UserRole.TENANT_ADMIN || role === UserRole.TENANT_USER;
+      role === UserRole.TENANT_ADMIN ||
+      role === UserRole.TENANT_USER ||
+      role === UserRole.TENANT_CA;
 
     if (isTenantRole) {
       const allowSignup =

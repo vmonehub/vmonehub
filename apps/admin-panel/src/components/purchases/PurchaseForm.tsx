@@ -1280,7 +1280,7 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
                         />
                     </div>
                     <div className="flex flex-col gap-1">
-                        <label className="text-xs font-bold text-[var(--text-secondary)] uppercase">Due Date</label>
+                        <label className="text-xs font-bold text-[var(--text-secondary)] uppercase">Payment Due Date</label>
                         <input
                             type="date"
                             className="bg-[var(--bg-secondary)] border border-[var(--card-border)] rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[var(--primary)]"
@@ -1555,7 +1555,7 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
                                 }}
                             >
                                 <div className="flex flex-col">
-                                    <span className="text-[10px] font-black uppercase tracking-widest opacity-80">Net Payable Amount</span>
+                                    <span className="text-[10px] font-black uppercase tracking-widest opacity-80">Final Amount Payable</span>
                                     <div className="text-2xl font-black">₹ {roundedTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
                                 </div>
                                 <div className="w-12 h-12 rounded-xl bg-white/20 flex items-center justify-center">

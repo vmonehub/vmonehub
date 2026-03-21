@@ -13,6 +13,9 @@ import { SuppliersService } from './suppliers.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { FeatureGuard } from '../common/guards/feature.guard';
 import { Feature } from '../common/decorators/feature.decorator';
+import { UserRole } from '@prisma/client';
+import { Roles } from '../auth/roles.decorator';
+import { RolesGuard } from '../auth/roles.guard';
 
 @Controller('suppliers')
 @UseGuards(JwtAuthGuard, FeatureGuard)
@@ -21,6 +24,8 @@ export class SuppliersController {
 
   @Feature('contacts_basic')
   @Post()
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
   create(@Body() body: any, @Request() req: any) {
     const tenantId = req.user.tenantId;
     return this.suppliersService.create(body, tenantId);
@@ -28,6 +33,8 @@ export class SuppliersController {
 
   @Feature('contacts_bulk_import')
   @Post('bulk')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
   createBulk(@Body() bulkSuppliers: any[], @Request() req: any) {
     const tenantId = req.user.tenantId;
     return this.suppliersService.createBulk(bulkSuppliers, tenantId);
@@ -49,6 +56,8 @@ export class SuppliersController {
 
   @Feature('contacts_basic')
   @Put(':id')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
   update(@Param('id') id: string, @Body() body: any, @Request() req: any) {
     const tenantId = req.user.tenantId;
     return this.suppliersService.update(id, body, tenantId);
@@ -56,6 +65,8 @@ export class SuppliersController {
 
   @Feature('contacts_basic')
   @Delete(':id')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
   delete(@Param('id') id: string, @Request() req: any) {
     const tenantId = req.user.tenantId;
     return this.suppliersService.delete(id, tenantId);
@@ -63,6 +74,8 @@ export class SuppliersController {
 
   @Feature('contacts_basic')
   @Post('bulk-delete')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
   deleteBulk(@Body() body: { ids: string[] }, @Request() req: any) {
     const tenantId = req.user.tenantId;
     return this.suppliersService.deleteBulk(body.ids, tenantId);

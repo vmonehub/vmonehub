@@ -337,7 +337,7 @@ export function OriginalInvoiceDocument({
                             const lineTaxable = Math.max(0, lineTotal - lineTax);
                             return (
                                 <div key={`${line.description || 'line'}-${idx}`} className="grid grid-cols-[1fr_auto_auto] gap-2 text-[11px]">
-                                    <span className="font-medium">{line.description || '-'}</span>
+                                    <span className="font-medium whitespace-pre-line break-words">{line.description || '-'}</span>
                                     <span className="text-center">{qty.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</span>
                                     <span className="text-right font-semibold">{formatInr(lineTaxable)}</span>
                                 </div>
@@ -574,7 +574,7 @@ export function OriginalInvoiceDocument({
                             return (
                                 <tr key={`${line.description || 'line'}-${idx}`} className="group print-compact-row">
                                     <td className="py-4 print:py-1.5 pl-10 print:pl-6">
-                                        <p className="text-sm font-bold text-[var(--text-primary)]">{line.description || '-'}</p>
+                                        <p className="text-sm font-bold text-[var(--text-primary)] whitespace-pre-line">{line.description || '-'}</p>
                                         {lineDiscount > 0 && (
                                             <p className="text-[10px] font-medium text-[var(--text-secondary)] mt-1 italic uppercase tracking-wider">
                                                 Discount: {formatInr(lineDiscount)}

@@ -9,6 +9,7 @@ import { SubscriptionsModule } from '../subscriptions/subscriptions.module';
 import { TenantAccountsModule } from '../tenant-accounts/tenant-accounts.module';
 import { AccountingModule } from '../accounting/accounting.module';
 import { BranchInventoryModule } from '../branch-inventory/branch-inventory.module';
+import { ObjectStorageModule } from '../common/storage/object-storage.module';
 
 @Module({
   imports: [
@@ -18,6 +19,7 @@ import { BranchInventoryModule } from '../branch-inventory/branch-inventory.modu
     TenantAccountsModule,
     AccountingModule,
     BranchInventoryModule,
+    ObjectStorageModule,
   ],
   controllers: [InvoicesController, InvoicesPublicController],
   providers: [InvoicesService],

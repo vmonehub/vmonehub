@@ -15,6 +15,7 @@ import { ModuleLockedState } from '@/components/system-states/ModuleLockedState'
 
 import { RecordPaymentModal } from '@/components/purchases/RecordPaymentModal';
 import { IssuePurchaseDebitNoteModal } from '@/components/purchases/modals/IssuePurchaseDebitNoteModal';
+import { getAuthClaimsFromStorage } from '@/lib/auth/token';
 
 type FeedbackType = 'success' | 'error' | 'info';
 type BulkConfirmAction = 'MARK_PAID' | 'DELETE';
@@ -25,6 +26,7 @@ export default function PurchaseDashboard() {
     const router = useRouter();
     const canUsePurchases = hasCapability('purchases_basic');
     const canUsePurchasesAdvanced = hasCapability('purchases_advanced');
+    const isCAAccount = getAuthClaimsFromStorage()?.role === 'TENANT_CA';
     const [search, setSearch] = useState('');
     const [filter, setFilter] = useState<'ALL' | 'UNPAID' | 'PARTIAL' | 'PAID' | 'OVERDUE'>('ALL');
     const [dateRange, setDateRange] = useState({ from: '', to: '' });
@@ -374,9 +376,11 @@ export default function PurchaseDashboard() {
                     <h1 className="text-2xl font-bold text-[var(--text-primary)]">Purchase Ledger</h1>
                     <p className="text-sm text-[var(--text-secondary)]">Tracking all procurement & supplier liabilities</p>
                 </div>
-                <Link href="/portal/purchases/new">
-                    <Button variant="cosmos" leftIcon={<Plus size={18} />}>Add New Bill</Button>
-                </Link>
+                {!isCAAccount && (
+                    <Link href="/portal/purchases/new">
+                        <Button variant="cosmos" leftIcon={<Plus size={18} />}>Add New Bill</Button>
+                    </Link>
+                )}
             </div>
 
             {/* KPI Cards */}
@@ -520,58 +524,60 @@ export default function PurchaseDashboard() {
                     >
                         <Download size={18} />
                     </Button>
-                    <div className="relative">
-                        <Button
-                            variant="cosmos"
-                            className="px-4"
-                            onClick={() => setShowBulkActionsMenu((prev) => !prev)}
-                            disabled={selectedIds.length === 0 || bulkActionLoading !== null || bulkConfirmAction !== null}
-                            rightIcon={<ChevronDown size={16} />}
-                            data-bulk-actions-trigger="true"
-                        >
-                            {bulkActionLoading ? 'Processing...' : `Bulk Actions (${selectedIds.length})`}
-                        </Button>
-                        {showBulkActionsMenu && (
-                            <div
-                                data-bulk-actions-menu="true"
-                                className="absolute right-0 top-full mt-2 min-w-[240px] rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] shadow-xl z-30 p-1"
+                    {!isCAAccount && (
+                        <div className="relative">
+                            <Button
+                                variant="cosmos"
+                                className="px-4"
+                                onClick={() => setShowBulkActionsMenu((prev) => !prev)}
+                                disabled={selectedIds.length === 0 || bulkActionLoading !== null || bulkConfirmAction !== null}
+                                rightIcon={<ChevronDown size={16} />}
+                                data-bulk-actions-trigger="true"
                             >
-                                <button
-                                    type="button"
-                                    className="w-full text-left px-3 py-2 text-sm text-[var(--text-primary)] hover:bg-[var(--bg-secondary)] rounded"
-                                    onClick={handleBulkDownload}
+                                {bulkActionLoading ? 'Processing...' : `Bulk Actions (${selectedIds.length})`}
+                            </Button>
+                            {showBulkActionsMenu && (
+                                <div
+                                    data-bulk-actions-menu="true"
+                                    className="absolute right-0 top-full mt-2 min-w-[240px] rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] shadow-xl z-30 p-1"
                                 >
-                                    Download selected ({selectedIds.length})
-                                </button>
-                                <button
-                                    type="button"
-                                    className="w-full text-left px-3 py-2 text-sm text-emerald-600 hover:bg-emerald-50 rounded disabled:opacity-50"
-                                    onClick={handleBulkMarkPaid}
-                                    disabled={bulkActionLoading !== null || selectedOutstandingPurchases.length === 0}
-                                >
-                                    Mark as paid ({selectedOutstandingPurchases.length})
-                                </button>
-                                <button
-                                    type="button"
-                                    className="w-full text-left px-3 py-2 text-sm text-red-500 hover:bg-red-500/10 rounded disabled:opacity-50"
-                                    onClick={handleBulkDelete}
-                                    disabled={bulkActionLoading !== null}
-                                >
-                                    Delete selected ({selectedIds.length})
-                                </button>
-                                <button
-                                    type="button"
-                                    className="w-full text-left px-3 py-2 text-sm text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] rounded"
-                                    onClick={() => {
-                                        setSelectedIds([]);
-                                        setShowBulkActionsMenu(false);
-                                    }}
-                                >
-                                    Clear selection
-                                </button>
-                            </div>
-                        )}
-                    </div>
+                                    <button
+                                        type="button"
+                                        className="w-full text-left px-3 py-2 text-sm text-[var(--text-primary)] hover:bg-[var(--bg-secondary)] rounded"
+                                        onClick={handleBulkDownload}
+                                    >
+                                        Download selected ({selectedIds.length})
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="w-full text-left px-3 py-2 text-sm text-emerald-600 hover:bg-emerald-50 rounded disabled:opacity-50"
+                                        onClick={handleBulkMarkPaid}
+                                        disabled={bulkActionLoading !== null || selectedOutstandingPurchases.length === 0}
+                                    >
+                                        Mark as paid ({selectedOutstandingPurchases.length})
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="w-full text-left px-3 py-2 text-sm text-red-500 hover:bg-red-500/10 rounded disabled:opacity-50"
+                                        onClick={handleBulkDelete}
+                                        disabled={bulkActionLoading !== null}
+                                    >
+                                        Delete selected ({selectedIds.length})
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="w-full text-left px-3 py-2 text-sm text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] rounded"
+                                        onClick={() => {
+                                            setSelectedIds([]);
+                                            setShowBulkActionsMenu(false);
+                                        }}
+                                    >
+                                        Clear selection
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+                    )}
                 </div>
             </div>
 
@@ -882,47 +888,51 @@ export default function PurchaseDashboard() {
                                                 >
                                                     View Details
                                                 </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        setOpenActionMenuId(null);
-                                                        router.push(`/portal/purchases/edit/${row.id}`);
-                                                    }}
-                                                    className="w-full text-left px-3 py-2 text-xs text-[var(--text-primary)] hover:bg-[var(--hover-overlay)] rounded font-medium"
-                                                >
-                                                    Edit Invoice
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        setOpenActionMenuId(null);
-                                                        setPaymentModalData({ id: row.id, balance: row.totalAmount - row.paidAmount });
-                                                    }}
-                                                    className="w-full text-left px-3 py-2 text-xs text-emerald-600 hover:bg-emerald-50 rounded font-medium"
-                                                >
-                                                    Record Payment
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        setOpenActionMenuId(null);
-                                                        setRowDeleteTarget({ id: row.id, invoiceNo: row.invoiceNo });
-                                                    }}
-                                                    className="w-full text-left px-3 py-2 text-xs text-red-500 hover:bg-red-500/10 rounded"
-                                                >
-                                                    Delete Invoice
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        setOpenActionMenuId(null);
-                                                        setDebitNotePurchase(row);
-                                                        setShowDebitNoteModal(true);
-                                                    }}
-                                                    className="w-full text-left px-3 py-2 text-xs text-orange-600 hover:bg-orange-50 rounded"
-                                                >
-                                                    Issue Debit Note (Return)
-                                                </button>
+                                                {!isCAAccount && (
+                                                    <>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setOpenActionMenuId(null);
+                                                                router.push(`/portal/purchases/edit/${row.id}`);
+                                                            }}
+                                                            className="w-full text-left px-3 py-2 text-xs text-[var(--text-primary)] hover:bg-[var(--hover-overlay)] rounded font-medium"
+                                                        >
+                                                            Edit Invoice
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setOpenActionMenuId(null);
+                                                                setPaymentModalData({ id: row.id, balance: row.totalAmount - row.paidAmount });
+                                                            }}
+                                                            className="w-full text-left px-3 py-2 text-xs text-emerald-600 hover:bg-emerald-50 rounded font-medium"
+                                                        >
+                                                            Record Payment
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setOpenActionMenuId(null);
+                                                                setRowDeleteTarget({ id: row.id, invoiceNo: row.invoiceNo });
+                                                            }}
+                                                            className="w-full text-left px-3 py-2 text-xs text-red-500 hover:bg-red-500/10 rounded"
+                                                        >
+                                                            Delete Invoice
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setOpenActionMenuId(null);
+                                                                setDebitNotePurchase(row);
+                                                                setShowDebitNoteModal(true);
+                                                            }}
+                                                            className="w-full text-left px-3 py-2 text-xs text-orange-600 hover:bg-orange-50 rounded"
+                                                        >
+                                                            Issue Debit Note (Return)
+                                                        </button>
+                                                    </>
+                                                )}
                                             </div>
                                         )}
                                     </div>

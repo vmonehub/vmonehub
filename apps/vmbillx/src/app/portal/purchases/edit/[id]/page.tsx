@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { usePurchases, PurchaseInvoice } from '@/context/PurchaseContext';
-import { PurchaseForm } from '@/components/purchases/PurchaseForm';
+import { OnepagePurchaseForm } from '@/components/purchases/OnepagePurchaseForm';
 import { useSystemState } from '@/context/SystemStateContext';
 import { Skeleton } from '@/components/common/Skeleton';
 
@@ -73,7 +73,7 @@ export default function EditPurchaseInvoice() {
     }
 
     return (
-        <PurchaseForm
+        <OnepagePurchaseForm
             initialData={purchase}
             onSubmit={handleSubmit}
             title={`Edit Purchase: ${purchase.invoiceNo}`}

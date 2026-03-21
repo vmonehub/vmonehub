@@ -16,8 +16,7 @@ export class SalesPublicController {
   constructor(
     private salesService: SalesService,
     private settingsService: SettingsService,
-  ) { }
-
+  ) {}
 
   private async assertTenantSignupEnabled() {
     const [allowTenantSignup, readOnlyMode] = await Promise.all([

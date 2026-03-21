@@ -14,6 +14,9 @@ import { CustomersService } from './customers.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { FeatureGuard } from '../common/guards/feature.guard';
 import { Feature } from '../common/decorators/feature.decorator';
+import { UserRole } from '@prisma/client';
+import { Roles } from '../auth/roles.decorator';
+import { RolesGuard } from '../auth/roles.guard';
 
 @Controller('customers')
 @UseGuards(JwtAuthGuard, FeatureGuard)
@@ -22,6 +25,8 @@ export class CustomersController {
 
   @Feature('contacts_basic')
   @Post()
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
   create(@Body() body: any, @Request() req: any) {
     const tenantId = req.user.tenantId;
     if (!tenantId) throw new Error('User not associated with a tenant');
@@ -30,6 +35,8 @@ export class CustomersController {
 
   @Feature('contacts_bulk_import')
   @Post('bulk')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
   createBulk(@Body() bulkCustomers: any[], @Request() req: any) {
     const tenantId = req.user.tenantId;
     return this.customersService.createBulk(bulkCustomers, tenantId);
@@ -61,6 +68,8 @@ export class CustomersController {
 
   @Feature('contacts_basic')
   @Delete(':id')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
   delete(@Param('id') id: string, @Request() req: any) {
     const tenantId = req.user.tenantId;
     return this.customersService.delete(id, tenantId);
@@ -68,6 +77,8 @@ export class CustomersController {
 
   @Feature('contacts_basic')
   @Put(':id')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
   update(@Param('id') id: string, @Body() body: any, @Request() req: any) {
     const tenantId = req.user.tenantId;
     return this.customersService.update(id, body, tenantId);
@@ -91,6 +102,8 @@ export class CustomersController {
 
   @Feature('contacts_basic')
   @Post('bulk-delete')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
   deleteBulk(@Body() body: { ids: string[] }, @Request() req: any) {
     const tenantId = req.user.tenantId;
     return this.customersService.deleteBulk(body.ids, tenantId);
@@ -98,6 +111,8 @@ export class CustomersController {
 
   @Feature('contacts_advanced')
   @Post('merge')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
   mergeCustomers(
     @Body() body: { sourceCustomerId: string; targetCustomerId: string },
     @Request() req: any,

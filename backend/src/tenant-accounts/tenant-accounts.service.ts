@@ -43,7 +43,11 @@ export class TenantAccountsService {
   }
 
   private isTenantScopedRole(role: UserRole | string | null | undefined) {
-    return role === UserRole.TENANT_ADMIN || role === UserRole.TENANT_USER;
+    return (
+      role === UserRole.TENANT_ADMIN ||
+      role === UserRole.TENANT_USER ||
+      role === UserRole.TENANT_CA
+    );
   }
 
   private async getTenantMembership(
@@ -433,7 +437,9 @@ export class TenantAccountsService {
         });
         if (assigned) return [assigned];
       }
-      const main = await this.ensureMainBranch(tenantId, { skipLimitCheck: true });
+      const main = await this.ensureMainBranch(tenantId, {
+        skipLimitCheck: true,
+      });
       return [main];
     }
 
@@ -717,7 +723,7 @@ export class TenantAccountsService {
       where: {
         tenantId,
         role: {
-          in: [UserRole.TENANT_ADMIN, UserRole.TENANT_USER],
+          in: [UserRole.TENANT_ADMIN, UserRole.TENANT_USER, UserRole.TENANT_CA],
         },
       },
       include: {
@@ -742,8 +748,7 @@ export class TenantAccountsService {
         tenantId: membership.tenantId,
         branchId: membership.branchId || null,
         branch: membership.branch || null,
-        isDefaultTenant:
-          membership.user?.tenantId === membership.tenantId,
+        isDefaultTenant: membership.user?.tenantId === membership.tenantId,
       };
     });
   }
@@ -763,8 +768,14 @@ export class TenantAccountsService {
     await this.ensureTenantExists(tenantId, options?.tx);
 
     const role = (data.role || UserRole.TENANT_USER) as UserRole;
-    if (role !== UserRole.TENANT_ADMIN && role !== UserRole.TENANT_USER) {
-      throw new BadRequestException('Only tenant admin/user roles are allowed');
+    if (
+      role !== UserRole.TENANT_ADMIN &&
+      role !== UserRole.TENANT_USER &&
+      role !== UserRole.TENANT_CA
+    ) {
+      throw new BadRequestException(
+        'Only tenant admin/user/CA roles are allowed',
+      );
     }
 
     if (role === UserRole.TENANT_ADMIN && !options?.allowAdminCreation) {
@@ -784,12 +795,21 @@ export class TenantAccountsService {
     }
 
     if (!options?.skipLimitCheck) {
-      await this.subscriptionsService.assertLimitAvailable(
-        tenantId,
-        'user',
-        1,
-        options?.tx,
-      );
+      if (role === UserRole.TENANT_CA) {
+        await this.subscriptionsService.assertLimitAvailable(
+          tenantId,
+          'ca',
+          1,
+          options?.tx,
+        );
+      } else {
+        await this.subscriptionsService.assertLimitAvailable(
+          tenantId,
+          'user',
+          1,
+          options?.tx,
+        );
+      }
     }
 
     const email = this.normalizeEmail(data.email);
@@ -804,7 +824,10 @@ export class TenantAccountsService {
       { branchId: data.branchId, branchCode: data.branchCode },
       options?.tx,
     );
-    if (!branch && role === UserRole.TENANT_USER) {
+    if (
+      !branch &&
+      (role === UserRole.TENANT_USER || role === UserRole.TENANT_CA)
+    ) {
       branch = await this.ensureMainBranch(tenantId, {
         tx: options?.tx,
         skipLimitCheck: true,
@@ -1010,7 +1033,11 @@ export class TenantAccountsService {
           id: userId,
           tenantId,
           role: {
-            in: [UserRole.TENANT_ADMIN, UserRole.TENANT_USER],
+            in: [
+              UserRole.TENANT_ADMIN,
+              UserRole.TENANT_USER,
+              UserRole.TENANT_CA,
+            ],
           },
         },
       });
@@ -1020,7 +1047,7 @@ export class TenantAccountsService {
           data: {
             tenantId,
             userId: legacyUser.id,
-            role: legacyUser.role as UserRole,
+            role: legacyUser.role,
             branchId: legacyUser.branchId || null,
             isDefault: true,
           },
@@ -1101,9 +1128,13 @@ export class TenantAccountsService {
     let nextRole = targetMembership.role;
     if (data.role !== undefined) {
       const role = data.role as UserRole;
-      if (role !== UserRole.TENANT_ADMIN && role !== UserRole.TENANT_USER) {
+      if (
+        role !== UserRole.TENANT_ADMIN &&
+        role !== UserRole.TENANT_USER &&
+        role !== UserRole.TENANT_CA
+      ) {
         throw new BadRequestException(
-          'Only tenant admin/user roles are allowed',
+          'Only tenant admin/user/CA roles are allowed',
         );
       }
 
@@ -1114,6 +1145,30 @@ export class TenantAccountsService {
       ) {
         throw new ForbiddenException(
           'Tenant admin cannot promote a user to tenant admin',
+        );
+      }
+
+      // Handle Limit exchanges when role changes
+      if (
+        role === UserRole.TENANT_CA &&
+        targetMembership.role !== UserRole.TENANT_CA
+      ) {
+        await this.subscriptionsService.assertLimitAvailable(
+          tenantId,
+          'ca',
+          1,
+          options?.tx,
+        );
+      }
+      if (
+        (role === UserRole.TENANT_ADMIN || role === UserRole.TENANT_USER) &&
+        targetMembership.role === UserRole.TENANT_CA
+      ) {
+        await this.subscriptionsService.assertLimitAvailable(
+          tenantId,
+          'user',
+          1,
+          options?.tx,
         );
       }
 
@@ -1155,10 +1210,7 @@ export class TenantAccountsService {
     }
 
     if (data.isActive !== undefined) {
-      if (
-        targetMembership.role === UserRole.TENANT_ADMIN &&
-        !Boolean(data.isActive)
-      ) {
+      if (targetMembership.role === UserRole.TENANT_ADMIN && !data.isActive) {
         const remainingActiveAdmins = await db.tenantUser.count({
           where: {
             tenantId,
@@ -1178,7 +1230,8 @@ export class TenantAccountsService {
       userUpdateData.isActive = Boolean(data.isActive);
     }
 
-    let resolvedBranchId = targetMembership.branchId || targetUser.branchId || null;
+    let resolvedBranchId =
+      targetMembership.branchId || targetUser.branchId || null;
     if (data.branchId !== undefined || data.branchCode !== undefined) {
       const branch = await this.resolveBranchFromInput(
         tenantId,
@@ -1253,7 +1306,8 @@ export class TenantAccountsService {
       tenantId: updatedMembership.tenantId,
       branchId: updatedMembership.branchId || null,
       branch: updatedMembership.branch || null,
-      isDefaultTenant: updatedMembership.user.tenantId === updatedMembership.tenantId,
+      isDefaultTenant:
+        updatedMembership.user.tenantId === updatedMembership.tenantId,
     };
   }
 
@@ -1297,7 +1351,13 @@ export class TenantAccountsService {
             in: [UserRole.TENANT_ADMIN, UserRole.TENANT_USER],
           },
         },
-        select: { id: true, role: true, email: true, tenantId: true, branchId: true },
+        select: {
+          id: true,
+          role: true,
+          email: true,
+          tenantId: true,
+          branchId: true,
+        },
       });
 
       if (legacyUser) {
@@ -1305,7 +1365,7 @@ export class TenantAccountsService {
           data: {
             tenantId,
             userId: legacyUser.id,
-            role: legacyUser.role as UserRole,
+            role: legacyUser.role,
             branchId: legacyUser.branchId || null,
             isDefault: true,
           },
@@ -1375,7 +1435,7 @@ export class TenantAccountsService {
     });
 
     const nextMembership = remainingMemberships[0] || null;
-    const userRole = target.user.role as UserRole;
+    const userRole = target.user.role;
     const isTenantScoped = this.isTenantScopedRole(userRole);
     const hadPrimaryTenant = target.user.tenantId === tenantId;
 
@@ -1439,8 +1499,9 @@ export class TenantAccountsService {
       );
     }
 
-    const effectiveRole = tenantMembership?.role || (actor.role as UserRole);
-    const effectiveBranchId = tenantMembership?.branchId || actor.branchId || null;
+    const effectiveRole = tenantMembership?.role || actor.role;
+    const effectiveBranchId =
+      tenantMembership?.branchId || actor.branchId || null;
 
     const mainBranch = await this.ensureMainBranch(tenantId, {
       tx: options?.tx,

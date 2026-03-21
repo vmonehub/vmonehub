@@ -80,7 +80,7 @@ export default function TenantOnboardingForm({ onSuccess, prefilledSalesId }: Te
             .catch(err => console.error(err));
 
         // Fetch Plans
-        fetch(`${API_URL}/plans`)
+        fetch(`${API_URL}/plans?includeAll=true`)
             .then(res => res.json())
             .then(data => {
                 setPlans(data);

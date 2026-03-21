@@ -75,7 +75,7 @@ export default function LoginPage() {
                     }
                     return;
                 }
-                if (role !== 'TENANT_ADMIN' && role !== 'TENANT_USER') {
+                if (role !== 'TENANT_ADMIN' && role !== 'TENANT_USER' && role !== 'TENANT_CA') {
                     alert('Access denied for this portal.');
                     return;
                 }

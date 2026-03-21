@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 
 interface ComboboxProps {
-    options: { value: string | number; label: string }[];
+    options: { value: string | number; label: string; searchTexts?: string[] }[];
     value: string | number | undefined;
     onChange: (value: string) => void;
     placeholder?: string;
@@ -22,7 +22,11 @@ export const Combobox: React.FC<ComboboxProps> = ({ options, value, onChange, pl
     const filteredOptions = options.filter(opt => {
         const label = String(opt.label ?? '').toLowerCase();
         const optionValue = String(opt.value ?? '').toLowerCase();
-        return label.includes(searchText) || optionValue.includes(searchText);
+        const extras = (opt.searchTexts || []).map(s => String(s || '').toLowerCase());
+        
+        return label.includes(searchText) || 
+               optionValue.includes(searchText) ||
+               extras.some(s => s.includes(searchText));
     });
 
     const selectedOption = options.find(opt => String(opt.value) === String(value ?? ''));

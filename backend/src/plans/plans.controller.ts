@@ -6,6 +6,7 @@ import {
   Get,
   Param,
   Post,
+  Query,
   Put,
   Req,
   UseGuards,
@@ -52,8 +53,23 @@ export class PlansController {
   }
 
   @Get()
-  async findAll() {
-    return this.plansService.findAll();
+  async findAll(
+    @Query('productCode') productCode?: string,
+    @Query('includeAll') includeAll?: string,
+  ) {
+    const includeAllPlans =
+      String(includeAll || '')
+        .trim()
+        .toLowerCase() === 'true';
+    return this.plansService.findAllByProduct({
+      productCode,
+      includeAll: includeAllPlans,
+    });
+  }
+
+  @Get('products')
+  async listProducts() {
+    return this.plansService.listProducts();
   }
 
   @Put(':id')

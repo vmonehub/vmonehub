@@ -4,8 +4,6 @@ import { Button } from '@/components/ui/Button';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { MarketingNavbar } from '@/components/layout/MarketingNavbar';
 import { MarketingFooter } from '@/components/layout/MarketingFooter';
-import { features, industries, faqs, colorMap, textColorMap } from '@/data/marketing';
-
 export default function Home() {
   return (
     <div className="theme-light min-h-[100dvh] flex flex-col bg-gradient-to-br from-teal-50 via-white to-emerald-50 text-slate-900">
@@ -49,11 +47,11 @@ export default function Home() {
                     Start for Free — No Credit Card
                   </Button>
                 </Link>
-                <a href="#features">
+                <Link href="/features">
                   <Button className="text-lg px-8 py-4 h-auto font-semibold" variant="outline">
-                    Explore Features ↓
+                    Explore Features →
                   </Button>
-                </a>
+                </Link>
               </div>
 
               {/* Stat Row */}
@@ -170,51 +168,7 @@ export default function Home() {
           </div>
         </section>
 
-        {/* ── Features ────────────────────────────────────────────── */}
-        <section id="features" className="py-24 px-6 bg-white">
-          <div className="max-w-7xl mx-auto">
-            <div className="text-center mb-16">
-              <span className="text-teal-600 font-bold uppercase tracking-widest text-xs mb-3 block">Everything You Need</span>
-              <h2 className="text-4xl md:text-5xl font-black tracking-tight text-slate-900">
-                Professional Features for<br />Global Business Growth.
-              </h2>
-              <p className="text-slate-500 mt-4 text-lg max-w-2xl mx-auto">
-                VmBillX handles the heavy lifting so you can focus on running your business.
-              </p>
-            </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-              {features.map((f) => (
-                <div
-                  key={f.title}
-                  className="bg-white rounded-2xl border border-slate-100 shadow-sm hover:shadow-lg hover:-translate-y-1 transition-all duration-300 p-6 flex flex-col gap-4 group"
-                >
-                  <div
-                    className="w-12 h-12 rounded-xl flex items-center justify-center text-2xl shrink-0"
-                    style={{ background: colorMap[f.color] }}
-                  >
-                    {f.icon}
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-slate-900 mb-2 text-base leading-tight">{f.title}</h3>
-                    <p className="text-slate-500 text-sm leading-relaxed">{f.body}</p>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5 mt-auto">
-                    {f.tags.map((t) => (
-                      <span
-                        key={t}
-                        className="text-xs font-semibold px-2 py-0.5 rounded-full"
-                        style={{ background: colorMap[f.color], color: textColorMap[f.color] }}
-                      >
-                        {t}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
 
         {/* ── How It Works ────────────────────────────────────────── */}
         <section className="py-24 px-6 bg-gradient-to-br from-teal-600 to-emerald-700 text-white relative overflow-hidden">
@@ -256,29 +210,7 @@ export default function Home() {
           </div>
         </section>
 
-        {/* ── Industries ──────────────────────────────────────────── */}
-        <section id="industries" className="py-24 px-6 bg-slate-50">
-          <div className="max-w-7xl mx-auto">
-            <div className="text-center mb-14">
-              <span className="text-teal-600 font-bold uppercase tracking-widest text-xs mb-3 block">Works for Every Business</span>
-              <h2 className="text-4xl font-black tracking-tight text-slate-900">Trusted Across Industries</h2>
-              <p className="text-slate-500 mt-4 text-base max-w-xl mx-auto">
-                Whether you run a retail shop, a restaurant, or a logistics company — VmBillX adapts to your workflow.
-              </p>
-            </div>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              {industries.map((ind) => (
-                <div
-                  key={ind.name}
-                  className="bg-white border border-slate-100 rounded-2xl p-6 flex flex-col items-center text-center gap-3 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-200"
-                >
-                  <span className="text-3xl">{ind.icon}</span>
-                  <span className="text-sm font-bold text-slate-700">{ind.name}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
+
 
         {/* ── Comparison ──────────────────────────────────────────── */}
         <section className="py-24 px-6 bg-white">
@@ -318,29 +250,7 @@ export default function Home() {
           </div>
         </section>
 
-        {/* ── FAQ ─────────────────────────────────────────────────── */}
-        <section id="faq" className="py-24 px-6 bg-slate-50">
-          <div className="max-w-3xl mx-auto">
-            <div className="text-center mb-14">
-              <span className="text-teal-600 font-bold uppercase tracking-widest text-xs mb-3 block">Got Questions?</span>
-              <h2 className="text-4xl font-black tracking-tight text-slate-900">Frequently Asked Questions</h2>
-              <p className="text-slate-500 mt-3 text-base">
-                Quick answers about GST billing, invoicing, and VmBillX.
-              </p>
-            </div>
-            <div className="space-y-4">
-              {faqs.map(({ q, a }) => (
-                <div
-                  key={q}
-                  className="bg-white border border-slate-100 rounded-2xl px-7 py-6 shadow-sm"
-                >
-                  <h3 className="font-bold text-slate-900 mb-2 text-base">{q}</h3>
-                  <p className="text-slate-500 text-sm leading-relaxed">{a}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
+
 
         {/* ── Final CTA ───────────────────────────────────────────── */}
         <section className="py-24 px-6 bg-white">

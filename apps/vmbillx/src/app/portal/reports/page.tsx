@@ -620,7 +620,7 @@ function ReportsPageContent() {
                         ) : (
                             <GlassCard>
                                 <div className="p-4 mb-4 rounded-lg flex justify-between items-center" style={{ backgroundColor: 'rgba(249, 115, 22, 0.1)', color: '#F97316' }}>
-                                    <span className="text-sm font-bold">Net Receivables</span>
+                                    <span className="text-sm font-bold">Total Balance to Collect</span>
                                     <span className="text-xl font-bold">{fmt(outstandingData.reduce((sum, row) => sum + getNetPayable(row), 0))}</span>
                                 </div>
                                 <GlassTable
@@ -631,7 +631,7 @@ function ReportsPageContent() {
                                         { header: "Phone", accessorKey: "phone" },
                                         { header: "Pending Invoices", render: (r) => r.invoices.length },
                                         {
-                                            header: "Net Payable",
+                                            header: "Balance to Collect",
                                             className: "text-right text-red-600 font-bold",
                                             render: (r) => (
                                                 <div className="text-right">
@@ -652,7 +652,7 @@ function ReportsPageContent() {
                                                         </div>
                                                     )}
                                                     <div className="text-[10px] font-medium text-[var(--text-muted)]">
-                                                        Gross: {fmt(Number(r.totalDue ?? 0))}
+                                                        Total Invoices: {fmt(Number(r.totalDue ?? 0))}
                                                     </div>
                                                 </div>
                                             )

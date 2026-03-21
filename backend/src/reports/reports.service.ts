@@ -29,7 +29,7 @@ type InvoiceAttachmentMeta = {
 
 @Injectable()
 export class ReportsService {
-  constructor(private prisma: PrismaService) { }
+  constructor(private prisma: PrismaService) {}
 
   private roundMoney(value: number) {
     if (!Number.isFinite(value)) return 0;
@@ -157,14 +157,14 @@ export class ReportsService {
     const itemRows =
       uniqueItemIds.length > 0
         ? await this.prisma.item.findMany({
-          where: { tenantId, id: { in: uniqueItemIds } },
-          select: {
-            id: true,
-            averageCost: true,
-            standardCost: true,
-            price: true,
-          },
-        })
+            where: { tenantId, id: { in: uniqueItemIds } },
+            select: {
+              id: true,
+              averageCost: true,
+              standardCost: true,
+              price: true,
+            },
+          })
         : [];
     const [tenant, latestCostByItemId] = await Promise.all([
       this.prisma.tenant.findUnique({
@@ -194,7 +194,8 @@ export class ReportsService {
       // If average cost is missing but standard cost exists, fix it.
       if (avg === null && std !== null) return true;
       // If average cost seems mis-initialized to sales price but standard cost is different.
-      if (avg !== null && std !== null && avg === prc && avg !== std) return true;
+      if (avg !== null && std !== null && avg === prc && avg !== std)
+        return true;
       return false;
     });
 
@@ -204,8 +205,8 @@ export class ReportsService {
           this.prisma.item.update({
             where: { id: item.id },
             data: { averageCost: item.standardCost },
-          })
-        )
+          }),
+        ),
       );
       // Update local itemRows to reflect changes
       itemsToFix.forEach((item) => {
@@ -260,7 +261,9 @@ export class ReportsService {
     return { unitCost: 0, hasResolvedCost: false };
   }
 
-  private normalizeInvoiceAttachment(value: unknown): InvoiceAttachmentMeta | null {
+  private normalizeInvoiceAttachment(
+    value: unknown,
+  ): InvoiceAttachmentMeta | null {
     if (!value || typeof value !== 'object') return null;
     const row = value as Record<string, unknown>;
     const name = String(row.name || '').trim();
@@ -300,12 +303,13 @@ export class ReportsService {
       if (
         parsed &&
         typeof parsed === 'object' &&
-        Array.isArray((parsed as any).invoiceAttachments)
+        Array.isArray(parsed.invoiceAttachments)
       ) {
-        return (parsed as any).invoiceAttachments
+        return parsed.invoiceAttachments
           .map((row: unknown) => this.normalizeInvoiceAttachment(row))
-          .filter((row: InvoiceAttachmentMeta | null): row is InvoiceAttachmentMeta =>
-            Boolean(row),
+          .filter(
+            (row: InvoiceAttachmentMeta | null): row is InvoiceAttachmentMeta =>
+              Boolean(row),
           );
       }
     } catch {
@@ -370,14 +374,21 @@ export class ReportsService {
 
     const roundedEstimatedCost = this.roundMoney(estimatedCost);
     // Profit = Revenue from inventory items - Cost of inventory items
-    const profitAmount = this.roundMoney(inventoryRevenue - roundedEstimatedCost);
+    const profitAmount = this.roundMoney(
+      inventoryRevenue - roundedEstimatedCost,
+    );
     const profitMarginPercent =
-      inventoryRevenue > 0 ? this.roundMoney((profitAmount / inventoryRevenue) * 100) : 0;
+      inventoryRevenue > 0
+        ? this.roundMoney((profitAmount / inventoryRevenue) * 100)
+        : 0;
     const costCoveragePercent =
       inventoryRevenue > 0
         ? this.roundMoney(
-          Math.min(100, Math.max(0, (revenueWithKnownCost / inventoryRevenue) * 100)),
-        )
+            Math.min(
+              100,
+              Math.max(0, (revenueWithKnownCost / inventoryRevenue) * 100),
+            ),
+          )
         : 100;
 
     return {
@@ -417,7 +428,10 @@ export class ReportsService {
     profitIsEstimated: unknown;
   }) {
     // Force recalculate if estimated or if it's a suspicious "100% profit" snapshot (often old corrupted data)
-    if (Boolean(invoice.profitIsEstimated) || String(invoice.profitIsEstimated) === 'true') {
+    if (
+      Boolean(invoice.profitIsEstimated) ||
+      String(invoice.profitIsEstimated) === 'true'
+    ) {
       return true;
     }
 
@@ -778,21 +792,21 @@ export class ReportsService {
     const costContext =
       fallbackInvoices.length > 0
         ? await this.getInventoryCostContext(
-          tenantId,
-          fallbackInvoices.flatMap((invoice) =>
-            invoice.items
-              .map((item) => item.itemId)
-              .filter((itemId): itemId is string => Boolean(itemId)),
-          ),
-        )
+            tenantId,
+            fallbackInvoices.flatMap((invoice) =>
+              invoice.items
+                .map((item) => item.itemId)
+                .filter((itemId): itemId is string => Boolean(itemId)),
+            ),
+          )
         : {
-          method: 'MOVING_AVERAGE' as const,
-          itemCostById: new Map<
-            string,
-            { averageCost: number | null; standardCost: number | null }
-          >(),
-          latestCostByItemId: new Map<string, number>(),
-        };
+            method: 'MOVING_AVERAGE' as const,
+            itemCostById: new Map<
+              string,
+              { averageCost: number | null; standardCost: number | null }
+            >(),
+            latestCostByItemId: new Map<string, number>(),
+          };
 
     const results = invoices.map((i) => {
       const refundedAmount = (i.creditNotes || []).reduce(
@@ -806,7 +820,8 @@ export class ReportsService {
       const fallbackGrandTotal = this.roundMoney(
         Number(i.subtotal || 0) + Number(i.taxTotal || 0),
       );
-      const grandTotal = storedGrandTotal > 0 ? storedGrandTotal : fallbackGrandTotal;
+      const grandTotal =
+        storedGrandTotal > 0 ? storedGrandTotal : fallbackGrandTotal;
       const isRefunded =
         refundedAmount > 0 && refundedAmount + 0.009 >= grandTotal;
       const latestSettledCreditNoteType = String(
@@ -839,10 +854,7 @@ export class ReportsService {
         customerEmail: i.customer?.email || null,
         customerPhone: i.customer?.phone || null,
         invoiceNote: i.deliveryNote || null,
-        invoiceAttachments: this.parseInvoiceAttachments(
-          null,
-          i.paymentTerms,
-        ),
+        invoiceAttachments: this.parseInvoiceAttachments(null, i.paymentTerms),
         grandTotal,
         amount: grandTotal,
         dueDate: i.dueDate,
@@ -873,23 +885,29 @@ export class ReportsService {
 
     // Background: Persist recalculated snapshots to the database
     const invoicesToSync = results.filter((r, idx) =>
-      this.shouldRecalculateProfitSnapshot(invoices[idx])
+      this.shouldRecalculateProfitSnapshot(invoices[idx]),
     );
 
     if (invoicesToSync.length > 0) {
       // Fire and forget (optional but safe here as we have the result for the frontend)
-      Promise.all(invoicesToSync.map(inv =>
-        this.prisma.invoice.update({
-          where: { id: inv.id },
-          data: {
-            costTotal: inv.estimatedCostAmount,
-            profitAmount: inv.profitAmount,
-            profitMarginPercent: inv.profitMarginPercent,
-            profitCostCoveragePercent: inv.profitCostCoveragePercent,
-            profitIsEstimated: inv.profitIsEstimated
-          }
-        }).catch(e => console.error(`Failed to sync profit for invoice ${inv.id}:`, e))
-      )).catch(() => { });
+      Promise.all(
+        invoicesToSync.map((inv) =>
+          this.prisma.invoice
+            .update({
+              where: { id: inv.id },
+              data: {
+                costTotal: inv.estimatedCostAmount,
+                profitAmount: inv.profitAmount,
+                profitMarginPercent: inv.profitMarginPercent,
+                profitCostCoveragePercent: inv.profitCostCoveragePercent,
+                profitIsEstimated: inv.profitIsEstimated,
+              },
+            })
+            .catch((e) =>
+              console.error(`Failed to sync profit for invoice ${inv.id}:`, e),
+            ),
+        ),
+      ).catch(() => {});
     }
 
     return results;
@@ -969,9 +987,9 @@ export class ReportsService {
       }
       const branch = branchId
         ? await this.prisma.branch.findFirst({
-          where: { id: branchId, tenantId },
-          select: { taxMode: true, nonGstBillingMode: true },
-        })
+            where: { id: branchId, tenantId },
+            select: { taxMode: true, nonGstBillingMode: true },
+          })
         : null;
       const taxContext = resolveTaxModeContext({
         tenant,

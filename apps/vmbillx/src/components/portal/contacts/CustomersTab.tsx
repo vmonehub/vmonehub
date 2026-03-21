@@ -94,7 +94,7 @@ export default function CustomersTab({ canBulkImport = true }: { canBulkImport?:
             ...(isGstMode ? ["GSTIN"] : []),
             ...(isGstMode ? ["State Code", "State Name"] : []),
             "Credit Limit",
-            "Payment Terms (Days)",
+            "Payment Due in Days",
             "Default Bill Discount Type",
             "Default Bill Discount Value",
             "Is Active"
@@ -490,7 +490,7 @@ export default function CustomersTab({ canBulkImport = true }: { canBulkImport?:
         }
 
         if (paymentDays && (!Number.isInteger(Number(paymentDays)) || Number(paymentDays) < 0)) {
-            alert("Payment Terms (Days) must be a non-negative whole number");
+            alert("Payment Due in Days must be a non-negative whole number");
             return;
         }
         if (defaultBillDiscountValue && Number.isNaN(Number(defaultBillDiscountValue))) {
@@ -967,7 +967,7 @@ export default function CustomersTab({ canBulkImport = true }: { canBulkImport?:
                                     />
                                 </div>
                                 <div>
-                                    <label className="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1">Payment Terms (Days)</label>
+                                    <label className="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1">Payment Due in Days</label>
                                     <input
                                         type="number"
                                         min="0"

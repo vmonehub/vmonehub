@@ -12,10 +12,10 @@ import {
   Prisma,
 } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import * as fs from 'fs';
-import * as path from 'path';
+import { extname } from 'path';
 import * as XLSX from 'xlsx';
 import { XMLParser } from 'fast-xml-parser';
+import { ObjectStorageService } from '../common/storage/object-storage.service';
 
 const CHUNK_SIZE = 500;
 
@@ -315,7 +315,10 @@ export class ImportsService {
   private readonly logger = new Logger(ImportsService.name);
   private readonly runningImports = new Set<string>();
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly objectStorageService: ObjectStorageService,
+  ) {}
 
   private normalizeHeader(value: unknown) {
     return String(value || '')
@@ -342,7 +345,9 @@ export class ImportsService {
   private toNumber(value: unknown): number | null {
     if (value === null || value === undefined || value === '') return null;
     if (typeof value === 'number' && Number.isFinite(value)) return value;
-    const cleaned = String(value).replace(/,/g, '').replace(/[^0-9.-]/g, '');
+    const cleaned = String(value)
+      .replace(/,/g, '')
+      .replace(/[^0-9.-]/g, '');
     const parsed = Number(cleaned);
     return Number.isFinite(parsed) ? parsed : null;
   }
@@ -364,7 +369,9 @@ export class ImportsService {
   }
 
   private normalizeGstin(value: unknown) {
-    return String(value || '').trim().toUpperCase();
+    return String(value || '')
+      .trim()
+      .toUpperCase();
   }
 
   private normalizeString(value: unknown) {
@@ -381,7 +388,9 @@ export class ImportsService {
   }
 
   private parseEntityType(raw: string): ImportEntityType {
-    const normalized = String(raw || '').trim().toUpperCase();
+    const normalized = String(raw || '')
+      .trim()
+      .toUpperCase();
     if (normalized === 'INVENTORY') return ImportEntityType.INVENTORY;
     if (normalized === 'CUSTOMERS') return ImportEntityType.CUSTOMERS;
     if (normalized === 'SUPPLIERS') return ImportEntityType.SUPPLIERS;
@@ -392,12 +401,6 @@ export class ImportsService {
 
   private getEntityConfig(entityType: ImportEntityType) {
     return ENTITY_CONFIG[entityType];
-  }
-
-  private ensureFileExists(filePath: string) {
-    if (!filePath || !fs.existsSync(filePath)) {
-      throw new BadRequestException('Import file is not available on server.');
-    }
   }
 
   private findNodesByKey(input: any, targetKey: string): any[] {
@@ -476,7 +479,10 @@ export class ImportsService {
     }
 
     const headers = rows.length > 0 ? Object.keys(rows[0]) : [];
-    const matrix: any[][] = [headers, ...rows.map((row) => headers.map((h) => row[h]))];
+    const matrix: any[][] = [
+      headers,
+      ...rows.map((row) => headers.map((h) => row[h])),
+    ];
 
     return {
       sheetNames: ['XML'],
@@ -488,22 +494,25 @@ export class ImportsService {
     };
   }
 
-  private parseTabularFile(
-    filePath: string,
+  private parseTabularBuffer(
+    fileBuffer: Buffer,
     originalFileName: string,
     entityType: ImportEntityType,
     preferredSheetName?: string,
     forcedHeaderRowIndex?: number,
   ): ParsedTabularFile {
-    this.ensureFileExists(filePath);
-    const ext = path.extname(originalFileName || filePath).toLowerCase();
+    if (!fileBuffer?.length) {
+      throw new BadRequestException('Uploaded file is empty.');
+    }
+    const ext = extname(originalFileName || '').toLowerCase();
 
     if (ext === '.xml') {
-      const xmlContent = fs.readFileSync(filePath, 'utf8');
+      const xmlContent = fileBuffer.toString('utf8');
       return this.parseXmlRows(xmlContent, entityType);
     }
 
-    const workbook = XLSX.readFile(filePath, {
+    const workbook = XLSX.read(fileBuffer, {
+      type: 'buffer',
       cellDates: true,
       raw: false,
     });
@@ -540,9 +549,11 @@ export class ImportsService {
     const headers = (rows[headerRowIndex] || []).map((cell) =>
       String(cell || '').trim(),
     );
-    const dataRows = rows.slice(headerRowIndex + 1).filter((row) =>
-      row.some((cell) => String(cell || '').trim().length > 0),
-    );
+    const dataRows = rows
+      .slice(headerRowIndex + 1)
+      .filter((row: any[]) =>
+        row.some((cell) => String(cell || '').trim().length > 0),
+      );
 
     return {
       sheetNames,
@@ -577,7 +588,11 @@ export class ImportsService {
           score += 3;
           continue;
         }
-        if (aliasKeys.some((alias) => alias && (cell.includes(alias) || alias.includes(cell)))) {
+        if (
+          aliasKeys.some(
+            (alias) => alias && (cell.includes(alias) || alias.includes(cell)),
+          )
+        ) {
           score += 1;
         }
       }
@@ -633,12 +648,16 @@ export class ImportsService {
       return { confidence: 100, level: 'EXACT' as MappingLevel };
     }
 
-    const normalizedAliases = [field.field, field.label, ...field.aliases].map((alias) =>
-      this.normalizeHeader(alias),
+    const normalizedAliases = [field.field, field.label, ...field.aliases].map(
+      (alias) => this.normalizeHeader(alias),
     );
     for (const alias of normalizedAliases) {
       if (!alias) continue;
-      if (normalizedHeader === alias || normalizedHeader.includes(alias) || alias.includes(normalizedHeader)) {
+      if (
+        normalizedHeader === alias ||
+        normalizedHeader.includes(alias) ||
+        alias.includes(normalizedHeader)
+      ) {
         return { confidence: 90, level: 'SYNONYM' as MappingLevel };
       }
     }
@@ -646,7 +665,9 @@ export class ImportsService {
     const fuzzyAnchor = this.normalizeHeader(field.label || field.field);
     const fuzzyScore = Math.max(
       this.bigramSimilarity(normalizedHeader, fuzzyAnchor),
-      ...normalizedAliases.map((alias) => this.bigramSimilarity(normalizedHeader, alias)),
+      ...normalizedAliases.map((alias) =>
+        this.bigramSimilarity(normalizedHeader, alias),
+      ),
     );
 
     if (fuzzyScore >= 0.45) {
@@ -765,7 +786,9 @@ export class ImportsService {
         normalized[field] = '';
         continue;
       }
-      const sourceHeader = normalizedHeaderLookup.get(suggestion.columnNormalized);
+      const sourceHeader = normalizedHeaderLookup.get(
+        suggestion.columnNormalized,
+      );
       normalized[field] = sourceHeader ? raw[sourceHeader] : '';
     }
 
@@ -791,14 +814,24 @@ export class ImportsService {
       const stock = this.toNumber(row.stock);
       const gstRate = this.toNumber(row.gstRate);
 
-      if (row.price !== '' && row.price !== null && row.price !== undefined && price === null) {
+      if (
+        row.price !== '' &&
+        row.price !== null &&
+        row.price !== undefined &&
+        price === null
+      ) {
         errors.push({
           code: 'INVALID_FORMAT',
           field: 'price',
           message: 'Price must be a valid number',
         });
       }
-      if (row.stock !== '' && row.stock !== null && row.stock !== undefined && stock === null) {
+      if (
+        row.stock !== '' &&
+        row.stock !== null &&
+        row.stock !== undefined &&
+        stock === null
+      ) {
         errors.push({
           code: 'INVALID_FORMAT',
           field: 'stock',
@@ -819,7 +852,10 @@ export class ImportsService {
       }
     }
 
-    if (entityType === ImportEntityType.CUSTOMERS || entityType === ImportEntityType.SUPPLIERS) {
+    if (
+      entityType === ImportEntityType.CUSTOMERS ||
+      entityType === ImportEntityType.SUPPLIERS
+    ) {
       const email = String(row.email || '').trim();
       if (email && !EMAIL_REGEX.test(email)) {
         errors.push({
@@ -862,7 +898,11 @@ export class ImportsService {
     let validRows = 0;
     let invalidRows = 0;
 
-    for (let index = 0; index < Math.min(maxPreviewRows, dataRows.length); index += 1) {
+    for (
+      let index = 0;
+      index < Math.min(maxPreviewRows, dataRows.length);
+      index += 1
+    ) {
       const raw = this.toRawRowObject(headers, dataRows[index] || []);
       const normalized = this.applyMappingToRow(raw, mapping);
       const errors = this.validateMappedRow(entityType, normalized);
@@ -895,7 +935,9 @@ export class ImportsService {
   }
 
   private parseImportOptions(input: any): ImportOptions {
-    const importModeRaw = String(input?.importMode || 'MERGE').trim().toUpperCase();
+    const importModeRaw = String(input?.importMode || 'MERGE')
+      .trim()
+      .toUpperCase();
     const importMode: ImportMode =
       importModeRaw === 'CREATE_ONLY' ||
       importModeRaw === 'UPDATE_ONLY' ||
@@ -903,11 +945,15 @@ export class ImportsService {
         ? (importModeRaw as ImportMode)
         : 'MERGE';
 
-    const stockModeRaw = String(input?.stockMode || 'SET').trim().toUpperCase();
-    const stockMode: StockMode = stockModeRaw === 'INCREMENT' ? 'INCREMENT' : 'SET';
+    const stockModeRaw = String(input?.stockMode || 'SET')
+      .trim()
+      .toUpperCase();
+    const stockMode: StockMode =
+      stockModeRaw === 'INCREMENT' ? 'INCREMENT' : 'SET';
 
     const headerRowIndex =
-      Number.isFinite(Number(input?.headerRowIndex)) && Number(input?.headerRowIndex) >= 0
+      Number.isFinite(Number(input?.headerRowIndex)) &&
+      Number(input?.headerRowIndex) >= 0
         ? Number(input?.headerRowIndex)
         : undefined;
 
@@ -931,14 +977,26 @@ export class ImportsService {
     if (!params.file) {
       throw new BadRequestException('Import file is required.');
     }
+    if (!params.file?.buffer?.length) {
+      throw new BadRequestException(
+        'Uploaded file content is empty or unavailable.',
+      );
+    }
 
     const entityType = this.parseEntityType(params.entityTypeRaw);
-    const parsed = this.parseTabularFile(
-      params.file.path,
+    const parsed = this.parseTabularBuffer(
+      params.file.buffer,
       params.file.originalname,
       entityType,
       params.requestedSheetName,
     );
+    const storedFile = await this.objectStorageService.uploadBuffer({
+      buffer: params.file.buffer,
+      originalName: params.file.originalname,
+      contentType: params.file.mimetype,
+      scope: 'imports/source-files',
+      tenantId: params.tenantId,
+    });
 
     const mapping = this.buildColumnMapping(parsed.headers, entityType);
     const previewData = this.buildPreviewRows(
@@ -958,7 +1016,7 @@ export class ImportsService {
         tenantId: params.tenantId,
         entityType,
         fileName: params.file.originalname,
-        filePath: params.file.path,
+        filePath: storedFile.uri,
         sheetName: parsed.activeSheet,
         status: ImportStatus.READY,
         totalRows: parsed.dataRows.length,
@@ -1005,15 +1063,27 @@ export class ImportsService {
       throw new BadRequestException('Import job is already in progress.');
     }
 
-    if (!importLog.filePath || !fs.existsSync(importLog.filePath)) {
-      throw new BadRequestException('Original import file is no longer available.');
+    if (!importLog.filePath) {
+      throw new BadRequestException(
+        'Original import file is no longer available.',
+      );
+    }
+    try {
+      await this.objectStorageService.readBufferFromUri(importLog.filePath);
+    } catch {
+      throw new BadRequestException(
+        'Original import file is no longer available.',
+      );
     }
 
     const existingMapping =
       importLog.mapping && typeof importLog.mapping === 'object'
         ? (importLog.mapping as unknown as Record<string, ColumnSuggestion>)
         : {};
-    const mergedMapping = this.mergeMapping(existingMapping, params.mappingOverrides);
+    const mergedMapping = this.mergeMapping(
+      existingMapping,
+      params.mappingOverrides,
+    );
 
     const existingOptions =
       importLog.options && typeof importLog.options === 'object'
@@ -1055,7 +1125,10 @@ export class ImportsService {
     setTimeout(() => {
       void this.processImport(importId)
         .catch((error) => {
-          this.logger.error(`Import job ${importId} failed`, error?.stack || error);
+          this.logger.error(
+            `Import job ${importId} failed`,
+            error?.stack || error,
+          );
         })
         .finally(() => {
           this.runningImports.delete(importId);
@@ -1088,7 +1161,10 @@ export class ImportsService {
     return tenantDefaultGstRate;
   }
 
-  private async findInventoryDuplicate(tenantId: string, row: Record<string, any>) {
+  private async findInventoryDuplicate(
+    tenantId: string,
+    row: Record<string, any>,
+  ) {
     const sku = String(row.sku || '').trim();
     const barcode = String(row.barcode || '').trim();
     const hsnCode = String(row.hsnCode || '').trim();
@@ -1137,7 +1213,10 @@ export class ImportsService {
     return null;
   }
 
-  private async findCustomerDuplicate(tenantId: string, row: Record<string, any>) {
+  private async findCustomerDuplicate(
+    tenantId: string,
+    row: Record<string, any>,
+  ) {
     const gstin = this.normalizeGstin(row.gstin);
     if (gstin) {
       const byGstin = await this.prisma.customer.findFirst({
@@ -1168,7 +1247,10 @@ export class ImportsService {
     });
   }
 
-  private async findSupplierDuplicate(tenantId: string, row: Record<string, any>) {
+  private async findSupplierDuplicate(
+    tenantId: string,
+    row: Record<string, any>,
+  ) {
     const gstin = this.normalizeGstin(row.gstin);
     if (gstin) {
       const byGstin = await this.prisma.supplier.findFirst({
@@ -1316,7 +1398,10 @@ export class ImportsService {
     discoveredGstRates: Set<number>;
   }): Promise<ProcessResult> {
     const normalized = this.normalizeInventoryPayload(params.normalizedRow);
-    const duplicate = await this.findInventoryDuplicate(params.tenantId, normalized);
+    const duplicate = await this.findInventoryDuplicate(
+      params.tenantId,
+      normalized,
+    );
 
     if (duplicate && params.options.importMode === 'CREATE_ONLY') {
       return {
@@ -1381,7 +1466,9 @@ export class ImportsService {
           price: itemPayload.price,
           taxRate: itemPayload.taxRate,
           unit: itemPayload.unit,
-          ...(normalized.stock !== null ? { stock: Number(normalized.stock) } : {}),
+          ...(normalized.stock !== null
+            ? { stock: Number(normalized.stock) }
+            : {}),
         },
       });
       itemId = updated.id;
@@ -1409,17 +1496,20 @@ export class ImportsService {
     }
 
     if (branch && normalized.stock !== null) {
-      const existingBalance = await this.prisma.branchInventoryBalance.findUnique({
-        where: {
-          tenantId_branchId_itemId: {
-            tenantId: params.tenantId,
-            branchId: branch.id,
-            itemId,
+      const existingBalance =
+        await this.prisma.branchInventoryBalance.findUnique({
+          where: {
+            tenantId_branchId_itemId: {
+              tenantId: params.tenantId,
+              branchId: branch.id,
+              itemId,
+            },
           },
-        },
-      });
+        });
 
-      const previousQty = existingBalance ? Number(existingBalance.quantity || 0) : null;
+      const previousQty = existingBalance
+        ? Number(existingBalance.quantity || 0)
+        : null;
       const nextQty =
         params.options.stockMode === 'INCREMENT'
           ? Number((previousQty || 0) + Number(normalized.stock || 0))
@@ -1451,7 +1541,10 @@ export class ImportsService {
             tenantId: params.tenantId,
             branchId: branch.id,
             itemId,
-            txnType: delta >= 0 ? InventoryTxnType.ADJUSTMENT_IN : InventoryTxnType.ADJUSTMENT_OUT,
+            txnType:
+              delta >= 0
+                ? InventoryTxnType.ADJUSTMENT_IN
+                : InventoryTxnType.ADJUSTMENT_OUT,
             quantity: delta,
             referenceType: 'IMPORT_BATCH',
             referenceId: params.importId,
@@ -1526,7 +1619,10 @@ export class ImportsService {
     options: ImportOptions;
   }): Promise<ProcessResult> {
     const normalized = this.normalizeCustomerPayload(params.normalizedRow);
-    const duplicate = await this.findCustomerDuplicate(params.tenantId, normalized);
+    const duplicate = await this.findCustomerDuplicate(
+      params.tenantId,
+      normalized,
+    );
 
     if (duplicate && params.options.importMode === 'CREATE_ONLY') {
       return {
@@ -1556,7 +1652,9 @@ export class ImportsService {
       stateCode: normalized.stateCode,
       stateName: normalized.stateName,
       creditLimit: normalized.creditLimit,
-      paymentDays: normalized.paymentDays ? Math.max(0, Math.floor(normalized.paymentDays)) : null,
+      paymentDays: normalized.paymentDays
+        ? Math.max(0, Math.floor(normalized.paymentDays))
+        : null,
       isActive: normalized.isActive,
       contactPerson: normalized.contactPerson,
       bankName: normalized.bankName,
@@ -1623,7 +1721,10 @@ export class ImportsService {
     options: ImportOptions;
   }): Promise<ProcessResult> {
     const normalized = this.normalizeSupplierPayload(params.normalizedRow);
-    const duplicate = await this.findSupplierDuplicate(params.tenantId, normalized);
+    const duplicate = await this.findSupplierDuplicate(
+      params.tenantId,
+      normalized,
+    );
 
     if (duplicate && params.options.importMode === 'CREATE_ONLY') {
       return {
@@ -1654,7 +1755,9 @@ export class ImportsService {
       bankName: normalized.bankName,
       accountNumber: normalized.accountNumber,
       ifscCode: normalized.ifscCode,
-      paymentDays: normalized.paymentDays ? Math.max(0, Math.floor(normalized.paymentDays)) : null,
+      paymentDays: normalized.paymentDays
+        ? Math.max(0, Math.floor(normalized.paymentDays))
+        : null,
       isActive: normalized.isActive,
       importBatchId: params.importId,
     };
@@ -1712,7 +1815,9 @@ export class ImportsService {
       const response = error.getResponse() as any;
       const code =
         String(response?.code || '') ||
-        (typeof response?.message === 'string' ? response.message : 'BAD_REQUEST');
+        (typeof response?.message === 'string'
+          ? response.message
+          : 'BAD_REQUEST');
       const message = Array.isArray(response?.message)
         ? response.message.join(', ')
         : String(response?.message || error.message || 'Bad request');
@@ -1741,12 +1846,17 @@ export class ImportsService {
           : {};
       const options = this.parseImportOptions(importLog.options || {});
 
-      const parsed = this.parseTabularFile(
+      const sourceFileBuffer = await this.objectStorageService.readBufferFromUri(
         String(importLog.filePath || ''),
+      );
+      const parsed = this.parseTabularBuffer(
+        sourceFileBuffer,
         importLog.fileName,
         entityType,
         options.sheetName || importLog.sheetName || undefined,
-        typeof options.headerRowIndex === 'number' ? options.headerRowIndex : undefined,
+        typeof options.headerRowIndex === 'number'
+          ? options.headerRowIndex
+          : undefined,
       );
 
       let processedRows = 0;
@@ -1759,7 +1869,10 @@ export class ImportsService {
       });
       const tenantBusinessConfig =
         tenant?.businessConfig && typeof tenant.businessConfig === 'object'
-          ? ({ ...(tenant.businessConfig as Record<string, any>) } as Record<string, any>)
+          ? ({ ...(tenant.businessConfig as Record<string, any>) } as Record<
+              string,
+              any
+            >)
           : {};
       const tenantDefaultGstRate =
         this.toNumber(tenantBusinessConfig.defaultGstRate) ?? 18;
@@ -1777,11 +1890,19 @@ export class ImportsService {
         select: { id: true, name: true, code: true },
       });
       const branchCache = {
-        byCode: new Map(branches.map((branch) => [branch.code.toUpperCase(), branch])),
-        byName: new Map(branches.map((branch) => [this.normalizeName(branch.name), branch])),
+        byCode: new Map(
+          branches.map((branch) => [branch.code.toUpperCase(), branch]),
+        ),
+        byName: new Map(
+          branches.map((branch) => [this.normalizeName(branch.name), branch]),
+        ),
       };
 
-      for (let offset = 0; offset < parsed.dataRows.length; offset += CHUNK_SIZE) {
+      for (
+        let offset = 0;
+        offset < parsed.dataRows.length;
+        offset += CHUNK_SIZE
+      ) {
         const chunk = parsed.dataRows.slice(offset, offset + CHUNK_SIZE);
 
         for (let index = 0; index < chunk.length; index += 1) {
@@ -1789,7 +1910,10 @@ export class ImportsService {
           const rowNumber = offset + index + 1;
           const raw = this.toRawRowObject(parsed.headers, row);
           const normalized = this.applyMappingToRow(raw, mapping);
-          const validationErrors = this.validateMappedRow(entityType, normalized);
+          const validationErrors = this.validateMappedRow(
+            entityType,
+            normalized,
+          );
 
           if (validationErrors.length > 0) {
             await this.prisma.importRowLog.create({
@@ -1802,8 +1926,7 @@ export class ImportsService {
                 errorCode: validationErrors[0].code,
                 errorMessage: validationErrors.map((e) => e.message).join('; '),
                 rawData: raw as unknown as Prisma.InputJsonValue,
-                normalizedData:
-                  normalized as unknown as Prisma.InputJsonValue,
+                normalizedData: normalized as unknown as Prisma.InputJsonValue,
               },
             });
             errorRows += 1;
@@ -1848,7 +1971,10 @@ export class ImportsService {
                 entityType,
                 rowNumber,
                 action: result.action,
-                errorCode: result.action === ImportRowAction.SKIPPED ? 'DUPLICATE_SKIPPED' : null,
+                errorCode:
+                  result.action === ImportRowAction.SKIPPED
+                    ? 'DUPLICATE_SKIPPED'
+                    : null,
                 errorMessage: result.warning || null,
                 entityId: result.entityId || null,
                 rawData: raw as unknown as Prisma.InputJsonValue,
@@ -1888,7 +2014,10 @@ export class ImportsService {
 
         const progress =
           parsed.dataRows.length > 0
-            ? Math.min(99, Math.round((processedRows / parsed.dataRows.length) * 100))
+            ? Math.min(
+                99,
+                Math.round((processedRows / parsed.dataRows.length) * 100),
+              )
             : 100;
 
         await this.prisma.importLog.update({
@@ -1985,7 +2114,12 @@ export class ImportsService {
 
   async listImportLogs(
     tenantId: string,
-    query?: { entityType?: string; status?: string; page?: number; limit?: number },
+    query?: {
+      entityType?: string;
+      status?: string;
+      page?: number;
+      limit?: number;
+    },
   ) {
     const page = Number(query?.page || 1);
     const limit = Math.min(100, Math.max(10, Number(query?.limit || 20)));
@@ -2000,8 +2134,12 @@ export class ImportsService {
     }
 
     if (query?.status) {
-      const normalizedStatus = String(query.status || '').trim().toUpperCase();
-      if ((Object.values(ImportStatus) as string[]).includes(normalizedStatus)) {
+      const normalizedStatus = String(query.status || '')
+        .trim()
+        .toUpperCase();
+      if (
+        (Object.values(ImportStatus) as string[]).includes(normalizedStatus)
+      ) {
         where.status = normalizedStatus as ImportStatus;
       }
     }
@@ -2070,11 +2208,14 @@ export class ImportsService {
     });
   }
 
-  private async rollbackInventoryRow(row: {
-    action: ImportRowAction;
-    entityId: string | null;
-    beforeData: Prisma.JsonValue | null;
-  }, tenantId: string) {
+  private async rollbackInventoryRow(
+    row: {
+      action: ImportRowAction;
+      entityId: string | null;
+      beforeData: Prisma.JsonValue | null;
+    },
+    tenantId: string,
+  ) {
     if (!row.entityId) return;
 
     if (row.action === ImportRowAction.CREATED) {
@@ -2106,7 +2247,10 @@ export class ImportsService {
 
     const branchBalance = before?.branchBalance;
     if (branchBalance?.branchId) {
-      if (branchBalance.previousQty === null || branchBalance.previousQty === undefined) {
+      if (
+        branchBalance.previousQty === null ||
+        branchBalance.previousQty === undefined
+      ) {
         await this.prisma.branchInventoryBalance.deleteMany({
           where: {
             tenantId,
@@ -2137,11 +2281,14 @@ export class ImportsService {
     }
   }
 
-  private async rollbackCustomerRow(row: {
-    action: ImportRowAction;
-    entityId: string | null;
-    beforeData: Prisma.JsonValue | null;
-  }, tenantId: string) {
+  private async rollbackCustomerRow(
+    row: {
+      action: ImportRowAction;
+      entityId: string | null;
+      beforeData: Prisma.JsonValue | null;
+    },
+    tenantId: string,
+  ) {
     if (!row.entityId) return;
 
     if (row.action === ImportRowAction.CREATED) {
@@ -2165,11 +2312,14 @@ export class ImportsService {
     });
   }
 
-  private async rollbackSupplierRow(row: {
-    action: ImportRowAction;
-    entityId: string | null;
-    beforeData: Prisma.JsonValue | null;
-  }, tenantId: string) {
+  private async rollbackSupplierRow(
+    row: {
+      action: ImportRowAction;
+      entityId: string | null;
+      beforeData: Prisma.JsonValue | null;
+    },
+    tenantId: string,
+  ) {
     if (!row.entityId) return;
 
     if (row.action === ImportRowAction.CREATED) {
@@ -2214,7 +2364,9 @@ export class ImportsService {
     if (!importLog) throw new NotFoundException('Import log not found');
 
     if (importLog.status !== ImportStatus.COMPLETED) {
-      throw new BadRequestException('Only completed imports can be rolled back.');
+      throw new BadRequestException(
+        'Only completed imports can be rolled back.',
+      );
     }
 
     if (importLog.rolledBackAt) {
@@ -2289,7 +2441,10 @@ export class ImportsService {
     const headers = config.fields.map((field) => field.label);
     const sample = config.fields.map((field) => field.sample);
 
-    const csv = [headers.join(','), sample.map((cell) => this.toCsvValue(cell)).join(',')].join('\n');
+    const csv = [
+      headers.join(','),
+      sample.map((cell) => this.toCsvValue(cell)).join(','),
+    ].join('\n');
 
     return {
       entityType,

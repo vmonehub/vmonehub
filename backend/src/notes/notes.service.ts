@@ -427,7 +427,9 @@ export class NotesService {
               id: note.invoice.id,
               number: note.invoice.number,
               date: note.invoice.date,
-              grandTotal: this.roundMoney(this.toNumber(note.invoice.grandTotal)),
+              grandTotal: this.roundMoney(
+                this.toNumber(note.invoice.grandTotal),
+              ),
               status: note.invoice.status,
               paymentStatus: note.invoice.paymentStatus,
             }
@@ -1818,274 +1820,278 @@ export class NotesService {
         ).trim();
         const returnToOriginalBranch = Boolean(
           data?.return_to_original_branch ??
-            data?.returnToOriginalBranch ??
-            !requestedReceivingBranchId,
+          data?.returnToOriginalBranch ??
+          !requestedReceivingBranchId,
         );
         const originalBranchId = invoice.branchId || null;
         let receivingBranchId: string | null = null;
 
-      if (returnToOriginalBranch && originalBranchId) {
-        receivingBranchId = originalBranchId;
-      } else if (requestedReceivingBranchId) {
-        receivingBranchId = requestedReceivingBranchId;
-      } else if (originalBranchId) {
-        receivingBranchId = originalBranchId;
-      } else {
-        receivingBranchId =
-          await this.branchInventoryService.resolvePrimaryBranchId(
+        if (returnToOriginalBranch && originalBranchId) {
+          receivingBranchId = originalBranchId;
+        } else if (requestedReceivingBranchId) {
+          receivingBranchId = requestedReceivingBranchId;
+        } else if (originalBranchId) {
+          receivingBranchId = originalBranchId;
+        } else {
+          receivingBranchId =
+            await this.branchInventoryService.resolvePrimaryBranchId(
+              tenantId,
+              tx,
+            );
+        }
+
+        if (receivingBranchId) {
+          await this.branchInventoryService.assertBranchBelongsToTenant(
             tenantId,
+            receivingBranchId,
             tx,
           );
-      }
+        }
 
-      if (receivingBranchId) {
-        await this.branchInventoryService.assertBranchBelongsToTenant(
+        const requestedItems = Array.isArray(data?.items) ? data.items : [];
+        const fullCancel = Boolean(data?.full_cancel ?? data?.fullCancel);
+        const invoiceItemIds = invoice.items.map((item) => item.id);
+        const returnedQtyByItem = await this.getPriorReturnedQtyByInvoiceItem(
+          tx,
           tenantId,
+          invoice.id,
+          invoiceItemIds,
+        );
+        const invoiceItemMap = new Map(
+          invoice.items.map((item) => [item.id, item]),
+        );
+
+        const normalizedItemRequests = (
+          fullCancel
+            ? invoice.items.map((line) => ({
+                itemId: line.id,
+                qty: this.roundMoney(
+                  this.toNumber(line.quantity) -
+                    this.toNumber(returnedQtyByItem.get(line.id) || 0),
+                ),
+              }))
+            : requestedItems.map((row: any) => ({
+                itemId: String(row?.item_id || row?.itemId || '').trim(),
+                qty: this.roundMoney(this.toNumber(row?.qty)),
+              }))
+        ).filter((row: any) => row.itemId && row.qty > 0);
+
+        const lineItems: CreditNoteLine[] = [];
+
+        for (const row of normalizedItemRequests) {
+          const invoiceItem = invoiceItemMap.get(row.itemId);
+          if (!invoiceItem) {
+            throw new BadRequestException(
+              `Invalid invoice item: ${row.itemId}`,
+            );
+          }
+
+          const originalQty = this.roundMoney(
+            this.toNumber(invoiceItem.quantity),
+          );
+          if (originalQty <= 0) {
+            throw new BadRequestException(
+              `Cannot credit note zero qty line: ${invoiceItem.description}`,
+            );
+          }
+
+          const alreadyReturned = this.roundMoney(
+            this.toNumber(returnedQtyByItem.get(invoiceItem.id) || 0),
+          );
+          const availableQty = this.roundMoney(
+            Math.max(0, originalQty - alreadyReturned),
+          );
+
+          if (row.qty > availableQty + 0.009) {
+            throw new BadRequestException(
+              `Credit note qty exceeds available return qty for ${invoiceItem.description}`,
+            );
+          }
+
+          const ratio = this.roundMoney(row.qty / originalQty);
+          const taxableAmount = this.roundMoney(
+            this.getInvoiceItemTaxableAmount(invoiceItem) * ratio,
+          );
+          const cgstAmount = this.roundMoney(
+            this.toNumber(invoiceItem.cgst) * ratio,
+          );
+          const sgstAmount = this.roundMoney(
+            this.toNumber(invoiceItem.sgst) * ratio,
+          );
+          const igstAmount = this.roundMoney(
+            this.toNumber(invoiceItem.igst) * ratio,
+          );
+          const gstAmount = this.roundMoney(
+            cgstAmount + sgstAmount + igstAmount,
+          );
+          const amount = this.roundMoney(taxableAmount + gstAmount);
+
+          lineItems.push({
+            invoiceItemId: invoiceItem.id,
+            productId: invoiceItem.itemId || null,
+            description: String(invoiceItem.description || 'Credit note item'),
+            qty: this.roundMoney(row.qty),
+            rate:
+              row.qty > 0
+                ? this.roundMoney(taxableAmount / row.qty)
+                : this.roundMoney(this.toNumber(invoiceItem.unitPrice)),
+            gstRate: this.roundMoney(this.toNumber(invoiceItem.taxRate)),
+            taxableAmount,
+            gstAmount,
+            amount,
+            costUnitPrice: this.roundMoney(
+              this.toNumber(invoiceItem.costUnitPrice),
+            ),
+            meta: {
+              invoiceQty: originalQty,
+              creditedQty: row.qty,
+              alreadyReturnedQty: alreadyReturned,
+              cgstAmount,
+              sgstAmount,
+              igstAmount,
+            } as Prisma.InputJsonValue,
+          });
+        }
+
+        const manualTaxableAmount = this.roundMoney(
+          this.toNumber(
+            data?.manual_amount ?? data?.manualAmount ?? data?.amount ?? 0,
+          ),
+        );
+        const manualGstAmount = this.roundMoney(
+          this.toNumber(
+            data?.manual_gst_amount ??
+              data?.manualGstAmount ??
+              data?.gst_amount ??
+              0,
+          ),
+        );
+
+        if (manualTaxableAmount < 0 || manualGstAmount < 0) {
+          throw new BadRequestException(
+            'Manual credit note amounts cannot be negative',
+          );
+        }
+
+        if (manualTaxableAmount > 0 || manualGstAmount > 0) {
+          lineItems.push({
+            invoiceItemId: null,
+            productId: null,
+            description: 'Manual value correction',
+            qty: 1,
+            rate: manualTaxableAmount,
+            gstRate:
+              manualTaxableAmount > 0
+                ? this.roundMoney((manualGstAmount / manualTaxableAmount) * 100)
+                : 0,
+            taxableAmount: manualTaxableAmount,
+            gstAmount: manualGstAmount,
+            amount: this.roundMoney(manualTaxableAmount + manualGstAmount),
+            costUnitPrice: 0,
+            meta: {
+              isManual: true,
+            } as Prisma.InputJsonValue,
+          });
+        }
+
+        if (lineItems.length === 0) {
+          throw new BadRequestException(
+            'Provide at least one return item or manual amount to create credit note',
+          );
+        }
+
+        const subtotal = this.roundMoney(
+          lineItems.reduce(
+            (sum, row) => sum + this.toNumber(row.taxableAmount),
+            0,
+          ),
+        );
+        const gstAmount = this.roundMoney(
+          lineItems.reduce((sum, row) => sum + this.toNumber(row.gstAmount), 0),
+        );
+        const totalAmount = this.roundMoney(subtotal + gstAmount);
+
+        if (totalAmount <= 0) {
+          throw new BadRequestException(
+            'Credit note amount must be greater than zero',
+          );
+        }
+
+        const availableCapacity = await this.getInvoiceCreditCapacity(
+          tx,
+          tenantId,
+          invoice.id,
+          this.toNumber(invoice.grandTotal),
+        );
+
+        if (totalAmount > availableCapacity + 0.009) {
+          throw new BadRequestException(
+            'Credit note amount exceeds remaining creditable value for this invoice',
+          );
+        }
+
+        const creditNote = await tx.creditNote.create({
+          data: {
+            tenantId,
+            invoiceId: invoice.id,
+            customerId: invoice.customerId,
+            originalBranchId,
+            receivingBranchId,
+            date: noteDate,
+            reason,
+            subtotal,
+            totalAmount,
+            gstAmount,
+            status: 'ISSUED',
+            createdById: actor?.id || null,
+            items: {
+              create: lineItems.map((line) => ({
+                invoiceItemId: line.invoiceItemId,
+                productId: line.productId,
+                description: line.description,
+                qty: line.qty,
+                rate: line.rate,
+                gstRate: line.gstRate,
+                taxableAmount: line.taxableAmount,
+                gstAmount: line.gstAmount,
+                amount: line.amount,
+                meta: line.meta,
+              })),
+            },
+          },
+        });
+
+        await this.addSalesReturnStock(
+          tx,
+          tenantId,
+          creditNote.id,
+          lineItems,
           receivingBranchId,
+          noteDate,
+        );
+
+        await this.ledgerService.addEntryUsingTransaction(tx, {
+          tenantId,
+          customerId: invoice.customerId,
+          type: 'CREDIT',
+          refType: 'CREDIT_NOTE',
+          refId: creditNote.id,
+          amount: totalAmount,
+          description: `Credit note against invoice ${invoice.number}`,
+          date: noteDate,
+        });
+
+        await this.accountingService.postCreditNoteJournal(
+          tenantId,
+          {
+            creditNoteId: creditNote.id,
+            referenceNo: creditNote.id,
+            amount: totalAmount,
+            gstAmount,
+            date: noteDate,
+          },
           tx,
         );
-      }
-
-      const requestedItems = Array.isArray(data?.items) ? data.items : [];
-      const fullCancel = Boolean(data?.full_cancel ?? data?.fullCancel);
-      const invoiceItemIds = invoice.items.map((item) => item.id);
-      const returnedQtyByItem = await this.getPriorReturnedQtyByInvoiceItem(
-        tx,
-        tenantId,
-        invoice.id,
-        invoiceItemIds,
-      );
-      const invoiceItemMap = new Map(
-        invoice.items.map((item) => [item.id, item]),
-      );
-
-      const normalizedItemRequests = (
-        fullCancel
-          ? invoice.items.map((line) => ({
-              itemId: line.id,
-              qty: this.roundMoney(
-                this.toNumber(line.quantity) -
-                  this.toNumber(returnedQtyByItem.get(line.id) || 0),
-              ),
-            }))
-          : requestedItems.map((row: any) => ({
-              itemId: String(row?.item_id || row?.itemId || '').trim(),
-              qty: this.roundMoney(this.toNumber(row?.qty)),
-            }))
-      ).filter((row: any) => row.itemId && row.qty > 0);
-
-      const lineItems: CreditNoteLine[] = [];
-
-      for (const row of normalizedItemRequests) {
-        const invoiceItem = invoiceItemMap.get(row.itemId);
-        if (!invoiceItem) {
-          throw new BadRequestException(`Invalid invoice item: ${row.itemId}`);
-        }
-
-        const originalQty = this.roundMoney(
-          this.toNumber(invoiceItem.quantity),
-        );
-        if (originalQty <= 0) {
-          throw new BadRequestException(
-            `Cannot credit note zero qty line: ${invoiceItem.description}`,
-          );
-        }
-
-        const alreadyReturned = this.roundMoney(
-          this.toNumber(returnedQtyByItem.get(invoiceItem.id) || 0),
-        );
-        const availableQty = this.roundMoney(
-          Math.max(0, originalQty - alreadyReturned),
-        );
-
-        if (row.qty > availableQty + 0.009) {
-          throw new BadRequestException(
-            `Credit note qty exceeds available return qty for ${invoiceItem.description}`,
-          );
-        }
-
-        const ratio = this.roundMoney(row.qty / originalQty);
-        const taxableAmount = this.roundMoney(
-          this.getInvoiceItemTaxableAmount(invoiceItem) * ratio,
-        );
-        const cgstAmount = this.roundMoney(
-          this.toNumber(invoiceItem.cgst) * ratio,
-        );
-        const sgstAmount = this.roundMoney(
-          this.toNumber(invoiceItem.sgst) * ratio,
-        );
-        const igstAmount = this.roundMoney(
-          this.toNumber(invoiceItem.igst) * ratio,
-        );
-        const gstAmount = this.roundMoney(cgstAmount + sgstAmount + igstAmount);
-        const amount = this.roundMoney(taxableAmount + gstAmount);
-
-        lineItems.push({
-          invoiceItemId: invoiceItem.id,
-          productId: invoiceItem.itemId || null,
-          description: String(invoiceItem.description || 'Credit note item'),
-          qty: this.roundMoney(row.qty),
-          rate:
-            row.qty > 0
-              ? this.roundMoney(taxableAmount / row.qty)
-              : this.roundMoney(this.toNumber(invoiceItem.unitPrice)),
-          gstRate: this.roundMoney(this.toNumber(invoiceItem.taxRate)),
-          taxableAmount,
-          gstAmount,
-          amount,
-          costUnitPrice: this.roundMoney(
-            this.toNumber(invoiceItem.costUnitPrice),
-          ),
-          meta: {
-            invoiceQty: originalQty,
-            creditedQty: row.qty,
-            alreadyReturnedQty: alreadyReturned,
-            cgstAmount,
-            sgstAmount,
-            igstAmount,
-          } as Prisma.InputJsonValue,
-        });
-      }
-
-      const manualTaxableAmount = this.roundMoney(
-        this.toNumber(
-          data?.manual_amount ?? data?.manualAmount ?? data?.amount ?? 0,
-        ),
-      );
-      const manualGstAmount = this.roundMoney(
-        this.toNumber(
-          data?.manual_gst_amount ??
-            data?.manualGstAmount ??
-            data?.gst_amount ??
-            0,
-        ),
-      );
-
-      if (manualTaxableAmount < 0 || manualGstAmount < 0) {
-        throw new BadRequestException(
-          'Manual credit note amounts cannot be negative',
-        );
-      }
-
-      if (manualTaxableAmount > 0 || manualGstAmount > 0) {
-        lineItems.push({
-          invoiceItemId: null,
-          productId: null,
-          description: 'Manual value correction',
-          qty: 1,
-          rate: manualTaxableAmount,
-          gstRate:
-            manualTaxableAmount > 0
-              ? this.roundMoney((manualGstAmount / manualTaxableAmount) * 100)
-              : 0,
-          taxableAmount: manualTaxableAmount,
-          gstAmount: manualGstAmount,
-          amount: this.roundMoney(manualTaxableAmount + manualGstAmount),
-          costUnitPrice: 0,
-          meta: {
-            isManual: true,
-          } as Prisma.InputJsonValue,
-        });
-      }
-
-      if (lineItems.length === 0) {
-        throw new BadRequestException(
-          'Provide at least one return item or manual amount to create credit note',
-        );
-      }
-
-      const subtotal = this.roundMoney(
-        lineItems.reduce(
-          (sum, row) => sum + this.toNumber(row.taxableAmount),
-          0,
-        ),
-      );
-      const gstAmount = this.roundMoney(
-        lineItems.reduce((sum, row) => sum + this.toNumber(row.gstAmount), 0),
-      );
-      const totalAmount = this.roundMoney(subtotal + gstAmount);
-
-      if (totalAmount <= 0) {
-        throw new BadRequestException(
-          'Credit note amount must be greater than zero',
-        );
-      }
-
-      const availableCapacity = await this.getInvoiceCreditCapacity(
-        tx,
-        tenantId,
-        invoice.id,
-        this.toNumber(invoice.grandTotal),
-      );
-
-      if (totalAmount > availableCapacity + 0.009) {
-        throw new BadRequestException(
-          'Credit note amount exceeds remaining creditable value for this invoice',
-        );
-      }
-
-      const creditNote = await tx.creditNote.create({
-        data: {
-          tenantId,
-          invoiceId: invoice.id,
-          customerId: invoice.customerId,
-          originalBranchId,
-          receivingBranchId,
-          date: noteDate,
-          reason,
-          subtotal,
-          totalAmount,
-          gstAmount,
-          status: 'ISSUED',
-          createdById: actor?.id || null,
-          items: {
-            create: lineItems.map((line) => ({
-              invoiceItemId: line.invoiceItemId,
-              productId: line.productId,
-              description: line.description,
-              qty: line.qty,
-              rate: line.rate,
-              gstRate: line.gstRate,
-              taxableAmount: line.taxableAmount,
-              gstAmount: line.gstAmount,
-              amount: line.amount,
-              meta: line.meta,
-            })),
-          },
-        },
-      });
-
-      await this.addSalesReturnStock(
-        tx,
-        tenantId,
-        creditNote.id,
-        lineItems,
-        receivingBranchId,
-        noteDate,
-      );
-
-      await this.ledgerService.addEntryUsingTransaction(tx, {
-        tenantId,
-        customerId: invoice.customerId,
-        type: 'CREDIT',
-        refType: 'CREDIT_NOTE',
-        refId: creditNote.id,
-        amount: totalAmount,
-        description: `Credit note against invoice ${invoice.number}`,
-        date: noteDate,
-      });
-
-      await this.accountingService.postCreditNoteJournal(
-        tenantId,
-        {
-          creditNoteId: creditNote.id,
-          referenceNo: creditNote.id,
-          amount: totalAmount,
-          gstAmount,
-          date: noteDate,
-        },
-        tx,
-      );
 
         return tx.creditNote.findUnique({
           where: { id: creditNote.id },
@@ -3257,13 +3263,17 @@ export class NotesService {
             );
           }
 
-          appliedAmount = this.roundMoney(targetAdjustAmount + targetRefundAmount);
+          appliedAmount = this.roundMoney(
+            targetAdjustAmount + targetRefundAmount,
+          );
           if (appliedAmount > totalAmount + 0.009) {
             throw new BadRequestException(
               'Settlement amount cannot exceed debit note total amount',
             );
           }
-          pendingAmount = this.roundMoney(Math.max(0, totalAmount - appliedAmount));
+          pendingAmount = this.roundMoney(
+            Math.max(0, totalAmount - appliedAmount),
+          );
 
           if (
             pendingAmount > 0 &&

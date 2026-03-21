@@ -9,18 +9,19 @@ import {
   Param,
   Patch,
   UploadedFiles,
+  UploadedFile,
   UseInterceptors,
 } from '@nestjs/common';
-import { FilesInterceptor } from '@nestjs/platform-express';
-import { randomUUID } from 'crypto';
-import { existsSync, mkdirSync } from 'fs';
-import { extname, join } from 'path';
-import { diskStorage } from 'multer';
+import { UserRole } from '@prisma/client';
+import { Roles } from '../auth/roles.decorator';
+import { RolesGuard } from '../auth/roles.guard';
+import { FileInterceptor, FilesInterceptor } from '@nestjs/platform-express';
+import { extname } from 'path';
+import { memoryStorage } from 'multer';
 import { InvoicesService } from './invoices.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { ShareInvoiceDto } from './dto/share-invoice.dto';
 
-const INVOICE_UPLOAD_ROOT = join(process.cwd(), 'uploads', 'invoices');
 const ALLOWED_ATTACHMENT_EXTENSIONS = new Set([
   '.pdf',
   '.png',
@@ -36,24 +37,7 @@ const ALLOWED_ATTACHMENT_EXTENSIONS = new Set([
 ]);
 
 const invoiceAttachmentUploadConfig = {
-  storage: diskStorage({
-    destination: (req, _file, callback) => {
-      const rawTenantId = String((req as any)?.user?.tenantId || 'common');
-      const safeTenantId = rawTenantId.replace(/[^a-zA-Z0-9_-]/g, '') || 'common';
-      const targetDir = join(INVOICE_UPLOAD_ROOT, safeTenantId);
-      if (!existsSync(targetDir)) {
-        mkdirSync(targetDir, { recursive: true });
-      }
-      callback(null, targetDir);
-    },
-    filename: (_req, file, callback) => {
-      const extension = extname(String(file.originalname || '')).toLowerCase();
-      const normalizedExtension = ALLOWED_ATTACHMENT_EXTENSIONS.has(extension)
-        ? extension
-        : '.bin';
-      callback(null, `${randomUUID()}${normalizedExtension}`);
-    },
-  }),
+  storage: memoryStorage(),
   fileFilter: (_req, file, callback) => {
     const extension = extname(String(file.originalname || '')).toLowerCase();
     if (ALLOWED_ATTACHMENT_EXTENSIONS.has(extension)) {
@@ -73,12 +57,38 @@ const invoiceAttachmentUploadConfig = {
   },
 };
 
+const generatedInvoiceUploadConfig = {
+  storage: memoryStorage(),
+  fileFilter: (_req, file, callback) => {
+    const extension = extname(String(file.originalname || '')).toLowerCase();
+    const isPdf =
+      extension === '.pdf' ||
+      String(file.mimetype || '').toLowerCase() === 'application/pdf';
+    if (isPdf) {
+      callback(null, true);
+      return;
+    }
+    callback(
+      new BadRequestException(
+        'Generated invoice upload supports PDF files only.',
+      ),
+      false,
+    );
+  },
+  limits: {
+    fileSize: 20 * 1024 * 1024,
+    files: 1,
+  },
+};
+
 @Controller('invoices')
 @UseGuards(JwtAuthGuard)
 export class InvoicesController {
   constructor(private readonly invoicesService: InvoicesService) {}
 
   @Post()
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
   create(@Body() body: any, @Request() req) {
     const tenantId = req.user.tenantId;
     return this.invoicesService.create(tenantId, body, req.user);
@@ -104,6 +114,8 @@ export class InvoicesController {
   }
 
   @Post('create-routed')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
   createRoutedInvoice(@Body() body: any, @Request() req) {
     const tenantId = req.user.tenantId;
     return this.invoicesService.createWithRouting(
@@ -120,6 +132,8 @@ export class InvoicesController {
   }
 
   @Post('stock-transfers')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
   createStockTransfer(@Body() body: any, @Request() req) {
     const tenantId = req.user.tenantId;
     return this.invoicesService.createStockTransfer(
@@ -130,6 +144,8 @@ export class InvoicesController {
   }
 
   @Post('stock-transfers/:id/receive')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
   receiveStockTransfer(@Param('id') id: string, @Request() req) {
     const tenantId = req.user.tenantId;
     return this.invoicesService.receiveStockTransfer(tenantId, id, req.user);
@@ -154,6 +170,8 @@ export class InvoicesController {
   }
 
   @Patch(':id/convert')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
   convert(@Param('id') id: string, @Request() req, @Body() body: any) {
     const tenantId = req.user.tenantId;
     return this.invoicesService.convertQuotationToInvoice(
@@ -181,12 +199,16 @@ export class InvoicesController {
   }
 
   @Post('proforma')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
   createProforma(@Body() body: any, @Request() req) {
     const tenantId = req.user.tenantId;
     return this.invoicesService.createProforma(tenantId, body, req.user);
   }
 
   @Post('delivery-challan')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
   createDeliveryChallan(@Body() body: any, @Request() req) {
     const tenantId = req.user.tenantId;
     return this.invoicesService.createDeliveryChallan(tenantId, body, req.user);
@@ -194,24 +216,54 @@ export class InvoicesController {
 
   @Post('attachments/upload')
   @UseInterceptors(FilesInterceptor('files', 10, invoiceAttachmentUploadConfig))
-  uploadAttachments(@UploadedFiles() files: Express.Multer.File[], @Request() req) {
+  uploadAttachments(
+    @UploadedFiles() files: Express.Multer.File[],
+    @Request() req,
+  ) {
     const tenantId = req.user.tenantId;
     return this.invoicesService.uploadInvoiceAttachments(tenantId, files || []);
   }
 
+  @Post(':id/generated/upload')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
+  @UseInterceptors(FileInterceptor('file', generatedInvoiceUploadConfig))
+  uploadGeneratedInvoice(
+    @Param('id') id: string,
+    @UploadedFile() file: Express.Multer.File,
+    @Request() req,
+  ) {
+    if (!file) {
+      throw new BadRequestException('Generated invoice PDF is required.');
+    }
+    const tenantId = req.user.tenantId;
+    return this.invoicesService.uploadGeneratedInvoiceFile(
+      tenantId,
+      id,
+      file,
+      req.user,
+    );
+  }
+
   @Post(':id/payments')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
   recordPayment(@Param('id') id: string, @Body() body: any, @Request() req) {
     const tenantId = req.user.tenantId;
     return this.invoicesService.recordInvoicePayment(tenantId, id, body);
   }
 
   @Patch(':id/cancel')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
   cancelInvoice(@Param('id') id: string, @Body() body: any, @Request() req) {
     const tenantId = req.user.tenantId;
     return this.invoicesService.cancelInvoice(tenantId, id, body, req.user);
   }
 
   @Patch(':id/paid-to-credit')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
   setCancelledInvoicePaidToCredit(
     @Param('id') id: string,
     @Body() body: { amountPaid: number; paymentMode?: string },
@@ -226,6 +278,8 @@ export class InvoicesController {
   }
 
   @Patch(':id/gstr1-status')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
   setGstr1Status(
     @Param('id') id: string,
     @Body()
@@ -242,6 +296,8 @@ export class InvoicesController {
   }
 
   @Patch(':id')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
   update(@Param('id') id: string, @Body() body: any, @Request() req) {
     const tenantId = req.user.tenantId;
     return this.invoicesService.update(tenantId, id, body, req.user);

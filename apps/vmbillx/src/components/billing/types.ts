@@ -7,6 +7,7 @@ export type NonGstSubMode = 'WITH_CUSTOMER' | 'WITHOUT_CUSTOMER';
 export interface Product {
     id: string | number;
     name: string;
+    description?: string;
     price: number;
     stock: number;
     initialQty?: number;
@@ -77,6 +78,7 @@ export interface TransportDetails {
 }
 
 export interface BillingTotals {
+    grossTotal: number;
     subtotal: number;
     taxableAmount: number;
     discountPercent: number;

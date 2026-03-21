@@ -16,29 +16,17 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ImportEntityType } from '@prisma/client';
-import { diskStorage } from 'multer';
-import * as fs from 'fs';
+import { memoryStorage } from 'multer';
 import * as path from 'path';
-import { randomUUID } from 'crypto';
 import { ImportsService } from './imports.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 import { PrismaService } from '../prisma/prisma.service';
 
-const IMPORT_UPLOAD_DIR = path.join(process.cwd(), 'uploads', 'imports');
 const ALLOWED_IMPORT_EXTENSIONS = new Set(['.csv', '.xlsx', '.xls', '.xml']);
 
 const importUploadConfig = {
-  storage: diskStorage({
-    destination: (_req, _file, callback) => {
-      fs.mkdirSync(IMPORT_UPLOAD_DIR, { recursive: true });
-      callback(null, IMPORT_UPLOAD_DIR);
-    },
-    filename: (_req, file, callback) => {
-      const extension = path.extname(file.originalname || '').toLowerCase();
-      callback(null, `${Date.now()}-${randomUUID()}${extension}`);
-    },
-  }),
+  storage: memoryStorage(),
   fileFilter: (_req, file, callback) => {
     const extension = path.extname(file.originalname || '').toLowerCase();
     if (!ALLOWED_IMPORT_EXTENSIONS.has(extension)) {
@@ -83,7 +71,9 @@ export class ImportsController {
       .trim()
       .toUpperCase();
 
-    if (['INVENTORY', 'ITEM', 'ITEMS', 'PRODUCT', 'PRODUCTS'].includes(normalized)) {
+    if (
+      ['INVENTORY', 'ITEM', 'ITEMS', 'PRODUCT', 'PRODUCTS'].includes(normalized)
+    ) {
       return ImportEntityType.INVENTORY;
     }
     if (['CUSTOMERS', 'CUSTOMER', 'CONTACTS', 'CLIENTS'].includes(normalized)) {
@@ -104,7 +94,10 @@ export class ImportsController {
       : 'contacts_bulk_import';
   }
 
-  private async ensureFeatureAccess(tenantId: string, entityType: ImportEntityType) {
+  private async ensureFeatureAccess(
+    tenantId: string,
+    entityType: ImportEntityType,
+  ) {
     const featureKey = this.featureKeyForEntity(entityType);
     const allowed = await this.subscriptionsService.checkFeatureAccess(
       tenantId,
@@ -246,7 +239,10 @@ export class ImportsController {
   }
 
   @Post(':importId/rollback')
-  async rollbackImport(@Param('importId') importId: string, @Request() req: any) {
+  async rollbackImport(
+    @Param('importId') importId: string,
+    @Request() req: any,
+  ) {
     const tenantId = this.extractTenantId(req);
     const userId = this.extractUserId(req);
     const log = await this.findImportLogOrThrow(importId, tenantId);

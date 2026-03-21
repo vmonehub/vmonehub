@@ -8,6 +8,7 @@ import { inflateRawSync, inflateSync } from 'node:zlib';
 import { InventoryTxnType, Prisma } from '@prisma/client';
 import { BranchInventoryService } from '../branch-inventory/branch-inventory.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { ObjectStorageService } from '../common/storage/object-storage.service';
 
 type ExtractedPurchaseItemDraft = {
   name: string;
@@ -91,7 +92,8 @@ export class PurchasesService {
   constructor(
     private prisma: PrismaService,
     private branchInventoryService: BranchInventoryService,
-  ) { }
+    private objectStorageService: ObjectStorageService,
+  ) {}
 
   private roundMoney(value: number) {
     if (!Number.isFinite(value)) return 0;
@@ -2036,6 +2038,13 @@ export class PurchasesService {
       );
     }
     const isImageUpload = isImageByName || isImageByMime;
+    const uploadedSource = await this.objectStorageService.uploadBuffer({
+      buffer: file.buffer,
+      originalName: file.originalname,
+      contentType: file.mimetype,
+      scope: 'purchases/source-invoices',
+      tenantId,
+    });
 
     let rows: unknown[][] = [];
     let pdfText = '';
@@ -2297,8 +2306,8 @@ export class PurchasesService {
     const ocrSummaryTaxable = this.toAmount(ocrResult.summary?.taxable);
     const ocrSummaryTax = this.roundMoney(
       this.toAmount(ocrResult.summary?.cgst) +
-      this.toAmount(ocrResult.summary?.sgst) +
-      this.toAmount(ocrResult.summary?.igst),
+        this.toAmount(ocrResult.summary?.sgst) +
+        this.toAmount(ocrResult.summary?.igst),
     );
     const ocrSummaryGrandTotal = this.toAmount(
       ocrResult.summary?.grandTotal ?? ocrResult.summary?.total,
@@ -2312,18 +2321,18 @@ export class PurchasesService {
       ocrSummaryTax > 0
         ? ocrSummaryTax
         : this.extractAmountByKeyword(rows, [
-          'tax total',
-          'total tax',
-          'gst total',
-        ]);
+            'tax total',
+            'total tax',
+            'gst total',
+          ]);
     const extractedGrandTotal =
       ocrSummaryGrandTotal > 0
         ? ocrSummaryGrandTotal
         : this.extractAmountByKeyword(rows, [
-          'grand total',
-          'net amount',
-          'total amount',
-        ]);
+            'grand total',
+            'net amount',
+            'total amount',
+          ]);
 
     const subtotal =
       extractedSubtotal > 0
@@ -2333,8 +2342,8 @@ export class PurchasesService {
       extractedTax > 0
         ? this.roundMoney(extractedTax)
         : this.roundMoney(
-          Math.max(0, computedTax || computedTotal - computedSubtotal),
-        );
+            Math.max(0, computedTax || computedTotal - computedSubtotal),
+          );
     const totalAmount =
       extractedGrandTotal > 0
         ? this.roundMoney(extractedGrandTotal)
@@ -2386,6 +2395,7 @@ export class PurchasesService {
       .filter((l) => l.length > 1);
 
     return {
+      attachmentUrl: uploadedSource.url,
       invoiceNo: metadata.invoiceNo,
       date: metadata.date,
       dueDate: metadata.dueDate,
@@ -2459,9 +2469,9 @@ export class PurchasesService {
         const purchaseBranchId = String(data?.branchId || '').trim()
           ? String(data.branchId).trim()
           : await this.branchInventoryService.resolvePrimaryBranchId(
-            tenantId,
-            tx,
-          );
+              tenantId,
+              tx,
+            );
         await this.branchInventoryService.assertBranchBelongsToTenant(
           tenantId,
           purchaseBranchId,
@@ -2497,6 +2507,7 @@ export class PurchasesService {
             rounding,
             totalAmount,
             paidAmount,
+            attachmentUrl: this.normalizeOptionalText(data.attachmentUrl),
             balanceDue: Number(totalAmount) - Number(paidAmount), // Ensure consistency
           },
         });
@@ -2514,8 +2525,8 @@ export class PurchasesService {
               : null;
           const existingItem = linkedItemId
             ? await tx.item.findUnique({
-              where: { id: linkedItemId },
-            })
+                where: { id: linkedItemId },
+              })
             : null;
           if (linkedItemId && !existingItem) {
             console.warn(
@@ -2553,10 +2564,10 @@ export class PurchasesService {
             const currentStock = Number(existingItem.stock || 0);
             const currentAverageCost =
               existingItem.averageCost !== null &&
-                existingItem.averageCost !== undefined
+              existingItem.averageCost !== undefined
                 ? Number(existingItem.averageCost)
                 : existingItem.standardCost !== null &&
-                  existingItem.standardCost !== undefined
+                    existingItem.standardCost !== undefined
                   ? Number(existingItem.standardCost)
                   : Number(existingItem.price || 0);
             const nextAverageCost = this.calculateMovingAverageCost(
@@ -2669,15 +2680,20 @@ export class PurchasesService {
             status: paymentSnapshot.status,
             paymentMode: nextPaymentMode,
             paymentRef: nextPaymentRef,
+            ...(data.attachmentUrl !== undefined
+              ? {
+                  attachmentUrl: this.normalizeOptionalText(data.attachmentUrl),
+                }
+              : {}),
             ...(data.dueDate !== undefined
               ? { dueDate: data.dueDate ? new Date(data.dueDate) : null }
               : {}),
             ...(data.supplierGstin !== undefined
               ? {
-                supplierGstinSnapshot: this.normalizeOptionalText(
-                  data.supplierGstin,
-                ),
-              }
+                  supplierGstinSnapshot: this.normalizeOptionalText(
+                    data.supplierGstin,
+                  ),
+                }
               : {}),
           },
         });
@@ -2732,9 +2748,9 @@ export class PurchasesService {
       const purchaseBranchId = String(data?.branchId || '').trim()
         ? String(data.branchId).trim()
         : await this.branchInventoryService.resolvePrimaryBranchId(
-          resolvedTenantId,
-          tx,
-        );
+            resolvedTenantId,
+            tx,
+          );
       await this.branchInventoryService.assertBranchBelongsToTenant(
         resolvedTenantId,
         purchaseBranchId,
@@ -2811,6 +2827,10 @@ export class PurchasesService {
           totalAmount: data.totalAmount,
           paidAmount: paymentSnapshot.paidAmount,
           balanceDue: paymentSnapshot.balanceDue,
+          attachmentUrl:
+            data.attachmentUrl !== undefined
+              ? this.normalizeOptionalText(data.attachmentUrl)
+              : this.normalizeOptionalText(existingPurchase.attachmentUrl),
           status: paymentSnapshot.status,
           paymentMode:
             data.paymentMode !== undefined
@@ -2860,8 +2880,8 @@ export class PurchasesService {
           item.itemId && item.itemId !== 'MANUAL' ? String(item.itemId) : null;
         const existingItem = linkedItemId
           ? await tx.item.findUnique({
-            where: { id: linkedItemId },
-          })
+              where: { id: linkedItemId },
+            })
           : null;
         if (linkedItemId && !existingItem) {
           console.warn(
@@ -2897,10 +2917,10 @@ export class PurchasesService {
           const currentStock = Number(existingItem.stock || 0);
           const currentAverageCost =
             existingItem.averageCost !== null &&
-              existingItem.averageCost !== undefined
+            existingItem.averageCost !== undefined
               ? Number(existingItem.averageCost)
               : existingItem.standardCost !== null &&
-                existingItem.standardCost !== undefined
+                  existingItem.standardCost !== undefined
                 ? Number(existingItem.standardCost)
                 : Number(existingItem.price || 0);
           const nextAverageCost = this.calculateMovingAverageCost(

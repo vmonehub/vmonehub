@@ -40,6 +40,7 @@ type Branch = {
     bankIFSC?: string | null;
     bankName?: string | null;
     bankBranch?: string | null;
+    jurisdictionCity?: string | null;
 };
 
 
@@ -47,7 +48,7 @@ type TenantUser = {
     id: string;
     email: string;
     phone?: string | null;
-    role: 'TENANT_ADMIN' | 'TENANT_USER' | string;
+    role: 'TENANT_ADMIN' | 'TENANT_USER' | 'TENANT_CA' | string;
     isVerified?: boolean;
     isActive?: boolean;
     branch?: {
@@ -62,6 +63,7 @@ type Limits = {
     userLimit: number;
     branchLimit: number;
     invoiceLimit: number;
+    caLimit: number; // Added CA Limit
 };
 
 type QrPreference = 'INHERIT' | 'ENABLED' | 'DISABLED';
@@ -121,6 +123,7 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
     const [creatingUser, setCreatingUser] = useState(false);
     const [showCreateBranchDialog, setShowCreateBranchDialog] = useState(false);
     const [showCreateUserDialog, setShowCreateUserDialog] = useState(false);
+    const [showCreateCADialog, setShowCreateCADialog] = useState(false);
     const [savingUserActionId, setSavingUserActionId] = useState<string | null>(null);
     const [editingUserId, setEditingUserId] = useState<string | null>(null);
     const [savingBranchConfigId, setSavingBranchConfigId] = useState<string | null>(null);
@@ -155,14 +158,19 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
         email: '',
         password: '',
         phone: '',
-        role: 'TENANT_USER' as 'TENANT_USER' | 'TENANT_ADMIN',
+        role: 'TENANT_USER' as 'TENANT_USER' | 'TENANT_ADMIN' | 'TENANT_CA',
         branchId: '',
+    });
+    const [caForm, setCaForm] = useState({
+        email: '',
+        password: '',
+        phone: '',
     });
     const [userEditForm, setUserEditForm] = useState({
         email: '',
         phone: '',
         password: '',
-        role: 'TENANT_USER' as 'TENANT_USER' | 'TENANT_ADMIN',
+        role: 'TENANT_USER' as 'TENANT_USER' | 'TENANT_ADMIN' | 'TENANT_CA',
         branchId: '',
         isActive: true,
     });
@@ -226,6 +234,7 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
                         bankIFSC: b.bankIFSC || undefined,
                         bankName: b.bankName || undefined,
                         bankBranch: b.bankBranch || undefined,
+                        jurisdictionCity: b.jurisdictionCity || undefined,
                     };
                 }
             });
@@ -352,25 +361,26 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
     }, [tenantId, token, canManage]);
 
     useEffect(() => {
-        if (!showCreateBranchDialog && !showCreateUserDialog) return;
+        if (!showCreateBranchDialog && !showCreateUserDialog && !showCreateCADialog) return;
         const onEsc = (event: KeyboardEvent) => {
             if (event.key === 'Escape') {
                 setShowCreateBranchDialog(false);
                 setShowCreateUserDialog(false);
+                setShowCreateCADialog(false);
             }
         };
         window.addEventListener('keydown', onEsc);
         return () => window.removeEventListener('keydown', onEsc);
-    }, [showCreateBranchDialog, showCreateUserDialog]);
+    }, [showCreateBranchDialog, showCreateUserDialog, showCreateCADialog]);
 
     useEffect(() => {
-        if (!showCreateBranchDialog && !showCreateUserDialog) return;
+        if (!showCreateBranchDialog && !showCreateUserDialog && !showCreateCADialog) return;
         const previousOverflow = document.body.style.overflow;
         document.body.style.overflow = 'hidden';
         return () => {
             document.body.style.overflow = previousOverflow;
         };
-    }, [showCreateBranchDialog, showCreateUserDialog]);
+    }, [showCreateBranchDialog, showCreateUserDialog, showCreateCADialog]);
 
     const handleCreateBranch = async () => {
         clearFlash();
@@ -476,6 +486,7 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
             bankIFSC?: string | null;
             bankName?: string | null;
             bankBranch?: string | null;
+            jurisdictionCity?: string | null;
         },
     ) => {
         clearFlash();
@@ -528,6 +539,10 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
                         updates.bankBranch !== undefined
                             ? (updates.bankBranch?.trim() || null)
                             : branch.bankBranch || null,
+                    jurisdictionCity:
+                        updates.jurisdictionCity !== undefined
+                            ? (updates.jurisdictionCity?.trim() || null)
+                            : branch.jurisdictionCity || null,
                 }),
             });
 
@@ -631,6 +646,72 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
         }
     };
 
+    const handleCreateCA = async () => {
+        clearFlash();
+        if (!canManage) {
+            setError('Only tenant admin can create CA users.');
+            return;
+        }
+
+        const email = caForm.email.trim().toLowerCase();
+        if (!email) {
+            setError('CA email is required');
+            return;
+        }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            setError('Please enter a valid email address');
+            return;
+        }
+
+        if (caForm.phone.trim()) {
+            const normalizedPhone = caForm.phone.replace(/\D/g, '').slice(0, 10);
+            if (!/^[6-9]\d{9}$/.test(normalizedPhone)) {
+                setError('Please enter a valid 10-digit mobile number for CA user');
+                return;
+            }
+        }
+        if (!caForm.password || caForm.password.length < 6) {
+            setError('Password must be at least 6 characters');
+            return;
+        }
+
+        setCreatingUser(true);
+        try {
+            const res = await fetch(`${API_URL}/tenants/${tenantId}/users`, {
+                method: 'POST',
+                headers: authHeaders(true),
+                body: JSON.stringify({
+                    email,
+                    password: caForm.password,
+                    phone: normalizePhone(caForm.phone) || undefined,
+                    role: 'TENANT_CA',
+                    branchId: undefined,
+                }),
+            });
+
+            const payload = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                const msg = Array.isArray(payload?.message)
+                    ? payload.message.join(', ')
+                    : payload?.message || 'Failed to add CA account';
+                throw new Error(msg);
+            }
+
+            setCaForm({
+                email: '',
+                password: '',
+                phone: '',
+            });
+            setMessage('CA account added successfully');
+            setShowCreateCADialog(false);
+            await loadData();
+        } catch (err: any) {
+            setError(err?.message || 'Failed to add CA account');
+        } finally {
+            setCreatingUser(false);
+        }
+    };
+
     const formatLimit = (value: number | undefined) => {
         if (typeof value !== 'number') return '-';
         if (value >= 999999) return 'Unlimited';
@@ -649,7 +730,7 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
             email: user.email || '',
             phone: user.phone || '',
             password: '',
-            role: user.role === 'TENANT_ADMIN' ? 'TENANT_ADMIN' : 'TENANT_USER',
+            role: user.role === 'TENANT_ADMIN' ? 'TENANT_ADMIN' : user.role === 'TENANT_CA' ? 'TENANT_CA' : 'TENANT_USER',
             branchId: user.branch?.id || '',
             isActive: user.isActive !== false,
         });
@@ -788,7 +869,13 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
     };
 
     const branchUsagePercent = getUsagePercent(branches.length, limits?.branchLimit);
-    const userUsagePercent = canManage ? getUsagePercent(users.length, limits?.userLimit) : null;
+    
+    const regularUsers = users.filter(u => u.role !== 'TENANT_CA');
+    const caUsers = users.filter(u => u.role === 'TENANT_CA');
+    
+    const userUsagePercent = canManage ? getUsagePercent(regularUsers.length, limits?.userLimit) : null;
+    const caUsagePercent = canManage ? getUsagePercent(caUsers.length, limits?.caLimit) : null;
+
     const getUserInitials = (email: string) => {
         const trimmed = String(email || '').trim().toUpperCase();
         if (!trimmed) return 'U';
@@ -807,6 +894,13 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
                 borderColor: 'rgba(16,185,129,0.35)',
                 color: '#059669',
                 backgroundColor: 'rgba(16,185,129,0.12)',
+            };
+        }
+        if (role === 'TENANT_CA') {
+            return {
+                borderColor: 'rgba(168,85,247,0.35)',
+                color: '#9333ea',
+                backgroundColor: 'rgba(168,85,247,0.12)',
             };
         }
         return {
@@ -894,9 +988,22 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
                             }}
                         >
                             <p className="text-[11px] uppercase tracking-wider font-semibold" style={{ color: 'var(--text-muted)' }}>Users</p>
-                            <p className="mt-1 text-xl font-semibold" style={{ color: 'var(--text-primary)' }}>
-                                {canManage ? users.length : '-'} <span className="text-sm font-medium" style={{ color: 'var(--text-muted)' }}>/ {formatLimit(limits?.userLimit)}</span>
-                            </p>
+                            <div className="flex justify-between items-end mt-1">
+                                <div>
+                                    <p className="text-xl font-semibold" style={{ color: 'var(--text-primary)' }}>
+                                        {canManage ? regularUsers.length : '-'} <span className="text-sm font-medium" style={{ color: 'var(--text-muted)' }}>/ {formatLimit(limits?.userLimit)}</span>
+                                    </p>
+                                    <p className="text-[10px] mt-0.5" style={{ color: 'var(--text-muted)' }}>Regular Team</p>
+                                </div>
+                                
+                                <div className="text-right">
+                                    <p className="text-[13px] font-semibold" style={{ color: '#9333ea' }}>
+                                        {canManage ? caUsers.length : '-'} <span className="text-[11px] opacity-75">/ {formatLimit(limits?.caLimit)}</span>
+                                    </p>
+                                    <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>CA Accounts</p>
+                                </div>
+                            </div>
+                            
                             {userUsagePercent !== null && (
                                 <div className="mt-3 h-1.5 rounded-full bg-black/5 overflow-hidden">
                                     <div
@@ -925,7 +1032,7 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
                 </div>
             </GlassCard>
 
-            {(error || message) && (
+            {(error || message) && !showCreateBranchDialog && !showCreateUserDialog && !showCreateCADialog && (
                 <div className={`rounded-xl border px-4 py-3 text-sm animate-fade-in flex items-center gap-2 ${error ? 'border-red-500/35 bg-red-500/10 text-red-600' : 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700'}`}>
                     {!error && <span>✓</span>}
                     <span>{error || message}</span>
@@ -1093,7 +1200,7 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
                                                             Phone
                                                             <input
                                                                 value={contactEdit.phone}
-                                                                onChange={e => setBranchContactEdits(prev => ({ ...prev, [branch.id]: { ...contactEdit, phone: e.target.value } }))}
+                                                                onChange={e => setBranchContactEdits(prev => ({ ...prev, [branch.id]: { ...contactEdit, phone: e.target.value.replace(/\D/g, '').slice(0, 10) } }))}
                                                                 disabled={isSavingContact || !canManage}
                                                                 placeholder="Phone number"
                                                                 className={`${INPUT_CLASS} mt-1`}
@@ -1350,8 +1457,27 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
                                                             className={`${INPUT_CLASS} mt-1`}
                                                             style={INPUT_STYLE}
                                                         />
-                                                    </label>
-                                                    </div>
+                                                     </label>
+                                                     <label className="text-[11px] font-medium md:col-span-2" style={{ color: 'var(--text-secondary)' }}>
+                                                         Jurisdiction City
+                                                         <p className="text-[10px] font-normal mb-1" style={{ color: 'var(--text-muted)' }}>
+                                                             City for invoice dispute clause (e.g. Chennai).
+                                                         </p>
+                                                         <input
+                                                             defaultValue={branch.jurisdictionCity || ''}
+                                                             key={`${branch.id}-jurisdictionCity`}
+                                                             placeholder="e.g. Chennai"
+                                                             onBlur={(e) =>
+                                                                 handleSaveBranchConfig(branch, {
+                                                                     jurisdictionCity: e.target.value,
+                                                                 } as any)
+                                                             }
+                                                             disabled={isSavingConfig || !canManage}
+                                                             className={`${INPUT_CLASS} mt-1`}
+                                                             style={INPUT_STYLE}
+                                                         />
+                                                     </label>
+                                                     </div>
 
                                                     <div className="flex justify-end pt-2">
                                                         <Button
@@ -1397,16 +1523,45 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
                                 </h3>
                                 <div className="flex items-center gap-2">
                                     {canManage && (
-                                        <Button
-                                            type="button"
-                                            size="sm"
-                                            onClick={() => {
-                                                clearFlash();
-                                                setShowCreateUserDialog(true);
-                                            }}
-                                        >
-                                            Add User
-                                        </Button>
+                                        <>
+                                            {(!limits?.caLimit || limits.caLimit === 0) ? (
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="secondary"
+                                                    title="Upgrade plan to add CA account"
+                                                    disabled
+                                                    className="opacity-50"
+                                                >
+                                                    + Add CA (Upgrade Plan)
+                                                </Button>
+                                            ) : (
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="secondary"
+                                                    disabled={caUsers.length >= limits.caLimit}
+                                                    title={caUsers.length >= limits.caLimit ? 'CA limit reached' : 'Add CA Account'}
+                                                    onClick={() => {
+                                                        clearFlash();
+                                                        setShowCreateCADialog(true);
+                                                    }}
+                                                    className="border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100"
+                                                >
+                                                    + Add CA {caUsers.length >= limits.caLimit ? '(Limit Reached)' : ''}
+                                                </Button>
+                                            )}
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                onClick={() => {
+                                                    clearFlash();
+                                                    setShowCreateUserDialog(true);
+                                                }}
+                                            >
+                                                Add User
+                                            </Button>
+                                        </>
                                     )}
                                     <span className="text-[11px] px-2.5 py-1 rounded-full border" style={{ borderColor: 'var(--glass-border)', color: 'var(--text-muted)' }}>
                                         Directory
@@ -1534,7 +1689,7 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
                                                         />
                                                         <input
                                                             value={userEditForm.phone}
-                                                            onChange={(e) => setUserEditForm((prev) => ({ ...prev, phone: e.target.value }))}
+                                                            onChange={(e) => setUserEditForm((prev) => ({ ...prev, phone: e.target.value.replace(/\D/g, '').slice(0, 10) }))}
                                                             placeholder="Phone"
                                                             className={INPUT_CLASS}
                                                             style={INPUT_STYLE}
@@ -1544,13 +1699,23 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
                                                             onChange={(e) =>
                                                                 setUserEditForm((prev) => ({
                                                                     ...prev,
-                                                                    role: e.target.value as 'TENANT_USER' | 'TENANT_ADMIN',
+                                                                    role: e.target.value as 'TENANT_USER' | 'TENANT_ADMIN' | 'TENANT_CA',
                                                                 }))
                                                             }
                                                             className={INPUT_CLASS}
                                                             style={INPUT_STYLE}
                                                         >
                                                             <option value="TENANT_USER">Tenant User</option>
+                                                            {limits?.caLimit && limits.caLimit > 0 ? (
+                                                                <option 
+                                                                    value="TENANT_CA" 
+                                                                    disabled={user.role !== 'TENANT_CA' && caUsers.length >= limits.caLimit}
+                                                                >
+                                                                    CA Account (Read Only) {user.role !== 'TENANT_CA' && caUsers.length >= limits.caLimit ? '(Limit Reached)' : ''}
+                                                                </option>
+                                                            ) : (
+                                                                <option value="TENANT_CA" disabled>CA Account (Upgrade Plan)</option>
+                                                            )}
                                                             {canCreateTenantAdmin && <option value="TENANT_ADMIN">Tenant Admin</option>}
                                                         </select>
                                                         <select
@@ -1661,6 +1826,12 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
                         </div>
 
                         <div className="p-4 md:p-5 space-y-4">
+                            {(error || message) && (
+                                <div className={`rounded-xl border px-4 py-3 text-sm animate-fade-in flex items-center gap-2 ${error ? 'border-red-500/35 bg-red-500/10 text-red-600' : 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700'}`}>
+                                    {!error && <span>✓</span>}
+                                    <span>{error || message}</span>
+                                </div>
+                            )}
                             <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
                                 Required: Branch name. Everything else is optional and can be updated later.
                             </p>
@@ -1702,7 +1873,7 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
                                     </label>
                                     <input
                                         value={branchForm.phone}
-                                        onChange={(e) => setBranchForm((prev) => ({ ...prev, phone: e.target.value }))}
+                                        onChange={(e) => setBranchForm((prev) => ({ ...prev, phone: e.target.value.replace(/\D/g, '').slice(0, 10) }))}
                                         placeholder="Phone number"
                                         className={INPUT_CLASS}
                                         style={INPUT_STYLE}
@@ -1906,6 +2077,112 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
                 </div>
             )}
 
+            {canManage && showCreateCADialog && (
+                <div
+                    className="fixed inset-0 z-[120] flex items-center justify-center bg-black/45 p-4"
+                    onClick={() => {
+                        setShowCreateCADialog(false);
+                        clearFlash();
+                    }}
+                >
+                    <div
+                        className="w-full max-w-2xl rounded-2xl border shadow-2xl"
+                        style={{ backgroundColor: 'var(--card-bg)', borderColor: 'var(--card-border)' }}
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex items-center justify-between border-b px-4 py-3" style={{ borderColor: 'var(--glass-border)' }}>
+                            <div>
+                                <p className="text-[11px] uppercase tracking-[0.14em] font-semibold text-amber-600">
+                                    CA Access
+                                </p>
+                                <h4 className="text-base font-semibold" style={{ color: 'var(--text-primary)' }}>Add CA Account (Read Only)</h4>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setShowCreateCADialog(false);
+                                    clearFlash();
+                                }}
+                                className="h-8 w-8 rounded-md border text-sm"
+                                style={{ borderColor: 'var(--glass-border)', color: 'var(--text-secondary)' }}
+                                aria-label="Close"
+                            >
+                                x
+                            </button>
+                        </div>
+
+                        <div className="p-4 md:p-5 space-y-4">
+                            {(error || message) && (
+                                <div className={`rounded-xl border px-4 py-3 text-sm animate-fade-in flex items-center gap-2 ${error ? 'border-red-500/35 bg-red-500/10 text-red-600' : 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700'}`}>
+                                    {!error && <span>✓</span>}
+                                    <span>{error || message}</span>
+                                </div>
+                            )}
+                            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                                CA accounts have read-only access to billing, purchases, and expenses. They cannot perform write operations.
+                            </p>
+
+                            <div className="grid grid-cols-1 gap-3">
+                                <div>
+                                    <label className="text-xs font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
+                                        CA Email *
+                                    </label>
+                                    <input
+                                        value={caForm.email}
+                                        onChange={(e) => setCaForm((prev) => ({ ...prev, email: e.target.value }))}
+                                        placeholder="ca@firm.com"
+                                        className={INPUT_CLASS}
+                                        style={INPUT_STYLE}
+                                    />
+                                </div>
+                                <div>
+                                    <label className="text-xs font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
+                                        Password *
+                                    </label>
+                                    <input
+                                        type="password"
+                                        value={caForm.password}
+                                        onChange={(e) => setCaForm((prev) => ({ ...prev, password: e.target.value }))}
+                                        placeholder="Minimum 6 characters"
+                                        className={INPUT_CLASS}
+                                        style={INPUT_STYLE}
+                                    />
+                                </div>
+                                <div>
+                                    <label className="text-xs font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
+                                        Phone
+                                    </label>
+                                    <input
+                                        value={caForm.phone}
+                                        onChange={(e) => setCaForm((prev) => ({ ...prev, phone: e.target.value.replace(/\D/g, '').slice(0, 10) }))}
+                                        placeholder="Phone number"
+                                        className={INPUT_CLASS}
+                                        style={INPUT_STYLE}
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="flex items-center justify-end gap-2 mt-4">
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    onClick={() => {
+                                        setShowCreateCADialog(false);
+                                        clearFlash();
+                                    }}
+                                    className="border border-[var(--glass-border)]"
+                                >
+                                    Cancel
+                                </Button>
+                                <Button type="button" variant="fresh" onClick={handleCreateCA} disabled={creatingUser}>
+                                    {creatingUser ? 'Creating...' : 'Create CA Account'}
+                                </Button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
             {canManage && showCreateUserDialog && (
                 <div
                     className="fixed inset-0 z-[120] flex items-center justify-center bg-black/45 p-4"
@@ -1941,6 +2218,12 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
                         </div>
 
                         <div className="p-4 md:p-5 space-y-4">
+                            {(error || message) && (
+                                <div className={`rounded-xl border px-4 py-3 text-sm animate-fade-in flex items-center gap-2 ${error ? 'border-red-500/35 bg-red-500/10 text-red-600' : 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700'}`}>
+                                    {!error && <span>✓</span>}
+                                    <span>{error || message}</span>
+                                </div>
+                            )}
                             <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
                                 Required: user email and password (minimum 6 characters).
                             </p>
@@ -1977,7 +2260,7 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
                                     </label>
                                     <input
                                         value={userForm.phone}
-                                        onChange={(e) => setUserForm((prev) => ({ ...prev, phone: e.target.value }))}
+                                        onChange={(e) => setUserForm((prev) => ({ ...prev, phone: e.target.value.replace(/\D/g, '').slice(0, 10) }))}
                                         placeholder="Phone number"
                                         className={INPUT_CLASS}
                                         style={INPUT_STYLE}
@@ -1992,7 +2275,7 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
                                         onChange={(e) =>
                                             setUserForm((prev) => ({
                                                 ...prev,
-                                                role: e.target.value as 'TENANT_USER' | 'TENANT_ADMIN',
+                                                role: e.target.value as 'TENANT_USER' | 'TENANT_ADMIN' | 'TENANT_CA',
                                             }))
                                         }
                                         className={INPUT_CLASS}

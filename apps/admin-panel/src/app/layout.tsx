@@ -26,6 +26,13 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "admin-panel",
   description: "admin control panel",
+  icons: {
+    icon: [
+      { url: "/icon.png?v=5", type: "image/png" },
+    ],
+    shortcut: "/icon.png?v=5",
+    apple: "/icon.png?v=5",
+  },
 };
 
 const authStorageIsolationScript = `

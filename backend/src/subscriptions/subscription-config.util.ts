@@ -21,12 +21,45 @@ export interface ModuleConfig {
   monthlyLimit?: number;
 }
 
+export type ProductCode = 'VMBILLX' | 'ERPX';
+
+export const DEFAULT_PRODUCT_CODE: ProductCode = 'VMBILLX';
+
+const PRODUCT_LABEL_BY_CODE: Record<string, string> = {
+  VMBILLX: 'VM BillX',
+  ERPX: 'ERPX',
+};
+
+export const DEFAULT_PRODUCT_CODES = Object.keys(PRODUCT_LABEL_BY_CODE);
+
+export const normalizeProductCode = (
+  value: unknown,
+  fallback: string = DEFAULT_PRODUCT_CODE,
+) => {
+  const normalized = String(value || '')
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9_]/g, '');
+  if (normalized && PRODUCT_LABEL_BY_CODE[normalized]) {
+    return normalized;
+  }
+  return String(fallback || DEFAULT_PRODUCT_CODE)
+    .trim()
+    .toUpperCase();
+};
+
+export const getProductLabel = (productCode: unknown) =>
+  PRODUCT_LABEL_BY_CODE[normalizeProductCode(productCode)] || 'Product';
+
 export interface PlanConfigShape {
   code?: string;
+  productCode: string;
+  productLabel: string;
   modules: Record<ModuleName, ModuleConfig>;
   limits: {
     users: number;
     usersUnlimited?: boolean;
+    caLimit?: number;
     branches: number;
     branchesUnlimited?: boolean;
     invoicesPerYear: number;
@@ -48,6 +81,20 @@ export interface PlanConfigShape {
     monthlyEnabled: boolean;
     terms: Array<{ years: number; discountPercent: number }>;
   };
+  businessAccounts: {
+    includedBusinesses: number;
+    additionalBusinessBillingEnabled: boolean;
+    additionalBusinessYearlyPrice: number;
+  };
+  productSettings: {
+    options: Record<string, string | number | boolean>;
+    salesCommission: {
+      activationMultiplier: number;
+      activationFlatBonus: number;
+      renewalMultiplier: number;
+      renewalFlatBonus: number;
+    };
+  };
 }
 
 const DEFAULT_TERMS = [
@@ -59,6 +106,7 @@ const DEFAULT_TERMS = [
 const DEFAULT_LIMITS: PlanConfigShape['limits'] = {
   users: 1,
   usersUnlimited: false,
+  caLimit: 1,
   branches: 1,
   branchesUnlimited: false,
   invoicesPerYear: 1200,
@@ -76,6 +124,16 @@ const DEFAULT_LIMITS: PlanConfigShape['limits'] = {
 };
 
 export const UNLIMITED_LIMIT = 999999;
+
+const DEFAULT_PRODUCT_SETTINGS: PlanConfigShape['productSettings'] = {
+  options: {},
+  salesCommission: {
+    activationMultiplier: 1,
+    activationFlatBonus: 0,
+    renewalMultiplier: 1,
+    renewalFlatBonus: 0,
+  },
+};
 
 const DEFAULT_MODULES: Record<ModuleName, ModuleConfig> = {
   contacts: { basic: false, advanced: false, bulk: false, api: false },
@@ -141,13 +199,23 @@ const clampPercent = (value: unknown) => {
   return n;
 };
 
+const clampMultiplier = (value: unknown, fallback = 1) => {
+  const n = toFiniteNumber(value, fallback);
+  if (n < 0) return 0;
+  if (n > 100) return 100;
+  return n;
+};
+
+const normalizeCommissionBonus = (value: unknown) =>
+  Math.max(0, toFiniteNumber(value, 0));
+
 const normalizeTerms = (terms: unknown) => {
   if (!Array.isArray(terms)) return [...DEFAULT_TERMS];
 
   const normalized = terms
     .map((entry) => {
-      const years = Math.max(1, Math.floor(toFiniteNumber((entry as any)?.years, 1)));
-      const discountPercent = clampPercent((entry as any)?.discountPercent);
+      const years = Math.max(1, Math.floor(toFiniteNumber(entry?.years, 1)));
+      const discountPercent = clampPercent(entry?.discountPercent);
       return { years, discountPercent };
     })
     .filter((entry) => entry.years > 0);
@@ -162,30 +230,46 @@ const normalizeTerms = (terms: unknown) => {
   return Array.from(byYears.values()).sort((a, b) => a.years - b.years);
 };
 
-const normalizeModuleConfig = (value: unknown, fallback: ModuleConfig): ModuleConfig => {
-  const raw = value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
+const resolveDefaultIncludedBusinesses = (planName?: string) => {
+  const normalizedPlanName = String(planName || '')
+    .trim()
+    .toLowerCase();
+  if (
+    normalizedPlanName.includes('premium') ||
+    normalizedPlanName.includes('enterprise')
+  ) {
+    return 2;
+  }
+  return 1;
+};
+
+const normalizeModuleConfig = (
+  value: unknown,
+  fallback: ModuleConfig,
+): ModuleConfig => {
+  const raw =
+    value && typeof value === 'object'
+      ? (value as Record<string, unknown>)
+      : {};
   return {
     basic:
-      raw.basic === undefined
-        ? Boolean(fallback.basic)
-        : Boolean(raw.basic),
+      raw.basic === undefined ? Boolean(fallback.basic) : Boolean(raw.basic),
     advanced:
       raw.advanced === undefined
         ? Boolean(fallback.advanced)
         : Boolean(raw.advanced),
-    bulk:
-      raw.bulk === undefined
-        ? Boolean(fallback.bulk)
-        : Boolean(raw.bulk),
-    api:
-      raw.api === undefined
-        ? Boolean(fallback.api)
-        : Boolean(raw.api),
+    bulk: raw.bulk === undefined ? Boolean(fallback.bulk) : Boolean(raw.bulk),
+    api: raw.api === undefined ? Boolean(fallback.api) : Boolean(raw.api),
     enabled:
       raw.enabled === undefined
         ? Boolean(fallback.enabled)
         : Boolean(raw.enabled),
-    monthlyLimit: Math.max(0, Math.floor(toFiniteNumber(raw.monthlyLimit, Number(fallback.monthlyLimit || 0)))),
+    monthlyLimit: Math.max(
+      0,
+      Math.floor(
+        toFiniteNumber(raw.monthlyLimit, Number(fallback.monthlyLimit || 0)),
+      ),
+    ),
   };
 };
 
@@ -200,7 +284,8 @@ const normalizeLimitWithUnlimited = (
   fallback: number,
   min: number,
 ) => {
-  const unlimitedKey = `${String(key)}Unlimited` as keyof PlanConfigShape['limits'];
+  const unlimitedKey =
+    `${String(key)}Unlimited` as keyof PlanConfigShape['limits'];
   const explicitUnlimited = Boolean(rawLimits[unlimitedKey as string]);
   const normalizedValue = Math.max(
     min,
@@ -272,7 +357,9 @@ export const buildLegacyModuleConfigFromFeatures = (
     }
   }
 
-  const normalizedPlanName = String(planName || '').trim().toLowerCase();
+  const normalizedPlanName = String(planName || '')
+    .trim()
+    .toLowerCase();
   if (normalizedPlanName.includes('starter')) {
     modules.contacts.basic = true;
     modules.inventory.basic = true;
@@ -286,7 +373,14 @@ export const buildLegacyModuleConfigFromFeatures = (
     normalizedPlanName.includes('premium') ||
     normalizedPlanName.includes('enterprise')
   ) {
-    for (const name of ['contacts', 'inventory', 'purchases', 'expenses', 'reports', 'billing'] as ModuleName[]) {
+    for (const name of [
+      'contacts',
+      'inventory',
+      'purchases',
+      'expenses',
+      'reports',
+      'billing',
+    ] as ModuleName[]) {
       modules[name].basic = true;
       modules[name].advanced = true;
       if (name === 'contacts' || name === 'inventory') {
@@ -300,12 +394,22 @@ export const buildLegacyModuleConfigFromFeatures = (
 
 export const normalizePlanConfig = (args: {
   config: unknown;
-  plan?: Pick<Plan, 'name' | 'yearlyPrice' | 'monthlyPrice' | 'userLimit' | 'branchLimit' | 'invoiceLimit'>;
+  plan?: Pick<
+    Plan,
+    | 'name'
+    | 'productCode'
+    | 'yearlyPrice'
+    | 'monthlyPrice'
+    | 'userLimit'
+    | 'branchLimit'
+    | 'invoiceLimit'
+  >;
   featureKeys?: string[];
 }): PlanConfigShape => {
-  const raw = args.config && typeof args.config === 'object'
-    ? (args.config as Record<string, unknown>)
-    : {};
+  const raw =
+    args.config && typeof args.config === 'object'
+      ? (args.config as Record<string, unknown>)
+      : {};
 
   const rawModules =
     raw.modules && typeof raw.modules === 'object'
@@ -318,13 +422,28 @@ export const normalizePlanConfig = (args: {
   );
 
   const modules: Record<ModuleName, ModuleConfig> = {
-    contacts: normalizeModuleConfig(rawModules.contacts, legacyModules.contacts),
-    inventory: normalizeModuleConfig(rawModules.inventory, legacyModules.inventory),
-    purchases: normalizeModuleConfig(rawModules.purchases, legacyModules.purchases),
-    expenses: normalizeModuleConfig(rawModules.expenses, legacyModules.expenses),
+    contacts: normalizeModuleConfig(
+      rawModules.contacts,
+      legacyModules.contacts,
+    ),
+    inventory: normalizeModuleConfig(
+      rawModules.inventory,
+      legacyModules.inventory,
+    ),
+    purchases: normalizeModuleConfig(
+      rawModules.purchases,
+      legacyModules.purchases,
+    ),
+    expenses: normalizeModuleConfig(
+      rawModules.expenses,
+      legacyModules.expenses,
+    ),
     reports: normalizeModuleConfig(rawModules.reports, legacyModules.reports),
     billing: normalizeModuleConfig(rawModules.billing, legacyModules.billing),
-    einvoice: normalizeModuleConfig(rawModules.einvoice, legacyModules.einvoice),
+    einvoice: normalizeModuleConfig(
+      rawModules.einvoice,
+      legacyModules.einvoice,
+    ),
     eway: normalizeModuleConfig(rawModules.eway, legacyModules.eway),
   };
 
@@ -354,6 +473,28 @@ export const normalizePlanConfig = (args: {
     Number(args.plan?.userLimit || DEFAULT_LIMITS.users),
     1,
   );
+
+  const rawCaLimit = rawLimits['caLimit'];
+  let caLimit =
+    rawCaLimit !== undefined
+      ? Math.max(0, Math.floor(toFiniteNumber(rawCaLimit, 1)))
+      : undefined;
+
+  if (caLimit === undefined && args.plan?.name) {
+    const planNameLower = args.plan.name.toLowerCase();
+    if (planNameLower.includes('starter') || planNameLower.includes('trial')) {
+      caLimit = 0; // Trial and Starter have 0 CA accounts
+    } else if (
+      planNameLower.includes('standard') ||
+      planNameLower.includes('professional') ||
+      planNameLower.includes('premium')
+    ) {
+      caLimit = 1; // Standard, Professional, Premium have 1 CA account
+    } else if (planNameLower.includes('enterprise')) {
+      caLimit = UNLIMITED_LIMIT; // Enterprise has unlimited
+    }
+  }
+
   const branchesLimit = normalizeLimitWithUnlimited(
     rawLimits,
     'branches',
@@ -400,6 +541,7 @@ export const normalizePlanConfig = (args: {
   const limits: PlanConfigShape['limits'] = {
     users: usersLimit.value,
     usersUnlimited: usersLimit.unlimited,
+    caLimit: caLimit !== undefined ? caLimit : DEFAULT_LIMITS.caLimit,
     branches: branchesLimit.value,
     branchesUnlimited: branchesLimit.unlimited,
     invoicesPerYear: invoicesLimit.value,
@@ -424,20 +566,120 @@ export const normalizePlanConfig = (args: {
   const pricing: PlanConfigShape['pricing'] = {
     yearlyBasePrice: Math.max(
       0,
-      toFiniteNumber(rawPricing.yearlyBasePrice, Number(args.plan?.yearlyPrice || 0)),
+      toFiniteNumber(
+        rawPricing.yearlyBasePrice,
+        Number(args.plan?.yearlyPrice || 0),
+      ),
     ),
-    currency: String(rawPricing.currency || 'INR').trim().toUpperCase() || 'INR',
+    currency:
+      String(rawPricing.currency || 'INR')
+        .trim()
+        .toUpperCase() || 'INR',
     monthlyEnabled: false,
     terms: normalizeTerms(rawPricing.terms),
   };
 
-  const code = String(raw.code || '').trim().toUpperCase();
+  const rawBusinessAccounts =
+    raw.businessAccounts && typeof raw.businessAccounts === 'object'
+      ? (raw.businessAccounts as Record<string, unknown>)
+      : {};
+  const defaultIncludedBusinesses = resolveDefaultIncludedBusinesses(
+    args.plan?.name,
+  );
+  const businessAccounts: PlanConfigShape['businessAccounts'] = {
+    includedBusinesses: Math.max(
+      1,
+      Math.floor(
+        toFiniteNumber(
+          rawBusinessAccounts.includedBusinesses,
+          defaultIncludedBusinesses,
+        ),
+      ),
+    ),
+    additionalBusinessBillingEnabled: Boolean(
+      rawBusinessAccounts.additionalBusinessBillingEnabled,
+    ),
+    additionalBusinessYearlyPrice: Math.max(
+      0,
+      toFiniteNumber(rawBusinessAccounts.additionalBusinessYearlyPrice, 0),
+    ),
+  };
+
+  const code = String(raw.code || '')
+    .trim()
+    .toUpperCase();
+
+  const rawProduct =
+    raw.product && typeof raw.product === 'object'
+      ? (raw.product as Record<string, unknown>)
+      : {};
+  const productCode = normalizeProductCode(
+    raw.productCode || rawProduct.code || args.plan?.productCode,
+  );
+  const productLabel =
+    String(raw.productLabel || rawProduct.label || getProductLabel(productCode))
+      .trim() || getProductLabel(productCode);
+
+  const rawProductSettings =
+    raw.productSettings && typeof raw.productSettings === 'object'
+      ? (raw.productSettings as Record<string, unknown>)
+      : {};
+  const rawOptions =
+    rawProductSettings.options && typeof rawProductSettings.options === 'object'
+      ? (rawProductSettings.options as Record<string, unknown>)
+      : {};
+  const options = Object.entries(rawOptions).reduce<
+    Record<string, string | number | boolean>
+  >((acc, [key, value]) => {
+    if (!key) return acc;
+    if (
+      typeof value === 'string' ||
+      typeof value === 'number' ||
+      typeof value === 'boolean'
+    ) {
+      acc[key] = value;
+    }
+    return acc;
+  }, {});
+
+  const rawSalesCommission =
+    rawProductSettings.salesCommission &&
+    typeof rawProductSettings.salesCommission === 'object'
+      ? (rawProductSettings.salesCommission as Record<string, unknown>)
+      : rawProductSettings.commission &&
+          typeof rawProductSettings.commission === 'object'
+        ? (rawProductSettings.commission as Record<string, unknown>)
+        : {};
+
+  const productSettings: PlanConfigShape['productSettings'] = {
+    options,
+    salesCommission: {
+      activationMultiplier: clampMultiplier(
+        rawSalesCommission.activationMultiplier,
+        DEFAULT_PRODUCT_SETTINGS.salesCommission.activationMultiplier,
+      ),
+      activationFlatBonus: normalizeCommissionBonus(
+        rawSalesCommission.activationFlatBonus,
+      ),
+      renewalMultiplier: clampMultiplier(
+        rawSalesCommission.renewalMultiplier,
+        DEFAULT_PRODUCT_SETTINGS.salesCommission.renewalMultiplier,
+      ),
+      renewalFlatBonus: normalizeCommissionBonus(
+        rawSalesCommission.renewalFlatBonus,
+      ),
+    },
+  };
 
   return {
     code: code || undefined,
+    productCode,
+    productLabel,
     modules,
     limits,
     pricing,
+    businessAccounts,
+    productSettings,
   };
 };
 
@@ -470,13 +712,19 @@ export const resolveSubscriptionPricing = (
     ? config.pricing.terms
     : [...DEFAULT_TERMS];
 
-  const normalizedTermYears = Math.max(1, Math.floor(toFiniteNumber(termYearsInput, 1)));
+  const normalizedTermYears = Math.max(
+    1,
+    Math.floor(toFiniteNumber(termYearsInput, 1)),
+  );
   const selectedTerm =
     terms.find((term) => term.years === normalizedTermYears) ||
     terms.find((term) => term.years === 1) ||
     terms[0];
 
-  const yearlyBasePrice = Math.max(0, toFiniteNumber(config.pricing.yearlyBasePrice, 0));
+  const yearlyBasePrice = Math.max(
+    0,
+    toFiniteNumber(config.pricing.yearlyBasePrice, 0),
+  );
   const grossAmount = yearlyBasePrice * selectedTerm.years;
   const discountPercent = clampPercent(selectedTerm.discountPercent);
   const discountAmount = (grossAmount * discountPercent) / 100;
@@ -499,6 +747,8 @@ export const getDefaultCompactPlanConfig = (
   if (planCode === 'STARTER') {
     return {
       code: 'STARTER',
+      productCode: DEFAULT_PRODUCT_CODE,
+      productLabel: getProductLabel(DEFAULT_PRODUCT_CODE),
       modules: {
         contacts: { basic: true, advanced: false, bulk: false },
         inventory: { basic: true, advanced: false, bulk: false },
@@ -525,12 +775,23 @@ export const getDefaultCompactPlanConfig = (
         monthlyEnabled: false,
         terms: [...DEFAULT_TERMS],
       },
+      businessAccounts: {
+        includedBusinesses: 1,
+        additionalBusinessBillingEnabled: false,
+        additionalBusinessYearlyPrice: 0,
+      },
+      productSettings: {
+        options: {},
+        salesCommission: { ...DEFAULT_PRODUCT_SETTINGS.salesCommission },
+      },
     };
   }
 
   if (planCode === 'STANDARD') {
     return {
       code: 'STANDARD',
+      productCode: DEFAULT_PRODUCT_CODE,
+      productLabel: getProductLabel(DEFAULT_PRODUCT_CODE),
       modules: {
         contacts: { basic: true, advanced: true, bulk: true },
         inventory: { basic: true, advanced: true, bulk: true },
@@ -557,11 +818,22 @@ export const getDefaultCompactPlanConfig = (
         monthlyEnabled: false,
         terms: [...DEFAULT_TERMS],
       },
+      businessAccounts: {
+        includedBusinesses: 1,
+        additionalBusinessBillingEnabled: false,
+        additionalBusinessYearlyPrice: 0,
+      },
+      productSettings: {
+        options: {},
+        salesCommission: { ...DEFAULT_PRODUCT_SETTINGS.salesCommission },
+      },
     };
   }
 
   return {
     code: 'PREMIUM',
+    productCode: DEFAULT_PRODUCT_CODE,
+    productLabel: getProductLabel(DEFAULT_PRODUCT_CODE),
     modules: {
       contacts: { basic: true, advanced: true, bulk: true },
       inventory: { basic: true, advanced: true, bulk: true },
@@ -587,6 +859,15 @@ export const getDefaultCompactPlanConfig = (
       currency: 'INR',
       monthlyEnabled: false,
       terms: [...DEFAULT_TERMS],
+    },
+    businessAccounts: {
+      includedBusinesses: 2,
+      additionalBusinessBillingEnabled: false,
+      additionalBusinessYearlyPrice: 0,
+    },
+    productSettings: {
+      options: {},
+      salesCommission: { ...DEFAULT_PRODUCT_SETTINGS.salesCommission },
     },
   };
 };

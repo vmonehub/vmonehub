@@ -1128,6 +1128,21 @@ function SettingsContent() {
                                         <option value="a5">A5 Invoice</option>
                                     </select>
                                 </div>
+                                <div>
+                                    <label className="text-sm font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
+                                        Jurisdiction City
+                                    </label>
+                                    <input
+                                        value={(formData as any).jurisdictionCity || ''}
+                                        onChange={e => setFormData({ ...formData, jurisdictionCity: e.target.value } as any)}
+                                        className={INPUT_CLASS}
+                                        style={INPUT_STYLE}
+                                        placeholder="e.g. Chennai"
+                                    />
+                                    <p className="text-[11px] mt-1" style={{ color: 'var(--text-muted)' }}>
+                                        Printed on invoices as: "All disputes are subject to [City] jurisdiction only."
+                                    </p>
+                                </div>
                                 {defaultTaxMode === 'GST' && (
                                     <div>
                                         <label className="text-sm font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>

@@ -1,6 +1,6 @@
 'use client';
 import { usePurchases } from '@/context/PurchaseContext';
-import { PurchaseForm } from '@/components/purchases/PurchaseForm';
+import { OnepagePurchaseForm } from '@/components/purchases/OnepagePurchaseForm';
 import { useTenantCapabilities } from '@/context/TenantCapabilitiesContext';
 import { ModuleLockedState } from '@/components/system-states/ModuleLockedState';
 
@@ -23,7 +23,7 @@ export default function NewPurchaseInvoice() {
     }
 
     return (
-        <PurchaseForm
+        <OnepagePurchaseForm
             onSubmit={handleSubmit}
             title="New Purchase Invoice Entry"
             backPath="/portal/purchases/list"

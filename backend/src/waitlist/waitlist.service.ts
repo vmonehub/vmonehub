@@ -13,7 +13,10 @@ type WaitlistContext = {
 export class WaitlistService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async captureLead(dto: CreateProductWaitlistLeadDto, context: WaitlistContext) {
+  async captureLead(
+    dto: CreateProductWaitlistLeadDto,
+    context: WaitlistContext,
+  ) {
     const email = dto.email.trim().toLowerCase();
     const productKey = dto.productKey.trim();
     const now = new Date();

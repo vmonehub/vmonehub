@@ -26,6 +26,7 @@ import {
     Check
 } from 'lucide-react';
 import { appConfirm } from '@/lib/appDialog';
+import { getAuthClaimsFromStorage } from '@/lib/auth/token';
 
 export default function ExpensesPage() {
     const {
@@ -47,6 +48,7 @@ export default function ExpensesPage() {
     const { hasCapability, loadingCapabilities } = useTenantCapabilities();
     const canUseExpenses = hasCapability('expenses_basic');
     const canUseExpensesAdvanced = hasCapability('expenses_advanced');
+    const isCAAccount = getAuthClaimsFromStorage()?.role === 'TENANT_CA';
     const { state, resetState } = useSystemState();
     const [search, setSearch] = useState('');
     const [showModal, setShowModal] = useState(false);
@@ -197,25 +199,27 @@ export default function ExpensesPage() {
                         <h1 className="text-2xl font-bold admin-section-title" style={{ color: 'var(--primary)' }}>Expenses</h1>
                         <p className="text-sm admin-section-subtitle">Track your general and supplier-based service costs.</p>
                     </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                        <Button
-                            variant="ghost"
-                            onClick={() => setShowMasterModal(true)}
-                            leftIcon={<Settings2 size={16} />}
-                        >
-                            Expense Master
-                        </Button>
-                        <Button
-                            variant="cosmos"
-                            onClick={() => {
-                                setEditingExpense(null);
-                                setShowModal(true);
-                            }}
-                            leftIcon={<Plus size={16} />}
-                        >
-                            Add Expense
-                        </Button>
-                    </div>
+                    {!isCAAccount && (
+                        <div className="flex flex-wrap items-center gap-2">
+                            <Button
+                                variant="ghost"
+                                onClick={() => setShowMasterModal(true)}
+                                leftIcon={<Settings2 size={16} />}
+                            >
+                                Expense Master
+                            </Button>
+                            <Button
+                                variant="cosmos"
+                                onClick={() => {
+                                    setEditingExpense(null);
+                                    setShowModal(true);
+                                }}
+                                leftIcon={<Plus size={16} />}
+                            >
+                                Add Expense
+                            </Button>
+                        </div>
+                    )}
                 </div>
             </div>
 
@@ -326,7 +330,7 @@ export default function ExpensesPage() {
                                         ? `We couldn't find any results for "${search}".`
                                         : "There are no entries to display."
                                     }
-                                    action={!search && (
+                                    action={!search && !isCAAccount && (
                                         <Button
                                             variant="cosmos"
                                             onClick={() => {
@@ -407,31 +411,35 @@ export default function ExpensesPage() {
                                                 >
                                                     <FileText size={16} />
                                                 </button>
-                                                <button
-                                                    onClick={() => {
-                                                        setEditingExpense(row);
-                                                        setShowModal(true);
-                                                    }}
-                                                    className="p-1.5 hover:bg-blue-50 rounded text-blue-500"
-                                                    title="Edit Expense"
-                                                >
-                                                    <Edit size={16} />
-                                                </button>
-                                                <button
-                                                    onClick={async () => {
-                                                        const confirmed = await appConfirm('Delete this expense?', {
-                                                            title: 'Delete Expense',
-                                                            confirmLabel: 'Delete',
-                                                            intent: 'danger',
-                                                        });
-                                                        if (confirmed) {
-                                                            await deleteExpense(row.id);
-                                                        }
-                                                    }}
-                                                    className="p-1.5 hover:bg-red-50 rounded text-red-500"
-                                                >
-                                                    <Trash2 size={16} />
-                                                </button>
+                                                {!isCAAccount && (
+                                                    <>
+                                                        <button
+                                                            onClick={() => {
+                                                                setEditingExpense(row);
+                                                                setShowModal(true);
+                                                            }}
+                                                            className="p-1.5 hover:bg-blue-50 rounded text-blue-500"
+                                                            title="Edit Expense"
+                                                        >
+                                                            <Edit size={16} />
+                                                        </button>
+                                                        <button
+                                                            onClick={async () => {
+                                                                const confirmed = await appConfirm('Delete this expense?', {
+                                                                    title: 'Delete Expense',
+                                                                    confirmLabel: 'Delete',
+                                                                    intent: 'danger',
+                                                                });
+                                                                if (confirmed) {
+                                                                    await deleteExpense(row.id);
+                                                                }
+                                                            }}
+                                                            className="p-1.5 hover:bg-red-50 rounded text-red-500"
+                                                        >
+                                                            <Trash2 size={16} />
+                                                        </button>
+                                                    </>
+                                                )}
                                             </div>
                                         )
                                     }

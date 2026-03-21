@@ -16,6 +16,9 @@ import { PurchasesService } from './purchases.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { FeatureGuard } from '../common/guards/feature.guard';
 import { Feature } from '../common/decorators/feature.decorator';
+import { UserRole } from '@prisma/client';
+import { Roles } from '../auth/roles.decorator';
+import { RolesGuard } from '../auth/roles.guard';
 
 @Controller('purchases')
 @UseGuards(JwtAuthGuard, FeatureGuard)
@@ -23,6 +26,8 @@ export class PurchasesController {
   constructor(private readonly purchasesService: PurchasesService) {}
 
   @Post()
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
   @Feature('purchases_basic')
   create(@Body() createPurchaseDto: any, @Req() req) {
     // Enforce tenantId from the logged-in user
@@ -31,6 +36,8 @@ export class PurchasesController {
   }
 
   @Post('extract-invoice')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
   @Feature('purchases_basic')
   @UseInterceptors(FileInterceptor('file'))
   extractInvoiceDraft(@UploadedFile() file: Express.Multer.File, @Req() req) {
@@ -57,6 +64,8 @@ export class PurchasesController {
   }
 
   @Patch(':id')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
   @Feature('purchases_basic')
   update(@Param('id') id: string, @Body() updatePurchaseDto: any, @Req() req) {
     const tenantId = req.user.tenantId;
