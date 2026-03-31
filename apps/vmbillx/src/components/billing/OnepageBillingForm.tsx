@@ -56,7 +56,13 @@ import {
 const fmt = (v: number) =>
   `₹${Number(v || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const round2 = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100;
-const todayStr = () => new Date().toISOString().split("T")[0];
+const todayStr = () => {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+};
 
 const normDiscType = (v: unknown): DiscountType => {
   const s = String(v || "").toUpperCase();
@@ -534,6 +540,7 @@ export function OnepageBillingForm() {
           customerAddress: customer.billingAddress || "",
           customerGstin: isGstMode ? customer.gstin : undefined,
           paymentMode: paymentMethod === "Partial" ? "Partial" : paymentMethod,
+          date: invoiceDate,
           amountPaid,
           balanceDue,
           paymentRef,
@@ -755,12 +762,12 @@ export function OnepageBillingForm() {
 
   // ─── UI ─────────────────────────────────────────────────────────────────
   const inputCls =
-    "w-full h-[42px] rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] px-3 text-sm text-[var(--text-primary)] outline-none focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--primary)]/20 transition-all";
+    "w-full h-[42px] rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] px-4 text-sm font-medium text-[var(--text-primary)] outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--primary)]/10 transition-all duration-200";
   const labelCls =
-    "block text-[10px] font-black uppercase tracking-[0.14em] text-[var(--text-muted)] mb-1";
+    "block text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] mb-2 ml-1";
   const lineItemGridTemplate = isGstMode
-    ? "minmax(260px, 2.6fr) 110px 78px 155px 104px 92px 74px 130px 40px"
-    : "minmax(260px, 2.6fr) 110px 78px 155px 104px 92px 130px 40px";
+    ? "minmax(300px, 1fr) 100px 75px 90px 130px 100px 80px 140px 50px"
+    : "minmax(300px, 1fr) 100px 75px 90px 130px 100px 140px 50px";
 
   return (
     <div className="flex flex-col h-full w-full bg-[var(--bg-primary)] overflow-hidden">
@@ -818,12 +825,12 @@ export function OnepageBillingForm() {
       </div>
 
       {/* ── main body ─────────────────────────────────────────────── */}
-      <div className="flex-1 overflow-y-auto custom-scrollbar">
-        <div className="p-4 space-y-6 max-w-6xl mx-auto">
+      <div className="flex-1 overflow-y-auto custom-scrollbar bg-[var(--bg-secondary)]/30">
+        <div className="p-6 space-y-8 w-full max-w-none">
           {/* ── BILL TO + INVOICE META ── */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
               {/* Bill To card */}
-              <div className="lg:col-span-8 rounded-2xl border border-[var(--card-border)] bg-white p-5 shadow-sm hover:shadow-md transition-shadow relative"
+              <div className="lg:col-span-8 flex flex-col rounded-[24px] border border-[var(--card-border)] bg-white p-6 shadow-sm hover:shadow-md transition-all duration-300 relative"
                 ref={custPanelRef}
               >
                 <div className="flex items-center justify-between mb-3 relative">
@@ -840,14 +847,15 @@ export function OnepageBillingForm() {
                     <div className="relative">
                       <Search
                         size={14}
-                        className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]"
+                        className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]"
                       />
                       <input
                         autoFocus
                         value={custSearch}
                         onChange={(e) => setCustSearch(e.target.value)}
                         placeholder="Search customer..."
-                        className={`${inputCls} pl-8`}
+                        className={`${inputCls}`}
+                        style={{ paddingLeft: '48px' }}
                       />
                     </div>
                     <div className="max-h-52 overflow-y-auto space-y-1">
@@ -1015,15 +1023,15 @@ export function OnepageBillingForm() {
                   </button>
                 )}
               </div>
-                {/* Invoice meta */}
-              <div className="lg:col-span-4 rounded-2xl border border-[var(--card-border)] bg-white p-5 shadow-sm hover:shadow-md transition-shadow space-y-4">
+              {/* Invoice Details card */}
+              <div className="lg:col-span-4 flex flex-col rounded-[24px] border border-[var(--card-border)] bg-white p-6 shadow-sm hover:shadow-md transition-all duration-300 space-y-5">
                 <div className="flex items-center gap-2 mb-2">
                   <div className="w-6 h-6 rounded bg-amber-500/10 flex items-center justify-center text-amber-600"><FileText size={14} /></div>
                   <p className="block text-xs font-black uppercase tracking-wider text-[var(--text-secondary)]">
                     Invoice Details
                   </p>
                 </div>
-                <div className="grid grid-cols-2 gap-4 content-start">
+                <div className="grid grid-cols-2 gap-x-5 gap-y-4 flex-1">
                 <div>
                   <label className={labelCls}>Invoice Date</label>
                   <input
@@ -1081,16 +1089,16 @@ export function OnepageBillingForm() {
           </div>
 
             {/* ── LINE ITEMS TABLE ── */}
-            <div className="rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)]">
+            <div className="rounded-[24px] border border-[var(--card-border)] bg-[var(--card-bg)] shadow-sm">
               {/* search bar */}
               <div
-                className="flex items-center gap-2 p-3 border-b border-[var(--card-border)] rounded-t-xl"
+                className="flex items-center gap-3 p-4 border-b border-[var(--card-border)] bg-[var(--bg-secondary)]/30 rounded-t-[24px]"
                 ref={searchRef}
               >
                 <div className="relative flex-1">
                   <Search
                     size={14}
-                    className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]"
+                    className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--text-muted)]"
                   />
                   <input
                     ref={searchInputRef}
@@ -1110,8 +1118,9 @@ export function OnepageBillingForm() {
                         addToCart(filteredProducts[selectedIndex]);
                       } else if (e.key === "Escape") setShowResults(false);
                     }}
-                    placeholder="Search item by name, SKU or HSN…"
-                    className="w-full h-9 rounded-lg border border-[var(--card-border)] bg-[var(--bg-secondary)] pl-8 pr-3 text-sm text-[var(--text-primary)] outline-none focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--primary)]/20 transition-all"
+                    placeholder="Quick search: Type item name, SKU or HSN…"
+                    className="w-full h-11 rounded-xl border border-[var(--card-border)] bg-white pr-4 text-sm font-medium text-[var(--text-primary)] outline-none focus:border-[var(--primary)] focus:shadow-[0_0_0_4px_var(--primary)/10] transition-all"
+                    style={{ paddingLeft: '52px' }}
                   />
                   {/* dropdown */}
                   {showResults && filteredProducts.length > 0 && (
@@ -1152,7 +1161,7 @@ export function OnepageBillingForm() {
 
               {/* table header */}
               <div
-                className="grid gap-2.5 text-[10px] items-center font-black uppercase tracking-widest text-[var(--text-muted)] border-b border-[var(--card-border)] px-3 py-2 bg-[var(--bg-secondary)]"
+                className="grid gap-2.5 text-[11px] items-center font-bold uppercase tracking-[0.1em] text-[var(--text-muted)] border-b border-[var(--card-border)] px-4 py-3 bg-[var(--bg-secondary)]/50 backdrop-blur-sm"
                 style={{
                   gridTemplateColumns: lineItemGridTemplate,
                 }}
@@ -1201,7 +1210,7 @@ export function OnepageBillingForm() {
                     return (
                       <div
                         key={idKey}
-                        className={`grid items-center px-3 py-2 gap-2.5 border-b border-[var(--card-border)]/50 hover:bg-[var(--bg-secondary)]/50 transition-colors ${idx % 2 === 0 ? "" : "bg-[var(--bg-secondary)]/20"}`}
+                        className={`grid items-start px-3 py-3 gap-2.5 border-b border-[var(--card-border)]/50 hover:bg-[var(--bg-secondary)]/50 transition-colors ${idx % 2 === 0 ? "" : "bg-[var(--bg-secondary)]/20"}`}
                         style={{
                           gridTemplateColumns: lineItemGridTemplate,
                         }}
@@ -1219,7 +1228,7 @@ export function OnepageBillingForm() {
                               onFocus={() => setActiveSuggestions(idKey)}
                               onBlur={() => setTimeout(() => setActiveSuggestions(null), 200)}
                               placeholder="Type to search..."
-                              className="w-full h-9 rounded-lg border border-[var(--card-border)] bg-[var(--bg-secondary)] px-3 text-sm font-medium text-[var(--text-primary)] outline-none focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--primary)]/15 placeholder:text-[var(--text-muted)]"
+                              className="w-full h-[42px] rounded-lg border border-[var(--card-border)] bg-[var(--bg-secondary)] px-3 text-sm font-medium text-[var(--text-primary)] outline-none focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--primary)]/15 placeholder:text-[var(--text-muted)]"
                             />
                             {activeSuggestions === idKey && item.name && (
                               <div className="absolute top-10 left-0 w-[280px] mt-1 bg-white border border-[var(--card-border)] rounded shadow-xl z-50 max-h-68 overflow-y-auto">
@@ -1288,66 +1297,64 @@ export function OnepageBillingForm() {
                             billing.updateItem?.(idKey, { hsn: e.target.value })
                           }
                           placeholder="HSN / SAC"
-                          className="self-start h-9 text-xs text-center font-mono font-medium text-[var(--text-primary)] bg-[var(--bg-secondary)] outline-none border border-[var(--card-border)] rounded-lg focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--primary)]/15 w-full px-2 placeholder:text-[var(--text-muted)]"
+                          className="self-start w-full h-[42px] text-xs text-center font-mono font-medium text-[var(--text-primary)] bg-[var(--bg-secondary)] outline-none border border-[var(--card-border)] rounded-lg focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--primary)]/15 placeholder:text-[var(--text-muted)]"
                         />
-                        <div className="flex items-center gap-1 h-[36px]">
-                          <input
-                            value={qtyDrafts[idKey] ?? String(item.qty)}
-                            onChange={(e) => {
-                              const v = e.target.value.replace(/[^0-9.]/g, "");
-                              setQtyDrafts((p) => ({ ...p, [idKey]: v }));
-                              const n = Number(v);
-                              if (Number.isFinite(n)) {
-                                if (!String(item.id).startsWith("custom-")) {
-                                  const available = Number(item.stock) || 0;
-                                  if (n > available) {
-                                    if (available <= 0) {
-                                      appAlert(`Out of Stock!\n\n${item.name} has 0 quantity available.`, { type: "error" });
-                                      billing.updateQty(idKey, 0);
-                                      setQtyDrafts((p) => ({ ...p, [idKey]: "0" }));
-                                      return;
-                                    } else {
-                                      appAlert(`Insufficient Stock!\n\nOnly ${available} available for ${item.name}. Applying available quantity.`, { type: "warning" });
-                                      billing.updateQty(idKey, available);
-                                      setQtyDrafts((p) => ({ ...p, [idKey]: String(available) }));
-                                      return;
-                                    }
+                        <input
+                          value={qtyDrafts[idKey] ?? String(item.qty)}
+                          onChange={(e) => {
+                            const v = e.target.value.replace(/[^0-9.]/g, "");
+                            setQtyDrafts((p) => ({ ...p, [idKey]: v }));
+                            const n = Number(v);
+                            if (Number.isFinite(n)) {
+                              if (!String(item.id).startsWith("custom-")) {
+                                const available = Number(item.stock) || 0;
+                                if (n > available) {
+                                  if (available <= 0) {
+                                    appAlert(`Out of Stock!\n\n${item.name} has 0 quantity available.`, { type: "error" });
+                                    billing.updateQty(idKey, 0);
+                                    setQtyDrafts((p) => ({ ...p, [idKey]: "0" }));
+                                    return;
+                                  } else {
+                                    appAlert(`Insufficient Stock!\n\nOnly ${available} available for ${item.name}. Applying available quantity.`, { type: "warning" });
+                                    billing.updateQty(idKey, available);
+                                    setQtyDrafts((p) => ({ ...p, [idKey]: String(available) }));
+                                    return;
                                   }
                                 }
-                                billing.updateQty(idKey, n);
                               }
-                            }}
-                            onBlur={() =>
-                              setQtyDrafts((p) => {
-                                const n = { ...p };
-                                delete n[idKey];
-                                return n;
-                              })
+                              billing.updateQty(idKey, n);
                             }
-                             className="v-input-sm text-center font-bold px-1 w-16 h-[42px]"
-                          />
-                          <select
-                            value={item.unit || shopDetails.defaultUnit || "PCS"}
-                            onChange={(e) => billing.updateItem?.(idKey, { unit: e.target.value })}
-                            disabled={!String(item.id).startsWith("custom-")}
-                             className={`v-select-sm text-center font-bold px-1 w-[72px] h-[42px] ${!String(item.id).startsWith("custom-") ? "cursor-not-allowed opacity-80" : ""}`}
-                          >
-                            {(() => {
-                              if (!String(item.id).startsWith("custom-")) {
-                                const itemUnit = (item.unit || shopDetails.defaultUnit || "PCS").toUpperCase().trim();
-                                return <option value={itemUnit}>{itemUnit}</option>;
-                              }
-                              const baseUnits: string[] = shopDetails.activeUnits?.length
-                                ? shopDetails.activeUnits
-                                : ["PCS", "KGS", "NOS", "SET", "BOX", "MTR", "PKT", "BAG", "UNT", "ROL", "CAN", "BTL"];
-                              const itemUnit = (item.unit || "").toUpperCase().trim();
-                              const allUnits = itemUnit && !baseUnits.map(u => u.toUpperCase()).includes(itemUnit)
-                                ? [itemUnit, ...baseUnits]
-                                : baseUnits;
-                              return allUnits.map(u => <option key={u} value={u}>{u}</option>);
-                            })()}
-                          </select>
-                        </div>
+                          }}
+                          onBlur={() =>
+                            setQtyDrafts((p) => {
+                              const n = { ...p };
+                              delete n[idKey];
+                              return n;
+                            })
+                          }
+                          className="v-input-sm text-center font-bold px-1 w-full h-[42px]"
+                        />
+                        <select
+                          value={item.unit || shopDetails.defaultUnit || "PCS"}
+                          onChange={(e) => billing.updateItem?.(idKey, { unit: e.target.value })}
+                          disabled={!String(item.id).startsWith("custom-")}
+                          className={`v-select-sm text-center font-bold px-1 w-full h-[42px] ${!String(item.id).startsWith("custom-") ? "cursor-not-allowed opacity-80" : ""}`}
+                        >
+                          {(() => {
+                            if (!String(item.id).startsWith("custom-")) {
+                              const itemUnit = (item.unit || shopDetails.defaultUnit || "PCS").toUpperCase().trim();
+                              return <option value={itemUnit}>{itemUnit}</option>;
+                            }
+                            const baseUnits: string[] = shopDetails.activeUnits?.length
+                              ? shopDetails.activeUnits
+                              : ["PCS", "KGS", "NOS", "SET", "BOX", "MTR", "PKT", "BAG", "UNT", "ROL", "CAN", "BTL"];
+                            const itemUnit = (item.unit || "").toUpperCase().trim();
+                            const allUnits = itemUnit && !baseUnits.map(u => u.toUpperCase()).includes(itemUnit)
+                              ? [itemUnit, ...baseUnits]
+                              : baseUnits;
+                            return allUnits.map(u => <option key={u} value={u}>{u}</option>);
+                          })()}
+                        </select>
                         <div className="relative h-[42px]">
                           <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] font-black text-[10px] pointer-events-none">
                             ₹
@@ -1368,11 +1375,11 @@ export function OnepageBillingForm() {
                                 return n;
                               })
                             }
-                             className="v-input-sm text-right font-bold pl-7 pr-3 h-[42px]"
+                             className="v-input-sm w-full text-right font-bold pl-7 pr-3 h-[42px]"
                           />
                         </div>
 
-                        <div className="self-start h-9 flex rounded-lg border border-[var(--card-border)] bg-[var(--bg-secondary)] focus-within:border-[var(--primary)] focus-within:ring-2 focus-within:ring-[var(--primary)]/15 text-sm overflow-hidden">
+                        <div className="self-start h-[42px] w-full flex rounded-lg border border-[var(--card-border)] bg-[var(--bg-secondary)] focus-within:border-[var(--primary)] focus-within:ring-2 focus-within:ring-[var(--primary)]/15 text-sm overflow-hidden">
                           <input
                             value={item.itemDiscountValue || ""}
                             onChange={(e) => {
@@ -1411,7 +1418,7 @@ export function OnepageBillingForm() {
                                 gstRate: Number(e.target.value),
                               })
                             }
-                             className="v-select-sm text-center font-bold px-1 h-[42px]"
+                             className="v-select-sm w-full text-center font-bold px-1 h-[42px]"
                           >
                             {buildGstRateOptions(configuredGstRates, rate).map(
                               (r) => (
@@ -1422,25 +1429,27 @@ export function OnepageBillingForm() {
                             )}
                           </select>
                         )}
-                        <div className="self-center flex items-center justify-between gap-1 w-full pr-1">
-                           <span className="text-[var(--text-muted)] font-black text-[10px]">₹</span>
-                           <span className="text-sm font-black text-right text-[var(--text-primary)]">
+                        <div className="self-start flex items-center justify-end w-full h-[42px] px-3 bg-[var(--bg-secondary)]/30 rounded-lg overflow-hidden">
+                           <span className="text-[14px] font-black text-right text-[var(--primary)] truncate" title={fmt(amount)}>
                              {fmt(amount)}
                            </span>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => billing.removeItem(idKey)}
-                          className="self-start text-[var(--text-muted)] hover:text-red-500 hover:bg-red-50 p-1.5 rounded-md transition-colors flex items-center justify-center"
-                        >
-                          <Trash2 size={14} />
-                        </button>
+                        <div className="flex items-center justify-center h-[42px]">
+                          <button
+                            type="button"
+                            onClick={() => billing.removeItem(idKey)}
+                            className="w-10 h-10 flex items-center justify-center text-red-500 hover:text-red-600 hover:bg-red-50 rounded-xl transition-all duration-200 group-hover:scale-110 shadow-sm border border-transparent hover:border-red-100"
+                            title="Remove Item"
+                          >
+                            <Trash2 size={18} />
+                          </button>
+                        </div>
                       </div>
                     );
                   })}
                 </div>
               )}
-              <div className="p-3 border-t border-[var(--card-border)] bg-[var(--bg-secondary)]/40">
+              <div className="p-3 border-t border-[var(--card-border)] bg-[var(--bg-secondary)]/40 rounded-b-[24px]">
                 <button
                   type="button"
                   onClick={addCustomItem}
@@ -1452,9 +1461,10 @@ export function OnepageBillingForm() {
             </div>
 
             {/* ── SUMMARY & PAYMENT ── */}
-            <div className="rounded-2xl border-2 border-[var(--primary)]/20 bg-emerald-50/10 p-6 grid grid-cols-1 lg:grid-cols-2 gap-8 items-start w-full print:hidden mt-6 mb-8 shadow-sm">
+            <div className="rounded-[32px] border-2 border-[var(--primary)]/10 bg-[var(--primary)]/[0.02] p-8 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start w-full print:hidden mt-8 mb-12 shadow-sm relative overflow-hidden">
+              <div className="absolute top-0 right-0 w-64 h-64 bg-[var(--primary)]/5 blur-[100px] -mr-32 -mt-32 rounded-full pointer-events-none" />
               {/* Left Column: Summary & Notes */}
-              <div className="space-y-4">
+              <div className="lg:col-span-7 space-y-4">
                 <div className="space-y-1.5">
                   <p className={labelCls}>Summary</p>
                   
@@ -1475,7 +1485,7 @@ export function OnepageBillingForm() {
                         <select
                           value={billing.billDiscountType}
                           onChange={(e) => billing.setBillDiscountType(e.target.value as any)}
-                          className="h-8 rounded-lg border border-[var(--card-border)] bg-[var(--bg-secondary)] text-xs font-black px-2 outline-none cursor-pointer"
+                          className="h-[42px] rounded-lg border border-[var(--card-border)] bg-[var(--bg-secondary)] text-xs font-black px-3 outline-none cursor-pointer hover:border-[var(--primary)] transition-colors"
                         >
                           <option value="PERCENT">% Percent</option>
                           <option value="AMOUNT">₹ Amount</option>
@@ -1485,8 +1495,8 @@ export function OnepageBillingForm() {
                           min="0"
                           value={billing.billDiscountValue || ""}
                           onChange={(e) => billing.setBillDiscountValue(Number(e.target.value) || 0)}
-                          placeholder="Enter discount"
-                          className="h-8 flex-1 rounded-lg border border-[var(--card-border)] bg-[var(--bg-secondary)] px-2 text-sm font-black text-[var(--primary)] outline-none focus:border-[var(--primary)]"
+                          placeholder="0.00"
+                          className="h-[42px] flex-1 rounded-lg border border-[var(--card-border)] bg-[var(--bg-secondary)] px-3 text-sm font-black text-[var(--primary)] outline-none focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--primary)]/15 transition-all text-right"
                         />
                       </div>
                     )}
@@ -1570,13 +1580,16 @@ export function OnepageBillingForm() {
                       />
                     </div>
 
-                    <div className="border-t border-[var(--primary)]/20 pt-3 flex justify-between items-center text-base">
-                      <span className="font-black text-[var(--text-primary)] uppercase tracking-widest">Total Payable</span>
-                      <div className="flex items-center gap-4">
-                        <span className="text-[var(--primary)] font-black text-xs w-4">₹</span>
-                        <span className="text-2xl font-black text-[var(--primary)] text-right min-w-[120px]">
-                          {Number(totals.grand).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                        </span>
+                    <div className="border-t-2 border-[var(--primary)]/10 pt-4 flex justify-between items-end">
+                      <span className="font-bold text-[var(--text-primary)] uppercase tracking-[0.2em] text-[10px] pb-1.5 opacity-60">Total Payable</span>
+                      <div className="flex flex-col items-end">
+                        <div className="flex items-baseline gap-1.5">
+                          <span className="text-[var(--primary)] font-black text-sm">₹</span>
+                          <span className="text-4xl font-black tracking-tight text-[var(--primary)]">
+                            {Number(totals.grand).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </span>
+                        </div>
+                        <p className="text-[9px] font-bold text-[var(--text-muted)] uppercase tracking-widest mt-1">Inclusive of all taxes</p>
                       </div>
                     </div>
                   </div>
@@ -1595,7 +1608,7 @@ export function OnepageBillingForm() {
               </div>
 
               {/* Right Column: Payment & Save */}
-              <div className="space-y-6">
+              <div className="lg:col-span-5 space-y-6">
                 {billingType !== "Quotation" && (
                   <div className="space-y-3">
                     <p className={labelCls}>Payment Method</p>
@@ -1605,7 +1618,7 @@ export function OnepageBillingForm() {
                           key={m}
                           type="button"
                           onClick={() => setPaymentMethod(m)}
-                          className={`py-2 px-2 rounded-lg border text-[10px] font-black uppercase tracking-wider transition-all ${paymentMethod === m ? "bg-[var(--primary)] border-[var(--primary)] text-white shadow-lg" : "border-[var(--card-border)] text-[var(--text-secondary)] bg-[var(--card-bg)] hover:border-[var(--primary)]"}`}
+                          className={`h-11 px-3 rounded-xl border text-[11px] font-bold uppercase tracking-wider transition-all duration-200 flex items-center justify-center ${paymentMethod === m ? "bg-[var(--primary)] border-[var(--primary)] text-white shadow-lg shadow-[var(--primary)]/25 scale-[1.02]" : "border-[var(--card-border)] text-[var(--text-secondary)] bg-white hover:border-[var(--primary)] hover:bg-[var(--primary)]/[0.02]"}`}
                         >
                           {m}
                         </button>
@@ -1621,7 +1634,7 @@ export function OnepageBillingForm() {
                             type="number"
                             value={partialAmount}
                             onChange={(e) => setPartialAmount(e.target.value)}
-                            className="w-full h-10 rounded-xl border border-orange-500/20 bg-white pl-8 pr-3 text-sm font-black text-orange-700 outline-none focus:ring-4 focus:ring-orange-500/10 transition-all"
+                            className="w-full h-[42px] rounded-xl border border-orange-500/20 bg-white pl-8 pr-3 text-sm font-black text-orange-700 outline-none focus:ring-4 focus:ring-orange-500/10 transition-all"
                           />
                         </div>
                         <div className="flex justify-between items-center text-[10px] font-black uppercase tracking-wider px-1">

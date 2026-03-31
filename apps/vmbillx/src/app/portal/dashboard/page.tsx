@@ -52,21 +52,32 @@ const formatLocalDate = (date: Date) => {
 
 const getDateRangeForPreset = (preset: DatePreset) => {
     const today = new Date();
+    // Use local end of day to ensure we don't miss anything created today
     const end = formatLocalDate(today);
     const currentMonth = today.getMonth();
+    
+    // FY starts April 1st
     const fyStartYear = currentMonth >= 3 ? today.getFullYear() : today.getFullYear() - 1;
-    const fyStart = formatLocalDate(new Date(fyStartYear, 3, 1));
+    const fyStart = `${fyStartYear}-04-01T00:00:00.000+05:30`;
+    const todayStart = `${formatLocalDate(today)}T00:00:00.000+05:30`;
 
     if (preset === 'all') return { start: fyStart, end };
-    if (preset === 'today') return { start: end, end };
+    if (preset === 'today') return { start: todayStart, end };
+    
     if (preset === 'week') {
         const startDate = new Date(today);
         startDate.setDate(today.getDate() - 6);
-        return { start: formatLocalDate(startDate), end };
+        return { 
+            start: `${formatLocalDate(startDate)}T00:00:00.000+05:30`, 
+            end 
+        };
     }
 
     const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
-    return { start: formatLocalDate(monthStart), end };
+    return { 
+        start: `${formatLocalDate(monthStart)}T00:00:00.000+05:30`, 
+        end 
+    };
 };
 
 export default function CustomerDashboard() {
@@ -299,12 +310,12 @@ export default function CustomerDashboard() {
                         </div>
 
                         <div>
-                            <h1 className="text-[28px] font-semibold leading-[36px] tracking-[-0.01em] text-[var(--dashboard-heading)] md:text-[32px] md:leading-[40px]">
+                            <h1 className="text-[28px] font-bold leading-[36px] tracking-tight text-[var(--dashboard-heading)] md:text-[34px] md:leading-[42px]">
                                 VM Billing Intelligence Hub
                             </h1>
-                            <p className="mt-3 max-w-2xl text-base font-normal leading-6 text-[var(--dashboard-body)]">
-                                Premium command dashboard for revenue, collection, inventory velocity,
-                                and statutory readiness.
+                            <p className="mt-2.5 max-w-2xl text-sm font-medium leading-relaxed text-[var(--dashboard-body)] opacity-90">
+                                Real-time command interface for revenue analytics, collection velocity,
+                                and operational readiness in the new financial year.
                             </p>
                         </div>
 
@@ -459,7 +470,7 @@ export default function CustomerDashboard() {
                 <PremiumKpiCard
                     label="Revenue"
                     value={fmt(totalSales)}
-                    meta={`${invoiceCount} invoices in selected window`}
+                    meta={totalSales > 0 ? `${invoiceCount} invoices this period` : "Awaiting first invoice for FY26"}
                     tone="gradient"
                     icon={<ShoppingCart size={18} />}
                 />
@@ -569,8 +580,10 @@ export default function CustomerDashboard() {
                         <p className="text-[11px] uppercase tracking-[0.14em] text-[var(--dashboard-muted)] font-semibold">Operational Focus</p>
                         <Package size={16} className="text-[var(--dashboard-accent)]" />
                     </div>
-                    <p className="text-sm font-semibold text-[var(--dashboard-heading)]">
-                        Push slow buckets to reminders and convert dues to collections.
+                    <p className="text-xs font-semibold text-[var(--dashboard-heading)] leading-snug">
+                        {totalSales === 0 
+                            ? 'April 1st Transition: New data will appear as you create invoices for the current year.'
+                            : 'Push slow ageing buckets to reminders and optimize collection cycles.'}
                     </p>
                 </PremiumPanel>
                 <PremiumPanel tone="neutral" interactive className="flex h-full flex-col bg-[var(--dashboard-surface-alt)] p-5">

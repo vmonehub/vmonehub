@@ -58,7 +58,7 @@
   --input-focus: #1EC89E;
 
   /* Sidebar */
-  --sidebar-bg: #10231f;
+  --sidebar-bg: #0C211D;
   --sidebar-border: #2A2E35;
   --sidebar-link-active: rgba(30, 200, 158, 0.16);
   --sidebar-link-hover: rgba(255, 255, 255, 0.08);
@@ -127,7 +127,7 @@
   --chart-grid: rgba(107, 114, 128, 0.18);
 
   /* Sidebar */
-  --sidebar-bg: #134e4a;
+  --sidebar-bg: #0D2D27;
   /* slate-50 - light gray */
   --sidebar-border: rgba(20, 184, 166, 0.25);
   /* slate-200 */
@@ -197,7 +197,7 @@
   --header-text-muted-light: #6B7280;
   --header-hover-light: #F0F4F7;
 
-  --portal-sidebar-bg: linear-gradient(180deg, #0f3f34 0%, #0a2f27 100%);
+  --portal-sidebar-bg: linear-gradient(180deg, #0D2D27 0%, #081C19 100%);
   --portal-sidebar-header-bg: rgba(12, 56, 46, 0.7);
   --portal-sidebar-border: rgba(30, 200, 158, 0.22);
   --portal-logo-bg: linear-gradient(135deg, #1ec89e 0%, #0ba97f 100%);
@@ -237,7 +237,7 @@
   --header-text-muted-dark: #7A828F;
   --header-hover-dark: #23272E;
 
-  --portal-sidebar-bg: linear-gradient(180deg, #10231f 0%, #0b1816 100%);
+  --portal-sidebar-bg: linear-gradient(180deg, #0C211D 0%, #06110F 100%);
   --portal-sidebar-header-bg: rgba(16, 35, 31, 0.85);
   --portal-sidebar-border: rgba(30, 200, 158, 0.2);
   --portal-logo-bg: linear-gradient(135deg, #1ec89e 0%, #18b38d 100%);

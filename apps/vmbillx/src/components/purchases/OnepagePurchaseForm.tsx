@@ -1225,7 +1225,7 @@ export function OnepagePurchaseForm({
   };
 
   const lineItemGridTemplate =
-    "minmax(300px, 1fr) 100px 150px 140px 100px 140px 40px";
+    "minmax(300px, 1fr) 110px 80px 100px 140px 90px 150px 50px";
 
   return (
     <div className="flex flex-col h-[calc(100vh-64px)] w-full bg-[#FAFAFA] overflow-hidden -mt-6 -mx-8">
@@ -1286,39 +1286,39 @@ export function OnepagePurchaseForm({
             {/* Header info row */}
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "12px", marginBottom: "16px" }}>
               <div>
-                <label style={{ fontSize: "11px", fontWeight: 600, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em", display: "block", marginBottom: "4px" }}>Invoice No</label>
+                <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.1em", display: "block", marginBottom: "6px" }}>Invoice No</label>
                 <input
                   type="text"
                   value={editableDraft.invoiceNumber || ""}
                   onChange={e => setEditableDraft(prev => prev ? { ...prev, invoiceNumber: e.target.value } : prev)}
-                  className="v-input-sm uppercase font-mono font-bold"
+                  className="w-full h-[42px] rounded-lg border border-[var(--card-border)] bg-white px-3 font-mono font-bold uppercase outline-none focus:border-[var(--primary)] text-sm"
                 />
               </div>
               <div>
-                <label style={{ fontSize: "11px", fontWeight: 600, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em", display: "block", marginBottom: "4px" }}>Invoice Date</label>
+                <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.1em", display: "block", marginBottom: "6px" }}>Invoice Date</label>
                 <input
                   type="date"
                   value={editableDraft.invoiceDate || ""}
                   onChange={e => setEditableDraft(prev => prev ? { ...prev, invoiceDate: e.target.value } : prev)}
-                  className="v-input-sm"
+                  className="w-full h-[42px] rounded-lg border border-[var(--card-border)] bg-white px-3 font-bold outline-none focus:border-[var(--primary)] text-sm"
                 />
               </div>
               <div>
-                <label style={{ fontSize: "11px", fontWeight: 600, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em", display: "block", marginBottom: "4px" }}>Due Date</label>
+                <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.1em", display: "block", marginBottom: "6px" }}>Due Date</label>
                 <input
                   type="date"
                   value={editableDraft.dueDate || ""}
                   onChange={e => setEditableDraft(prev => prev ? { ...prev, dueDate: e.target.value } : prev)}
-                  className="v-input-sm"
+                  className="w-full h-[42px] rounded-lg border border-[var(--card-border)] bg-white px-3 font-bold outline-none focus:border-[var(--primary)] text-sm"
                 />
               </div>
               <div>
-                <label style={{ fontSize: "11px", fontWeight: 600, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em", display: "block", marginBottom: "4px" }}>Total Amount</label>
+                <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.1em", display: "block", marginBottom: "6px" }}>Total Amount</label>
                 <input
                   type="number"
                   value={editableDraft.totalAmount || 0}
                   readOnly
-                  className="v-input-sm font-black bg-[var(--bg-secondary)]"
+                  className="w-full h-[42px] rounded-lg border border-[var(--card-border)] bg-[var(--bg-secondary)] px-3 font-black text-right outline-none text-sm"
                 />
               </div>
             </div>
@@ -1326,24 +1326,24 @@ export function OnepagePurchaseForm({
             {/* Supplier row */}
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr auto", gap: "12px", alignItems: "flex-end", marginBottom: "16px", padding: "12px", background: "var(--bg-secondary)", borderRadius: "10px" }}>
               <div>
-                <label style={{ fontSize: "11px", fontWeight: 600, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em", display: "block", marginBottom: "4px" }}>Supplier Name</label>
+                <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.1em", display: "block", marginBottom: "6px" }}>Supplier Name</label>
                 <input
                   type="text"
                   value={editableDraft.vendorName || ""}
                   onChange={e => setEditableDraft(prev => prev ? { ...prev, vendorName: e.target.value } : prev)}
-                  className="v-input-sm font-bold"
+                  className="w-full h-[42px] rounded-lg border border-[var(--card-border)] bg-white px-3 font-bold outline-none focus:border-[var(--primary)] text-sm"
                 />
                 {editableDraft.vendorName && !suppliers.find((s: any) => s.name?.toLowerCase() === editableDraft.vendorName?.toLowerCase()) && (
-                  <p style={{ fontSize: "11px", color: "#f59e0b", marginTop: "3px" }}>⚠ Supplier not found in your list</p>
+                  <p style={{ fontSize: "11px", color: "#f59e0b", marginTop: "4px", fontWeight: 600 }}>⚠ Supplier not found in your list</p>
                 )}
               </div>
               <div>
-                <label style={{ fontSize: "11px", fontWeight: 600, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em", display: "block", marginBottom: "4px" }}>Supplier GSTIN</label>
+                <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.1em", display: "block", marginBottom: "6px" }}>Supplier GSTIN</label>
                 <input
                   type="text"
                   value={editableDraft.supplierGstin || ""}
                   onChange={e => setEditableDraft(prev => prev ? { ...prev, supplierGstin: e.target.value.toUpperCase() } : prev)}
-                  className="v-input-sm font-mono font-bold uppercase tracking-wider"
+                  className="w-full h-[42px] rounded-lg border border-[var(--card-border)] bg-white px-3 font-mono font-bold uppercase tracking-wider outline-none focus:border-[var(--primary)] text-sm"
                 />
               </div>
               <div>
@@ -1358,122 +1358,148 @@ export function OnepagePurchaseForm({
               </div>
             </div>
 
-            {/* Line items table */}
-            <h3 style={{ fontSize: "14px", fontWeight: 700, marginBottom: "10px", color: "var(--text-primary)" }}>Line Items (all fields editable)</h3>
-            <div style={{ overflowX: "auto", borderRadius: "8px", border: "1px solid var(--card-border)" }}>
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "13px" }}>
-                <thead style={{ background: "var(--bg-secondary)" }}>
-                  <tr>
-                    {["Description", "Inventory Match", "HSN", "Qty/UQC", "Rate (₹)", "GST %", "Total (₹)"].map(h => (
-                      <th key={h} className="px-3 py-2 text-right font-black text-[10px] uppercase tracking-wider text-[var(--text-muted)] border-b border-[var(--card-border)] bg-[var(--bg-secondary)]" style={{ textAlign: h === "Description" || h === "Inventory Match" ? "left" : "right" }}>{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {editableDraft.lineItems.map((item, idx) => (
-                    <tr key={idx} style={{ borderBottom: "1px solid var(--card-border)", background: item.isNewItem ? "rgba(59, 130, 246, 0.03)" : "transparent" }}>
-                      <td className="px-3 py-2">
-                        <input type="text" value={item.description || ""} onChange={e => updateDraftLineItem(idx, "description", e.target.value)}
-                          className="v-input-sm min-w-[160px] font-bold" />
-                      </td>
-                      <td className="px-3 py-2">
-                        <div className="flex flex-col gap-1.5 min-w-[200px]">
-                          <div className="flex items-center gap-3">
-                            <label className={`flex items-center gap-1.5 text-[10px] font-black uppercase cursor-pointer ${!item.isNewItem ? "text-[var(--primary)]" : "text-[var(--text-muted)]"}`}>
-                              <input
-                                type="radio"
-                                checked={!item.isNewItem}
-                                onChange={() => updateDraftLineItem(idx, "isNewItem", false)}
-                                name={`item-match-type-${idx}`}
-                                className="w-3.5 h-3.5 border-gray-300 text-[var(--primary)] focus:ring-[var(--primary)]/20"
-                              />
-                              Link
-                            </label>
-                            <label className={`flex items-center gap-1.5 text-[10px] font-black uppercase cursor-pointer ${item.isNewItem ? "text-[var(--primary)]" : "text-[var(--text-muted)]"}`}>
-                              <input
-                                type="radio"
-                                checked={!!item.isNewItem}
-                                onChange={() => updateDraftLineItem(idx, "isNewItem", true)}
-                                name={`item-match-type-${idx}`}
-                                className="w-3.5 h-3.5 border-gray-300 text-[var(--primary)] focus:ring-[var(--primary)]/20"
-                              />
-                              New
-                            </label>
-                          </div>
-                          {!item.isNewItem && (
-                            <div className="w-full">
-                              <Combobox
-                                options={inventoryItems.map((p) => ({
-                                  value: String(p.id),
-                                  label: p.name,
-                                  searchTexts: [p.sku || (p as any).itemCode, p.hsnCode || (p as any).hsn],
-                                }))}
-                                value={item.matchedItemId || ""}
-                                onChange={(val) => updateDraftLineItem(idx, "matchedItemId", val)}
-                                placeholder="Search inventory..."
-                              />
-                            </div>
-                          )}
-                        </div>
-                      </td>
-                      <td className="px-3 py-2 text-right">
-                        <input type="text" value={item.hsnCode || ""} onChange={e => updateDraftLineItem(idx, "hsnCode", e.target.value)}
-                          className="v-input-sm w-20 text-center font-mono font-bold" />
-                      </td>
-                      <td className="px-3 py-2 text-right align-middle">
-                        <div className="flex items-center gap-1 justify-end h-[36px]">
-                          <input type="number" value={item.quantity ?? ""} onChange={e => updateDraftLineItem(idx, "quantity", parseFloat(e.target.value) || 0)}
-                            className="v-input-sm w-16 text-right font-black" />
-                          <select
-                            value={item.unit || shopDetails.defaultUnit || "PCS"}
-                            onChange={e => updateDraftLineItem(idx, "unit", e.target.value)}
-                            className="v-select-sm w-[72px] text-center font-bold"
-                          >
-                            {(shopDetails.activeUnits?.length ? shopDetails.activeUnits : ["PCS", "NOS", "KGS", "GMS", "LTR", "MTR"]).map((u) => (
-                              <option key={u} value={u}>{u}</option>
-                            ))}
-                            {item.unit && (!shopDetails.activeUnits || !shopDetails.activeUnits.includes(item.unit)) && (
-                              <option value={item.unit}>{item.unit}</option>
-                            )}
-                          </select>
-                        </div>
-                      </td>
-                      <td className="px-3 py-2 text-right">
-                        <input type="number" value={item.unitPrice ?? ""} onChange={e => updateDraftLineItem(idx, "unitPrice", parseFloat(e.target.value) || 0)}
-                          className="v-input-sm w-[90px] text-right font-bold" />
-                      </td>
-                      <td className="px-3 py-2 text-right">
-                        <select
-                          value={item.taxPercentage || 0}
-                          onChange={(e) => updateDraftLineItem(idx, "taxPercentage", Number(e.target.value))}
-                          className="v-select-sm w-[72px] text-center font-bold"
-                        >
-                          {buildGstRateOptions(gstRates, item.taxPercentage).map((g) => (
-                            <option key={g} value={g}>{g}%</option>
-                          ))}
-                        </select>
-                      </td>
-                      <td className="px-3 py-2 text-right">
-                        <div className="flex items-center justify-between gap-1 w-full text-sm font-bold text-[var(--text-primary)]">
-                           <span className="text-[var(--text-muted)] text-[10px]">₹</span>
-                           <span>{Number(item.lineTotal || 0).toFixed(2)}</span>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            {/* Line items section */}
+            <h3 style={{ fontSize: "14px", fontWeight: 800, marginBottom: "16px", color: "var(--text-primary)", textTransform: "uppercase", letterSpacing: "0.05em" }}>Line Items (all fields editable)</h3>
+            
+            <div className="flex flex-col border border-[var(--card-border)] rounded-xl overflow-hidden bg-white">
+              {/* Header */}
+              <div 
+                className="grid gap-4 bg-[var(--bg-secondary)] px-4 py-3 border-b border-[var(--card-border)] text-[9px] font-black uppercase tracking-widest text-[var(--text-muted)]"
+                style={{ gridTemplateColumns: "1.5fr 1.5fr 0.8fr 1fr 1fr 0.8fr 1fr" }}
+              >
+                <span>extracted Description</span>
+                <span>Inventory Selection</span>
+                <span className="text-center">HSN</span>
+                <span className="text-center">Qty / Unit</span>
+                <span className="text-right">Rate(₹)</span>
+                <span className="text-center">GST%</span>
+                <span className="text-right">Total(₹)</span>
+              </div>
 
+              {/* Rows */}
+              <div className="divide-y divide-[var(--card-border)]">
+                {editableDraft.lineItems.map((item, idx) => (
+                  <div 
+                    key={idx} 
+                    className="grid gap-4 px-4 py-3 items-center hover:bg-slate-50/50 transition-colors"
+                    style={{ gridTemplateColumns: "1.5fr 1.5fr 0.8fr 1fr 1fr 0.8fr 1fr" }}
+                  >
+                    {/* Description */}
+                    <input 
+                      type="text" 
+                      value={item.description || ""} 
+                      onChange={e => updateDraftLineItem(idx, "description", e.target.value)}
+                      className="w-full h-[42px] px-3 rounded-lg border border-[var(--card-border)] bg-gray-50/30 text-sm font-bold outline-none focus:bg-white focus:border-[var(--primary)] transition-all" 
+                    />
+
+                    {/* Inventory Match Area */}
+                    <div className="flex items-center gap-2">
+                      <div className="flex-1">
+                        {!item.isNewItem ? (
+                          <div className="rounded-lg overflow-hidden border border-[var(--card-border)]">
+                            <Combobox
+                              options={inventoryItems.map((p) => ({
+                                value: String(p.id),
+                                label: p.name,
+                                searchTexts: [p.sku || (p as any).itemCode, p.hsnCode || (p as any).hsn],
+                              }))}
+                              value={item.matchedItemId || ""}
+                              onChange={(val) => updateDraftLineItem(idx, "matchedItemId", val)}
+                              placeholder="Search..."
+                            />
+                          </div>
+                        ) : (
+                          <div className="h-[42px] flex items-center px-4 bg-orange-50 border border-orange-100 rounded-lg text-orange-600 font-bold text-[9px] uppercase tracking-widest whitespace-nowrap">
+                            New Item
+                          </div>
+                        )}
+                      </div>
+                      {/* Side Toggle */}
+                      <div className="flex flex-col gap-1.5 border-l border-slate-100 pl-2">
+                         <label className="flex items-center gap-1.5 cursor-pointer group">
+                           <input type="radio" checked={!item.isNewItem} onChange={() => updateDraftLineItem(idx, "isNewItem", false)} className="w-3 h-3" />
+                           <span className={`text-[8px] font-black uppercase ${!item.isNewItem ? "text-[var(--primary)]" : "text-slate-400"}`}>Link</span>
+                         </label>
+                         <label className="flex items-center gap-1.5 cursor-pointer group">
+                           <input type="radio" checked={!!item.isNewItem} onChange={() => updateDraftLineItem(idx, "isNewItem", true)} className="w-3 h-3" />
+                           <span className={`text-[8px] font-black uppercase ${item.isNewItem ? "text-orange-600" : "text-slate-400"}`}>New</span>
+                         </label>
+                      </div>
+                    </div>
+
+                    {/* HSN */}
+                    <input 
+                      type="text" 
+                      value={item.hsnCode || ""} 
+                      onChange={e => updateDraftLineItem(idx, "hsnCode", e.target.value)}
+                      className="w-full h-[42px] text-center font-mono font-bold text-sm rounded-lg border border-[var(--card-border)] bg-gray-50/50 outline-none focus:bg-white" 
+                    />
+
+                    {/* Qty/UQC */}
+                    <div className="flex items-center gap-1 h-[42px]">
+                      <input 
+                        type="number" 
+                        value={item.quantity ?? ""} 
+                        onChange={e => updateDraftLineItem(idx, "quantity", parseFloat(e.target.value) || 0)}
+                        className="w-1/2 h-full text-right font-black text-sm rounded-lg border border-[var(--card-border)] bg-white px-2 outline-none focus:border-[var(--primary)]" 
+                      />
+                      <select
+                        value={item.unit || shopDetails.defaultUnit || "PCS"}
+                        onChange={e => updateDraftLineItem(idx, "unit", e.target.value)}
+                        className="w-1/2 h-full text-center font-bold text-xs rounded-lg border border-[var(--card-border)] bg-gray-50/50 outline-none"
+                      >
+                        {(shopDetails.activeUnits?.length ? shopDetails.activeUnits : ["PCS", "NOS", "KGS", "GMS", "LTR", "MTR"]).map((u) => (
+                          <option key={u} value={u}>{u}</option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {/* Rate */}
+                    <div className="relative h-[42px]">
+                      <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[var(--text-muted)] font-black text-[9px]">₹</span>
+                      <input 
+                        type="number" 
+                        value={item.unitPrice ?? ""} 
+                        onChange={e => updateDraftLineItem(idx, "unitPrice", parseFloat(e.target.value) || 0)}
+                        className="w-full h-full pl-5 pr-2 text-right font-bold text-sm rounded-lg border border-[var(--card-border)] bg-white outline-none" 
+                      />
+                    </div>
+
+                    {/* GST */}
+                    <select
+                      value={item.taxPercentage || 0}
+                      onChange={(e) => updateDraftLineItem(idx, "taxPercentage", Number(e.target.value))}
+                      className="w-full h-[42px] text-center font-bold text-sm rounded-lg border border-[var(--card-border)] bg-gray-50/50 outline-none focus:bg-white"
+                    >
+                      {buildGstRateOptions(gstRates, item.taxPercentage).map((g) => (
+                        <option key={g} value={g}>{g}%</option>
+                      ))}
+                    </select>
+
+                    {/* Total */}
+                    <div className="text-right">
+                      <span className="text-sm font-black text-[var(--primary)]">
+                        ₹{Number(item.lineTotal || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </span>
+                    </div>
+
+                  </div>
+                ))}
+              </div>
+            </div>
             {/* Actions */}
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: "12px", marginTop: "20px" }}>
-              <button onClick={() => { setExtractedInvoiceData(null); setEditableDraft(null); }}
-                style={{ padding: "8px 20px", background: "transparent", border: "1px solid var(--card-border)", borderRadius: "8px", fontSize: "13px", cursor: "pointer", color: "var(--text-primary)" }}>
+            <div className="flex justify-end gap-3 mt-6 pt-4 border-t border-[var(--card-border)]">
+              <button 
+                onClick={() => { setExtractedInvoiceData(null); setEditableDraft(null); }}
+                className="px-6 h-[42px] rounded-xl border border-[var(--card-border)] text-sm font-bold text-[var(--text-secondary)] hover:bg-gray-50 transition-colors"
+              >
                 Cancel
               </button>
-              <button onClick={applyExtractedInvoice}
-                style={{ padding: "8px 20px", background: "var(--primary)", color: "white", border: "none", borderRadius: "8px", fontSize: "13px", fontWeight: 700, cursor: "pointer" }}>
-                ✓ Apply to Purchase Form
+              <button 
+                onClick={applyExtractedInvoice}
+                className="px-6 h-[42px] rounded-xl bg-[var(--primary)] text-white text-sm font-black uppercase tracking-wider shadow-lg shadow-[var(--primary)]/20 hover:scale-[1.02] active:scale-[0.98] transition-all"
+              >
+                Apply to Purchase Form
               </button>
             </div>
           </div>
@@ -1482,7 +1508,7 @@ export function OnepagePurchaseForm({
       <div className="flex-1 flex overflow-hidden w-full">
         {/* LEFT COLUMN */}
         <div className="flex-1 overflow-y-auto custom-scrollbar bg-[#FAFAFA]">
-          <div className="p-6 space-y-6 max-w-6xl mx-auto">
+          <div className="p-6 space-y-6 w-full px-6 max-w-none mx-auto">
             {/* ── SUPPLIER + INVOICE META ── */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               {/* Supplier card */}
@@ -1699,7 +1725,7 @@ export function OnepagePurchaseForm({
 
               {/* table header */}
               <div
-                className="grid text-[11px] font-black uppercase tracking-widest text-[var(--text-muted)] border-b border-[var(--card-border)] px-4 py-3 bg-white"
+                className="grid text-[11px] font-black uppercase tracking-widest text-[var(--text-muted)] border-b border-[var(--card-border)] px-4 py-3 bg-white gap-3"
                 style={{
                   gridTemplateColumns: lineItemGridTemplate,
                 }}
@@ -1707,10 +1733,11 @@ export function OnepagePurchaseForm({
                 <span>Item / Service</span>
                 <span>HSN/SAC</span>
                 <span className="text-center">Qty</span>
+                <span className="text-center">Unit</span>
                 <span className="text-center">Price(₹)</span>
                 <span className="text-center">Tax %</span>
                 <span className="text-right">Total</span>
-                <span></span>
+                <span className="text-center">Actions</span>
               </div>
 
               {/* rows */}
@@ -1829,47 +1856,45 @@ export function OnepagePurchaseForm({
                         updateItem(item.id, "hsn", e.target.value)
                       }
                       placeholder="HSN"
-                      className="v-input-sm text-center font-mono font-bold h-[42px]"
+                      className="v-input-sm text-center font-mono font-bold h-[42px] w-full"
                     />
-                    <div className="flex items-center gap-1 h-[42px]">
-                      <input
-                        value={
-                          qtyDrafts[String(item.id)] ??
-                          (item.qty > 0
-                            ? String(item.qty)
-                            : item.qty === 0
-                              ? "0"
-                              : "")
-                        }
-                        onChange={(e) => handleQtyChange(item.id, e.target.value)}
-                        onBlur={() => handleQtyBlur(item.id)}
-                        className="v-input-sm text-center font-black w-16 h-[42px]"
-                      />
-                      <select
-                        value={item.unit || shopDetails.defaultUnit || "PCS"}
-                        onChange={(e) => updateItem(item.id, "unit", e.target.value)}
-                        className="v-select-sm text-center font-black w-[72px] h-[42px]"
-                        title={item.unit?.trim() && (!shopDetails.activeUnits || !shopDetails.activeUnits.includes(item.unit)) ? "Not in settings. Add it in settings." : ""}
-                      >
-                        {(() => {
-                          const baseUnits: string[] = allUQCs.length > 0
-                            ? allUQCs
-                            : (shopDetails.activeUnits?.length
-                                ? shopDetails.activeUnits
-                                : ["PCS", "KGS", "NOS", "SET", "BOX", "MTR", "PKT", "BAG", "UNT", "ROL", "CAN", "BTL"]);
-                          const currentUnit = (item.unit || "").trim().toUpperCase();
-                          const allUnits = currentUnit && !baseUnits.map(u => u.toUpperCase()).includes(currentUnit)
-                            ? [currentUnit, ...baseUnits]
-                            : baseUnits;
-                          return allUnits.map(u => (
-                            <option key={u} value={u}>
-                              {u}{currentUnit && u === currentUnit && !baseUnits.map(b => b.toUpperCase()).includes(currentUnit) ? " ⚠️" : ""}
-                            </option>
-                          ));
-                        })()}
-                      </select>
-                    </div>
-                    <div className="relative h-[42px]">
+                    <input
+                      value={
+                        qtyDrafts[String(item.id)] ??
+                        (item.qty > 0
+                          ? String(item.qty)
+                          : item.qty === 0
+                            ? "0"
+                            : "")
+                      }
+                      onChange={(e) => handleQtyChange(item.id, e.target.value)}
+                      onBlur={() => handleQtyBlur(item.id)}
+                      className="v-input-sm text-center font-black w-full h-[42px]"
+                    />
+                    <select
+                      value={item.unit || shopDetails.defaultUnit || "PCS"}
+                      onChange={(e) => updateItem(item.id, "unit", e.target.value)}
+                      className="v-select-sm text-center font-black w-full h-[42px]"
+                      title={item.unit?.trim() && (!shopDetails.activeUnits || !shopDetails.activeUnits.includes(item.unit)) ? "Not in settings. Add it in settings." : ""}
+                    >
+                      {(() => {
+                        const baseUnits: string[] = allUQCs.length > 0
+                          ? allUQCs
+                          : (shopDetails.activeUnits?.length
+                              ? shopDetails.activeUnits
+                              : ["PCS", "KGS", "NOS", "SET", "BOX", "MTR", "PKT", "BAG", "UNT", "ROL", "CAN", "BTL"]);
+                        const currentUnit = (item.unit || "").trim().toUpperCase();
+                        const allUnits = currentUnit && !baseUnits.map(u => u.toUpperCase()).includes(currentUnit)
+                          ? [currentUnit, ...baseUnits]
+                          : baseUnits;
+                        return allUnits.map(u => (
+                          <option key={u} value={u}>
+                            {u}{currentUnit && u === currentUnit && !baseUnits.map(b => b.toUpperCase()).includes(currentUnit) ? " ⚠️" : ""}
+                          </option>
+                        ));
+                      })()}
+                    </select>
+                    <div className="relative h-[42px] w-full">
                       <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] font-black text-[10px] pointer-events-none">
                         ₹
                       </span>
@@ -1877,14 +1902,14 @@ export function OnepagePurchaseForm({
                         value={priceDrafts[String(item.id)] ?? (item.price > 0 ? String(item.price) : "")}
                         onChange={(e) => handlePriceChange(item.id, e.target.value)}
                         onBlur={() => handlePriceBlur(item.id)}
-                        className="v-input-sm text-right font-bold pl-7 pr-3 h-[42px]"
+                        className="v-input-sm text-right font-bold pl-7 pr-3 h-[42px] w-full"
                         placeholder="0.00"
                       />
                     </div>
                     <select
                       value={item.gst}
                       onChange={(e) => updateItem(item.id, "gst", Number(e.target.value))}
-                      className="v-select-sm text-center font-bold h-[42px]"
+                      className="v-select-sm text-center font-bold h-[42px] w-full"
                     >
                       {buildGstRateOptions(gstRates, item.gst).map((g) => (
                         <option key={g} value={g}>
@@ -1892,19 +1917,21 @@ export function OnepagePurchaseForm({
                         </option>
                       ))}
                     </select>
-                    <div className="self-center flex items-center justify-between gap-2 w-full pr-2">
-                       <span className="text-[var(--text-muted)] font-black text-[10px]">₹</span>
-                       <span className="text-base font-black text-right text-[var(--primary)] text-nowrap">
-                         {Number(item.total).toFixed(2)}
+                    <div className="flex items-center justify-end h-[42px] px-2 overflow-hidden">
+                       <span className="text-[14px] font-black text-right text-[var(--primary)] truncate" title={Number(item.total).toFixed(2)}>
+                         ₹{Number(item.total).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                        </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => removeItem(item.id)}
-                      className="self-start text-[var(--text-muted)] hover:text-red-500 hover:bg-red-50 transition-colors flex items-center justify-center w-8 h-8 rounded-lg opacity-50 group-hover:opacity-100"
-                    >
-                      <Trash2 size={16} />
-                    </button>
+                    <div className="flex items-center justify-center h-[42px]">
+                      <button
+                        type="button"
+                        onClick={() => removeItem(item.id)}
+                        className="text-[var(--text-muted)] hover:text-red-500 hover:bg-red-50 transition-colors flex items-center justify-center w-9 h-9 rounded-lg opacity-50 group-hover:opacity-100"
+                        title="Remove Item"
+                      >
+                        <Trash2 size={18} />
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -2026,7 +2053,7 @@ export function OnepagePurchaseForm({
                               type="number"
                               value={paidAmount}
                               onChange={(e) => setPaidAmount(e.target.value)}
-                              className="w-full h-10 rounded-lg border border-orange-300 bg-white pl-8 pr-3 text-base font-black text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-orange-400/50 transition-shadow"
+                              className="w-full h-[42px] rounded-lg border border-orange-300 bg-white pl-8 pr-3 text-base font-black text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-orange-400/50 transition-shadow"
                             />
                           </div>
                         </div>
@@ -2040,7 +2067,7 @@ export function OnepagePurchaseForm({
                           <select
                             value={paymentMode}
                             onChange={(e) => setPaymentMode(e.target.value)}
-                            className="w-full h-10 rounded-xl border border-[var(--card-border)] bg-gray-50/50 px-3 text-sm font-bold text-[var(--text-primary)] outline-none focus:bg-white focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--primary)]/10 transition-all cursor-pointer"
+                            className="w-full h-[42px] rounded-xl border border-[var(--card-border)] bg-gray-50/50 px-3 text-sm font-bold text-[var(--text-primary)] outline-none focus:bg-white focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--primary)]/10 transition-all cursor-pointer"
                           >
                             <option value="CASH">Cash</option>
                             <option value="UPI">UPI / QR</option>

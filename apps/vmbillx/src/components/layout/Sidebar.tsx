@@ -169,10 +169,14 @@ export const Sidebar: React.FC<SidebarProps & { isCollapsed?: boolean; onToggleC
                                             onClick={() => {
                                                 if (link.locked) { link.onLockedClick?.(); return; }
                                                 if (collapsed) return;
-                                                setExpandedSections((prev) => ({
-                                                    ...prev,
-                                                    [link.href]: !(prev[link.href] ?? active)
-                                                }));
+                                                setExpandedSections((prev) => {
+                                                    const isExpanded = prev[link.href] ?? active;
+                                                    // Close all others and toggle current
+                                                    if (isExpanded) {
+                                                        return { ...prev, [link.href]: false };
+                                                    }
+                                                    return { [link.href]: true };
+                                                });
                                             }}
                                             className={`
                                                 flex items-center gap-3 w-full px-3 py-2 rounded-lg
