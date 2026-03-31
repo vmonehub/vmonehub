@@ -21,13 +21,14 @@ export interface ModuleConfig {
   monthlyLimit?: number;
 }
 
-export type ProductCode = 'VMBILLX' | 'ERPX';
+export type ProductCode = 'VMBILLX' | 'ERPX' | 'VMTASKX';
 
 export const DEFAULT_PRODUCT_CODE: ProductCode = 'VMBILLX';
 
 const PRODUCT_LABEL_BY_CODE: Record<string, string> = {
   VMBILLX: 'VM BillX',
   ERPX: 'ERPX',
+  VMTASKX: 'VM TaskX',
 };
 
 export const DEFAULT_PRODUCT_CODES = Object.keys(PRODUCT_LABEL_BY_CODE);

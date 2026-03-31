@@ -15,7 +15,8 @@ export default function RegisterPage() {
 
             <div className="relative z-10 max-w-4xl mx-auto pt-8 pb-16">
                 <div className="text-center mb-8">
-                    <Link href="/">
+                    <Link href="/" className="inline-flex flex-col items-center group">
+                        <img src="/assets/logo.png" alt="VM BillX" className="w-16 h-16 object-contain mb-4 transition-transform group-hover:scale-105" />
                         <h1 className="text-4xl font-bold mb-2 text-[var(--primary)] transition-colors">VM BillX</h1>
                     </Link>
                     <p className="text-[var(--text-secondary)] font-medium">Start your 7-Day Free Trial</p>

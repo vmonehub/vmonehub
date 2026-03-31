@@ -1,5 +1,6 @@
 'use client';
-import React, { forwardRef } from 'react';
+import React, { forwardRef, useState } from 'react';
+import { Eye, EyeOff } from 'lucide-react';
 
 interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
     label?: string;
@@ -20,11 +21,34 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
             rightIcon,
             fullWidth = false,
             className = '',
+            type,
             ...props
         },
         ref
     ) => {
         const hasError = !!error;
+        const [showPassword, setShowPassword] = useState(false);
+        const isPassword = type === 'password';
+        const currentType = isPassword ? (showPassword ? 'text' : 'password') : type;
+
+        const handleTogglePassword = (e: React.MouseEvent) => {
+            e.preventDefault();
+            setShowPassword(!showPassword);
+        };
+
+        const finalRightIcon = isPassword ? (
+            <button
+                type="button"
+                onClick={handleTogglePassword}
+                className="text-[var(--text-tertiary)] hover:text-[var(--text-primary)] focus:outline-none transition-colors flex items-center justify-center h-full w-full"
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                tabIndex={-1}
+            >
+                {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
+            </button>
+        ) : (
+            rightIcon
+        );
 
         return (
             <div className={`${fullWidth ? 'w-full' : ''}`}>
@@ -43,10 +67,11 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
 
                     <input
                         ref={ref}
+                        type={currentType}
                         className={`
               w-full h-11 px-4
               ${leftIcon ? 'pl-10' : ''}
-              ${rightIcon ? 'pr-10' : ''}
+              ${finalRightIcon ? 'pr-10' : ''}
               rounded-lg
               bg-[var(--input-bg)]
               border ${hasError ? 'border-[var(--danger)]' : 'border-[var(--input-border)]'}
@@ -62,9 +87,9 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
                         {...props}
                     />
 
-                    {rightIcon && (
+                    {finalRightIcon && (
                         <div className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)]">
-                            {rightIcon}
+                            {finalRightIcon}
                         </div>
                     )}
                 </div>

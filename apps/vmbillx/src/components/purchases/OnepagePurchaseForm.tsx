@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, useRef, type DragEvent } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/Button";
@@ -10,6 +10,7 @@ import {
   Plus,
   Trash2,
   Upload,
+  Download,
   HelpCircle,
   Save,
   Send,
@@ -20,6 +21,8 @@ import {
   Wallet,
   RefreshCw,
   CreditCard,
+  ChevronDown,
+  FileDown,
 } from "lucide-react";
 import { Combobox } from "@/components/ui/Combobox";
 import {
@@ -27,6 +30,9 @@ import {
   normalizeGstRates,
   resolveDefaultGstRate,
 } from "@/utils/gstRates";
+import { extractInvoiceData } from "@/services/geminiService";
+import type { InvoiceData } from "@/types/invoice";
+import InvoiceDisplay from "@/components/ui/InvoiceDisplay";
 
 interface PurchaseFormProps {
   initialData?: any;
@@ -35,48 +41,7 @@ interface PurchaseFormProps {
   backPath: string;
 }
 
-interface ExtractedPurchaseItemDraft {
-  name: string;
-  hsnCode?: string;
-  qty: number;
-  unitPrice: number;
-  taxRate: number;
-  taxAmount: number;
-  total: number;
-  matchedItemId?: string | null;
-  matchedItemName?: string | null;
-  matchReason?: string | null;
-  matchScore?: number;
-  selectedItemId?: string | null;
-}
 
-interface ExtractedPurchaseDraft {
-  attachmentUrl?: string | null;
-  invoiceNo?: string | null;
-  date?: string | null;
-  dueDate?: string | null;
-  supplierName?: string | null;
-  supplierGstin?: string | null;
-  supplierId?: string | null;
-  supplierMatchReason?: string | null;
-  subtotal?: number;
-  taxAmount?: number;
-  totalAmount?: number;
-  ocrConfidence?: number;
-  ocrBestEngine?: string | null;
-  ocrEnginesTried?: string[];
-  ocrEnginesUsed?: string[];
-  extractionMode?: "TABLE" | "HEURISTIC" | "NONE";
-  qualityStatus?: "PASS" | "REVIEW_REQUIRED" | "FAIL";
-  qualityScore?: number;
-  qualityReasons?: string[];
-  currentUnmatchedItemLabels?: string[];
-  learnedUnknownItemLabels?: string[];
-  items: ExtractedPurchaseItemDraft[];
-  warnings?: string[];
-  rawLines?: string[];
-  rawText?: string;
-}
 
 const parseNumberToken = (value: string): number => {
   const cleaned = String(value || "")
@@ -173,13 +138,13 @@ export function OnepagePurchaseForm({
 }: PurchaseFormProps) {
   const router = useRouter();
   const { suppliers, addSupplier, refreshSuppliers } = useSuppliers();
-  const { shopDetails } = useShop();
+  const { shopDetails, updateShopDetails } = useShop();
   const gstRates = normalizeGstRates(shopDetails.gstRates);
   const defaultGstRate = resolveDefaultGstRate(
     gstRates,
     shopDetails.defaultGstRate,
   );
-  const requiresPdfAttachment = !initialData?.id;
+  const requiresPdfAttachment = false; // Relaxed: Make it optional for all entries to prevent blockers
 
   const [supplier, setSupplier] = useState<any>(initialData?.supplier || null);
   const [supplierGstinInput, setSupplierGstinInput] = useState<string>(
@@ -222,32 +187,19 @@ export function OnepagePurchaseForm({
       gst: i.taxRate,
       taxAmount: i.taxAmount,
       total: i.total,
-    })) || [
-      {
-        id: Date.now(),
-        itemId: "",
-        description: "",
-        sourceLabel: "",
-        sku: "",
-        discountType: "PERCENT",
-        discountValue: 0,
-        hsn: "",
-        qty: 1,
-        price: 0,
-        gst: defaultGstRate,
-        taxAmount: 0,
-        total: 0,
-      },
-    ],
+      unit: i.unit || "PCS",
+      isNewItem: false,
+    })) || [],
   );
 
   const [inventoryItems, setInventoryItems] = useState<any[]>([]);
+  const [allUQCs, setAllUQCs] = useState<string[]>([]);
   const [attachment, setAttachment] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Payment State
   const [paymentStatus, setPaymentStatus] = useState<
-    "PAID" | "PARTIAL" | "UNPAID"
+    "PAID" | "PARTIAL" | "UNPAID" | "DRAFT"
   >(initialData?.status || "UNPAID");
   const [paidAmount, setPaidAmount] = useState<string>(
     initialData?.paidAmount ? String(initialData.paidAmount) : "",
@@ -260,9 +212,26 @@ export function OnepagePurchaseForm({
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isExtractingInvoice, setIsExtractingInvoice] = useState(false);
-  const [showExtractReview, setShowExtractReview] = useState(false);
-  const [extractedDraft, setExtractedDraft] =
-    useState<ExtractedPurchaseDraft | null>(null);
+  const [standaloneAttachmentUrl, setStandaloneAttachmentUrl] = useState<string | null>(null);
+  const [extractedInvoiceData, setExtractedInvoiceData] = useState<InvoiceData | null>(null);
+  const [editableDraft, setEditableDraft] = useState<InvoiceData | null>(null);
+  const [showImportMenu, setShowImportMenu] = useState(false);
+  const [isUploadOnly, setIsUploadOnly] = useState(false);
+  const importMenuRef = useRef<HTMLDivElement>(null);
+
+  // Click outside to close import menu
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        importMenuRef.current &&
+        !importMenuRef.current.contains(event.target as Node)
+      ) {
+        setShowImportMenu(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
 
   const [isBillDiscountEnabled, setIsBillDiscountEnabled] = useState(false);
   const [billDiscountType, setBillDiscountType] = useState<
@@ -270,14 +239,6 @@ export function OnepagePurchaseForm({
   >("PERCENT");
   const [billDiscountValue, setBillDiscountValue] = useState<number>(0);
 
-  // In-modal editable state
-  const [draftItems, setDraftItems] = useState<ExtractedPurchaseItemDraft[]>(
-    [],
-  );
-  const [draftInvoiceNo, setDraftInvoiceNo] = useState("");
-  const [draftDate, setDraftDate] = useState("");
-  const [draftSupplierName, setDraftSupplierName] = useState("");
-  const [draftSupplierGstin, setDraftSupplierGstin] = useState("");
   const [showAddSupplierModal, setShowAddSupplierModal] = useState(false);
   const [isSavingSupplier, setIsSavingSupplier] = useState(false);
   const [newSupplierName, setNewSupplierName] = useState("");
@@ -289,12 +250,27 @@ export function OnepagePurchaseForm({
     nameKey: string;
     gstinKey: string;
   } | null>(null);
-  const [activeRawLineIndex, setActiveRawLineIndex] = useState<number | null>(
-    null,
-  );
   const [qtyDrafts, setQtyDrafts] = useState<Record<string, string>>({});
   const [priceDrafts, setPriceDrafts] = useState<Record<string, string>>({});
-  const rawTextPaneRef = useRef<HTMLDivElement>(null);
+
+  // Sync extracted data into editable draft when Gemini returns data
+  useEffect(() => {
+    if (extractedInvoiceData) {
+      const draft: InvoiceData = JSON.parse(
+        JSON.stringify(extractedInvoiceData),
+      );
+      // Pre-match line items with inventory
+      draft.lineItems = draft.lineItems.map((item) => {
+        const match = findBestInventoryMatch(item.description, item.hsnCode);
+        return {
+          ...item,
+          matchedItemId: match?.itemId,
+          isNewItem: !match, // Default to "Create New" if no match found
+        };
+      });
+      setEditableDraft(draft);
+    }
+  }, [extractedInvoiceData, inventoryItems]);
 
   // If editing, initialize supplier object correctly if passed as flat data
   useEffect(() => {
@@ -343,10 +319,30 @@ export function OnepagePurchaseForm({
           setInventoryItems(data);
         }
       } catch (e) {
-        console.error(e);
+        console.error("Failed to fetch inventory items:", e);
       }
     };
     fetchItems();
+  }, [API_URL]);
+
+  // Fetch UQCs
+  useEffect(() => {
+    const fetchUQCs = async () => {
+      const token = localStorage.getItem("token");
+      if (!token) return;
+      try {
+        const res = await fetch(`${API_URL}/master/uqc`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (res.ok) {
+          const data = await res.json();
+          setAllUQCs(data.map((u: any) => u.code));
+        }
+      } catch (e) {
+        console.error("Failed to fetch UQCs:", e);
+      }
+    };
+    fetchUQCs();
   }, [API_URL]);
 
   // Calculations
@@ -363,9 +359,20 @@ export function OnepagePurchaseForm({
   ).length;
 
   // GST Breakdown
-  const cgst = taxTotal / 2;
-  const sgst = taxTotal / 2;
-  const igst = 0;
+  const isInterState = useMemo(() => {
+    if (!supplier || !shopDetails.stateCode) return false;
+    const supplierStateCode = supplier.stateCode || (supplier.gstin ? supplier.gstin.substring(0, 2) : null);
+    if (!supplierStateCode) return false;
+
+    // Remove any leading/trailing spaces and ensure same type for comparison
+    const sCode = String(supplierStateCode).trim();
+    const bCode = String(shopDetails.stateCode).trim();
+    return sCode !== bCode;
+  }, [supplier, shopDetails.stateCode]);
+
+  const cgst = isInterState ? 0 : taxTotal / 2;
+  const sgst = isInterState ? 0 : taxTotal / 2;
+  const igst = isInterState ? taxTotal : 0;
 
   const addItem = () => {
     setItems([
@@ -375,12 +382,17 @@ export function OnepagePurchaseForm({
         itemId: "",
         description: "",
         sourceLabel: "",
+        sku: "",
+        discountType: "PERCENT",
+        discountValue: 0,
         hsn: "",
         qty: 1,
         price: 0,
         gst: defaultGstRate,
         taxAmount: 0,
         total: 0,
+        unit: "PCS",
+        isNewItem: false,
       },
     ]);
   };
@@ -448,19 +460,17 @@ export function OnepagePurchaseForm({
   };
 
   const removeItem = (id: number) => {
-    if (items.length > 1) {
-      setItems(items.filter((i) => i.id !== id));
-      setQtyDrafts((prev) => {
-        const next = { ...prev };
-        delete next[String(id)];
-        return next;
-      });
-      setPriceDrafts((prev) => {
-        const next = { ...prev };
-        delete next[String(id)];
-        return next;
-      });
-    }
+    setItems(items.filter((i) => i.id !== id));
+    setQtyDrafts((prev) => {
+      const next = { ...prev };
+      delete next[String(id)];
+      return next;
+    });
+    setPriceDrafts((prev) => {
+      const next = { ...prev };
+      delete next[String(id)];
+      return next;
+    });
   };
 
   const handleQtyChange = (id: number, rawValue: string) => {
@@ -527,6 +537,29 @@ export function OnepagePurchaseForm({
     fileInputRef.current?.click();
   };
 
+  const uploadFileToBackend = async (file: File): Promise<string | null> => {
+    const formData = new FormData();
+    formData.append("file", file);
+    const token = localStorage.getItem("token");
+    try {
+      const res = await fetch(`${API_URL}/purchases/upload-invoice`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+        body: formData,
+      });
+      if (res.ok) {
+        const data = await res.json();
+        return data.attachmentUrl;
+      }
+      return null;
+    } catch (e) {
+      console.error("Upload failed", e);
+      return null;
+    }
+  };
+
   const handleImportDocFile = async (
     e: React.ChangeEvent<HTMLInputElement>,
   ) => {
@@ -543,13 +576,21 @@ export function OnepagePurchaseForm({
     }
     setAttachment(selectedFile);
     e.target.value = "";
-    await handleExtractInvoice(selectedFile);
-  };
 
-  const normalizeLookup = (value: unknown) =>
-    String(value ?? "")
-      .toLowerCase()
-      .replace(/[^a-z0-9]/g, "");
+    if (isUploadOnly) {
+      setIsExtractingInvoice(true); // Show loading during upload
+      const url = await uploadFileToBackend(selectedFile);
+      setIsExtractingInvoice(false);
+      if (url) {
+        setStandaloneAttachmentUrl(url);
+        alert("File uploaded successfully.");
+      } else {
+        alert("File upload failed.");
+      }
+    } else {
+      await handleExtractInvoice(selectedFile);
+    }
+  };
 
   const openAddSupplierInline = (prefill?: {
     name?: string;
@@ -660,39 +701,10 @@ export function OnepagePurchaseForm({
     }
   };
 
-  const resolveInventoryItemMatch = (line: ExtractedPurchaseItemDraft) => {
-    if (line.selectedItemId) {
-      const bySelectedId = inventoryItems.find(
-        (inv) => String(inv.id) === String(line.selectedItemId),
-      );
-      if (bySelectedId) return bySelectedId;
-    }
-
-    if (line.matchedItemId) {
-      const bySuggestedId = inventoryItems.find(
-        (inv) => String(inv.id) === String(line.matchedItemId),
-      );
-      if (bySuggestedId) return bySuggestedId;
-    }
-
-    const normalizedName = normalizeLookup(line.name);
-    const normalizedHsn = normalizeLookup(line.hsnCode || "");
-
-    const byName = inventoryItems.find(
-      (inv) => normalizeLookup(inv.name) === normalizedName,
-    );
-    if (byName) return byName;
-
-    if (normalizedHsn) {
-      const byHsn = inventoryItems.find(
-        (inv) =>
-          normalizeLookup(inv.hsnCode || inv.hsn || "") === normalizedHsn,
-      );
-      if (byHsn) return byHsn;
-    }
-
-    return null;
-  };
+  const normalizeLookup = (value: unknown) =>
+    String(value ?? "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, "");
 
   const nameSimilarityScore = (a: string, b: string): number => {
     const aNorm = normalizeLookup(a);
@@ -700,620 +712,289 @@ export function OnepagePurchaseForm({
     if (!aNorm || !bNorm) return 0;
     if (aNorm === bNorm) return 1;
     if (aNorm.includes(bNorm) || bNorm.includes(aNorm)) return 0.9;
-
-    const tokenize = (value: string) =>
-      String(value || "")
-        .toLowerCase()
-        .split(/[^a-z0-9]+/g)
-        .map((token) => token.trim())
-        .filter((token) => token.length >= 3);
-
+    const tokenize = (v: string) => String(v || "").toLowerCase().split(/[^a-z0-9]+/g).map(t => t.trim()).filter(t => t.length >= 3);
     const setA = new Set(tokenize(a));
     const setB = new Set(tokenize(b));
     if (setA.size === 0 || setB.size === 0) return 0;
-
     let intersection = 0;
-    setA.forEach((token) => {
-      if (setB.has(token)) intersection += 1;
-    });
+    setA.forEach(token => { if (setB.has(token)) intersection += 1; });
     const union = new Set([...Array.from(setA), ...Array.from(setB)]).size;
     return union > 0 ? intersection / union : 0;
   };
 
-  const findBestRawLineForDraftItem = (
-    item: ExtractedPurchaseItemDraft,
-    rawLines: string[],
-  ): { index: number; score: number } | null => {
-    if (!rawLines || rawLines.length === 0) return null;
-    const itemName = String(item.name || "").trim();
-    const itemHsn = String(item.hsnCode || "").replace(/\s+/g, "");
-    const qtyToken =
-      Number(item.qty || 0) > 0
-        ? String(Number(item.qty)).replace(/\.0+$/, "")
-        : "";
-    const rateToken =
-      Number(item.unitPrice || 0) > 0
-        ? String(Number(item.unitPrice)).replace(/\.0+$/, "")
-        : "";
-    const totalToken =
-      Number(item.total || 0) > 0
-        ? String(Number(item.total)).replace(/\.0+$/, "")
-        : "";
-
-    let bestIndex = -1;
-    let bestScore = 0;
-
-    rawLines.forEach((line, i) => {
-      const currentLine = String(line || "").trim();
-      if (!currentLine) return;
-      let score = 0;
-      if (itemName) {
-        score += nameSimilarityScore(itemName, currentLine);
-      }
-      if (itemHsn && currentLine.replace(/\s+/g, "").includes(itemHsn)) {
-        score += 0.5;
-      }
-      if (qtyToken && currentLine.includes(qtyToken)) score += 0.06;
-      if (rateToken && currentLine.includes(rateToken)) score += 0.08;
-      if (totalToken && currentLine.includes(totalToken)) score += 0.12;
-
-      if (score > bestScore) {
-        bestScore = score;
-        bestIndex = i;
-      }
-    });
-
-    if (bestIndex < 0 || bestScore < 0.45) return null;
-    return { index: bestIndex, score: Math.min(1, bestScore) };
-  };
-
-  const focusRawLine = (index: number) => {
-    setActiveRawLineIndex(index);
-    const pane = rawTextPaneRef.current;
-    if (!pane) return;
-    const target = pane.querySelector(
-      `[data-raw-line="${index}"]`,
-    ) as HTMLElement | null;
-    if (!target) return;
-    target.scrollIntoView({ block: "center", behavior: "smooth" });
-  };
-
-  const buildInventorySuggestions = (line: ExtractedPurchaseItemDraft) => {
-    const normalizedName = normalizeLookup(line.name);
-    const normalizedHsn = normalizeLookup(line.hsnCode || "");
-    const suggestions = inventoryItems
-      .map((inv) => {
-        const invName = String(inv.name || "");
-        const invHsn = String(inv.hsnCode || inv.hsn || "");
-        const invId = String(inv.id || "");
-        const invNameKey = normalizeLookup(invName);
-        const invHsnKey = normalizeLookup(invHsn);
-
-        let score = 0;
-        let reason = "";
-        if (line.selectedItemId && String(line.selectedItemId) === invId) {
-          score = 2;
-          reason = "selected";
-        } else if (line.matchedItemId && String(line.matchedItemId) === invId) {
-          score = 1.9;
-          reason = "matched";
-        } else if (normalizedName && invNameKey === normalizedName) {
-          score = 1.8;
-          reason = "name";
-        } else if (normalizedHsn && invHsnKey && invHsnKey === normalizedHsn) {
-          score = 1.75;
-          reason = "hsn";
-        } else {
-          const fuzzy = nameSimilarityScore(line.name || "", invName);
-          if (fuzzy >= 0.58) {
-            score = fuzzy;
-            reason = "similar";
-          }
-          if (normalizedHsn && invHsnKey && invHsnKey === normalizedHsn) {
-            score += 0.08;
-            reason = reason ? `${reason}+hsn` : "hsn";
-          }
-        }
-
-        return { inv, score, reason };
-      })
-      .filter((entry) => entry.score > 0)
-      .sort((a, b) => b.score - a.score)
-      .slice(0, 8);
-
-    if (
-      line.selectedItemId &&
-      !suggestions.some(
-        (entry) => String(entry.inv.id) === String(line.selectedItemId),
-      )
-    ) {
-      const selected = inventoryItems.find(
-        (inv) => String(inv.id) === String(line.selectedItemId),
-      );
-      if (selected) {
-        suggestions.unshift({ inv: selected, score: 2, reason: "selected" });
-      }
-    }
-
-    return suggestions;
-  };
-
-  const setDraftItemInventoryChoice = (index: number, value: string) => {
-    setDraftItems((prev) =>
-      prev.map((draft, i) => {
-        if (i !== index) return draft;
-        if (!value || value === "__NEW__") {
-          return {
-            ...draft,
-            selectedItemId: null,
-            matchedItemId: null,
-            matchedItemName: null,
-            matchReason: "manual",
-            matchScore: 0,
-          };
-        }
-        const selected = inventoryItems.find(
-          (inv) => String(inv.id) === String(value),
-        );
-        if (!selected) return draft;
-        const selectedHsn = String(
-          selected.hsnCode || selected.hsn || "",
-        ).trim();
-        const selectedName = String(selected.name || "").trim();
-        return {
-          ...draft,
-          selectedItemId: String(selected.id),
-          matchedItemId: String(selected.id),
-          matchedItemName: selectedName || draft.matchedItemName || "",
-          matchReason: "selected",
-          matchScore: 1,
-          hsnCode: draft.hsnCode || selectedHsn,
-          name: draft.name || selectedName,
-        };
-      }),
-    );
-  };
-
-  const resolveSupplierMatch = (draft: ExtractedPurchaseDraft) => {
-    if (draft.supplierId) {
-      const byId = suppliers.find(
-        (s) => String(s.id) === String(draft.supplierId),
-      );
-      if (byId) return byId;
-    }
-
-    const supplierGstin = normalizeLookup(draft.supplierGstin || "");
-    if (supplierGstin) {
-      const byGstin = suppliers.find(
-        (s) => normalizeLookup(s.gstin || "") === supplierGstin,
-      );
-      if (byGstin) return byGstin;
-    }
-
-    const supplierName = normalizeLookup(draft.supplierName || "");
-    if (supplierName) {
-      const byName = suppliers.find(
-        (s) => normalizeLookup(s.name || "") === supplierName,
-      );
-      if (byName) return byName;
-    }
-
-    return null;
-  };
-
-  const findSupplierByGstinValue = (value: string | null | undefined) => {
-    const parsedGstin = parseGstinFromText(value || "");
-    if (!parsedGstin) return null;
-    const key = normalizeLookup(parsedGstin);
-    return (
-      suppliers.find((s) => normalizeLookup(s.gstin || "") === key) || null
-    );
-  };
-
-  const findSupplierByNameValue = (value: string | null | undefined) => {
-    const parsedName = parseSupplierFromText(value || "");
-    if (!parsedName) return null;
-    const key = normalizeLookup(parsedName);
-    if (!key) return null;
-    return suppliers.find((s) => normalizeLookup(s.name || "") === key) || null;
-  };
-
-  const resolveDraftSupplierStatus = () => {
-    const byId = extractedDraft?.supplierId
-      ? suppliers.find(
-          (s) => String(s.id) === String(extractedDraft.supplierId),
-        ) || null
-      : null;
-    const draftGstin = parseGstinFromText(draftSupplierGstin || "");
-    const byGstin = findSupplierByGstinValue(draftGstin);
-    const byName = findSupplierByNameValue(draftSupplierName);
-    const hasConflict = Boolean(
-      byGstin && byName && String(byGstin.id) !== String(byName.id),
-    );
-
-    let matchedSupplier: any = null;
-    let matchedBy: "id" | "gstin" | "name" | null = null;
-    if (byId) {
-      matchedSupplier = byId;
-      matchedBy = "id";
-    } else if (!hasConflict && byGstin) {
-      matchedSupplier = byGstin;
-      matchedBy = "gstin";
-    } else if (!hasConflict && byName) {
-      matchedSupplier = byName;
-      matchedBy = "name";
-    }
-
-    const hasSupplierSignal = Boolean(
-      String(draftSupplierName || "").trim() || String(draftGstin || "").trim(),
-    );
-    const isNewSupplier = hasSupplierSignal && !matchedSupplier && !hasConflict;
-
-    return {
-      byId,
-      byGstin,
-      byName,
-      hasConflict,
-      matchedSupplier,
-      matchedBy,
-      draftGstin,
-      isNewSupplier,
-    };
-  };
-
-  const draftSupplierStatus = resolveDraftSupplierStatus();
-
-  const resolveInventoryItemIdForSave = (line: any): string | null => {
+  const resolveInventoryItemIdForSave = (line: any, currentInventory?: any[]): string | null => {
+    const invList = currentInventory || inventoryItems;
     const existingItemId = String(line?.itemId || "").trim();
     if (existingItemId && existingItemId !== "MANUAL") return existingItemId;
-
     const rawName = String(line?.description || line?.name || "").trim();
     const rawHsn = String(line?.hsn || line?.hsnCode || "").trim();
     const normalizedName = normalizeLookup(rawName);
     const normalizedHsn = normalizeLookup(rawHsn);
-
     if (normalizedName) {
-      const byName = inventoryItems.find(
-        (inv) => normalizeLookup(inv.name || "") === normalizedName,
-      );
+      const byName = invList.find((inv: any) => normalizeLookup(inv.name || "") === normalizedName);
       if (byName?.id) return String(byName.id);
     }
-
     if (normalizedHsn) {
-      const byHsn = inventoryItems.filter(
-        (inv) =>
-          normalizeLookup(inv.hsnCode || inv.hsn || "") === normalizedHsn,
-      );
-      if (byHsn.length === 1 && byHsn[0]?.id) {
-        return String(byHsn[0].id);
-      }
+      const byHsn = invList.filter((inv: any) => normalizeLookup(inv.hsnCode || inv.hsn || "") === normalizedHsn);
+      if (byHsn.length === 1 && byHsn[0]?.id) return String(byHsn[0].id);
     }
-
-    const scored = inventoryItems
-      .map((inv) => {
-        const invHsn = normalizeLookup(inv.hsnCode || inv.hsn || "");
-        const hsnBonus =
-          normalizedHsn && invHsn && invHsn === normalizedHsn ? 0.18 : 0;
-        const similarity = nameSimilarityScore(rawName, String(inv.name || ""));
-        return { inv, score: similarity + hsnBonus };
-      })
-      .sort((a, b) => b.score - a.score);
-
+    const scored = invList
+      .map((inv: any) => ({ inv, score: nameSimilarityScore(rawName, String(inv.name || "")) + (normalizedHsn && normalizeLookup(inv.hsnCode || inv.hsn || "") === normalizedHsn ? 0.18 : 0) }))
+      .sort((a: any, b: any) => b.score - a.score);
     const best = scored[0];
-    if (best?.inv?.id && best.score >= 0.92) {
-      return String(best.inv.id);
-    }
-
+    if (best?.inv?.id && best.score >= 0.92) return String(best.inv.id);
     return null;
   };
 
-  const allowDrop = <T extends HTMLElement>(event: DragEvent<T>) => {
-    event.preventDefault();
-    event.dataTransfer.dropEffect = "copy";
-  };
+  const findBestInventoryMatch = (description: string, hsn?: string) => {
+    const normDesc = normalizeLookup(description);
+    const normHsn = normalizeLookup(hsn || "");
 
-  const getDroppedText = <T extends HTMLElement>(event: DragEvent<T>) => {
-    event.preventDefault();
-    return (event.dataTransfer.getData("text/plain") || "").trim();
-  };
-
-  const updateDraftItemAtIndex = (
-    index: number,
-    field: keyof ExtractedPurchaseItemDraft,
-    value: string | number,
-  ) => {
-    setDraftItems((prev) =>
-      prev.map((draft, i) => {
-        if (i !== index) return draft;
-
-        const updated: ExtractedPurchaseItemDraft = {
-          ...draft,
-          [field]:
-            field === "name" || field === "hsnCode"
-              ? String(value ?? "")
-              : field === "qty"
-                ? roundQty(value ?? 0)
-                : Number(value ?? 0),
-        };
-
-        const qty = Number(updated.qty) || 0;
-        const unitPrice = Number(updated.unitPrice) || 0;
-        const base = qty * unitPrice;
-
-        if (field === "total") {
-          const manualTotal = Number(value) || 0;
-          updated.total = Math.round(manualTotal * 100) / 100;
-          updated.taxAmount =
-            Math.round(Math.max(0, manualTotal - base) * 100) / 100;
-          if (base > 0) {
-            updated.taxRate =
-              Math.round((updated.taxAmount / base) * 10000) / 100;
-          }
-          return updated;
-        }
-
-        const taxRate = Number(updated.taxRate) || 0;
-        updated.taxAmount = Math.round(((base * taxRate) / 100) * 100) / 100;
-        updated.total = Math.round((base + updated.taxAmount) * 100) / 100;
-        return updated;
-      }),
+    // 1. Try Exact match by name
+    const exactMatch = inventoryItems.find(
+      (inv) => normalizeLookup(inv.name) === normDesc,
     );
-  };
+    if (exactMatch) return { itemId: String(exactMatch.id), isFuzzy: false };
 
-  const applyDroppedTextToDraftItemField = (
-    index: number,
-    field: keyof ExtractedPurchaseItemDraft,
-    droppedText: string,
-  ) => {
-    const text = String(droppedText || "").trim();
-    if (!text) return;
-
-    const numbers = extractNumberTokens(text);
-    const hsn = extractHsnFromText(text);
-    const gstRate = extractGstRateFromText(text);
-
-    const afterHsnNumbers = (() => {
-      if (!hsn) return numbers;
-      const hsnIndex = text.indexOf(hsn);
-      if (hsnIndex < 0) return numbers;
-      const sliced = text.slice(hsnIndex + hsn.length);
-      const parsed = extractNumberTokens(sliced);
-      return parsed.length > 0 ? parsed : numbers;
-    })();
-
-    const qtyCandidate =
-      afterHsnNumbers.find((num) => num > 0 && num <= 1_000_000) ??
-      numbers.find((num) => num > 0 && num <= 1_000_000) ??
-      1;
-    const rateCandidate =
-      (afterHsnNumbers.length > 1 ? afterHsnNumbers[1] : afterHsnNumbers[0]) ??
-      numbers.find((num) => num > 0 && num <= 1_000_000_000) ??
-      0;
-    const totalCandidate = numbers.length > 0 ? Math.max(...numbers) : 0;
-
-    if (field === "name") {
-      const cleaned = text.replace(/^\s*\d+\s*[.)-]?\s*/, "").trim();
-      updateDraftItemAtIndex(index, "name", cleaned || text);
-      return;
-    }
-    if (field === "hsnCode") {
-      updateDraftItemAtIndex(
-        index,
-        "hsnCode",
-        hsn || text.replace(/\s+/g, " ").trim(),
+    // 2. Try HSN match
+    if (normHsn) {
+      const hsnMatch = inventoryItems.find(
+        (inv) => normalizeLookup(inv.hsnCode || inv.hsn || "") === normHsn,
       );
-      return;
+      if (hsnMatch) return { itemId: String(hsnMatch.id), isFuzzy: true };
     }
-    if (field === "qty") {
-      updateDraftItemAtIndex(index, "qty", qtyCandidate);
-      return;
-    }
-    if (field === "unitPrice") {
-      updateDraftItemAtIndex(index, "unitPrice", rateCandidate);
-      return;
-    }
-    if (field === "taxRate") {
-      updateDraftItemAtIndex(index, "taxRate", gstRate ?? defaultGstRate);
-      return;
-    }
-    if (field === "total") {
-      updateDraftItemAtIndex(index, "total", totalCandidate);
-      return;
-    }
-  };
 
-  const handleDropInvoiceNo = (event: DragEvent<HTMLElement>) => {
-    const droppedText = getDroppedText(event);
-    if (!droppedText) return;
-    setDraftInvoiceNo(parseInvoiceNoFromText(droppedText));
-  };
+    // 3. Try Fuzzy Match (Similarity score >= 0.85)
+    const scored = inventoryItems
+      .map((inv) => ({
+        inv,
+        score: nameSimilarityScore(description, inv.name || ""),
+      }))
+      .filter((s) => s.score >= 0.85)
+      .sort((a, b) => b.score - a.score);
 
-  const handleDropInvoiceDate = (event: DragEvent<HTMLElement>) => {
-    const droppedText = getDroppedText(event);
-    if (!droppedText) return;
-    const parsed = parseDateForInput(droppedText);
-    if (parsed) setDraftDate(parsed);
-  };
+    if (scored.length > 0) return { itemId: String(scored[0].inv.id), isFuzzy: true };
 
-  const handleDropSupplierName = (event: DragEvent<HTMLElement>) => {
-    const droppedText = getDroppedText(event);
-    if (!droppedText) return;
-    setDraftSupplierName(parseSupplierFromText(droppedText));
-  };
-
-  const handleDropSupplierGstin = (event: DragEvent<HTMLElement>) => {
-    const droppedText = getDroppedText(event);
-    if (!droppedText) return;
-    const gstin = parseGstinFromText(droppedText);
-    if (gstin) {
-      setDraftSupplierGstin(gstin);
-    }
+    return null;
   };
 
   const handleExtractInvoice = async (selectedFile?: File | null) => {
     const fileToProcess = selectedFile || attachment;
     if (!fileToProcess) {
-      alert("Please import an invoice document first.");
+      alert("Please upload an invoice document first.");
       return;
     }
-    const isAccepted =
-      fileToProcess.type === "application/pdf" ||
-      fileToProcess.name.toLowerCase().endsWith(".pdf") ||
-      fileToProcess.type.startsWith("image/");
-    if (!isAccepted) {
-      alert("Only PDF or invoice image upload is allowed.");
-      return;
-    }
-
-    const token = localStorage.getItem("token");
-    if (!token) {
-      alert("Please login again and retry.");
-      return;
-    }
-
     setIsExtractingInvoice(true);
-    setShowExtractReview(false);
-    setExtractedDraft(null);
+    setExtractedInvoiceData(null);
     try {
-      const formData = new FormData();
-      formData.append("file", fileToProcess);
-
-      const response = await fetch(`${API_URL}/purchases/extract-invoice`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
-        body: formData,
-      });
-
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        const messageField = payload?.message;
-        let errorMessage = "Failed to extract invoice data";
-        if (typeof messageField === "string") {
-          errorMessage = messageField;
-        } else if (Array.isArray(messageField)) {
-          errorMessage = messageField.join(", ");
-        } else if (
-          messageField &&
-          typeof messageField === "object" &&
-          typeof messageField.message === "string"
-        ) {
-          errorMessage = messageField.message;
-        }
-        alert(errorMessage);
-        return;
-      }
-
-      const draft = payload as ExtractedPurchaseDraft;
-      setExtractedDraft(draft);
-      // Initialise editable draft state
-      setDraftItems(
-        Array.isArray(draft.items) && draft.items.length > 0
-          ? draft.items.map((item) => ({
-              ...item,
-              qty: roundQty(item.qty),
-              selectedItemId: item.matchedItemId || null,
-            }))
-          : [
-              {
-                name: "",
-                hsnCode: "",
-                qty: 1,
-                unitPrice: 0,
-                taxRate: defaultGstRate,
-                taxAmount: 0,
-                total: 0,
-                selectedItemId: null,
-              },
-            ],
-      );
-      setDraftInvoiceNo(draft.invoiceNo || "");
-      setDraftDate(
-        parseDateForInput(draft.date || "") ||
-          new Date().toISOString().split("T")[0],
-      );
-      setDraftSupplierName(draft.supplierName || "");
-      setDraftSupplierGstin(
-        parseGstinFromText(draft.supplierGstin || "") || "",
-      );
-      setShowExtractReview(true);
+      // Run Gemini extraction and backend upload in parallel
+      const [data, backendUrl] = await Promise.all([
+        extractInvoiceData(fileToProcess),
+        uploadFileToBackend(fileToProcess)
+      ]);
+      
+      if (backendUrl) setStandaloneAttachmentUrl(backendUrl);
+      setExtractedInvoiceData(data);
     } catch (error) {
-      alert(
-        error instanceof Error ? error.message : "Invoice extraction failed.",
-      );
+      alert(error instanceof Error ? error.message : "Invoice extraction failed. Check your Gemini API key in .env.local");
     } finally {
       setIsExtractingInvoice(false);
     }
   };
 
-  const applyExtractedDraft = () => {
-    if (!extractedDraft) return;
+  const applyExtractedInvoice = async () => {
+    const draft = editableDraft;
+    if (!draft) return;
 
-    if (draftInvoiceNo) setInvoiceNo(draftInvoiceNo);
-    if (draftDate) setDate(draftDate);
-    if (extractedDraft.dueDate) setDueDate(extractedDraft.dueDate);
+    try {
+      setIsExtractingInvoice(true);
 
-    const matchedSupplier =
-      draftSupplierStatus.matchedSupplier ||
-      resolveSupplierMatch(extractedDraft);
-    if (matchedSupplier) setSupplier(matchedSupplier);
-    else if (draftSupplierName && !supplier) {
-      // Keep the form supplier as is, or the user will pick manually
-    }
-    const gstinFromDraft =
-      draftSupplierStatus.draftGstin || parseGstinFromText(draftSupplierGstin);
-    if (gstinFromDraft) {
-      setSupplierGstinInput(gstinFromDraft);
-    } else if (matchedSupplier?.gstin) {
-      setSupplierGstinInput(String(matchedSupplier.gstin));
-    }
+      // 1. Identify and create new items if any
+      const newItemsToCreate = draft.lineItems
+        .filter((item) => item.isNewItem)
+        .filter((item) => {
+          // Double check duplication before creating
+          const exists = inventoryItems.some(inv => 
+            normalizeLookup(inv.name) === normalizeLookup(item.description)
+          );
+          return !exists;
+        })
+        .map((item: any) => ({
+          name: item.description,
+          hsnCode: item.hsnCode,
+          price: item.unitPrice,
+          taxRate: item.taxPercentage || 0,
+          unit: item.unit || "PCS",
+        }));
 
-    if (draftItems.length > 0) {
-      const nextItems = draftItems.map((line, index) => {
-        const selectedInventoryItem = line.selectedItemId
-          ? inventoryItems.find(
-              (inv) => String(inv.id) === String(line.selectedItemId),
-            )
-          : null;
-        const matchedInventoryItem =
-          selectedInventoryItem || resolveInventoryItemMatch(line);
-        const qty = roundQty(line.qty || 1);
+      let createdItems: any[] = [];
+      if (newItemsToCreate.length > 0) {
+        const token = localStorage.getItem("token");
+        const res = await fetch(`${API_URL}/items/bulk`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(newItemsToCreate),
+        });
+        if (res.ok) {
+          const raw = await res.json();
+          createdItems = Array.isArray(raw) ? raw : [];
+          setInventoryItems((prev) => [...prev, ...createdItems]);
+        } else {
+          const err = await res.json().catch(() => ({}));
+          throw new Error("Failed to create new items: " + (err.message || res.statusText));
+        }
+      }
+
+      // 2. Map line items to the form structure
+      const nextItems = draft.lineItems.map((line: any, index: number) => {
+        let itemId = line.matchedItemId;
+        let sku = "";
+        let unit = line.unit || "PCS";
+        let description = line.description || "";
+
+        if (line.isNewItem) {
+          // Find in createdItems first
+          let match = createdItems.find((c) => normalizeLookup(c.name) === normalizeLookup(line.description));
+          
+          // If not found in created (maybe skipped as duplicate), find in existing inventory
+          if (!match) {
+            match = inventoryItems.find((inv) => normalizeLookup(inv.name) === normalizeLookup(line.description));
+          }
+
+          if (match) {
+            itemId = String(match.id);
+            sku = match.sku || "";
+            unit = match.unit || unit;
+            description = match.name; // Use actual inventory name
+          } else {
+            itemId = "MANUAL";
+          }
+        } else if (itemId && itemId !== "MANUAL") {
+          const inventoryItem = inventoryItems.find(inv => String(inv.id) === itemId);
+          if (inventoryItem) {
+            sku = inventoryItem.sku || "";
+            unit = inventoryItem.unit || unit;
+            description = inventoryItem.name; // Use actual inventory name
+          }
+        }
+
+        const qty = roundQty(line.quantity || 1);
         const unitPrice = Number(line.unitPrice) || 0;
-        const gst = Number(line.taxRate) || defaultGstRate;
-        const taxAmount =
-          Number(line.taxAmount) || (qty * unitPrice * gst) / 100;
-        const total = Number(line.total) || qty * unitPrice + taxAmount;
+        const gst = Number(line.taxPercentage) || 0;
+        
+        let taxAmount: number, total: number;
+        if (shopDetails.gstMode === "inclusive") {
+          const baseNoTax = (qty * unitPrice) / (1 + gst / 100);
+          taxAmount = qty * unitPrice - baseNoTax;
+          total = qty * unitPrice;
+        } else {
+          taxAmount = (qty * unitPrice * gst) / 100;
+          total = qty * unitPrice + taxAmount;
+        }
+
         return {
           id: Date.now() + index,
-          itemId: matchedInventoryItem
-            ? String(matchedInventoryItem.id)
-            : "MANUAL",
-          description: line.name || "",
-          sourceLabel: line.name || "",
-          hsn: line.hsnCode || matchedInventoryItem?.hsnCode || "",
+          itemId: itemId || "MANUAL",
+          description: description,
+          sourceLabel: line.description || "",
+          hsn: line.hsnCode || "",
           qty,
           price: Number(unitPrice.toFixed(2)),
           gst: Number(gst.toFixed(2)),
           taxAmount: Number(taxAmount.toFixed(2)),
           total: Number(total.toFixed(2)),
+          unit: unit,
+          isNewItem: false,
+          discountType: "PERCENT",
+          discountValue: 0,
+          sku: sku,
         };
       });
-      setItems(nextItems);
-    }
 
-    setShowExtractReview(false);
-    const supplierStatusNote = draftSupplierStatus.hasConflict
-      ? "Supplier check: OCR name and GSTIN match different suppliers. Please select the correct supplier manually."
-      : draftSupplierStatus.isNewSupplier
-        ? "Supplier check: This looks like a new supplier. Add it in Contacts > Suppliers, then select it here."
-        : "";
-    alert(
-      `Draft applied to Purchase Form. Click POST INVOICE / UPDATE INVOICE to save and update purchase list + inventory.${
-        supplierStatusNote ? `\n\n${supplierStatusNote}` : ""
-      }`,
-    );
+      // 3. Update main form state
+      setItems(nextItems);
+      if (draft.invoiceNumber) setInvoiceNo(draft.invoiceNumber);
+      if (draft.invoiceDate) {
+        const parsedDate = new Date(draft.invoiceDate);
+        if (!isNaN(parsedDate.getTime())) setDate(parsedDate.toISOString().split("T")[0]);
+      }
+      if (draft.dueDate) {
+        const parsedDueDate = new Date(draft.dueDate);
+        if (!isNaN(parsedDueDate.getTime())) setDueDate(parsedDueDate.toISOString().split("T")[0]);
+      }
+      if (draft.supplierGstin) setSupplierGstinInput(draft.supplierGstin);
+
+      // Match supplier if found
+      const existingSupplier = suppliers.find(
+        (s: any) => s.name?.toLowerCase() === draft.vendorName?.toLowerCase() || (s.gstin && draft.supplierGstin && s.gstin.toLowerCase() === draft.supplierGstin.toLowerCase())
+      );
+      if (existingSupplier) {
+        setSupplier(existingSupplier);
+      }
+
+      setExtractedInvoiceData(null);
+      setEditableDraft(null);
+      alert("Invoice data applied to form successfully.");
+    } catch (error) {
+      console.error(error);
+      alert(error instanceof Error ? error.message : "Failed to apply invoice data.");
+    } finally {
+      setIsExtractingInvoice(false);
+    }
   };
 
-  const handleSave = async (isPost: boolean) => {
+  const updateDraftLineItem = (index: number, field: string, value: any) => {
+    setEditableDraft((prev) => {
+      if (!prev) return prev;
+      const newItems = prev.lineItems.map((item, i) => {
+        if (i !== index) return item;
+        const updated = { ...item, [field]: value };
+        
+        // Logical overrides for matching
+        if (field === "matchedItemId" && value) {
+          updated.isNewItem = false;
+        }
+        if (field === "isNewItem" && value === true) {
+          updated.matchedItemId = undefined;
+        }
+
+        // Recalculate lineTotal
+        const qty = Number(field === 'quantity' ? value : updated.quantity) || 0;
+        const unitPrice = Number(field === 'unitPrice' ? value : updated.unitPrice) || 0;
+        const tax = Number(field === 'taxPercentage' ? value : updated.taxPercentage) || 0;
+        updated.lineTotal = Number((qty * unitPrice * (1 + tax / 100)).toFixed(2));
+        return updated;
+      });
+      const newTotal = newItems.reduce((s, it) => s + (it.lineTotal || 0), 0);
+      return { ...prev, lineItems: newItems, totalAmount: Number(newTotal.toFixed(2)) };
+    });
+  };
+
+  const addDraftSupplierAsNew = async () => {
+    if (!editableDraft?.vendorName?.trim()) {
+      alert("No supplier name in extracted data.");
+      return;
+    }
+    const name = editableDraft.vendorName.trim();
+    const gstin = editableDraft.supplierGstin?.trim() || null;
+    const token = localStorage.getItem("token");
+    if (!token) { alert("Please login again."); return; }
+    try {
+      await addSupplier({ name, gstin } as any);
+      await refreshSuppliers();
+      setPendingSupplierSelectKey({
+        nameKey: normalizeLookup(name),
+        gstinKey: normalizeLookup(gstin || ""),
+      });
+      alert(`Supplier "${name}" added! It will be selected when you apply the invoice.`);
+    } catch {
+      alert("Failed to add supplier. Please add manually via Contacts > Suppliers.");
+    }
+  };
+    const handleSave = async (isPost: boolean) => {
     if (!supplier || !invoiceNo) {
       alert("Please select a supplier and enter invoice number");
       return;
@@ -1353,18 +1034,22 @@ export function OnepagePurchaseForm({
         return;
       }
     }
-    if (requiresPdfAttachment) {
-      if (!attachment) {
-        alert("Import supplier invoice document before saving this purchase.");
+    // Relaxed validation: Only enforce if isPost is true AND we're not in a "Manual Entry" state
+    // For now, let's just make it optional if the user has filled in items manually.
+    if (requiresPdfAttachment && isPost) {
+      if (!attachment && items.length === 0) {
+        alert("Import supplier invoice document or add items manually before posting.");
         return;
       }
-      const isAcceptedDoc =
-        attachment.type === "application/pdf" ||
-        attachment.name.toLowerCase().endsWith(".pdf") ||
-        attachment.type.startsWith("image/");
-      if (!isAcceptedDoc) {
-        alert("Only PDF or invoice image upload is allowed.");
-        return;
+      if (attachment) {
+        const isAcceptedDoc =
+          attachment.type === "application/pdf" ||
+          attachment.name.toLowerCase().endsWith(".pdf") ||
+          attachment.type.startsWith("image/");
+        if (!isAcceptedDoc) {
+          alert("Only PDF or invoice image upload is allowed.");
+          return;
+        }
       }
     }
 
@@ -1372,11 +1057,9 @@ export function OnepagePurchaseForm({
 
     try {
       const isEditing = Boolean(initialData?.id);
-      let finalStatus: "PAID" | "PARTIAL" | "UNPAID" = isEditing
-        ? paymentStatus
-        : isPost
-          ? paymentStatus
-          : "UNPAID";
+      let finalStatus: "PAID" | "PARTIAL" | "UNPAID" | "DRAFT" = isPost
+        ? (paymentStatus === "DRAFT" ? "UNPAID" : paymentStatus)
+        : "DRAFT";
       let finalPaidAmount = 0;
 
       if (finalStatus === "PAID") {
@@ -1392,8 +1075,58 @@ export function OnepagePurchaseForm({
         }
       }
 
+      // 1. Handle Bulk Creation for Manual Items marked as "Add to Inventory"
+      const manualItemsToCreate = items
+        .filter(i => i.itemId === 'MANUAL' && i.isNewItem && i.description?.trim())
+        .filter(i => {
+          // Duplication Check
+          const exists = inventoryItems.some(inv => 
+            normalizeLookup(inv.name) === normalizeLookup(i.description)
+          );
+          return !exists;
+        })
+        .map(i => ({
+          name: i.description,
+          hsnCode: i.hsn,
+          price: Number(i.price) || 0,
+          taxRate: Number(i.gst) || 0,
+          unit: i.unit || "PCS"
+        }));
+
+      let newlyCreatedItems: any[] = [];
+      
+      if (manualItemsToCreate.length > 0) {
+        const token = localStorage.getItem("token");
+        const res = await fetch(`${API_URL}/items/bulk`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(manualItemsToCreate),
+        });
+
+        if (res.ok) {
+          const raw = await res.json();
+          newlyCreatedItems = Array.isArray(raw) ? raw : [];
+          // Update inventory items state to reflect newly created items
+          setInventoryItems(prev => [...prev, ...newlyCreatedItems]);
+        } else {
+          const err = await res.json().catch(() => ({}));
+          throw new Error("Failed to create new items: " + (err.message || res.statusText));
+        }
+      }
+
       const payloadItems = items.map((i) => {
-        const resolvedItemId = resolveInventoryItemIdForSave(i);
+        let resolvedItemId = resolveInventoryItemIdForSave(i, [...inventoryItems, ...newlyCreatedItems]);
+        
+        // If it was a newly created manual item, find its new ID
+        if (i.itemId === 'MANUAL' && i.isNewItem) {
+          const match = newlyCreatedItems.find(c => c.name === i.description);
+          if (match) resolvedItemId = String(match.id);
+        }
+
+        const unit = i.unit || "PCS";
 
         let baseUnitPrice = Number(i.price);
         const disc =
@@ -1412,6 +1145,7 @@ export function OnepagePurchaseForm({
           hsnCode: i.hsn,
           qty: roundQty(i.qty),
           unitPrice: baseUnitPrice,
+          unit: unit,
           taxRate: Number(i.gst),
           taxAmount: Number(i.taxAmount),
           total: Number(i.total),
@@ -1452,7 +1186,7 @@ export function OnepagePurchaseForm({
         paymentMode: finalStatus !== "UNPAID" ? paymentMode : null,
         paymentRef: finalStatus !== "UNPAID" ? paymentRef : null,
         attachmentUrl:
-          extractedDraft?.attachmentUrl ||
+          standaloneAttachmentUrl ||
           initialData?.attachmentUrl ||
           undefined,
       };
@@ -1460,6 +1194,23 @@ export function OnepagePurchaseForm({
       const success = await onSubmit(payload);
 
       if (success) {
+        try {
+          // Auto-add any new unknown units to the shop's activeUnits array
+          const newUnits = items
+            .map((i) => i.unit?.toUpperCase().trim())
+            .filter((u) => !!u)
+            .filter((u) => !shopDetails.activeUnits?.includes(u as string));
+          
+          if (newUnits.length > 0 && updateShopDetails) {
+            const uniqueNewUnits = Array.from(new Set(newUnits));
+            await updateShopDetails({
+              activeUnits: [...(shopDetails.activeUnits || []), ...uniqueNewUnits] as string[],
+            });
+          }
+        } catch (err) {
+          console.error("Failed to auto-update active units settings:", err);
+        }
+
         alert(`Saved Successfully!`);
         router.push(backPath);
       } else {
@@ -1474,7 +1225,7 @@ export function OnepagePurchaseForm({
   };
 
   const lineItemGridTemplate =
-    "minmax(250px, 1fr) 90px 80px 110px 80px 100px 30px";
+    "minmax(300px, 1fr) 100px 150px 140px 100px 140px 40px";
 
   return (
     <div className="flex flex-col h-[calc(100vh-64px)] w-full bg-[#FAFAFA] overflow-hidden -mt-6 -mx-8">
@@ -1529,7 +1280,205 @@ export function OnepagePurchaseForm({
         </div>
       </div>
 
-      {/* ── main body ─────────────────────────────────────────────── */}
+      {editableDraft && (
+        <PortalModal isOpen={!!editableDraft} onClose={() => { setExtractedInvoiceData(null); setEditableDraft(null); }} title="📋 Review Extracted Invoice — Edit Before Applying" size="full">
+          <div style={{ padding: "20px", maxHeight: "80vh", overflowY: "auto" }}>
+            {/* Header info row */}
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "12px", marginBottom: "16px" }}>
+              <div>
+                <label style={{ fontSize: "11px", fontWeight: 600, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em", display: "block", marginBottom: "4px" }}>Invoice No</label>
+                <input
+                  type="text"
+                  value={editableDraft.invoiceNumber || ""}
+                  onChange={e => setEditableDraft(prev => prev ? { ...prev, invoiceNumber: e.target.value } : prev)}
+                  className="v-input-sm uppercase font-mono font-bold"
+                />
+              </div>
+              <div>
+                <label style={{ fontSize: "11px", fontWeight: 600, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em", display: "block", marginBottom: "4px" }}>Invoice Date</label>
+                <input
+                  type="date"
+                  value={editableDraft.invoiceDate || ""}
+                  onChange={e => setEditableDraft(prev => prev ? { ...prev, invoiceDate: e.target.value } : prev)}
+                  className="v-input-sm"
+                />
+              </div>
+              <div>
+                <label style={{ fontSize: "11px", fontWeight: 600, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em", display: "block", marginBottom: "4px" }}>Due Date</label>
+                <input
+                  type="date"
+                  value={editableDraft.dueDate || ""}
+                  onChange={e => setEditableDraft(prev => prev ? { ...prev, dueDate: e.target.value } : prev)}
+                  className="v-input-sm"
+                />
+              </div>
+              <div>
+                <label style={{ fontSize: "11px", fontWeight: 600, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em", display: "block", marginBottom: "4px" }}>Total Amount</label>
+                <input
+                  type="number"
+                  value={editableDraft.totalAmount || 0}
+                  readOnly
+                  className="v-input-sm font-black bg-[var(--bg-secondary)]"
+                />
+              </div>
+            </div>
+
+            {/* Supplier row */}
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr auto", gap: "12px", alignItems: "flex-end", marginBottom: "16px", padding: "12px", background: "var(--bg-secondary)", borderRadius: "10px" }}>
+              <div>
+                <label style={{ fontSize: "11px", fontWeight: 600, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em", display: "block", marginBottom: "4px" }}>Supplier Name</label>
+                <input
+                  type="text"
+                  value={editableDraft.vendorName || ""}
+                  onChange={e => setEditableDraft(prev => prev ? { ...prev, vendorName: e.target.value } : prev)}
+                  className="v-input-sm font-bold"
+                />
+                {editableDraft.vendorName && !suppliers.find((s: any) => s.name?.toLowerCase() === editableDraft.vendorName?.toLowerCase()) && (
+                  <p style={{ fontSize: "11px", color: "#f59e0b", marginTop: "3px" }}>⚠ Supplier not found in your list</p>
+                )}
+              </div>
+              <div>
+                <label style={{ fontSize: "11px", fontWeight: 600, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em", display: "block", marginBottom: "4px" }}>Supplier GSTIN</label>
+                <input
+                  type="text"
+                  value={editableDraft.supplierGstin || ""}
+                  onChange={e => setEditableDraft(prev => prev ? { ...prev, supplierGstin: e.target.value.toUpperCase() } : prev)}
+                  className="v-input-sm font-mono font-bold uppercase tracking-wider"
+                />
+              </div>
+              <div>
+                {editableDraft.vendorName && !suppliers.find((s: any) => s.name?.toLowerCase() === editableDraft.vendorName?.toLowerCase()) && (
+                  <button
+                    onClick={addDraftSupplierAsNew}
+                    style={{ padding: "7px 14px", background: "#f59e0b", color: "white", border: "none", borderRadius: "6px", fontSize: "12px", fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap" }}
+                  >
+                    + Add as New Supplier
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Line items table */}
+            <h3 style={{ fontSize: "14px", fontWeight: 700, marginBottom: "10px", color: "var(--text-primary)" }}>Line Items (all fields editable)</h3>
+            <div style={{ overflowX: "auto", borderRadius: "8px", border: "1px solid var(--card-border)" }}>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "13px" }}>
+                <thead style={{ background: "var(--bg-secondary)" }}>
+                  <tr>
+                    {["Description", "Inventory Match", "HSN", "Qty/UQC", "Rate (₹)", "GST %", "Total (₹)"].map(h => (
+                      <th key={h} className="px-3 py-2 text-right font-black text-[10px] uppercase tracking-wider text-[var(--text-muted)] border-b border-[var(--card-border)] bg-[var(--bg-secondary)]" style={{ textAlign: h === "Description" || h === "Inventory Match" ? "left" : "right" }}>{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {editableDraft.lineItems.map((item, idx) => (
+                    <tr key={idx} style={{ borderBottom: "1px solid var(--card-border)", background: item.isNewItem ? "rgba(59, 130, 246, 0.03)" : "transparent" }}>
+                      <td className="px-3 py-2">
+                        <input type="text" value={item.description || ""} onChange={e => updateDraftLineItem(idx, "description", e.target.value)}
+                          className="v-input-sm min-w-[160px] font-bold" />
+                      </td>
+                      <td className="px-3 py-2">
+                        <div className="flex flex-col gap-1.5 min-w-[200px]">
+                          <div className="flex items-center gap-3">
+                            <label className={`flex items-center gap-1.5 text-[10px] font-black uppercase cursor-pointer ${!item.isNewItem ? "text-[var(--primary)]" : "text-[var(--text-muted)]"}`}>
+                              <input
+                                type="radio"
+                                checked={!item.isNewItem}
+                                onChange={() => updateDraftLineItem(idx, "isNewItem", false)}
+                                name={`item-match-type-${idx}`}
+                                className="w-3.5 h-3.5 border-gray-300 text-[var(--primary)] focus:ring-[var(--primary)]/20"
+                              />
+                              Link
+                            </label>
+                            <label className={`flex items-center gap-1.5 text-[10px] font-black uppercase cursor-pointer ${item.isNewItem ? "text-[var(--primary)]" : "text-[var(--text-muted)]"}`}>
+                              <input
+                                type="radio"
+                                checked={!!item.isNewItem}
+                                onChange={() => updateDraftLineItem(idx, "isNewItem", true)}
+                                name={`item-match-type-${idx}`}
+                                className="w-3.5 h-3.5 border-gray-300 text-[var(--primary)] focus:ring-[var(--primary)]/20"
+                              />
+                              New
+                            </label>
+                          </div>
+                          {!item.isNewItem && (
+                            <div className="w-full">
+                              <Combobox
+                                options={inventoryItems.map((p) => ({
+                                  value: String(p.id),
+                                  label: p.name,
+                                  searchTexts: [p.sku || (p as any).itemCode, p.hsnCode || (p as any).hsn],
+                                }))}
+                                value={item.matchedItemId || ""}
+                                onChange={(val) => updateDraftLineItem(idx, "matchedItemId", val)}
+                                placeholder="Search inventory..."
+                              />
+                            </div>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-3 py-2 text-right">
+                        <input type="text" value={item.hsnCode || ""} onChange={e => updateDraftLineItem(idx, "hsnCode", e.target.value)}
+                          className="v-input-sm w-20 text-center font-mono font-bold" />
+                      </td>
+                      <td className="px-3 py-2 text-right align-middle">
+                        <div className="flex items-center gap-1 justify-end h-[36px]">
+                          <input type="number" value={item.quantity ?? ""} onChange={e => updateDraftLineItem(idx, "quantity", parseFloat(e.target.value) || 0)}
+                            className="v-input-sm w-16 text-right font-black" />
+                          <select
+                            value={item.unit || shopDetails.defaultUnit || "PCS"}
+                            onChange={e => updateDraftLineItem(idx, "unit", e.target.value)}
+                            className="v-select-sm w-[72px] text-center font-bold"
+                          >
+                            {(shopDetails.activeUnits?.length ? shopDetails.activeUnits : ["PCS", "NOS", "KGS", "GMS", "LTR", "MTR"]).map((u) => (
+                              <option key={u} value={u}>{u}</option>
+                            ))}
+                            {item.unit && (!shopDetails.activeUnits || !shopDetails.activeUnits.includes(item.unit)) && (
+                              <option value={item.unit}>{item.unit}</option>
+                            )}
+                          </select>
+                        </div>
+                      </td>
+                      <td className="px-3 py-2 text-right">
+                        <input type="number" value={item.unitPrice ?? ""} onChange={e => updateDraftLineItem(idx, "unitPrice", parseFloat(e.target.value) || 0)}
+                          className="v-input-sm w-[90px] text-right font-bold" />
+                      </td>
+                      <td className="px-3 py-2 text-right">
+                        <select
+                          value={item.taxPercentage || 0}
+                          onChange={(e) => updateDraftLineItem(idx, "taxPercentage", Number(e.target.value))}
+                          className="v-select-sm w-[72px] text-center font-bold"
+                        >
+                          {buildGstRateOptions(gstRates, item.taxPercentage).map((g) => (
+                            <option key={g} value={g}>{g}%</option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className="px-3 py-2 text-right">
+                        <div className="flex items-center justify-between gap-1 w-full text-sm font-bold text-[var(--text-primary)]">
+                           <span className="text-[var(--text-muted)] text-[10px]">₹</span>
+                           <span>{Number(item.lineTotal || 0).toFixed(2)}</span>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Actions */}
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: "12px", marginTop: "20px" }}>
+              <button onClick={() => { setExtractedInvoiceData(null); setEditableDraft(null); }}
+                style={{ padding: "8px 20px", background: "transparent", border: "1px solid var(--card-border)", borderRadius: "8px", fontSize: "13px", cursor: "pointer", color: "var(--text-primary)" }}>
+                Cancel
+              </button>
+              <button onClick={applyExtractedInvoice}
+                style={{ padding: "8px 20px", background: "var(--primary)", color: "white", border: "none", borderRadius: "8px", fontSize: "13px", fontWeight: 700, cursor: "pointer" }}>
+                ✓ Apply to Purchase Form
+              </button>
+            </div>
+          </div>
+        </PortalModal>
+      )}
       <div className="flex-1 flex overflow-hidden w-full">
         {/* LEFT COLUMN */}
         <div className="flex-1 overflow-y-auto custom-scrollbar bg-[#FAFAFA]">
@@ -1612,7 +1561,7 @@ export function OnepagePurchaseForm({
                       value={invoiceNo}
                       onChange={(e) => setInvoiceNo(e.target.value)}
                       placeholder="INV-001"
-                      className="w-full h-10 rounded-xl border border-[var(--card-border)] bg-[var(--bg-secondary)]/50 px-3 text-sm font-bold text-[var(--text-primary)] outline-none focus:bg-white focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--primary)]/10 transition-all"
+                      className="w-full h-[42px] rounded-xl border border-[var(--card-border)] bg-gray-50/50 px-3 text-sm font-bold text-[var(--text-primary)] outline-none focus:bg-white focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--primary)]/10 transition-all uppercase font-mono"
                     />
                   </div>
                   <div>
@@ -1623,7 +1572,7 @@ export function OnepagePurchaseForm({
                       type="date"
                       value={date}
                       onChange={(e) => setDate(e.target.value)}
-                      className="w-full h-10 rounded-xl border border-[var(--card-border)] bg-[var(--bg-secondary)]/50 px-3 text-sm font-bold text-[var(--text-primary)] outline-none focus:bg-white focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--primary)]/10 transition-all"
+                      className="w-full h-[42px] rounded-xl border border-[var(--card-border)] bg-gray-50/50 px-3 text-sm font-bold text-[var(--text-primary)] outline-none focus:bg-white focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--primary)]/10 transition-all"
                     />
                   </div>
                   <div>
@@ -1634,7 +1583,7 @@ export function OnepagePurchaseForm({
                       type="date"
                       value={dueDate}
                       onChange={(e) => setDueDate(e.target.value)}
-                      className="w-full h-10 rounded-xl border border-[var(--card-border)] bg-[var(--bg-secondary)]/50 px-3 text-sm font-bold text-[var(--text-primary)] outline-none focus:bg-white focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--primary)]/10 transition-all"
+                      className="w-full h-[42px] rounded-xl border border-[var(--card-border)] bg-gray-50/50 px-3 text-sm font-bold text-[var(--text-primary)] outline-none focus:bg-white focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--primary)]/10 transition-all"
                     />
                   </div>
                   <div>
@@ -1647,7 +1596,7 @@ export function OnepagePurchaseForm({
                         setSupplierGstinInput(e.target.value.toUpperCase())
                       }
                       placeholder="22AAAAA0000A1Z5"
-                      className="w-full h-10 rounded-xl border border-[var(--card-border)] bg-[var(--bg-secondary)]/50 px-3 text-sm font-mono font-bold text-[var(--text-primary)] outline-none focus:bg-white focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--primary)]/10 transition-all"
+                      className="w-full h-[42px] rounded-xl border border-[var(--card-border)] bg-gray-50/50 px-3 text-sm font-bold text-[var(--text-primary)] outline-none focus:bg-white focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--primary)]/10 transition-all font-mono"
                     />
                   </div>
                 </div>
@@ -1688,23 +1637,55 @@ export function OnepagePurchaseForm({
                     className="hidden"
                     disabled={isExtractingInvoice}
                   />
-                  <button
-                    type="button"
-                    onClick={handleImportDocClick}
-                    disabled={isExtractingInvoice}
-                    className="h-9 px-4 rounded-lg border border-[var(--card-border)] bg-white text-sm font-bold text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] hover:border-[var(--text-muted)] transition-all flex items-center gap-2 shadow-sm"
-                  >
-                    <Upload size={16} />{" "}
-                    {isExtractingInvoice ? "Processing..." : "Import OCR"}
-                  </button>
-                  {attachment && (
+                  <div className="relative" ref={importMenuRef}>
+                    <button
+                      type="button"
+                      onClick={() => setShowImportMenu(!showImportMenu)}
+                      disabled={isExtractingInvoice}
+                      className="h-9 px-4 rounded-lg bg-[var(--primary)] text-white text-sm font-bold hover:opacity-90 transition-all flex items-center gap-2 shadow-sm"
+                    >
+                      <FileDown size={16} />
+                      {isExtractingInvoice ? "Processing..." : "Import Invoice"}
+                      <ChevronDown size={14} className={`transition-transform ${showImportMenu ? 'rotate-180' : ''}`} />
+                    </button>
+
+                    {showImportMenu && (
+                      <div className="absolute right-0 mt-2 w-56 rounded-xl bg-white shadow-xl border border-[var(--card-border)] py-2 z-50 animate-in fade-in slide-in-from-top-2 duration-200">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsUploadOnly(true);
+                            setShowImportMenu(false);
+                            fileInputRef.current?.click();
+                          }}
+                          className="w-full px-4 py-2.5 text-left text-sm font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] flex items-center gap-2 transition-colors"
+                        >
+                           <FileDown size={14} className="text-gray-400" />
+                          Upload Only
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsUploadOnly(false);
+                            setShowImportMenu(false);
+                            fileInputRef.current?.click();
+                          }}
+                          className="w-full px-4 py-2.5 text-left text-sm font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] flex items-center gap-2 transition-colors"
+                        >
+                          <RefreshCw size={14} className="text-blue-500" />
+                          Extract & Upload
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {attachment && !isExtractingInvoice && !extractedInvoiceData && (
                     <button
                       type="button"
                       onClick={() => handleExtractInvoice()}
-                      disabled={isExtractingInvoice}
                       className="h-9 px-4 rounded-lg bg-blue-50 text-blue-700 text-sm font-bold hover:bg-blue-100 transition-all flex items-center gap-2 border border-blue-200"
                     >
-                      {isExtractingInvoice ? "Running..." : "Review OCR"}
+                      Review & Apply
                     </button>
                   )}
                 </div>
@@ -1737,116 +1718,173 @@ export function OnepagePurchaseForm({
                 {items.map((item, idx) => (
                   <div
                     key={item.id}
-                    className="grid items-start px-4 py-3 gap-3 border-b border-[var(--card-border)]/40 hover:bg-blue-50/50 transition-colors group"
+                    className="grid items-center px-4 py-3 gap-3 border-b border-[var(--card-border)]/40 hover:bg-blue-50/50 transition-colors group"
                     style={{
                       gridTemplateColumns: lineItemGridTemplate,
                     }}
                   >
-                    {item.description &&
-                    item.itemId &&
-                    item.itemId !== "MANUAL" ? (
-                      <div className="flex items-center justify-between gap-2 overflow-hidden bg-[var(--bg-secondary)]/50 px-3 py-1.5 rounded-lg border border-[var(--card-border)]">
-                        <span className="text-sm font-bold text-[var(--text-primary)] truncate">
-                          {item.description}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            updateItemFields(item.id, {
-                              itemId: "",
-                              description: "",
-                              hsn: "",
-                              price: 0,
-                            })
-                          }
-                          className="text-[11px] text-blue-600 hover:text-blue-700 hover:underline font-bold shrink-0"
-                        >
-                          Change
-                        </button>
+                    {item.description && item.itemId ? (
+                      <div className="flex flex-col gap-1 overflow-hidden">
+                        <div className="flex items-center justify-between gap-2 bg-[var(--bg-secondary)]/50 px-3 py-1.5 rounded-lg border border-[var(--card-border)]">
+                          <span className="text-sm font-bold text-[var(--text-primary)]">
+                            {item.description}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateItemFields(item.id, {
+                                itemId: "",
+                                description: "",
+                                hsn: "",
+                                price: 0,
+                                isNewItem: false,
+                              })
+                            }
+                            className="text-[11px] text-blue-600 hover:text-blue-700 hover:underline font-bold shrink-0"
+                          >
+                            Change
+                          </button>
+                        </div>
+                        {item.itemId === "MANUAL" && (
+                          <div className="flex items-center gap-1.5 ml-1 mt-1">
+                            <input
+                              type="checkbox"
+                              id={`new-item-${item.id}`}
+                              checked={!!item.isNewItem}
+                              onChange={(e) => updateItem(item.id, "isNewItem", e.target.checked)}
+                              className="w-3 h-3 rounded border-gray-300 text-[var(--primary)] focus:ring-[var(--primary)]/20"
+                            />
+                            <label htmlFor={`new-item-${item.id}`} className="text-[10px] font-bold text-blue-600 cursor-pointer hover:underline uppercase tracking-tight">
+                              Add to Inventory
+                            </label>
+                          </div>
+                        )}
                       </div>
                     ) : (
-                      <Combobox
-                        options={inventoryItems.map((p) => ({
-                          value: String(p.id),
-                          label: p.name,
-                          searchTexts: [p.sku || (p as any).itemCode, p.hsnCode || (p as any).hsn],
-                          full: p,
-                        }))}
-                        value={item.itemId === "MANUAL" ? "" : item.itemId}
-                        onChange={(val: string) => {
-                          const prod = inventoryItems.find(
-                            (p) => String(p.id) === val,
-                          );
-                          if (prod) {
-                            updateItemFields(item.id, {
-                              itemId: String(prod.id),
-                              description: prod.name,
-                              hsn: prod.hsn || "",
-                              price: Number(
-                                prod.standardCost ??
-                                  prod.purchasePrice ??
-                                  prod.price ??
-                                  0,
-                              ).toFixed(2),
-                              gst: Number(
-                                prod.gst ??
-                                  prod.taxRate ??
-                                  prod.gstRate ??
-                                  defaultGstRate,
-                              ),
-                            });
-                          }
-                        }}
-                        placeholder="Select or type..."
-                      />
+                      <div className="flex flex-col gap-1 overflow-hidden">
+                        <Combobox
+                          options={inventoryItems.map((p) => ({
+                            value: String(p.id),
+                            label: `${p.name} (${p.unit || "PCS"})`,
+                            searchTexts: [p.sku || (p as any).itemCode, p.hsnCode || (p as any).hsn, p.unit],
+                            full: p,
+                          }))}
+                          value={item.itemId === "MANUAL" ? "" : item.itemId}
+                          onChange={(val: string) => {
+                            const prod = inventoryItems.find(
+                              (p) => String(p.id) === val,
+                            );
+                            if (prod) {
+                              updateItemFields(item.id, {
+                                itemId: String(prod.id),
+                                description: prod.name,
+                                hsn: prod.hsn || prod.hsnCode || "",
+                                unit: prod.unit || "PCS",
+                                price: Number(
+                                  prod.standardCost ??
+                                    prod.purchasePrice ??
+                                    prod.price ??
+                                    0,
+                                ).toFixed(2),
+                                gst: Number(
+                                  prod.gst ??
+                                    prod.taxRate ??
+                                    prod.gstRate ??
+                                    defaultGstRate,
+                                ),
+                                isNewItem: false,
+                              });
+                            } else if (val) {
+                              // Manual entry
+                              const cleanVal = val.startsWith("CUSTOM::") ? val.replace("CUSTOM::", "") : val;
+                              updateItemFields(item.id, {
+                                itemId: "MANUAL",
+                                description: cleanVal,
+                                isNewItem: false,
+                              });
+                            }
+                          }}
+                          placeholder="Select or type..."
+                          allowCustom={true}
+                        />
+                        {item.itemId === "MANUAL" && item.description && (
+                          <div className="flex items-center gap-1.5 ml-1 mt-1">
+                            <input
+                              type="checkbox"
+                              id={`new-item-main-${item.id}`}
+                              checked={!!item.isNewItem}
+                              onChange={(e) => updateItem(item.id, "isNewItem", e.target.checked)}
+                              className="w-3 h-3 rounded border-gray-300 text-[var(--primary)] focus:ring-[var(--primary)]/20"
+                            />
+                            <label htmlFor={`new-item-main-${item.id}`} className="text-[10px] font-bold text-blue-600 cursor-pointer hover:underline uppercase tracking-tight">
+                              Add to Inventory
+                            </label>
+                          </div>
+                        )}
+                      </div>
                     )}
                     <input
                       value={item.hsn}
                       onChange={(e) =>
                         updateItem(item.id, "hsn", e.target.value)
                       }
-                      placeholder="Code"
-                      className="self-start text-sm font-mono font-bold text-[var(--text-primary)] bg-transparent outline-none border-b-2 border-transparent focus:border-[var(--primary)] w-full py-1 px-1 transition-colors"
+                      placeholder="HSN"
+                      className="v-input-sm text-center font-mono font-bold h-[42px]"
                     />
-                    <input
-                      value={
-                        qtyDrafts[String(item.id)] ??
-                        (item.qty > 0
-                          ? String(item.qty)
-                          : item.qty === 0
-                            ? "0"
-                            : "")
-                      }
-                      onChange={(e) => handleQtyChange(item.id, e.target.value)}
-                      onBlur={() => handleQtyBlur(item.id)}
-                      className="self-start text-base text-center font-black text-[var(--text-primary)] bg-transparent outline-none border-b-2 border-transparent focus:border-[var(--primary)] w-full py-1 transition-colors"
-                    />
-                    <div className="self-start relative">
-                      <span className="absolute left-1 top-1/2 -translate-y-1/2 text-[var(--text-muted)] font-bold text-xs pointer-events-none">
-                        ₹
-                      </span>
+                    <div className="flex items-center gap-1 h-[42px]">
                       <input
                         value={
-                          priceDrafts[String(item.id)] ??
-                          (item.price > 0
-                            ? String(item.price)
-                            : item.price === 0
+                          qtyDrafts[String(item.id)] ??
+                          (item.qty > 0
+                            ? String(item.qty)
+                            : item.qty === 0
                               ? "0"
                               : "")
                         }
-                        onChange={(e) =>
-                          handlePriceChange(item.id, e.target.value)
-                        }
+                        onChange={(e) => handleQtyChange(item.id, e.target.value)}
+                        onBlur={() => handleQtyBlur(item.id)}
+                        className="v-input-sm text-center font-black w-16 h-[42px]"
+                      />
+                      <select
+                        value={item.unit || shopDetails.defaultUnit || "PCS"}
+                        onChange={(e) => updateItem(item.id, "unit", e.target.value)}
+                        className="v-select-sm text-center font-black w-[72px] h-[42px]"
+                        title={item.unit?.trim() && (!shopDetails.activeUnits || !shopDetails.activeUnits.includes(item.unit)) ? "Not in settings. Add it in settings." : ""}
+                      >
+                        {(() => {
+                          const baseUnits: string[] = allUQCs.length > 0
+                            ? allUQCs
+                            : (shopDetails.activeUnits?.length
+                                ? shopDetails.activeUnits
+                                : ["PCS", "KGS", "NOS", "SET", "BOX", "MTR", "PKT", "BAG", "UNT", "ROL", "CAN", "BTL"]);
+                          const currentUnit = (item.unit || "").trim().toUpperCase();
+                          const allUnits = currentUnit && !baseUnits.map(u => u.toUpperCase()).includes(currentUnit)
+                            ? [currentUnit, ...baseUnits]
+                            : baseUnits;
+                          return allUnits.map(u => (
+                            <option key={u} value={u}>
+                              {u}{currentUnit && u === currentUnit && !baseUnits.map(b => b.toUpperCase()).includes(currentUnit) ? " ⚠️" : ""}
+                            </option>
+                          ));
+                        })()}
+                      </select>
+                    </div>
+                    <div className="relative h-[42px]">
+                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] font-black text-[10px] pointer-events-none">
+                        ₹
+                      </span>
+                      <input
+                        value={priceDrafts[String(item.id)] ?? (item.price > 0 ? String(item.price) : "")}
+                        onChange={(e) => handlePriceChange(item.id, e.target.value)}
                         onBlur={() => handlePriceBlur(item.id)}
-                        className="text-base text-center font-black text-[var(--text-primary)] bg-transparent outline-none border-b-2 border-transparent focus:border-[var(--primary)] w-full py-1 pl-4 transition-colors"
+                        className="v-input-sm text-right font-bold pl-7 pr-3 h-[42px]"
+                        placeholder="0.00"
                       />
                     </div>
                     <select
                       value={item.gst}
-                      onChange={(e) =>
-                        updateItem(item.id, "gst", e.target.value)
-                      }
-                      className="self-start text-sm text-center font-bold text-[var(--text-primary)] bg-transparent outline-none border-b-2 border-transparent focus:border-[var(--primary)] w-full py-1 cursor-pointer transition-colors appearance-none"
+                      onChange={(e) => updateItem(item.id, "gst", Number(e.target.value))}
+                      className="v-select-sm text-center font-bold h-[42px]"
                     >
                       {buildGstRateOptions(gstRates, item.gst).map((g) => (
                         <option key={g} value={g}>
@@ -1854,9 +1892,12 @@ export function OnepagePurchaseForm({
                         </option>
                       ))}
                     </select>
-                    <p className="self-start text-base font-black text-right text-[var(--primary)] text-nowrap truncate">
-                      ₹ {Number(item.total).toFixed(2)}
-                    </p>
+                    <div className="self-center flex items-center justify-between gap-2 w-full pr-2">
+                       <span className="text-[var(--text-muted)] font-black text-[10px]">₹</span>
+                       <span className="text-base font-black text-right text-[var(--primary)] text-nowrap">
+                         {Number(item.total).toFixed(2)}
+                       </span>
+                    </div>
                     <button
                       type="button"
                       onClick={() => removeItem(item.id)}
@@ -1886,41 +1927,59 @@ export function OnepagePurchaseForm({
                   
                   <div className="rounded-xl bg-[var(--bg-secondary)] p-4 space-y-2 text-sm border border-[var(--card-border)]/50 shadow-sm">
                     <div className="flex justify-between items-center text-[var(--text-secondary)]">
-                      <span className="text-sm font-medium">Subtotal</span>
-                      <span className="font-bold text-[var(--text-primary)]">
-                        ₹ {subtotal.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      </span>
+                      <span className="text-sm font-medium text-[var(--text-muted)] uppercase tracking-tight">Subtotal</span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[var(--text-muted)] font-black text-[10px] w-4">₹</span>
+                        <span className="font-bold text-[var(--text-primary)] text-right min-w-[100px]">
+                          {subtotal.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </span>
+                      </div>
                     </div>
                     <div className="flex justify-between items-center text-[var(--text-secondary)]">
-                      <span className="text-sm font-medium">CGST</span>
-                      <span className="font-bold text-[var(--text-primary)]">
-                        ₹ {cgst.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      </span>
+                      <span className="text-sm font-medium text-[var(--text-muted)] uppercase tracking-tight">CGST</span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[var(--text-muted)] font-black text-[10px] w-4">₹</span>
+                        <span className="font-bold text-[var(--text-primary)] text-right min-w-[100px]">
+                          {cgst.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </span>
+                      </div>
                     </div>
                     <div className="flex justify-between items-center text-[var(--text-secondary)]">
-                      <span className="text-sm font-medium">SGST</span>
-                      <span className="font-bold text-[var(--text-primary)]">
-                        ₹ {sgst.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      </span>
+                      <span className="text-sm font-medium text-[var(--text-muted)] uppercase tracking-tight">SGST</span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[var(--text-muted)] font-black text-[10px] w-4">₹</span>
+                        <span className="font-bold text-[var(--text-primary)] text-right min-w-[100px]">
+                          {sgst.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </span>
+                      </div>
                     </div>
                     <div className="flex justify-between items-center text-[var(--text-secondary)]">
-                      <span className="text-sm font-medium">IGST</span>
-                      <span className="font-bold text-[var(--text-primary)]">
-                        ₹ {igst.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      </span>
+                      <span className="text-sm font-medium text-[var(--text-muted)] uppercase tracking-tight">IGST</span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[var(--text-muted)] font-black text-[10px] w-4">₹</span>
+                        <span className="font-bold text-[var(--text-primary)] text-right min-w-[100px]">
+                          {igst.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </span>
+                      </div>
                     </div>
                     <div className="h-px bg-[var(--card-border)] my-1"></div>
                     <div className="flex justify-between items-center text-[var(--text-muted)]">
-                      <span className="text-xs font-medium">Rounding Off</span>
-                      <span className="text-xs font-bold font-mono">
-                        ₹ {rounding.toFixed(2)}
-                      </span>
+                      <span className="text-xs font-medium uppercase tracking-tight">Rounding Off</span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[var(--text-muted)] font-black text-[10px] w-4">₹</span>
+                        <span className="text-xs font-bold font-mono text-right min-w-[100px]">
+                          {rounding.toFixed(2)}
+                        </span>
+                      </div>
                     </div>
-                    <div className="border-t border-[var(--primary)]/20 pt-3 flex justify-between items-center">
-                      <span className="font-black text-[var(--text-primary)] text-base">Total Payable</span>
-                      <span className="text-2xl font-black text-[var(--primary)]">
-                        ₹ {roundedTotal.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      </span>
+                    <div className="border-t border-[var(--primary)]/20 pt-3 flex justify-between items-center text-base">
+                      <span className="font-black text-[var(--text-primary)] uppercase tracking-widest">Total Payable</span>
+                      <div className="flex items-center gap-4">
+                        <span className="text-[var(--primary)] font-black text-xs w-4">₹</span>
+                        <span className="text-2xl font-black text-[var(--primary)] text-right min-w-[120px]">
+                          {roundedTotal.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </span>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -1946,6 +2005,11 @@ export function OnepagePurchaseForm({
                       </button>
                     ))}
                   </div>
+                  {paymentStatus === "DRAFT" && (
+                    <p className="text-[10px] text-orange-600 font-bold italic ml-1">
+                      * This is a Draft. Select a status above to Post this invoice.
+                    </p>
+                  )}
 
                   {paymentStatus !== "UNPAID" && (
                     <div className="space-y-3 pt-3 animate-in fade-in slide-in-from-top-2 duration-300">
@@ -1986,15 +2050,33 @@ export function OnepagePurchaseForm({
                           </select>
                         </div>
                         <div className="space-y-1.5">
-                          <label className="text-[10px] uppercase font-bold text-[var(--text-muted)] ml-1">
-                            Reference / Note
-                          </label>
-                          <input
-                            value={paymentRef}
-                            onChange={(e) => setPaymentRef(e.target.value)}
-                            placeholder="Txn ID / Cheque No."
-                            className="w-full h-10 rounded-xl border border-[var(--card-border)] bg-gray-50/50 px-3 text-sm font-bold text-[var(--text-primary)] outline-none focus:bg-white focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--primary)]/10 transition-all"
-                          />
+                          <div className="space-y-1">
+                            <label className="text-[10px] font-black uppercase text-[var(--text-muted)] ml-1">Supplier Invoice Number</label>
+                            <input
+                              value={invoiceNo}
+                              onChange={(e) => setInvoiceNo(e.target.value)}
+                              placeholder="INV-2024-001"
+                              className="w-full h-[42px] rounded-xl border border-[var(--card-border)] bg-gray-50/50 px-3 text-sm font-bold text-[var(--text-primary)] outline-none focus:bg-white focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--primary)]/10 transition-all"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-[10px] font-black uppercase text-[var(--text-muted)] ml-1">Invoice Date</label>
+                            <input
+                              type="date"
+                              value={date}
+                              onChange={(e) => setDate(e.target.value)}
+                              className="w-full h-[42px] rounded-xl border border-[var(--card-border)] bg-gray-50/50 px-3 text-sm font-bold text-[var(--text-primary)] outline-none focus:bg-white focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--primary)]/10 transition-all font-mono"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-[10px] font-black uppercase text-[var(--text-muted)] ml-1">Reference / Note</label>
+                            <input
+                              value={paymentRef}
+                              onChange={(e) => setPaymentRef(e.target.value)}
+                              placeholder="Transaction ID / Cheque No"
+                              className="w-full h-[42px] rounded-xl border border-[var(--card-border)] bg-gray-50/50 px-3 text-sm font-bold text-[var(--text-primary)] outline-none focus:bg-white focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--primary)]/10 transition-all"
+                            />
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -2009,7 +2091,7 @@ export function OnepagePurchaseForm({
                     className="w-full h-14 rounded-2xl bg-gradient-to-r from-[var(--primary)] to-blue-600 text-white font-black text-base flex items-center justify-center gap-3 hover:shadow-lg hover:shadow-[var(--primary)]/20 hover:-translate-y-0.5 transition-all disabled:opacity-60 disabled:hover:translate-y-0"
                   >
                     {isSubmitting ? <RefreshCw size={20} className="animate-spin" /> : <Send size={20} />}
-                    {title.includes("Edit") ? "Update Invoice" : "Post Invoice"}
+                    {initialData?.status === "DRAFT" ? "Post Invoice" : title.includes("Edit") ? "Update Invoice" : "Post Invoice"}
                   </button>
                   <button
                     type="button"
@@ -2035,589 +2117,6 @@ export function OnepagePurchaseForm({
         </div>
       </div>
 
-      <PortalModal
-        isOpen={showExtractReview && !!extractedDraft}
-        onClose={() => setShowExtractReview(false)}
-        title="📋 OCR Invoice Review — Edit Before Applying"
-        size="full"
-        disableBackdropClose
-      >
-        <div className="h-full flex flex-col min-h-0">
-          {/* Warnings banner */}
-          {extractedDraft?.warnings && extractedDraft.warnings.length > 0 && (
-            <div className="bg-amber-50 border-b border-amber-200 px-4 py-2 text-xs text-amber-700 flex gap-2 flex-wrap shrink-0">
-              <span className="font-bold uppercase">Notes:</span>
-              {extractedDraft.warnings.slice(0, 8).map((w, i) => (
-                <span key={i} className="opacity-90">
-                  • {w}
-                </span>
-              ))}
-            </div>
-          )}
-          {((extractedDraft?.currentUnmatchedItemLabels?.length || 0) > 0 ||
-            (extractedDraft?.learnedUnknownItemLabels?.length || 0) > 0) && (
-            <div className="bg-blue-50 border-b border-blue-200 px-4 py-2 text-xs text-blue-800 flex flex-wrap gap-3 shrink-0">
-              {(extractedDraft?.currentUnmatchedItemLabels?.length || 0) >
-                0 && (
-                <span>
-                  <strong>New labels in this OCR:</strong>{" "}
-                  {extractedDraft?.currentUnmatchedItemLabels
-                    ?.slice(0, 6)
-                    .join(", ")}
-                </span>
-              )}
-              {(extractedDraft?.learnedUnknownItemLabels?.length || 0) > 0 && (
-                <span>
-                  <strong>Previously seen unmapped:</strong>{" "}
-                  {extractedDraft?.learnedUnknownItemLabels
-                    ?.slice(0, 6)
-                    .join(", ")}
-                </span>
-              )}
-            </div>
-          )}
-          {draftSupplierStatus.hasConflict ? (
-            <div className="bg-red-50 border-b border-red-200 px-4 py-2 text-xs text-red-700 flex items-center justify-between gap-3 shrink-0">
-              <span>
-                Supplier conflict: OCR name matches
-                <strong>
-                  {" "}
-                  {draftSupplierStatus.byName?.name || "unknown"}
-                </strong>
-                , but GSTIN matches
-                <strong>
-                  {" "}
-                  {draftSupplierStatus.byGstin?.name || "unknown"}
-                </strong>
-                . Please pick the correct supplier.
-              </span>
-              <button
-                type="button"
-                className="text-red-700 underline font-bold"
-                onClick={() => {
-                  setShowExtractReview(false);
-                  openAddSupplierInline({
-                    name: draftSupplierName,
-                    gstin: draftSupplierGstin,
-                  });
-                }}
-              >
-                Add Supplier
-              </button>
-            </div>
-          ) : draftSupplierStatus.matchedSupplier ? (
-            <div className="bg-emerald-50 border-b border-emerald-200 px-4 py-2 text-xs text-emerald-700 shrink-0">
-              Supplier matched with existing record:
-              <strong> {draftSupplierStatus.matchedSupplier.name}</strong>
-              {draftSupplierStatus.matchedBy
-                ? ` (${draftSupplierStatus.matchedBy} match)`
-                : ""}
-            </div>
-          ) : draftSupplierStatus.isNewSupplier ? (
-            <div className="bg-amber-50 border-b border-amber-200 px-4 py-2 text-xs text-amber-700 flex items-center justify-between gap-3 shrink-0">
-              <span>
-                OCR detected a new supplier. Add it in Contacts, then select it
-                in Purchase form.
-              </span>
-              <button
-                type="button"
-                className="text-amber-700 underline font-bold"
-                onClick={() => {
-                  setShowExtractReview(false);
-                  openAddSupplierInline({
-                    name: draftSupplierName,
-                    gstin: draftSupplierGstin,
-                  });
-                }}
-              >
-                Add Supplier
-              </button>
-            </div>
-          ) : null}
-
-          {/* Editable header row */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-3 px-4 py-3 border-b border-[var(--card-border)] bg-[var(--bg-secondary)] shrink-0">
-            <div className="flex flex-col gap-1">
-              <label className="text-[10px] uppercase font-bold text-[var(--text-muted)]">
-                Invoice No.
-              </label>
-              <input
-                className="bg-white border border-[var(--card-border)] rounded-lg px-2 py-1.5 text-sm outline-none focus:ring-2 focus:ring-blue-500 text-[var(--text-primary)]"
-                value={draftInvoiceNo}
-                onChange={(e) => setDraftInvoiceNo(e.target.value)}
-                onDragOver={allowDrop}
-                onDrop={handleDropInvoiceNo}
-                placeholder="e.g. INV-001"
-              />
-            </div>
-            <div className="flex flex-col gap-1">
-              <label className="text-[10px] uppercase font-bold text-[var(--text-muted)]">
-                Invoice Date
-              </label>
-              <input
-                type="date"
-                className="bg-white border border-[var(--card-border)] rounded-lg px-2 py-1.5 text-sm outline-none focus:ring-2 focus:ring-blue-500 text-[var(--text-primary)]"
-                value={draftDate}
-                onChange={(e) => setDraftDate(e.target.value)}
-                onDragOver={allowDrop}
-                onDrop={handleDropInvoiceDate}
-              />
-            </div>
-            <div className="flex flex-col gap-1">
-              <label className="text-[10px] uppercase font-bold text-[var(--text-muted)]">
-                Supplier
-                {(extractedDraft?.supplierMatchReason ||
-                  draftSupplierStatus.matchedSupplier) && (
-                  <span className="ml-2 text-emerald-600 normal-case font-normal">
-                    ✓ Auto-matched
-                  </span>
-                )}
-              </label>
-              <input
-                className="bg-white border border-[var(--card-border)] rounded-lg px-2 py-1.5 text-sm outline-none focus:ring-2 focus:ring-blue-500 text-[var(--text-primary)]"
-                value={draftSupplierName}
-                onChange={(e) => setDraftSupplierName(e.target.value)}
-                onDragOver={allowDrop}
-                onDrop={handleDropSupplierName}
-                placeholder="Supplier name from invoice"
-              />
-            </div>
-            <div className="flex flex-col gap-1">
-              <label className="text-[10px] uppercase font-bold text-[var(--text-muted)]">
-                Supplier GSTIN
-              </label>
-              <input
-                className="bg-white border border-[var(--card-border)] rounded-lg px-2 py-1.5 text-sm outline-none focus:ring-2 focus:ring-blue-500 text-[var(--text-primary)] font-mono"
-                value={draftSupplierGstin}
-                onChange={(e) =>
-                  setDraftSupplierGstin(e.target.value.toUpperCase())
-                }
-                onDragOver={allowDrop}
-                onDrop={handleDropSupplierGstin}
-                placeholder="GSTIN"
-              />
-            </div>
-          </div>
-
-          {/* Two-column body */}
-          <div>
-            {/* LEFT: Raw OCR text reference */}
-            <div className="w-72 md:w-80 flex-shrink-0 border-r border-[var(--card-border)] flex flex-col bg-[var(--bg-secondary)] min-h-0">
-              <div className="px-3 py-2 text-[10px] font-black uppercase text-[var(--text-muted)] border-b border-[var(--card-border)] shrink-0">
-                Raw OCR Text ({extractedDraft?.rawLines?.length || 0} lines)
-              </div>
-              <div
-                ref={rawTextPaneRef}
-                className="flex-1 overflow-y-auto p-2 space-y-1.5"
-              >
-                {extractedDraft?.rawLines &&
-                extractedDraft.rawLines.length > 0 ? (
-                  extractedDraft.rawLines.map((line, i) => (
-                    <div
-                      key={i}
-                      data-raw-line={i}
-                      className={`text-[11px] text-[var(--text-secondary)] font-mono px-2 py-1.5 rounded border cursor-grab active:cursor-grabbing leading-snug select-text transition-colors ${
-                        activeRawLineIndex === i
-                          ? "bg-blue-50 text-blue-700 border-blue-300"
-                          : "bg-white hover:bg-blue-50 hover:text-blue-700 border-[var(--card-border)]"
-                      }`}
-                      title="Drag to a field, or click to copy"
-                      draggable
-                      onDragStart={(event) => {
-                        setActiveRawLineIndex(i);
-                        event.dataTransfer.setData("text/plain", line);
-                        event.dataTransfer.effectAllowed = "copy";
-                      }}
-                      onClick={() => {
-                        focusRawLine(i);
-                        try {
-                          navigator.clipboard?.writeText(line);
-                        } catch {
-                          /* ignore */
-                        }
-                      }}
-                    >
-                      <div className="flex items-start gap-2">
-                        <span className="shrink-0 mt-0.5 text-[10px] px-1.5 py-0.5 rounded border border-[var(--card-border)] bg-[var(--bg-secondary)] text-[var(--text-muted)]">
-                          {i + 1}
-                        </span>
-                        <span>{line}</span>
-                      </div>
-                    </div>
-                  ))
-                ) : (
-                  <div className="text-[11px] text-[var(--text-muted)] italic px-1 py-2">
-                    No raw text captured. This may be an image-only PDF —
-                    tesseract OCR was attempted but returned nothing. Try
-                    uploading a higher-resolution scan.
-                  </div>
-                )}
-              </div>
-              <div className="px-3 py-2 text-[10px] text-[var(--text-muted)] border-t border-[var(--card-border)] shrink-0">
-                💡 Drag a line to any field on the right, or click to copy
-              </div>
-            </div>
-
-            {/* RIGHT: Editable items editor */}
-            <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
-              <div className="flex items-center justify-between px-4 py-2 border-b border-[var(--card-border)] bg-[var(--bg-secondary)] shrink-0">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-[var(--text-secondary)] uppercase">
-                    Edit Line Items ({draftItems.length} rows) — all fields
-                    editable
-                  </span>
-                  <span
-                    className={`text-[10px] px-2 py-1 rounded-full border font-bold ${
-                      (draftItems.filter(
-                        (d) => !d.selectedItemId && !d.matchedItemId,
-                      ).length || 0) > 0
-                        ? "bg-amber-50 text-amber-700 border-amber-200"
-                        : "bg-emerald-50 text-emerald-700 border-emerald-200"
-                    }`}
-                  >
-                    {(draftItems.filter(
-                      (d) => !d.selectedItemId && !d.matchedItemId,
-                    ).length || 0) > 0
-                      ? `${draftItems.filter((d) => !d.selectedItemId && !d.matchedItemId).length} need mapping`
-                      : "all mapped"}
-                  </span>
-                </div>
-                <button
-                  onClick={() =>
-                    setDraftItems((prev) => [
-                      ...prev,
-                      {
-                        name: "",
-                        hsnCode: "",
-                        qty: 1,
-                        unitPrice: 0,
-                        taxRate: defaultGstRate,
-                        taxAmount: 0,
-                        total: 0,
-                        selectedItemId: null,
-                      },
-                    ])
-                  }
-                  className="text-xs font-bold text-blue-600 hover:text-blue-700 px-3 py-1 bg-blue-50 hover:bg-blue-100 rounded-lg transition-all border border-blue-200"
-                >
-                  + Add Row
-                </button>
-              </div>
-
-              <div className="flex-1 min-h-0 overflow-y-auto overflow-x-auto pb-2">
-                <table className="w-full table-fixed text-sm min-w-[860px]">
-                  <thead className="sticky top-0 bg-[var(--bg-secondary)] z-10 text-[10px] uppercase text-[var(--text-muted)] font-bold">
-                    <tr className="border-b border-[var(--card-border)]">
-                      <th className="px-2 py-2 text-left w-8">#</th>
-                      <th className="px-2 py-2 text-left w-[30%]">Item Name</th>
-                      <th className="px-2 py-2 text-left w-[98px]">HSN</th>
-                      <th className="px-2 py-2 text-right w-[72px]">Qty</th>
-                      <th className="px-2 py-2 text-right w-[108px]">
-                        Rate (₹)
-                      </th>
-                      <th className="px-2 py-2 text-right w-[72px]">GST%</th>
-                      <th className="px-2 py-2 text-right w-[112px]">Total</th>
-                      <th className="px-2 py-2 w-8"></th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--card-border)]">
-                    {draftItems.map((item, idx) => {
-                      const handleFieldDrop = (
-                        event: DragEvent<
-                          | HTMLInputElement
-                          | HTMLSelectElement
-                          | HTMLTextAreaElement
-                        >,
-                        field: keyof ExtractedPurchaseItemDraft,
-                      ) => {
-                        const droppedText = getDroppedText(event);
-                        if (!droppedText) return;
-                        applyDroppedTextToDraftItemField(
-                          idx,
-                          field,
-                          droppedText,
-                        );
-                      };
-                      const suggestions = buildInventorySuggestions(item);
-                      const selectedValue = item.selectedItemId
-                        ? String(item.selectedItemId)
-                        : "__NEW__";
-                      const isMapped = Boolean(
-                        item.selectedItemId || item.matchedItemId,
-                      );
-                      const rawLineHint = findBestRawLineForDraftItem(
-                        item,
-                        extractedDraft?.rawLines || [],
-                      );
-
-                      return (
-                        <tr
-                          key={idx}
-                          className={`transition-colors group ${isMapped ? "hover:bg-[var(--bg-secondary)]" : "bg-amber-50/30 hover:bg-amber-50/60"}`}
-                        >
-                          <td className="px-2 py-1 text-xs text-[var(--text-muted)] font-bold">
-                            {idx + 1}
-                          </td>
-                          <td className="px-2 py-1 align-top">
-                            <textarea
-                              className={`w-full border hover:border-[var(--card-border)] focus:border-blue-500 rounded px-2 py-1 text-sm leading-tight outline-none text-[var(--text-primary)] focus:bg-white bg-transparent resize-none min-h-[2.75rem] ${isMapped ? "border-transparent" : "border-amber-300"}`}
-                              value={item.name}
-                              onChange={(e) =>
-                                updateDraftItemAtIndex(
-                                  idx,
-                                  "name",
-                                  e.target.value,
-                                )
-                              }
-                              onDragOver={allowDrop}
-                              onDrop={(e) => handleFieldDrop(e, "name")}
-                              placeholder="Item description..."
-                              rows={2}
-                            />
-                            <div className="mt-1 flex items-center gap-2">
-                              <span
-                                className={`text-[10px] px-2 py-0.5 rounded-full border font-bold ${
-                                  isMapped
-                                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                                    : "bg-amber-50 text-amber-700 border-amber-200"
-                                }`}
-                              >
-                                {isMapped ? "Matched" : "Needs Match"}
-                              </span>
-                              {!isMapped && (
-                                <span className="text-[10px] text-amber-700">
-                                  Pick best product from dropdown
-                                </span>
-                              )}
-                              {rawLineHint && (
-                                <button
-                                  type="button"
-                                  className={`text-[10px] px-2 py-0.5 rounded-full border font-bold ${
-                                    activeRawLineIndex === rawLineHint.index
-                                      ? "bg-blue-100 text-blue-700 border-blue-300"
-                                      : "bg-[var(--bg-secondary)] text-[var(--text-secondary)] border-[var(--card-border)] hover:text-blue-700"
-                                  }`}
-                                  onClick={() =>
-                                    focusRawLine(rawLineHint.index)
-                                  }
-                                  title={`Jump to raw OCR line ${rawLineHint.index + 1}`}
-                                >
-                                  Line #{rawLineHint.index + 1}
-                                </button>
-                              )}
-                            </div>
-                            <select
-                              className="mt-1 w-full border border-[var(--card-border)] rounded px-1 py-1 text-[10px] text-[var(--text-secondary)] bg-white"
-                              value={selectedValue}
-                              onChange={(e) =>
-                                setDraftItemInventoryChoice(idx, e.target.value)
-                              }
-                            >
-                              <option value="__NEW__">New / Manual item</option>
-                              {suggestions.map((entry) => {
-                                const hsn = String(
-                                  entry.inv.hsnCode || entry.inv.hsn || "",
-                                ).trim();
-                                const labelParts = [
-                                  String(entry.inv.name || ""),
-                                ];
-                                if (hsn) labelParts.push(`HSN ${hsn}`);
-                                if (entry.reason)
-                                  labelParts.push(`[${entry.reason}]`);
-                                return (
-                                  <option
-                                    key={String(entry.inv.id)}
-                                    value={String(entry.inv.id)}
-                                  >
-                                    {labelParts.join(" • ")}
-                                  </option>
-                                );
-                              })}
-                            </select>
-                            {item.matchedItemName ? (
-                              <div className="mt-1 text-[10px] text-emerald-700">
-                                matched: {item.matchedItemName}
-                                {item.matchReason
-                                  ? ` (${item.matchReason})`
-                                  : ""}
-                              </div>
-                            ) : (
-                              <div className="mt-1 text-[10px] text-amber-700">
-                                new label (will be saved for mapping)
-                              </div>
-                            )}
-                          </td>
-                          <td className="px-2 py-1">
-                            <input
-                              className="w-full border border-transparent hover:border-[var(--card-border)] focus:border-blue-500 rounded px-2 py-1 text-xs outline-none font-mono text-[var(--text-secondary)] focus:bg-white bg-transparent"
-                              value={item.hsnCode || ""}
-                              onChange={(e) =>
-                                updateDraftItemAtIndex(
-                                  idx,
-                                  "hsnCode",
-                                  e.target.value,
-                                )
-                              }
-                              onDragOver={allowDrop}
-                              onDrop={(e) => handleFieldDrop(e, "hsnCode")}
-                              placeholder="HSN"
-                            />
-                          </td>
-                          <td className="px-2 py-1">
-                            <input
-                              type="number"
-                              className="w-full border border-transparent hover:border-[var(--card-border)] focus:border-blue-500 rounded px-2 py-1 text-sm outline-none text-right font-bold text-[var(--text-primary)] focus:bg-white bg-transparent no-spinner"
-                              value={item.qty}
-                              onChange={(e) =>
-                                updateDraftItemAtIndex(
-                                  idx,
-                                  "qty",
-                                  e.target.value,
-                                )
-                              }
-                              onDragOver={allowDrop}
-                              onDrop={(e) => handleFieldDrop(e, "qty")}
-                              onWheel={(e) => e.currentTarget.blur()}
-                              min={0}
-                              step={0.001}
-                            />
-                          </td>
-                          <td className="px-2 py-1">
-                            <input
-                              type="number"
-                              className="w-full border border-transparent hover:border-[var(--card-border)] focus:border-blue-500 rounded px-2 py-1 text-sm outline-none text-right font-bold text-[var(--text-primary)] focus:bg-white bg-transparent no-spinner"
-                              value={item.unitPrice}
-                              onChange={(e) =>
-                                updateDraftItemAtIndex(
-                                  idx,
-                                  "unitPrice",
-                                  e.target.value,
-                                )
-                              }
-                              onDragOver={allowDrop}
-                              onDrop={(e) => handleFieldDrop(e, "unitPrice")}
-                              onWheel={(e) => e.currentTarget.blur()}
-                              min={0}
-                            />
-                          </td>
-                          <td className="px-2 py-1">
-                            <select
-                              className="w-full border border-transparent hover:border-[var(--card-border)] focus:border-blue-500 rounded px-1 py-1 text-sm outline-none text-right text-[var(--text-primary)] focus:bg-white bg-transparent"
-                              value={item.taxRate}
-                              onChange={(e) =>
-                                updateDraftItemAtIndex(
-                                  idx,
-                                  "taxRate",
-                                  Number(e.target.value),
-                                )
-                              }
-                              onDragOver={allowDrop}
-                              onDrop={(e) => handleFieldDrop(e, "taxRate")}
-                            >
-                              {buildGstRateOptions(gstRates, item.taxRate).map(
-                                (g) => (
-                                  <option key={g} value={g}>
-                                    {g}%
-                                  </option>
-                                ),
-                              )}
-                            </select>
-                          </td>
-                          <td className="px-2 py-1">
-                            <input
-                              type="number"
-                              className="w-full border border-transparent hover:border-[var(--card-border)] focus:border-blue-500 rounded px-2 py-1 text-sm outline-none text-right font-bold text-blue-600 focus:bg-white bg-transparent no-spinner"
-                              value={item.total}
-                              onChange={(e) =>
-                                updateDraftItemAtIndex(
-                                  idx,
-                                  "total",
-                                  e.target.value,
-                                )
-                              }
-                              onDragOver={allowDrop}
-                              onDrop={(e) => handleFieldDrop(e, "total")}
-                              onWheel={(e) => e.currentTarget.blur()}
-                              min={0}
-                            />
-                          </td>
-                          <td className="px-2 py-1">
-                            <button
-                              onClick={() =>
-                                setDraftItems((prev) =>
-                                  prev.filter((_, i) => i !== idx),
-                                )
-                              }
-                              className="opacity-0 group-hover:opacity-100 text-red-400 hover:text-red-600 transition-all text-base leading-none"
-                              title="Remove row"
-                            >
-                              ✕
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-
-          {/* Footer totals + actions — sits OUTSIDE the scrollable two-column body */}
-          <div className="z-20 shrink-0 border-t border-[var(--card-border)] px-4 py-3 bg-[var(--bg-secondary)] flex flex-wrap items-center justify-between gap-4 shadow-[0_-4px_10px_rgba(0,0,0,0.04)]">
-            <div className="flex flex-wrap gap-5 text-xs text-[var(--text-secondary)]">
-              <span>
-                Subtotal:{" "}
-                <strong className="text-[var(--text-primary)]">
-                  ₹{" "}
-                  {draftItems
-                    .reduce(
-                      (s, d) =>
-                        s + (Number(d.qty) || 0) * (Number(d.unitPrice) || 0),
-                      0,
-                    )
-                    .toFixed(2)}
-                </strong>
-              </span>
-              <span>
-                Tax:{" "}
-                <strong className="text-[var(--text-primary)]">
-                  ₹{" "}
-                  {draftItems
-                    .reduce((s, d) => s + (Number(d.taxAmount) || 0), 0)
-                    .toFixed(2)}
-                </strong>
-              </span>
-              <span className="font-bold text-sm">
-                Total:{" "}
-                <strong className="text-blue-600">
-                  ₹{" "}
-                  {draftItems
-                    .reduce((s, d) => s + (Number(d.total) || 0), 0)
-                    .toFixed(2)}
-                </strong>
-              </span>
-              {extractedDraft?.totalAmount ? (
-                <span className="text-[var(--text-muted)]">
-                  (Invoice says ₹{" "}
-                  {Number(extractedDraft.totalAmount).toFixed(2)})
-                </span>
-              ) : null}
-            </div>
-            <div className="flex gap-2 flex-shrink-0">
-              <Button
-                variant="ghost"
-                onClick={() => setShowExtractReview(false)}
-              >
-                Cancel
-              </Button>
-              <Button variant="primary" onClick={applyExtractedDraft}>
-                ✓ Apply to Purchase Form
-              </Button>
-            </div>
-          </div>
-        </div>
-      </PortalModal>
 
       <PortalModal
         isOpen={showAddSupplierModal}

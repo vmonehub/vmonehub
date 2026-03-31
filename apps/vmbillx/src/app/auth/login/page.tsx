@@ -118,7 +118,8 @@ export default function LoginPage() {
 
             <div className="w-full max-w-md relative z-10">
                 <div className="text-center mb-8">
-                    <Link href="/">
+                    <Link href="/" className="inline-flex flex-col items-center group">
+                        <img src="/assets/logo.png" alt="VM BillX" className="w-16 h-16 object-contain mb-4 transition-transform group-hover:scale-105" />
                         <h1 className="text-4xl font-bold mb-2 text-[var(--primary)] transition-colors">VM BillX</h1>
                     </Link>
                     <p className="text-[var(--text-secondary)] font-medium">Partner Login</p>

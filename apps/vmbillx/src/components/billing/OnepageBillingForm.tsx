@@ -755,12 +755,12 @@ export function OnepageBillingForm() {
 
   // ─── UI ─────────────────────────────────────────────────────────────────
   const inputCls =
-    "w-full h-9 rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] px-3 text-sm text-[var(--text-primary)] outline-none focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--primary)]/20 transition-all";
+    "w-full h-[42px] rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] px-3 text-sm text-[var(--text-primary)] outline-none focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--primary)]/20 transition-all";
   const labelCls =
     "block text-[10px] font-black uppercase tracking-[0.14em] text-[var(--text-muted)] mb-1";
   const lineItemGridTemplate = isGstMode
-    ? "minmax(260px, 2.6fr) 110px 78px 104px 92px 74px 110px 40px"
-    : "minmax(260px, 2.6fr) 110px 78px 104px 92px 110px 40px";
+    ? "minmax(260px, 2.6fr) 110px 78px 155px 104px 92px 74px 130px 40px"
+    : "minmax(260px, 2.6fr) 110px 78px 155px 104px 92px 130px 40px";
 
   return (
     <div className="flex flex-col h-full w-full bg-[var(--bg-primary)] overflow-hidden">
@@ -1152,7 +1152,7 @@ export function OnepageBillingForm() {
 
               {/* table header */}
               <div
-                className="grid text-[10px] items-center font-black uppercase tracking-widest text-[var(--text-muted)] border-b border-[var(--card-border)] px-3 py-2 bg-[var(--bg-secondary)]"
+                className="grid gap-2.5 text-[10px] items-center font-black uppercase tracking-widest text-[var(--text-muted)] border-b border-[var(--card-border)] px-3 py-2 bg-[var(--bg-secondary)]"
                 style={{
                   gridTemplateColumns: lineItemGridTemplate,
                 }}
@@ -1160,6 +1160,7 @@ export function OnepageBillingForm() {
                 <span>Item / Service</span>
                 <span className="text-center">HSN/SAC</span>
                 <span className="text-center">Qty</span>
+                <span className="text-center">Unit</span>
                 <span className="text-center">Price (₹)</span>
                 <span className="text-center">Disc.</span>
                 {isGstMode && <span className="text-center">Tax %</span>}
@@ -1200,7 +1201,7 @@ export function OnepageBillingForm() {
                     return (
                       <div
                         key={idKey}
-                        className={`grid items-start px-3 py-2 gap-2.5 border-b border-[var(--card-border)]/50 hover:bg-[var(--bg-secondary)]/50 transition-colors ${idx % 2 === 0 ? "" : "bg-[var(--bg-secondary)]/20"}`}
+                        className={`grid items-center px-3 py-2 gap-2.5 border-b border-[var(--card-border)]/50 hover:bg-[var(--bg-secondary)]/50 transition-colors ${idx % 2 === 0 ? "" : "bg-[var(--bg-secondary)]/20"}`}
                         style={{
                           gridTemplateColumns: lineItemGridTemplate,
                         }}
@@ -1240,7 +1241,8 @@ export function OnepageBillingForm() {
                                           sku: p.sku || "",
                                           hsn: p.hsn || (p as any).hsnCode || "",
                                           price: p.price || 0,
-                                          gstRate: normalizeGstRate(p.taxRate || (p as any).gstRate) || 0
+                                          gstRate: normalizeGstRate(p.taxRate || (p as any).gstRate) || 0,
+                                          unit: p.unit || shopDetails.defaultUnit || "PCS"
                                         });
                                         setActiveSuggestions(null);
                                      }}
@@ -1288,59 +1290,87 @@ export function OnepageBillingForm() {
                           placeholder="HSN / SAC"
                           className="self-start h-9 text-xs text-center font-mono font-medium text-[var(--text-primary)] bg-[var(--bg-secondary)] outline-none border border-[var(--card-border)] rounded-lg focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--primary)]/15 w-full px-2 placeholder:text-[var(--text-muted)]"
                         />
-                        <input
-                          value={qtyDrafts[idKey] ?? String(item.qty)}
-                          onChange={(e) => {
-                            const v = e.target.value.replace(/[^0-9.]/g, "");
-                            setQtyDrafts((p) => ({ ...p, [idKey]: v }));
-                            const n = Number(v);
-                            if (Number.isFinite(n)) {
-                              if (!String(item.id).startsWith("custom-")) {
-                                const available = Number(item.stock) || 0;
-                                if (n > available) {
-                                  if (available <= 0) {
-                                    appAlert(`Out of Stock!\n\n${item.name} has 0 quantity available.`, { type: "error" });
-                                    billing.updateQty(idKey, 0);
-                                    setQtyDrafts((p) => ({ ...p, [idKey]: "0" }));
-                                    return;
-                                  } else {
-                                    appAlert(`Insufficient Stock!\n\nOnly ${available} available for ${item.name}. Applying available quantity.`, { type: "warning" });
-                                    billing.updateQty(idKey, available);
-                                    setQtyDrafts((p) => ({ ...p, [idKey]: String(available) }));
-                                    return;
+                        <div className="flex items-center gap-1 h-[36px]">
+                          <input
+                            value={qtyDrafts[idKey] ?? String(item.qty)}
+                            onChange={(e) => {
+                              const v = e.target.value.replace(/[^0-9.]/g, "");
+                              setQtyDrafts((p) => ({ ...p, [idKey]: v }));
+                              const n = Number(v);
+                              if (Number.isFinite(n)) {
+                                if (!String(item.id).startsWith("custom-")) {
+                                  const available = Number(item.stock) || 0;
+                                  if (n > available) {
+                                    if (available <= 0) {
+                                      appAlert(`Out of Stock!\n\n${item.name} has 0 quantity available.`, { type: "error" });
+                                      billing.updateQty(idKey, 0);
+                                      setQtyDrafts((p) => ({ ...p, [idKey]: "0" }));
+                                      return;
+                                    } else {
+                                      appAlert(`Insufficient Stock!\n\nOnly ${available} available for ${item.name}. Applying available quantity.`, { type: "warning" });
+                                      billing.updateQty(idKey, available);
+                                      setQtyDrafts((p) => ({ ...p, [idKey]: String(available) }));
+                                      return;
+                                    }
                                   }
                                 }
+                                billing.updateQty(idKey, n);
                               }
-                              billing.updateQty(idKey, n);
+                            }}
+                            onBlur={() =>
+                              setQtyDrafts((p) => {
+                                const n = { ...p };
+                                delete n[idKey];
+                                return n;
+                              })
                             }
-                          }}
-                          onBlur={() =>
-                            setQtyDrafts((p) => {
-                              const n = { ...p };
-                              delete n[idKey];
-                              return n;
-                            })
-                          }
-                          className="self-start h-9 text-sm text-center font-bold text-[var(--text-primary)] bg-[var(--bg-secondary)] outline-none border border-[var(--card-border)] rounded-lg focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--primary)]/15 w-full px-2"
-                        />
-                        <input
-                          value={priceDrafts[idKey] ?? String(item.price)}
-                          onChange={(e) => {
-                            const v = e.target.value.replace(/[^0-9.]/g, "");
-                            setPriceDrafts((p) => ({ ...p, [idKey]: v }));
-                            const n = Number(v);
-                            if (Number.isFinite(n))
-                              billing.updatePrice(idKey, n);
-                          }}
-                          onBlur={() =>
-                            setPriceDrafts((p) => {
-                              const n = { ...p };
-                              delete n[idKey];
-                              return n;
-                            })
-                          }
-                          className="self-start h-9 text-sm text-center font-bold text-[var(--text-primary)] bg-[var(--bg-secondary)] outline-none border border-[var(--card-border)] rounded-lg focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--primary)]/15 w-full px-2"
-                        />
+                             className="v-input-sm text-center font-bold px-1 w-16 h-[42px]"
+                          />
+                          <select
+                            value={item.unit || shopDetails.defaultUnit || "PCS"}
+                            onChange={(e) => billing.updateItem?.(idKey, { unit: e.target.value })}
+                            disabled={!String(item.id).startsWith("custom-")}
+                             className={`v-select-sm text-center font-bold px-1 w-[72px] h-[42px] ${!String(item.id).startsWith("custom-") ? "cursor-not-allowed opacity-80" : ""}`}
+                          >
+                            {(() => {
+                              if (!String(item.id).startsWith("custom-")) {
+                                const itemUnit = (item.unit || shopDetails.defaultUnit || "PCS").toUpperCase().trim();
+                                return <option value={itemUnit}>{itemUnit}</option>;
+                              }
+                              const baseUnits: string[] = shopDetails.activeUnits?.length
+                                ? shopDetails.activeUnits
+                                : ["PCS", "KGS", "NOS", "SET", "BOX", "MTR", "PKT", "BAG", "UNT", "ROL", "CAN", "BTL"];
+                              const itemUnit = (item.unit || "").toUpperCase().trim();
+                              const allUnits = itemUnit && !baseUnits.map(u => u.toUpperCase()).includes(itemUnit)
+                                ? [itemUnit, ...baseUnits]
+                                : baseUnits;
+                              return allUnits.map(u => <option key={u} value={u}>{u}</option>);
+                            })()}
+                          </select>
+                        </div>
+                        <div className="relative h-[42px]">
+                          <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] font-black text-[10px] pointer-events-none">
+                            ₹
+                          </span>
+                          <input
+                            value={priceDrafts[idKey] ?? String(item.price)}
+                            onChange={(e) => {
+                              const v = e.target.value.replace(/[^0-9.]/g, "");
+                              setPriceDrafts((p) => ({ ...p, [idKey]: v }));
+                              const n = Number(v);
+                              if (Number.isFinite(n))
+                                billing.updatePrice(idKey, n);
+                            }}
+                            onBlur={() =>
+                              setPriceDrafts((p) => {
+                                const n = { ...p };
+                                delete n[idKey];
+                                return n;
+                              })
+                            }
+                             className="v-input-sm text-right font-bold pl-7 pr-3 h-[42px]"
+                          />
+                        </div>
 
                         <div className="self-start h-9 flex rounded-lg border border-[var(--card-border)] bg-[var(--bg-secondary)] focus-within:border-[var(--primary)] focus-within:ring-2 focus-within:ring-[var(--primary)]/15 text-sm overflow-hidden">
                           <input
@@ -1381,7 +1411,7 @@ export function OnepageBillingForm() {
                                 gstRate: Number(e.target.value),
                               })
                             }
-                            className="self-start h-9 text-xs text-center text-[var(--text-primary)] bg-[var(--bg-secondary)] outline-none border border-[var(--card-border)] rounded-lg focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--primary)]/15 w-full px-2 cursor-pointer appearance-none"
+                             className="v-select-sm text-center font-bold px-1 h-[42px]"
                           >
                             {buildGstRateOptions(configuredGstRates, rate).map(
                               (r) => (
@@ -1392,9 +1422,12 @@ export function OnepageBillingForm() {
                             )}
                           </select>
                         )}
-                        <p className="self-start h-9 flex items-center justify-end text-sm font-black text-right text-[var(--text-primary)] ">
-                          {fmt(amount)}
-                        </p>
+                        <div className="self-center flex items-center justify-between gap-1 w-full pr-1">
+                           <span className="text-[var(--text-muted)] font-black text-[10px]">₹</span>
+                           <span className="text-sm font-black text-right text-[var(--text-primary)]">
+                             {fmt(amount)}
+                           </span>
+                        </div>
                         <button
                           type="button"
                           onClick={() => billing.removeItem(idKey)}
@@ -1460,38 +1493,68 @@ export function OnepageBillingForm() {
                   </div>
 
                   <div className="rounded-xl bg-[var(--bg-secondary)] p-4 space-y-2 text-sm border border-[var(--card-border)]/50">
-                    <div className="flex justify-between text-[var(--text-secondary)]">
-                      <span>Subtotal</span>
-                      <span className="font-bold text-[var(--text-primary)]">{fmt((totals as any).grossTotal || totals.subtotal)}</span>
+                    <div className="flex justify-between items-center text-[var(--text-secondary)]">
+                      <span className="text-xs font-medium text-[var(--text-muted)] uppercase tracking-tight">Subtotal</span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[var(--text-muted)] font-black text-[10px] w-4 text-center">₹</span>
+                        <span className="font-bold text-[var(--text-primary)] text-right min-w-[100px]">
+                          {Number((totals as any).grossTotal || totals.subtotal).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </span>
+                      </div>
                     </div>
                     {totals.itemDisc > 0 && (
-                      <div className="flex justify-between text-emerald-600">
-                        <span>Item Discount</span>
-                        <span className="font-bold">-{fmt(totals.itemDisc)}</span>
+                      <div className="flex justify-between items-center text-emerald-600">
+                        <span className="text-xs font-medium uppercase tracking-tight">Item Discount</span>
+                        <div className="flex items-center gap-2">
+                          <span className="font-black text-[10px] w-4 text-center">-</span>
+                          <span className="font-bold text-right min-w-[100px]">
+                            {Number(totals.itemDisc).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </span>
+                        </div>
                       </div>
                     )}
                     {totals.billDisc > 0 && (
-                      <div className="flex justify-between text-emerald-600">
-                        <span>Bill Discount</span>
-                        <span className="font-bold">-{fmt(totals.billDisc)}</span>
+                      <div className="flex justify-between items-center text-emerald-600">
+                        <span className="text-xs font-medium uppercase tracking-tight">Bill Discount</span>
+                        <div className="flex items-center gap-2">
+                          <span className="font-black text-[10px] w-4 text-center">-</span>
+                          <span className="font-bold text-right min-w-[100px]">
+                            {Number(totals.billDisc).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </span>
+                        </div>
                       </div>
                     )}
                     {isGstMode && (
                       <div className="space-y-2 border-t border-[var(--card-border)]/30 pt-2">
                         {totals.interState ? (
-                          <div className="flex justify-between text-[var(--text-secondary)]">
-                            <span>IGST</span>
-                            <span className="font-bold text-[var(--text-primary)]">{fmt(totals.igst)}</span>
+                          <div className="flex justify-between items-center text-[var(--text-secondary)]">
+                            <span className="text-xs font-medium text-[var(--text-muted)] uppercase tracking-tight">IGST</span>
+                            <div className="flex items-center gap-2">
+                              <span className="text-[var(--text-muted)] font-black text-[10px] w-4 text-center">₹</span>
+                              <span className="font-bold text-[var(--text-primary)] text-right min-w-[100px]">
+                                {Number(totals.igst).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              </span>
+                            </div>
                           </div>
                         ) : (
                           <>
-                            <div className="flex justify-between text-[var(--text-secondary)]">
-                              <span>CGST</span>
-                              <span className="font-bold text-[var(--text-primary)]">{fmt(totals.cgst)}</span>
+                            <div className="flex justify-between items-center text-[var(--text-secondary)]">
+                              <span className="text-xs font-medium text-[var(--text-muted)] uppercase tracking-tight">CGST</span>
+                              <div className="flex items-center gap-2">
+                                <span className="text-[var(--text-muted)] font-black text-[10px] w-4 text-center">₹</span>
+                                <span className="font-bold text-[var(--text-primary)] text-right min-w-[100px]">
+                                  {Number(totals.cgst).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                </span>
+                              </div>
                             </div>
-                            <div className="flex justify-between text-[var(--text-secondary)]">
-                              <span>SGST</span>
-                              <span className="font-bold text-[var(--text-primary)]">{fmt(totals.sgst)}</span>
+                            <div className="flex justify-between items-center text-[var(--text-secondary)]">
+                              <span className="text-xs font-medium text-[var(--text-muted)] uppercase tracking-tight">SGST</span>
+                              <div className="flex items-center gap-2">
+                                <span className="text-[var(--text-muted)] font-black text-[10px] w-4 text-center">₹</span>
+                                <span className="font-bold text-[var(--text-primary)] text-right min-w-[100px]">
+                                  {Number(totals.sgst).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                </span>
+                              </div>
                             </div>
                           </>
                         )}
@@ -1507,9 +1570,14 @@ export function OnepageBillingForm() {
                       />
                     </div>
 
-                    <div className="border-t border-[var(--primary)]/20 pt-3 flex justify-between items-center">
-                      <span className="font-black text-[var(--text-primary)] text-base">Total</span>
-                      <span className="text-2xl font-black text-[var(--primary)]">{fmt(totals.grand)}</span>
+                    <div className="border-t border-[var(--primary)]/20 pt-3 flex justify-between items-center text-base">
+                      <span className="font-black text-[var(--text-primary)] uppercase tracking-widest">Total Payable</span>
+                      <div className="flex items-center gap-4">
+                        <span className="text-[var(--primary)] font-black text-xs w-4">₹</span>
+                        <span className="text-2xl font-black text-[var(--primary)] text-right min-w-[120px]">
+                          {Number(totals.grand).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </span>
+                      </div>
                     </div>
                   </div>
                 </div>

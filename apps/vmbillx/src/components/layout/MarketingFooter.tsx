@@ -7,7 +7,7 @@ export function MarketingFooter() {
         <div className="flex flex-col md:flex-row justify-between items-start gap-10 mb-10">
           <div className="max-w-xs">
             <Link href="/" className="flex items-center gap-2.5 mb-4 hover:opacity-90 transition-opacity">
-              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-teal-400 to-emerald-500 flex items-center justify-center text-white text-xs font-black">BX</div>
+              <img src="/assets/logo.png" alt="VmBillX" className="w-8 h-8 rounded-lg object-contain" />
               <span className="text-white font-black text-lg">VmBillX</span>
             </Link>
             <p className="text-sm leading-relaxed">

@@ -1,27 +1,11 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
 import Script from "next/script";
 import "./globals.css";
-import "./theme-forms.css";
-import "@/styles/theme.css";
-import "@/styles/typography.css";
-import "@/styles/animations.css";
-import "@/styles/mobile-utils.css";
 import { ThemeProvider } from "@/context/ThemeContext";
 import { GlobalApiLoading } from "@/components/common/GlobalApiLoading";
 import { MonitoringProvider } from "@/components/common/MonitoringProvider";
 import { AppDialogProvider } from "@/components/common/AppDialogProvider";
 import { SystemStateProvider } from "@/context/SystemStateContext";
-
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
 
 export const metadata: Metadata = {
   title: "VmBillX - Advanced GST Billing & Invoicing Software",
@@ -152,7 +136,7 @@ export default function RootLayout({
   return (
     <html lang="en" className="theme-dark" suppressHydrationWarning>
       <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased min-h-screen overflow-x-hidden`}
+        className="antialiased min-h-screen overflow-x-hidden"
         suppressHydrationWarning
       >
         <Script

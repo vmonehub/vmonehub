@@ -9,15 +9,30 @@ const siteUrl = `https://www.${domainBase}`;
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
-    default: 'VMOneHub | Premium SaaS Product Suite',
+    default: 'VMOneHub | Unified Business Operating System for Billing, ERP & Operations',
     template: '%s | VMOneHub',
   },
   description:
-    'VMOneHub is the root platform for VM SaaS apps. Discover VM BillX, VM TaskX, VM FleetX, and upcoming product launches.',
+    'VMOneHub is a unified SaaS ecosystem for modern Indian businesses. Manage GST billing (BillX), task management (TaskX), and enterprise resources (ERPX) from a single platform.',
+  keywords: [
+    'Business OS',
+    'GST Billing India',
+    'ERP Software',
+    'Task Management',
+    'Unified Business Tools',
+    'VmBillX',
+    'VmTaskX',
+    'VmERPX',
+    'SaaS Ecosystem',
+    'SMB Software',
+    'India business software',
+    'Compliance tools',
+    'Resource management'
+  ],
   openGraph: {
-    title: 'VMOneHub | Premium SaaS Product Suite',
+    title: 'VMOneHub | Unified Business Operating System',
     description:
-      'Discover the VM product ecosystem and launch each app through dedicated VMOneHub subdomains.',
+      'Manage billing, tasks, and enterprise resources in one unified platform. Explore the VMOneHub ecosystem: BillX, TaskX, and ERPX.',
     type: 'website',
     url: siteUrl,
     siteName: 'VMOneHub',
@@ -40,11 +55,9 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <body>
-        <div className="page-shell">
-          <SiteHeader />
-          <main className="page-main">{children}</main>
-          <SiteFooter />
-        </div>
+        <SiteHeader />
+        <main className="page-shell page-main">{children}</main>
+        <SiteFooter />
       </body>
     </html>
   );

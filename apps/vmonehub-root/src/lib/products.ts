@@ -50,8 +50,8 @@ export const vmProducts: VmProduct[] = [
     description: 'Task planning, assignment, and team execution workflows.',
     launchMonth: 'March',
     launchYear: 2026,
-    status: 'PLANNED',
-    cta: 'NOTIFY_ME',
+    status: 'LIVE',
+    cta: 'OPEN_APP',
     subdomain: 'taskx',
   },
   {

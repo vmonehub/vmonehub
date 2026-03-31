@@ -137,9 +137,9 @@ export const PurchaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             if (res.ok) {
                 const data = await res.json();
                 // Map backend nested supplier object to flat supplierName for frontend
-                const mappedData = data.map((p: { supplier?: { name?: string; gstin?: string } } & Record<string, unknown>) => {
-                    const dateValue = String(p.date || '');
-                    const dueDateValue = String(p.dueDate || p.date || '');
+                const mappedData = data.map((p: { date?: any; dueDate?: any; supplier?: { name?: string; gstin?: string } } & Record<string, unknown>) => {
+                    const dateValue = p.date ? new Date(p.date).toISOString() : new Date().toISOString();
+                    const dueDateValue = p.dueDate ? new Date(p.dueDate).toISOString() : dateValue;
                     const statusRaw = String(p.status || '').toUpperCase();
                     const status =
                         statusRaw === 'DRAFT' ||

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { WaitlistForm } from '@/components/WaitlistForm';
+import { siteConfig } from '@/lib/config';
 
 export const metadata: Metadata = {
   title: 'Contact',
@@ -33,7 +34,7 @@ export default async function ContactPage({ searchParams }: ContactPageProps) {
           <p>
             Use waitlist for upcoming products. For live VM BillX deployments with GST invoices in 8
             seconds and partner onboarding,
-            email <a href="mailto:sales@vmonehub.com">sales@vmonehub.com</a>.
+            email <a href={`mailto:${siteConfig.email.sales}`}>{siteConfig.email.sales}</a>.
           </p>
         </article>
 

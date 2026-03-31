@@ -10,6 +10,7 @@ const plannedProducts = sortByLaunch(vmProducts).filter((product) => product.sta
 type FormData = {
   name: string;
   email: string;
+  phone: string;
   company: string;
   productKey: string;
   website: string;
@@ -28,6 +29,7 @@ export function WaitlistForm({ defaultProductKey }: WaitlistFormProps) {
   const [data, setData] = useState<FormData>({
     name: '',
     email: '',
+    phone: '',
     company: '',
     productKey: safeDefaultProduct,
     website: '',
@@ -48,6 +50,13 @@ export function WaitlistForm({ defaultProductKey }: WaitlistFormProps) {
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+
+    if (!/^[6-9]\d{9}$/.test(data.phone)) {
+      setState('ERROR');
+      setMessage('Please enter a valid 10-digit Indian mobile number.');
+      return;
+    }
+
     setState('SUBMITTING');
     setMessage('Submitting...');
 
@@ -71,6 +80,7 @@ export function WaitlistForm({ defaultProductKey }: WaitlistFormProps) {
         ...previous,
         name: '',
         email: '',
+        phone: '',
         company: '',
         website: '',
       }));
@@ -112,6 +122,22 @@ export function WaitlistForm({ defaultProductKey }: WaitlistFormProps) {
           value={data.email}
           onChange={(event) => setData((previous) => ({ ...previous, email: event.target.value }))}
         />
+      </label>
+ 
+      <label className="form-field" htmlFor="wl-phone">
+        Phone Number
+        <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+          <span style={{ fontWeight: 600, color: 'var(--text-muted)' }}>+91</span>
+          <input
+            id="wl-phone"
+            type="tel"
+            required
+            maxLength={10}
+            placeholder="9876543210"
+            value={data.phone}
+            onChange={(event) => setData((previous) => ({ ...previous, phone: event.target.value.replace(/\D/g, '') }))}
+          />
+        </div>
       </label>
 
       <label className="form-field" htmlFor="wl-company">

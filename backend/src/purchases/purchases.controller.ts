@@ -4,6 +4,7 @@ import {
   Get,
   Post,
   Patch,
+  Delete,
   Param,
   Body,
   Req,
@@ -48,6 +49,19 @@ export class PurchasesController {
     return this.purchasesService.extractInvoiceDraft(file, tenantId);
   }
 
+  @Post('upload-invoice')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
+  @Feature('purchases_basic')
+  @UseInterceptors(FileInterceptor('file'))
+  uploadInvoiceOnly(@UploadedFile() file: Express.Multer.File, @Req() req) {
+    if (!file) {
+      throw new BadRequestException('Invoice file is required');
+    }
+    const tenantId = req.user.tenantId;
+    return this.purchasesService.uploadInvoiceOnly(file, tenantId);
+  }
+
   @Get()
   @Feature('purchases_basic')
   findAll(@Req() req) {
@@ -70,5 +84,14 @@ export class PurchasesController {
   update(@Param('id') id: string, @Body() updatePurchaseDto: any, @Req() req) {
     const tenantId = req.user.tenantId;
     return this.purchasesService.update(id, { ...updatePurchaseDto, tenantId });
+  }
+
+  @Delete(':id')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
+  @Feature('purchases_basic')
+  remove(@Param('id') id: string, @Req() req) {
+    const tenantId = req.user.tenantId;
+    return this.purchasesService.remove(id, tenantId);
   }
 }

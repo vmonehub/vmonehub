@@ -8,9 +8,7 @@ export function MarketingNavbar() {
         
         <div className="flex-1 flex justify-start items-center z-10">
           <Link href="/" className="flex items-center gap-2.5 transition-transform hover:scale-[1.02]">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-teal-500 to-emerald-600 flex items-center justify-center text-white text-xs font-black shadow-md shadow-teal-200">
-              BX
-            </div>
+            <img src="/assets/logo.png" alt="VmBillX" className="w-8 h-8 rounded-lg object-contain" />
             <span className="text-xl font-black bg-clip-text text-transparent bg-gradient-to-r from-teal-600 to-emerald-600">
               VmBillX
             </span>

@@ -11,7 +11,12 @@ import { MailService } from '../mail/mail.service';
 import * as crypto from 'crypto';
 
 type ForgotPasswordScope = 'sales' | 'tenant' | 'all';
-type AuthPortal = 'vmbillx' | 'admin-panel' | 'sales-panel' | 'mobile';
+type AuthPortal =
+  | 'vmbillx'
+  | 'vmtaskx'
+  | 'admin-panel'
+  | 'sales-panel'
+  | 'mobile';
 
 type ResolvedTenantContext = {
   tenantId: string;
@@ -54,22 +59,22 @@ export class AuthService {
 
   private resolvePortalAppAccess(role: UserRole): string[] {
     if (role === UserRole.SUPER_ADMIN) {
-      return ['admin-panel', 'sales-panel', 'vmbillx', 'mobile'];
+      return ['admin-panel', 'sales-panel', 'vmbillx', 'vmtaskx', 'mobile'];
     }
     if (role === UserRole.SALES_EXECUTIVE) {
       return ['sales-panel', 'mobile'];
     }
-    return ['vmbillx', 'mobile'];
+    return ['vmbillx', 'vmtaskx', 'mobile'];
   }
 
   private resolveTenantProducts(role: UserRole): string[] {
     if (role === UserRole.SUPER_ADMIN) {
-      return ['vmbillx', 'sales', 'admin'];
+      return ['vmbillx', 'vmtaskx', 'sales', 'admin'];
     }
     if (role === UserRole.SALES_EXECUTIVE) {
       return ['sales'];
     }
-    return ['vmbillx'];
+    return ['vmbillx', 'vmtaskx'];
   }
 
   private async getUserForAuthByEmail(email: string) {

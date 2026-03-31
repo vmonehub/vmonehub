@@ -9,16 +9,16 @@ input[type="file"],
 input[type="search"],
 select,
 textarea {
-    background-color: var(--glass-bg) !important;
-    border-color: var(--glass-border) !important;
-    color: var(--text-primary) !important;
+    background-color: var(--glass-bg);
+    border-color: var(--glass-border);
+    color: var(--text-primary);
 }
 
 input::placeholder,
 textarea::placeholder {
-    color: var(--text-muted) !important;
+    color: var(--text-muted);
 }
 
 label {
-    color: var(--text-secondary) !important;
+    color: var(--text-secondary);
 }

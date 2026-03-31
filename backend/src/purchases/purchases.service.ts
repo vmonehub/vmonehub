@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import * as XLSX from 'xlsx';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -119,7 +119,7 @@ export class PurchasesService {
       normalized === 'UNPAID' ||
       normalized === 'OVERDUE'
     ) {
-      return normalized;
+      return normalized as any;
     }
     return null;
   }
@@ -127,13 +127,14 @@ export class PurchasesService {
   private resolvePurchasePaymentSnapshot(params: {
     totalAmount: number;
     fallbackPaidAmount: number;
+    fallbackStatus?: string;
     explicitPaidAmount?: unknown;
     incrementalPaidAmount?: unknown;
     explicitStatus?: unknown;
   }): {
     paidAmount: number;
     balanceDue: number;
-    status: 'PAID' | 'PARTIAL' | 'UNPAID';
+    status: 'PAID' | 'PARTIAL' | 'UNPAID' | 'DRAFT';
   } {
     const totalAmountRaw = Number(params.totalAmount);
     const totalAmount = Number.isFinite(totalAmountRaw)
@@ -156,10 +157,26 @@ export class PurchasesService {
       paidAmount = Math.max(0, fallbackPaidAmount + incrementalPaidRaw);
     }
 
-    const explicitStatus = this.normalizePurchaseStatus(params.explicitStatus);
-    if (explicitStatus === 'PAID') {
+    // Determine target status. 
+    // If explicitStatus is provided, use it.
+    // Otherwise, if current (fallback) status was DRAFT, stick to DRAFT.
+    const normalizedExplicit = this.normalizePurchaseStatus(params.explicitStatus);
+    const currentStatus = this.normalizePurchaseStatus(params.fallbackStatus);
+    
+    const targetStatus = normalizedExplicit || currentStatus;
+
+    if (targetStatus === 'DRAFT') {
+      const draftBalance = this.roundMoney(Math.max(0, totalAmount - Number(paidAmount || 0)));
+      return {
+        paidAmount: Number(paidAmount || 0),
+        balanceDue: draftBalance,
+        status: 'DRAFT',
+      };
+    }
+
+    if (normalizedExplicit === 'PAID') {
       paidAmount = totalAmount;
-    } else if (explicitStatus === 'UNPAID') {
+    } else if (normalizedExplicit === 'UNPAID') {
       paidAmount = 0;
     }
 
@@ -170,7 +187,7 @@ export class PurchasesService {
 
     const balanceDue = this.roundMoney(Math.max(0, totalAmount - paidAmount));
 
-    let status: 'PAID' | 'PARTIAL' | 'UNPAID' = 'UNPAID';
+    let status: 'PAID' | 'PARTIAL' | 'UNPAID' | 'DRAFT' = 'UNPAID';
     if (paidAmount <= 0) {
       status = 'UNPAID';
     } else if (totalAmount <= 0 || balanceDue <= 0.01) {
@@ -2008,6 +2025,45 @@ export class PurchasesService {
     return { supplierId: null, supplierMatchReason: null };
   }
 
+  async uploadInvoiceOnly(file: Express.Multer.File, tenantId: string) {
+    const extension = (
+      String(file?.originalname || '')
+        .split('.')
+        .pop() || ''
+    ).toLowerCase();
+    const isPdfByName = ['pdf'].includes(extension);
+    const isPdfByMime = String(file?.mimetype || '')
+      .toLowerCase()
+      .includes('pdf');
+    const isImageByName = [
+      'jpg',
+      'jpeg',
+      'png',
+      'tiff',
+      'tif',
+      'bmp',
+      'webp',
+    ].includes(extension);
+    const isImageByMime = /image\/(jpeg|png|tiff|bmp|webp)/.test(
+      String(file?.mimetype || '').toLowerCase(),
+    );
+    const isAccepted =
+      isPdfByName || isPdfByMime || isImageByName || isImageByMime;
+    if (!isAccepted) {
+      throw new BadRequestException(
+        'Upload must be a PDF invoice or an invoice image (JPG, PNG, TIFF).',
+      );
+    }
+    const uploadedSource = await this.objectStorageService.uploadBuffer({
+      buffer: file?.buffer,
+      originalName: file?.originalname || 'upload',
+      contentType: file?.mimetype,
+      scope: 'purchases/source-invoices',
+      tenantId,
+    });
+    return { attachmentUrl: uploadedSource.url };
+  }
+
   async extractInvoiceDraft(file: Express.Multer.File, tenantId: string) {
     if (!file?.buffer?.length) {
       throw new BadRequestException('Invoice file is empty');
@@ -2559,8 +2615,8 @@ export class PurchasesService {
             },
           });
 
-          // 3. Update Stock (if it's a linked item)
-          if (existingItem && linkedItemId) {
+          // 3. Update Stock (if it's a linked item AND NOT A DRAFT)
+          if (existingItem && linkedItemId && status !== 'DRAFT') {
             const currentStock = Number(existingItem.stock || 0);
             const currentAverageCost =
               existingItem.averageCost !== null &&
@@ -2658,6 +2714,7 @@ export class PurchasesService {
         const paymentSnapshot = this.resolvePurchasePaymentSnapshot({
           totalAmount: Number(currentM.totalAmount || 0),
           fallbackPaidAmount: Number(currentM.paidAmount || 0),
+          fallbackStatus: currentM.status,
           explicitPaidAmount: data.paidAmount,
           incrementalPaidAmount: data.amountPaid,
           explicitStatus: data.status,
@@ -2757,28 +2814,30 @@ export class PurchasesService {
         tx,
       );
 
-      // 2. Revert Stock for OLD items
-      for (const oldItem of existingPurchase.items) {
-        if (oldItem.itemId && oldItem.itemId !== 'MANUAL') {
-          await tx.item.update({
-            where: { id: oldItem.itemId },
-            data: { stock: { decrement: oldItem.qty } },
-          });
-          await this.branchInventoryService.applyRequirementMovement(tx, {
-            tenantId: resolvedTenantId,
-            branchId: purchaseBranchId,
-            requirements: new Map([
-              [oldItem.itemId, this.roundQty(Number(oldItem.qty) || 0)],
-            ]),
-            direction: 'OUT',
-            txnType: InventoryTxnType.PURCHASE_RETURN,
-            referenceType: 'PURCHASE',
-            referenceId: id,
-            metadata: {
-              reason: 'Purchase edit reversal',
-              purchaseId: id,
-            } as Prisma.InputJsonValue,
-          });
+      // 2. Revert Stock for OLD items (only if it wasn't a DRAFT)
+      if (existingPurchase.status !== 'DRAFT') {
+        for (const oldItem of existingPurchase.items) {
+          if (oldItem.itemId && oldItem.itemId !== 'MANUAL') {
+            await tx.item.update({
+              where: { id: oldItem.itemId },
+              data: { stock: { decrement: oldItem.qty } },
+            });
+            await this.branchInventoryService.applyRequirementMovement(tx, {
+              tenantId: resolvedTenantId,
+              branchId: purchaseBranchId,
+              requirements: new Map([
+                [oldItem.itemId, this.roundQty(Number(oldItem.qty) || 0)],
+              ]),
+              direction: 'OUT',
+              txnType: InventoryTxnType.PURCHASE_RETURN,
+              referenceType: 'PURCHASE',
+              referenceId: id,
+              metadata: {
+                reason: 'Purchase edit reversal',
+                purchaseId: id,
+              } as Prisma.InputJsonValue,
+            });
+          }
         }
       }
 
@@ -2792,6 +2851,7 @@ export class PurchasesService {
       const paymentSnapshot = this.resolvePurchasePaymentSnapshot({
         totalAmount: Number(data.totalAmount || 0),
         fallbackPaidAmount: Number(existingPurchase.paidAmount || 0),
+        fallbackStatus: existingPurchase.status,
         explicitPaidAmount: data.paidAmount,
         incrementalPaidAmount: data.amountPaid,
         explicitStatus: data.status,
@@ -2913,7 +2973,8 @@ export class PurchasesService {
           },
         });
 
-        if (existingItem && linkedItemId) {
+        // Skip stock updates if NEW status is DRAFT
+        if (existingItem && linkedItemId && updatedPurchase.status !== 'DRAFT') {
           const currentStock = Number(existingItem.stock || 0);
           const currentAverageCost =
             existingItem.averageCost !== null &&
@@ -3090,5 +3151,61 @@ export class PurchasesService {
       topSuppliers,
       monthlyTrend,
     };
+  }
+
+  async remove(id: string, tenantId: string) {
+    console.log(`Deleting Purchase ${id} for tenant ${tenantId}`);
+
+    return this.prisma.$transaction(async (tx) => {
+      // 1. Fetch existing purchase with items
+      const existingPurchase = await tx.purchase.findUnique({
+        where: { id },
+        include: { items: true },
+      });
+
+      if (!existingPurchase) {
+        throw new NotFoundException('Purchase not found');
+      }
+
+      if (existingPurchase.tenantId !== tenantId) {
+        throw new BadRequestException('Unauthorized deletion attempt.');
+      }
+
+      const purchaseBranchId = await this.branchInventoryService.resolvePrimaryBranchId(
+        tenantId,
+        tx,
+      );
+
+      // 2. Revert Stock for items
+      for (const item of existingPurchase.items) {
+        if (item.itemId && item.itemId !== 'MANUAL') {
+          await tx.item.update({
+            where: { id: item.itemId },
+            data: { stock: { decrement: item.qty } },
+          });
+
+          await this.branchInventoryService.applyRequirementMovement(tx, {
+            tenantId,
+            branchId: purchaseBranchId,
+            requirements: new Map([
+              [item.itemId, this.roundQty(Number(item.qty) || 0)],
+            ]),
+            direction: 'OUT',
+            txnType: InventoryTxnType.PURCHASE_RETURN,
+            referenceType: 'PURCHASE',
+            referenceId: id,
+            metadata: {
+              reason: 'Purchase deletion reversal',
+              purchaseId: id,
+            } as Prisma.InputJsonValue,
+          });
+        }
+      }
+
+      // 3. Delete Purchase record (Cascades will handle items, layers, and payments)
+      return tx.purchase.delete({
+        where: { id },
+      });
+    });
   }
 }

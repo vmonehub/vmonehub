@@ -8,9 +8,10 @@ interface ComboboxProps {
     placeholder?: string;
     className?: string;
     displayValue?: boolean; // If true, shows value instead of label when selected
+    allowCustom?: boolean; // If true, allows adding a custom item
 }
 
-export const Combobox: React.FC<ComboboxProps> = ({ options, value, onChange, placeholder = 'Select...', className, displayValue = false }) => {
+export const Combobox: React.FC<ComboboxProps> = ({ options, value, onChange, placeholder = 'Select...', className, displayValue = false, allowCustom = false }) => {
     const [isOpen, setIsOpen] = useState(false);
     const [search, setSearch] = useState('');
     const [dropdownPos, setDropdownPos] = useState<{ top: number; left: number; width: number } | null>(null);
@@ -18,8 +19,8 @@ export const Combobox: React.FC<ComboboxProps> = ({ options, value, onChange, pl
     const dropdownRef = useRef<HTMLDivElement>(null);
     const optionsListRef = useRef<HTMLDivElement>(null);
 
-    const searchText = search.toLowerCase();
-    const filteredOptions = options.filter(opt => {
+    const searchText = search.trim().toLowerCase();
+    let filteredOptions = options.filter(opt => {
         const label = String(opt.label ?? '').toLowerCase();
         const optionValue = String(opt.value ?? '').toLowerCase();
         const extras = (opt.searchTexts || []).map(s => String(s || '').toLowerCase());
@@ -28,6 +29,16 @@ export const Combobox: React.FC<ComboboxProps> = ({ options, value, onChange, pl
                optionValue.includes(searchText) ||
                extras.some(s => s.includes(searchText));
     });
+
+    if (allowCustom && search.trim()) {
+        const isExactMatch = options.some(opt => String(opt.label ?? '').toLowerCase() === searchText);
+        if (!isExactMatch) {
+            filteredOptions.push({
+                value: `CUSTOM::${search.trim()}`,
+                label: `+ Add "${search.trim()}" as manual item`,
+            });
+        }
+    }
 
     const selectedOption = options.find(opt => String(opt.value) === String(value ?? ''));
 

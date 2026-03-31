@@ -28,7 +28,7 @@ export default function PurchaseDashboard() {
     const canUsePurchasesAdvanced = hasCapability('purchases_advanced');
     const isCAAccount = getAuthClaimsFromStorage()?.role === 'TENANT_CA';
     const [search, setSearch] = useState('');
-    const [filter, setFilter] = useState<'ALL' | 'UNPAID' | 'PARTIAL' | 'PAID' | 'OVERDUE'>('ALL');
+    const [filter, setFilter] = useState<'ALL' | 'DRAFT' | 'UNPAID' | 'PARTIAL' | 'PAID' | 'OVERDUE'>('ALL');
     const [dateRange, setDateRange] = useState({ from: '', to: '' });
     const [showFilterPanel, setShowFilterPanel] = useState(false);
     const [showDatePanel, setShowDatePanel] = useState(false);
@@ -50,7 +50,7 @@ export default function PurchaseDashboard() {
     const [paymentModalData, setPaymentModalData] = useState<{ id: string; balance: number } | null>(null);
     const [showDebitNoteModal, setShowDebitNoteModal] = useState(false);
     const [debitNotePurchase, setDebitNotePurchase] = useState<PurchaseInvoice | null>(null);
-    const statusFilters: Array<'ALL' | 'UNPAID' | 'PARTIAL' | 'PAID'> = ['ALL', 'UNPAID', 'PARTIAL', 'PAID'];
+    const statusFilters: Array<'ALL' | 'DRAFT' | 'UNPAID' | 'PARTIAL' | 'PAID'> = ['ALL', 'DRAFT', 'UNPAID', 'PARTIAL', 'PAID'];
 
     useEffect(() => {
         if (!openActionMenuId && !showBulkActionsMenu) return;
@@ -820,6 +820,7 @@ export default function PurchaseDashboard() {
                                 render: (row) => (
                                     <span className={`px-2 py-1 rounded-full text-[10px] font-black uppercase tracking-widest ${row.status === 'PAID' ? 'bg-emerald-500/10 text-emerald-600' :
                                         row.status === 'PARTIAL' ? 'bg-amber-500/10 text-amber-600' :
+                                        row.status === 'DRAFT' ? 'bg-slate-500/10 text-slate-500' :
                                             'bg-red-500/10 text-red-600'
                                         }`}>
                                         {row.status}
@@ -900,16 +901,29 @@ export default function PurchaseDashboard() {
                                                         >
                                                             Edit Invoice
                                                         </button>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => {
-                                                                setOpenActionMenuId(null);
-                                                                setPaymentModalData({ id: row.id, balance: row.totalAmount - row.paidAmount });
-                                                            }}
-                                                            className="w-full text-left px-3 py-2 text-xs text-emerald-600 hover:bg-emerald-50 rounded font-medium"
-                                                        >
-                                                            Record Payment
-                                                        </button>
+                                                        {row.status === 'DRAFT' ? (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setOpenActionMenuId(null);
+                                                                    router.push(`/portal/purchases/edit/${row.id}?post=true`);
+                                                                }}
+                                                                className="w-full text-left px-3 py-2 text-xs text-blue-600 hover:bg-blue-50 rounded font-bold"
+                                                            >
+                                                                Post Invoice
+                                                            </button>
+                                                        ) : (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setOpenActionMenuId(null);
+                                                                    setPaymentModalData({ id: row.id, balance: row.totalAmount - row.paidAmount });
+                                                                }}
+                                                                className="w-full text-left px-3 py-2 text-xs text-emerald-600 hover:bg-emerald-50 rounded font-medium"
+                                                            >
+                                                                Record Payment
+                                                            </button>
+                                                        )}
                                                         <button
                                                             type="button"
                                                             onClick={() => {
@@ -920,17 +934,19 @@ export default function PurchaseDashboard() {
                                                         >
                                                             Delete Invoice
                                                         </button>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => {
-                                                                setOpenActionMenuId(null);
-                                                                setDebitNotePurchase(row);
-                                                                setShowDebitNoteModal(true);
-                                                            }}
-                                                            className="w-full text-left px-3 py-2 text-xs text-orange-600 hover:bg-orange-50 rounded"
-                                                        >
-                                                            Issue Debit Note (Return)
-                                                        </button>
+                                                        {row.status !== 'DRAFT' && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setOpenActionMenuId(null);
+                                                                    setDebitNotePurchase(row);
+                                                                    setShowDebitNoteModal(true);
+                                                                }}
+                                                                className="w-full text-left px-3 py-2 text-xs text-orange-600 hover:bg-orange-50 rounded"
+                                                            >
+                                                                Issue Debit Note (Return)
+                                                            </button>
+                                                        )}
                                                     </>
                                                 )}
                                             </div>
@@ -1110,16 +1126,31 @@ export default function PurchaseDashboard() {
                             >
                                 Edit Invoice
                             </Button>
-                            {(selectedPurchase.status !== 'PAID') && (
+                            {selectedPurchase.status === 'DRAFT' ? (
                                 <Button
                                     variant="cosmos"
                                     onClick={() => {
-                                        setPaymentModalData({ id: selectedPurchase.id, balance: selectedPurchase.totalAmount - selectedPurchase.paidAmount });
+                                        router.push(`/portal/purchases/edit/${selectedPurchase.id}?post=true`);
                                         setSelectedPurchase(null);
                                     }}
                                 >
-                                    Record Payment
+                                    Post Invoice
                                 </Button>
+                            ) : (
+                                selectedPurchase.status !== "PAID" && (
+                                    <Button
+                                        variant="cosmos"
+                                        onClick={() => {
+                                            setPaymentModalData({
+                                                id: selectedPurchase.id,
+                                                balance: selectedPurchase.totalAmount - selectedPurchase.paidAmount,
+                                            });
+                                            setSelectedPurchase(null);
+                                        }}
+                                    >
+                                        Record Payment
+                                    </Button>
+                                )
                             )}
                             <Button variant="ghost" onClick={() => setSelectedPurchase(null)}>Close</Button>
                         </div>

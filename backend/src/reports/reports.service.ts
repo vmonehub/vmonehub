@@ -529,17 +529,21 @@ export class ReportsService {
   }
 
   async getDashboardMetrics(tenantId: string, start?: string, end?: string) {
-    const startDate = start
-      ? new Date(start)
-      : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
-    const endDate = end ? new Date(end) : new Date();
-
-    if (end) endDate.setHours(23, 59, 59, 999);
+    let startDate = start ? new Date(start) : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+    if (isNaN(startDate.getTime())) {
+      startDate = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+    }
+    
+    let endDate = end ? new Date(end) : new Date();
+    if (isNaN(endDate.getTime())) {
+      endDate = new Date();
+    }
+    endDate.setHours(23, 59, 59, 999);
 
     const invoices = await this.prisma.invoice.findMany({
       where: {
         tenantId,
-        createdAt: { gte: startDate, lte: endDate },
+        date: { gte: startDate, lte: endDate },
         status: { notIn: ['DRAFT', 'QUOTATION', 'CANCELLED'] }, // Exclude drafts, quotations, cancelled
       },
       select: {
@@ -700,13 +704,21 @@ export class ReportsService {
   }
 
   async getSalesSummary(tenantId: string, start?: string, end?: string) {
-    const startDate = start ? new Date(start) : new Date(0); // All time if not specified
-    const endDate = end ? new Date(end) : new Date();
+    let startDate = start ? new Date(start) : new Date(0); // All time if not specified
+    if (isNaN(startDate.getTime())) {
+      startDate = new Date(0);
+    }
+    
+    let endDate = end ? new Date(end) : new Date();
+    if (isNaN(endDate.getTime())) {
+      endDate = new Date();
+    }
+    endDate.setHours(23, 59, 59, 999);
 
     const invoices = await this.prisma.invoice.findMany({
       where: {
         tenantId,
-        createdAt: { gte: startDate, lte: endDate },
+        date: { gte: startDate, lte: endDate },
         status: { not: 'QUOTATION' },
       },
       select: {

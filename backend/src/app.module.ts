@@ -29,6 +29,10 @@ import { MailModule } from './mail/mail.module';
 import { SystemAlertsModule } from './system-alerts/system-alerts.module';
 import { ImportsModule } from './imports/imports.module';
 import { WaitlistModule } from './waitlist/waitlist.module';
+import { TeamModule } from './team/team.module';
+import { ProjectModule } from './project/project.module';
+import { TaskModule } from './task/task.module';
+import { CommentModule } from './comment/comment.module';
 
 @Module({
   imports: [
@@ -60,6 +64,10 @@ import { WaitlistModule } from './waitlist/waitlist.module';
     SystemAlertsModule,
     ImportsModule,
     WaitlistModule,
+    TeamModule,
+    ProjectModule,
+    TaskModule,
+    CommentModule,
   ],
   controllers: [AppController],
   providers: [AppService],

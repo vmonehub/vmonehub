@@ -117,10 +117,10 @@ export const Sidebar: React.FC<SidebarProps & { isCollapsed?: boolean; onToggleC
                     style={{ background: themeHeaderBg, borderColor: themeBorder }}
                 >
                     {/* Logo Icon */}
-                    <div className="flex items-center justify-center w-8 h-8 rounded-lg flex-shrink-0"
-                        style={{ background: themeLogoBg, boxShadow: themeLogoShadow }}
+                    <div className="flex items-center justify-center w-8 h-8 rounded-lg flex-shrink-0 bg-white/10"
+                        style={{ boxShadow: themeLogoShadow }}
                     >
-                        <Zap size={16} className="text-white" />
+                        <img src="/assets/logo.png" alt="VM BillX" className="w-6 h-6 object-contain" />
                     </div>
 
                     {!collapsed && (

@@ -932,7 +932,7 @@ function InventoryPageContent() {
                     : `₹ ${value.toFixed(2)}`;
             }
         },
-        { header: "Current Stock", accessorKey: "stock" as const, render: (row: any) => <span>{row.stock} {row.unit}</span> },
+        { header: "Current Stock", accessorKey: "stock" as const, render: (row: any) => <span>{row.stock} <span className="text-[10px] font-bold text-[var(--text-secondary)] ml-1 uppercase">{row.unit || 'PCS'}</span></span> },
         {
             header: "Status",
             render: (row: any) => (

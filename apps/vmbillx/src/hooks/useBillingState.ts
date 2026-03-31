@@ -228,6 +228,7 @@ export function useBillingState() {
                     ...product,
                     description: String(product.description || '').trim(),
                     gstRate,
+                    unit: product.unit || shopDetails?.defaultUnit || 'PCS',
                     qty: Math.max(0, Number(product.initialQty ?? 1) || 0),
                     itemDiscountType:
                         defaultItemDiscountValue > 0 ? defaultItemDiscountType : 'NONE',

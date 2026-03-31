@@ -745,9 +745,15 @@ export class ItemsService {
         ...this.buildItemCostFields(item),
       }));
 
-      return this.prisma.item.createMany({
-        data,
-      });
+      // Use a transaction to create each item and return the results
+      const createdItems = await this.prisma.$transaction(
+        data.map((item) =>
+          this.prisma.item.create({
+            data: item,
+          }),
+        ),
+      );
+      return createdItems;
     } catch (error) {
       // Handle specific Prisma errors
       if (error.code === 'P2003') {

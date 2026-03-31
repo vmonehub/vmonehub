@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
-import 'package:shared_preferences/shared_preferences.dart';
-import 'dart:convert';
+import 'package:provider/provider.dart';
+
+import '../../core/theme/app_theme.dart';
+import '../../core/widgets/gradient_button.dart';
+import '../../core/widgets/premium_background.dart';
+import '../../core/widgets/premium_card.dart';
+import 'auth_provider.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -11,94 +15,10 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
+  final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _tenantController = TextEditingController();
-  bool _loading = false;
-  String? _error;
-  String? _success;
-
-  static const String _apiBaseUrl = String.fromEnvironment(
-    'API_URL',
-    defaultValue: 'http://localhost:4000',
-  );
-
-  Future<void> _login() async {
-    final email = _emailController.text.trim();
-    final password = _passwordController.text.trim();
-    final tenantId = _tenantController.text.trim();
-
-    if (email.isEmpty || password.isEmpty) {
-      setState(() {
-        _error = 'Email and password are required.';
-        _success = null;
-      });
-      return;
-    }
-
-    setState(() {
-      _loading = true;
-      _error = null;
-      _success = null;
-    });
-
-    try {
-      final response = await http.post(
-        Uri.parse('$_apiBaseUrl/auth/login'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'email': email,
-          'password': password,
-          'portal': 'mobile',
-          if (tenantId.isNotEmpty) 'tenantId': tenantId,
-        }),
-      );
-
-      final dynamic payload = response.body.isNotEmpty
-          ? jsonDecode(response.body)
-          : {};
-
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        final dynamic message = payload is Map ? payload['message'] : null;
-        final String resolvedMessage = message is List
-            ? message.map((e) => e.toString()).join(', ')
-            : (message?.toString() ?? 'Login failed');
-        setState(() {
-          _error = resolvedMessage;
-          _success = null;
-        });
-        return;
-      }
-
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('token', (payload['access_token'] ?? '').toString());
-      await prefs.setString('user', jsonEncode(payload['user'] ?? {}));
-
-      final dynamic session = payload['session'];
-      final String activeTenantId = session is Map
-          ? (session['activeTenantId'] ?? '').toString()
-          : '';
-      final int tenantCount = session is Map && session['tenantIds'] is List
-          ? (session['tenantIds'] as List).length
-          : 0;
-
-      setState(() {
-        _success = activeTenantId.isEmpty
-            ? 'Login successful. Global session is ready.'
-            : 'Login successful. Active tenant: $activeTenantId ($tenantCount tenants available).';
-      });
-    } catch (_) {
-      setState(() {
-        _error = 'Network error. Please verify API connectivity.';
-      });
-    } finally {
-      if (mounted) {
-        setState(() {
-          _loading = false;
-        });
-      }
-    }
-  }
 
   @override
   void dispose() {
@@ -108,74 +28,204 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
+    final auth = context.read<AuthProvider>();
+
+    await auth.login(
+      email: _emailController.text,
+      password: _passwordController.text,
+      tenantId: _tenantController.text,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24.0),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Text(
-                'VMBillX Mobile',
-                style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 12),
-              const Text(
-                'Global Login (Web + Mobile)',
-                style: TextStyle(fontSize: 14, color: Colors.black54),
-              ),
-              const SizedBox(height: 48),
-              TextField(
-                controller: _emailController,
-                decoration: const InputDecoration(
-                  labelText: 'Email',
-                  border: OutlineInputBorder(),
+      body: PremiumBackground(
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 430),
+                child: Consumer<AuthProvider>(
+                  builder: (context, auth, _) {
+                    return Form(
+                      key: _formKey,
+                      child: PremiumCard(
+                        padding: const EdgeInsets.fromLTRB(18, 20, 18, 18),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                gradient: const LinearGradient(
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: [
+                                    Color(0xFF0D9488),
+                                    Color(0xFF0F766E),
+                                  ],
+                                ),
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 42,
+                                    height: 42,
+                                    decoration: BoxDecoration(
+                                      color: Colors.white.withValues(
+                                        alpha: 0.18,
+                                      ),
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    child: const Icon(
+                                      Icons.receipt_long_rounded,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'VM BillX',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .titleLarge
+                                              ?.copyWith(
+                                                color: Colors.white,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          'Business Mobile Workspace',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .bodySmall
+                                              ?.copyWith(
+                                                color: Colors.white.withValues(
+                                                  alpha: 0.86,
+                                                ),
+                                              ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 18),
+                            Text(
+                              'Secure Login',
+                              style: Theme.of(context).textTheme.headlineMedium,
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Sign in with your VMOneHub credentials to access billing operations.',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                            const SizedBox(height: 18),
+                            TextFormField(
+                              controller: _emailController,
+                              keyboardType: TextInputType.emailAddress,
+                              decoration: const InputDecoration(
+                                labelText: 'Email',
+                                prefixIcon: Icon(Icons.mail_outline),
+                              ),
+                              validator: (value) {
+                                if ((value ?? '').trim().isEmpty) {
+                                  return 'Email is required';
+                                }
+                                return null;
+                              },
+                            ),
+                            const SizedBox(height: 12),
+                            TextFormField(
+                              controller: _passwordController,
+                              obscureText: true,
+                              decoration: const InputDecoration(
+                                labelText: 'Password',
+                                prefixIcon: Icon(Icons.lock_outline),
+                              ),
+                              validator: (value) {
+                                if ((value ?? '').trim().isEmpty) {
+                                  return 'Password is required';
+                                }
+                                return null;
+                              },
+                            ),
+                            const SizedBox(height: 12),
+                            TextFormField(
+                              controller: _tenantController,
+                              decoration: const InputDecoration(
+                                labelText: 'Tenant ID (Optional)',
+                                prefixIcon: Icon(Icons.apartment_outlined),
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            if (auth.error != null) ...[
+                              Container(
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: AppTheme.dangerBg,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: AppTheme.dangerBorder,
+                                  ),
+                                ),
+                                child: Text(
+                                  auth.error!,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodySmall
+                                      ?.copyWith(
+                                        color: AppTheme.danger,
+                                      ),
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                            ],
+                            GradientButton(
+                              onPressed: auth.submitting ? null : _submit,
+                              child: Text(
+                                auth.submitting ? 'Signing in...' : 'Login',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodyLarge
+                                    ?.copyWith(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              'Powered by VMOneHub',
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(
+                                    color: AppTheme.textSecondary.withValues(
+                                      alpha: 0.88,
+                                    ),
+                                  ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
                 ),
-                keyboardType: TextInputType.emailAddress,
               ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: _passwordController,
-                decoration: const InputDecoration(
-                  labelText: 'Password',
-                  border: OutlineInputBorder(),
-                ),
-                obscureText: true,
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: _tenantController,
-                decoration: const InputDecoration(
-                  labelText: 'Tenant ID (optional)',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 20),
-              if (_error != null) ...[
-                Text(
-                  _error!,
-                  style: const TextStyle(color: Colors.red),
-                ),
-                const SizedBox(height: 12),
-              ],
-              if (_success != null) ...[
-                Text(
-                  _success!,
-                  style: const TextStyle(color: Colors.green),
-                ),
-                const SizedBox(height: 12),
-              ],
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: ElevatedButton(
-                  onPressed: _loading ? null : _login,
-                  child: Text(_loading ? 'Signing In...' : 'Login'),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),

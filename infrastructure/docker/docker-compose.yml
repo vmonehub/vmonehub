@@ -71,7 +71,7 @@ services:
       - traefik.http.middlewares.vmonehub-root-to-www.redirectregex.regex=^https?://${DOMAIN_BASE:-localtest.me}/?(.*)
       - traefik.http.middlewares.vmonehub-root-to-www.redirectregex.replacement=https://www.${DOMAIN_BASE:-localtest.me}/$${1}
       - traefik.http.middlewares.vmonehub-root-to-www.redirectregex.permanent=true
-      - traefik.http.routers.vmonehub-root-suite.rule=Host(`taskx.${DOMAIN_BASE:-localtest.me}`) || Host(`fleetx.${DOMAIN_BASE:-localtest.me}`) || Host(`matrix.${DOMAIN_BASE:-localtest.me}`) || Host(`inventoryx.${DOMAIN_BASE:-localtest.me}`) || Host(`cabx.${DOMAIN_BASE:-localtest.me}`) || Host(`crmx.${DOMAIN_BASE:-localtest.me}`) || Host(`hrx.${DOMAIN_BASE:-localtest.me}`) || Host(`deskx.${DOMAIN_BASE:-localtest.me}`) || Host(`healthx.${DOMAIN_BASE:-localtest.me}`) || Host(`splitx.${DOMAIN_BASE:-localtest.me}`) || Host(`aibotx.${DOMAIN_BASE:-localtest.me}`) || Host(`realityx.${DOMAIN_BASE:-localtest.me}`) || Host(`trackx.${DOMAIN_BASE:-localtest.me}`)
+      - traefik.http.routers.vmonehub-root-suite.rule=Host(`fleetx.${DOMAIN_BASE:-localtest.me}`) || Host(`matrix.${DOMAIN_BASE:-localtest.me}`) || Host(`inventoryx.${DOMAIN_BASE:-localtest.me}`) || Host(`cabx.${DOMAIN_BASE:-localtest.me}`) || Host(`crmx.${DOMAIN_BASE:-localtest.me}`) || Host(`hrx.${DOMAIN_BASE:-localtest.me}`) || Host(`deskx.${DOMAIN_BASE:-localtest.me}`) || Host(`healthx.${DOMAIN_BASE:-localtest.me}`) || Host(`splitx.${DOMAIN_BASE:-localtest.me}`) || Host(`aibotx.${DOMAIN_BASE:-localtest.me}`) || Host(`realityx.${DOMAIN_BASE:-localtest.me}`) || Host(`trackx.${DOMAIN_BASE:-localtest.me}`)
       - traefik.http.routers.vmonehub-root-suite.entrypoints=web
       - traefik.http.services.vmonehub-root.loadbalancer.server.port=3000
     restart: unless-stopped
@@ -102,6 +102,39 @@ services:
       - traefik.http.routers.vmbillx.rule=Host(`billx.${DOMAIN_BASE:-localtest.me}`) || Host(`vmbillx.${DOMAIN_BASE:-localtest.me}`)
       - traefik.http.routers.vmbillx.entrypoints=web
       - traefik.http.services.vmbillx.loadbalancer.server.port=3000
+    restart: unless-stopped
+    networks:
+      - edge
+      - platform
+
+  vmtaskx:
+
+    build:
+      context: ../../apps/vmtaskx
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: /api
+        BACKEND_API_URL: http://erp-service:4000
+        NEXT_PUBLIC_ADMIN_PANEL_URL: ${NEXT_PUBLIC_ADMIN_PANEL_URL:-https://admin.${DOMAIN_BASE:-localtest.me}}
+        NEXT_PUBLIC_SALES_PANEL_URL: ${NEXT_PUBLIC_SALES_PANEL_URL:-https://sales.${DOMAIN_BASE:-localtest.me}}
+    environment:
+      PORT: 3000
+      NODE_ENV: production
+      NEXT_PUBLIC_API_URL: /api
+      BACKEND_API_URL: http://erp-service:4000
+      NEXT_PUBLIC_ADMIN_PANEL_URL: ${NEXT_PUBLIC_ADMIN_PANEL_URL:-https://admin.${DOMAIN_BASE:-localtest.me}}
+      NEXT_PUBLIC_SALES_PANEL_URL: ${NEXT_PUBLIC_SALES_PANEL_URL:-https://sales.${DOMAIN_BASE:-localtest.me}}
+    depends_on:
+      identity-service:
+        condition: service_started
+      erp-service:
+        condition: service_started
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=vmonehub_edge
+      - traefik.http.routers.vmtaskx.rule=Host(`taskx.${DOMAIN_BASE:-localtest.me}`) || Host(`vmtaskx.${DOMAIN_BASE:-localtest.me}`)
+      - traefik.http.routers.vmtaskx.entrypoints=web
+      - traefik.http.services.vmtaskx.loadbalancer.server.port=3000
     restart: unless-stopped
     networks:
       - edge
@@ -225,7 +258,7 @@ services:
       - traefik.enable=true
       - traefik.http.routers.erp.rule=Host(`erp.${DOMAIN_BASE:-localtest.me}`)
       - traefik.http.routers.erp.entrypoints=web
-      - traefik.http.routers.erp-app-api.rule=(Host(`billx.${DOMAIN_BASE:-localtest.me}`) || Host(`vmbillx.${DOMAIN_BASE:-localtest.me}`) || Host(`admin.${DOMAIN_BASE:-localtest.me}`) || Host(`sales.${DOMAIN_BASE:-localtest.me}`)) && PathPrefix(`/api`)
+      - traefik.http.routers.erp-app-api.rule=(Host(`billx.${DOMAIN_BASE:-localtest.me}`) || Host(`vmbillx.${DOMAIN_BASE:-localtest.me}`) || Host(`taskx.${DOMAIN_BASE:-localtest.me}`) || Host(`vmtaskx.${DOMAIN_BASE:-localtest.me}`) || Host(`admin.${DOMAIN_BASE:-localtest.me}`) || Host(`sales.${DOMAIN_BASE:-localtest.me}`)) && PathPrefix(`/api`)
       - traefik.http.routers.erp-app-api.entrypoints=web
       - traefik.http.routers.erp-app-api.priority=100
       - traefik.http.routers.erp-app-api.middlewares=erp-api-strip
