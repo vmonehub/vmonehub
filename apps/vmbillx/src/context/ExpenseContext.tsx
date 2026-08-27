@@ -1,6 +1,13 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, {
+    createContext,
+    useContext,
+    useEffect,
+    useRef,
+    useState,
+    type ReactNode,
+} from 'react';
 import { useSystemState } from './SystemStateContext';
 import { useTenantCapabilities } from './TenantCapabilitiesContext';
 
@@ -41,6 +48,46 @@ export interface GlobalExpenseMasterItem {
     selected: boolean;
 }
 
+export interface ExpenseListFilters {
+    type?: string;
+    supplierId?: string;
+    category?: string;
+    paymentMode?: string;
+    search?: string;
+    startDate?: string;
+    endDate?: string;
+    page?: number;
+    limit?: number;
+    paginated?: boolean;
+}
+
+export interface ExpensePagination {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+}
+
+export interface ExpenseListSummary {
+    totalRecords: number;
+    baseAmount: number;
+    gstAmount: number;
+    grossAmount: number;
+    categoriesTracked: number;
+    paymentModesTracked: number;
+    paymentModeBreakup: Array<{
+        paymentMode: string;
+        total: number;
+        count: number;
+    }>;
+    topCategory: {
+        category: string;
+        total: number;
+    } | null;
+    generalExpenseCount: number;
+    supplierExpenseCount: number;
+}
+
 interface ExpenseContextType {
     expenses: Expense[];
     expenseMaster: TenantExpenseMasterItem[];
@@ -52,11 +99,14 @@ interface ExpenseContextType {
         topCategories: Array<{ category: string; total: number }>;
         monthlyTrend: Array<{ month: string; total: number }>;
     } | null;
+    expenseFilters: ExpenseListFilters;
+    expensePagination: ExpensePagination;
+    expenseSummary: ExpenseListSummary | null;
     loading: boolean;
     addExpense: (data: any) => Promise<void>;
     updateExpense: (id: string, data: any) => Promise<void>;
     deleteExpense: (id: string) => Promise<void>;
-    refreshExpenses: (filters?: any) => Promise<void>;
+    refreshExpenses: (filters?: ExpenseListFilters) => Promise<void>;
     refreshExpenseMaster: () => Promise<void>;
     refreshAvailableExpenseMaster: () => Promise<void>;
     selectExpenseMaster: (masterIds: string[]) => Promise<void>;
@@ -67,41 +117,136 @@ interface ExpenseContextType {
 
 const ExpenseContext = createContext<ExpenseContextType | undefined>(undefined);
 
+const DEFAULT_LIMIT = 12;
+const DEFAULT_EXPENSE_FILTERS: ExpenseListFilters = {
+    page: 1,
+    limit: DEFAULT_LIMIT,
+    paginated: true,
+};
+
+const DEFAULT_EXPENSE_PAGINATION: ExpensePagination = {
+    page: 1,
+    limit: DEFAULT_LIMIT,
+    total: 0,
+    totalPages: 1,
+};
+
 export function ExpenseProvider({ children }: { children: ReactNode }) {
     const [expenses, setExpenses] = useState<Expense[]>([]);
     const [expenseMaster, setExpenseMaster] = useState<TenantExpenseMasterItem[]>([]);
     const [availableExpenseMaster, setAvailableExpenseMaster] = useState<GlobalExpenseMasterItem[]>([]);
     const [stats, setStats] = useState<ExpenseStats | null>(null);
     const [advancedInsights, setAdvancedInsights] = useState<ExpenseContextType['advancedInsights']>(null);
+    const [expenseFilters, setExpenseFilters] = useState<ExpenseListFilters>(DEFAULT_EXPENSE_FILTERS);
+    const [expensePagination, setExpensePagination] = useState<ExpensePagination>(DEFAULT_EXPENSE_PAGINATION);
+    const [expenseSummary, setExpenseSummary] = useState<ExpenseListSummary | null>(null);
     const [loading, setLoading] = useState(true);
+    const requestIdRef = useRef(0);
     const { showServerError } = useSystemState();
     const { hasCapability, loadingCapabilities } = useTenantCapabilities();
     const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
 
-    const fetchExpenses = async (filters: any = {}) => {
+    const normalizeFilters = (filters: ExpenseListFilters = {}): ExpenseListFilters => {
+        const merged: ExpenseListFilters = {
+            ...DEFAULT_EXPENSE_FILTERS,
+            ...filters,
+        };
+
+        const page = Number.parseInt(String(merged.page ?? DEFAULT_EXPENSE_FILTERS.page), 10);
+        const limit = Number.parseInt(String(merged.limit ?? DEFAULT_LIMIT), 10);
+
+        return {
+            ...merged,
+            search: String(merged.search || '').trim() || undefined,
+            type: String(merged.type || '').trim() || undefined,
+            supplierId: String(merged.supplierId || '').trim() || undefined,
+            category: String(merged.category || '').trim() || undefined,
+            paymentMode: String(merged.paymentMode || '').trim() || undefined,
+            startDate: String(merged.startDate || '').trim() || undefined,
+            endDate: String(merged.endDate || '').trim() || undefined,
+            page: Number.isFinite(page) && page > 0 ? page : DEFAULT_EXPENSE_FILTERS.page,
+            limit: Number.isFinite(limit) && limit > 0 ? limit : DEFAULT_LIMIT,
+            paginated: merged.paginated !== false,
+        };
+    };
+
+    const buildExpenseQuery = (filters: ExpenseListFilters) => {
+        const params = new URLSearchParams();
+
+        if (filters.type) params.set('type', filters.type);
+        if (filters.supplierId) params.set('supplierId', filters.supplierId);
+        if (filters.category) params.set('category', filters.category);
+        if (filters.paymentMode) params.set('paymentMode', filters.paymentMode);
+        if (filters.search) params.set('search', filters.search);
+        if (filters.startDate) params.set('startDate', filters.startDate);
+        if (filters.endDate) params.set('endDate', filters.endDate);
+        if (filters.page) params.set('page', String(filters.page));
+        if (filters.limit) params.set('limit', String(filters.limit));
+        if (filters.paginated) params.set('paginated', 'true');
+
+        return params.toString();
+    };
+
+    const fetchExpenses = async (filters: ExpenseListFilters = {}) => {
         if (loadingCapabilities) return;
         if (!hasCapability('expenses_basic')) {
             setExpenses([]);
             setStats(null);
+            setExpenseSummary(null);
+            setExpensePagination(DEFAULT_EXPENSE_PAGINATION);
             setLoading(false);
             return;
         }
 
-        try {
-            setLoading(true);
-            const token = localStorage.getItem('token');
-            if (!token) return;
+        const nextFilters = normalizeFilters({ ...expenseFilters, ...filters });
+        setExpenseFilters(nextFilters);
+        setLoading(true);
+        const requestId = requestIdRef.current + 1;
+        requestIdRef.current = requestId;
 
-            const queryParams = new URLSearchParams(filters).toString();
-            const res = await fetch(`${API_URL}/expenses?${queryParams}`, {
-                headers: { 'Authorization': `Bearer ${token}` }
+        try {
+            const token = localStorage.getItem('token');
+            if (!token) {
+                if (requestId === requestIdRef.current) {
+                    setLoading(false);
+                }
+                return;
+            }
+
+            const query = buildExpenseQuery(nextFilters);
+            const res = await fetch(`${API_URL}/expenses?${query}`, {
+                headers: { Authorization: `Bearer ${token}` },
             });
+
+            if (requestId !== requestIdRef.current) {
+                return;
+            }
 
             if (res.ok) {
                 const data = await res.json();
-                setExpenses(data);
+
+                if (Array.isArray(data)) {
+                    setExpenses(data);
+                    setExpensePagination({
+                        page: 1,
+                        limit: data.length || nextFilters.limit || DEFAULT_LIMIT,
+                        total: data.length,
+                        totalPages: 1,
+                    });
+                    setExpenseSummary(null);
+                } else {
+                    const list = Array.isArray(data?.items) ? data.items : [];
+                    setExpenses(list);
+                    setExpensePagination({
+                        page: Number(data?.pagination?.page || nextFilters.page || 1),
+                        limit: Number(data?.pagination?.limit || nextFilters.limit || DEFAULT_LIMIT),
+                        total: Number(data?.pagination?.total || list.length),
+                        totalPages: Number(data?.pagination?.totalPages || 1),
+                    });
+                    setExpenseSummary(data?.summary || null);
+                }
             } else if (res.status === 500) {
-                showServerError("Failed to fetch expenses from server.");
+                showServerError('Failed to fetch expenses from server.');
             }
         } catch (error) {
             console.error('Failed to fetch expenses', error);
@@ -111,7 +256,9 @@ export function ExpenseProvider({ children }: { children: ReactNode }) {
                 showServerError();
             }
         } finally {
-            setLoading(false);
+            if (requestId === requestIdRef.current) {
+                setLoading(false);
+            }
         }
     };
 
@@ -126,7 +273,7 @@ export function ExpenseProvider({ children }: { children: ReactNode }) {
             if (!token) return;
 
             const res = await fetch(`${API_URL}/expenses/master`, {
-                headers: { 'Authorization': `Bearer ${token}` }
+                headers: { Authorization: `Bearer ${token}` },
             });
             if (res.ok) {
                 const data = await res.json();
@@ -148,7 +295,7 @@ export function ExpenseProvider({ children }: { children: ReactNode }) {
             if (!token) return;
 
             const res = await fetch(`${API_URL}/expenses/master/available`, {
-                headers: { 'Authorization': `Bearer ${token}` }
+                headers: { Authorization: `Bearer ${token}` },
             });
             if (res.ok) {
                 const data = await res.json();
@@ -169,7 +316,7 @@ export function ExpenseProvider({ children }: { children: ReactNode }) {
             if (!token) return;
 
             const res = await fetch(`${API_URL}/expenses/stats`, {
-                headers: { 'Authorization': `Bearer ${token}` }
+                headers: { Authorization: `Bearer ${token}` },
             });
 
             if (res.ok) {
@@ -191,7 +338,7 @@ export function ExpenseProvider({ children }: { children: ReactNode }) {
             if (!token) return;
 
             const res = await fetch(`${API_URL}/expenses/advanced/insights`, {
-                headers: { 'Authorization': `Bearer ${token}` }
+                headers: { Authorization: `Bearer ${token}` },
             });
 
             if (res.ok) {
@@ -207,11 +354,20 @@ export function ExpenseProvider({ children }: { children: ReactNode }) {
     };
 
     useEffect(() => {
-        fetchExpenses();
-        fetchExpenseMaster();
-        fetchAvailableExpenseMaster();
-        fetchStats();
-        fetchAdvancedInsights();
+        if (!loadingCapabilities && hasCapability('expenses_basic')) {
+            void fetchExpenses(DEFAULT_EXPENSE_FILTERS);
+            void fetchExpenseMaster();
+            void fetchAvailableExpenseMaster();
+            void fetchStats();
+            if (hasCapability('expenses_advanced')) {
+                void fetchAdvancedInsights();
+            }
+            return;
+        }
+
+        if (!loadingCapabilities) {
+            setLoading(false);
+        }
     }, [loadingCapabilities, hasCapability]);
 
     const addExpense = async (data: any) => {
@@ -225,15 +381,18 @@ export function ExpenseProvider({ children }: { children: ReactNode }) {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
+                    Authorization: `Bearer ${token}`,
                 },
-                body: JSON.stringify(data)
+                body: JSON.stringify(data),
             });
 
             if (res.ok) {
-                await fetchExpenses();
+                await fetchExpenses({ ...expenseFilters, page: 1 });
                 await fetchExpenseMaster();
                 await fetchStats();
+                if (hasCapability('expenses_advanced')) {
+                    await fetchAdvancedInsights();
+                }
             }
         } catch (error) {
             console.error('Failed to add expense', error);
@@ -249,12 +408,15 @@ export function ExpenseProvider({ children }: { children: ReactNode }) {
             const token = localStorage.getItem('token');
             const res = await fetch(`${API_URL}/expenses/${id}`, {
                 method: 'DELETE',
-                headers: { 'Authorization': `Bearer ${token}` }
+                headers: { Authorization: `Bearer ${token}` },
             });
 
             if (res.ok) {
-                await fetchExpenses();
+                await fetchExpenses(expenseFilters);
                 await fetchStats();
+                if (hasCapability('expenses_advanced')) {
+                    await fetchAdvancedInsights();
+                }
             }
         } catch (error) {
             console.error('Failed to delete expense', error);
@@ -272,15 +434,18 @@ export function ExpenseProvider({ children }: { children: ReactNode }) {
                 method: 'PUT',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
+                    Authorization: `Bearer ${token}`,
                 },
-                body: JSON.stringify(data)
+                body: JSON.stringify(data),
             });
 
             if (res.ok) {
-                await fetchExpenses();
+                await fetchExpenses(expenseFilters);
                 await fetchExpenseMaster();
                 await fetchStats();
+                if (hasCapability('expenses_advanced')) {
+                    await fetchAdvancedInsights();
+                }
             }
         } catch (error) {
             console.error('Failed to update expense', error);
@@ -298,9 +463,9 @@ export function ExpenseProvider({ children }: { children: ReactNode }) {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
+                    Authorization: `Bearer ${token}`,
                 },
-                body: JSON.stringify({ masterIds })
+                body: JSON.stringify({ masterIds }),
             });
             if (res.ok) {
                 await fetchExpenseMaster();
@@ -322,9 +487,9 @@ export function ExpenseProvider({ children }: { children: ReactNode }) {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
+                    Authorization: `Bearer ${token}`,
                 },
-                body: JSON.stringify(data)
+                body: JSON.stringify(data),
             });
             if (res.ok) {
                 await fetchExpenseMaster();
@@ -346,9 +511,9 @@ export function ExpenseProvider({ children }: { children: ReactNode }) {
                 method: 'PUT',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
+                    Authorization: `Bearer ${token}`,
                 },
-                body: JSON.stringify(data)
+                body: JSON.stringify(data),
             });
             if (res.ok) {
                 await fetchExpenseMaster();
@@ -368,7 +533,7 @@ export function ExpenseProvider({ children }: { children: ReactNode }) {
             const token = localStorage.getItem('token');
             const res = await fetch(`${API_URL}/expenses/master/${id}`, {
                 method: 'DELETE',
-                headers: { 'Authorization': `Bearer ${token}` }
+                headers: { Authorization: `Bearer ${token}` },
             });
             if (res.ok) {
                 await fetchExpenseMaster();
@@ -380,24 +545,29 @@ export function ExpenseProvider({ children }: { children: ReactNode }) {
     };
 
     return (
-        <ExpenseContext.Provider value={{
-            expenses,
-            expenseMaster,
-            availableExpenseMaster,
-            stats,
-            advancedInsights,
-            loading,
-            addExpense,
-            updateExpense,
-            deleteExpense,
-            refreshExpenses: fetchExpenses,
-            refreshExpenseMaster: fetchExpenseMaster,
-            refreshAvailableExpenseMaster: fetchAvailableExpenseMaster,
-            selectExpenseMaster,
-            addExpenseMaster,
-            updateExpenseMaster,
-            deleteExpenseMaster,
-        }}>
+        <ExpenseContext.Provider
+            value={{
+                expenses,
+                expenseMaster,
+                availableExpenseMaster,
+                stats,
+                advancedInsights,
+                expenseFilters,
+                expensePagination,
+                expenseSummary,
+                loading,
+                addExpense,
+                updateExpense,
+                deleteExpense,
+                refreshExpenses: fetchExpenses,
+                refreshExpenseMaster: fetchExpenseMaster,
+                refreshAvailableExpenseMaster: fetchAvailableExpenseMaster,
+                selectExpenseMaster,
+                addExpenseMaster,
+                updateExpenseMaster,
+                deleteExpenseMaster,
+            }}
+        >
             {children}
         </ExpenseContext.Provider>
     );

@@ -62,10 +62,10 @@ export class ItemsController {
 
   @Get()
   @Feature('inventory_basic')
-  findAll(@Request() req) {
+  findAll(@Request() req, @Query('search') search?: string) {
     const tenantId = req.user.tenantId;
     if (!tenantId) return [];
-    return this.itemsService.findAll(tenantId);
+    return this.itemsService.findAll(tenantId, search);
   }
 
   @Get('stock-history')
@@ -73,6 +73,20 @@ export class ItemsController {
   getStockHistory(@Query() query: any, @Request() req) {
     const tenantId = req.user.tenantId;
     return this.itemsService.getStockHistory(tenantId, query || {});
+  }
+
+  @Get('valuation')
+  @Feature('inventory_basic')
+  getStockValuation(@Request() req) {
+    const tenantId = req.user.tenantId;
+    return this.itemsService.getStockValuation(tenantId);
+  }
+
+  @Get('low-stock')
+  @Feature('inventory_basic')
+  getLowStockItems(@Request() req, @Query('threshold') threshold?: string) {
+    const tenantId = req.user.tenantId;
+    return this.itemsService.getLowStockItems(tenantId, threshold ? Number(threshold) : undefined);
   }
 
   @Get(':id/stock-history')

@@ -60,22 +60,26 @@ export default function SolutionsPage() {
   const content = SOLUTIONS[tab];
 
   return (
-    <div className="space-y-12 pb-8">
-      <section className="rounded-3xl border border-white/15 bg-slate-900/40 p-8">
-        <p className="text-sm uppercase tracking-[0.2em] text-cyan-300/80">
-          Solutions
-        </p>
-        <h1 className="mt-3 text-4xl font-semibold text-white sm:text-5xl">
-          VM TaskX adapts to your operating model
-        </h1>
-        <p className="mt-4 max-w-3xl text-slate-300">
-          From early-stage teams to global enterprises, configure a workflow
-          system that matches your scale and complexity.
-        </p>
+    <div className="space-y-20 pb-24 md:space-y-32">
+      {/* Header Context */}
+      <section className="relative rounded-[4rem] border border-white/10 bg-white/[0.02] p-16 overflow-hidden group">
+        <div className="absolute top-0 right-0 w-[50%] h-full bg-gradient-to-l from-[var(--brand)]/10 to-transparent blur-[120px] pointer-events-none group-hover:scale-110 transition-transform duration-1000"></div>
+        <div className="relative z-10 space-y-4">
+          <p className="text-[11px] font-black uppercase tracking-[0.5em] text-[var(--brand)] font-bold mb-4">
+            MISSION ADAPTATION
+          </p>
+          <h1 className="text-5xl font-bold text-white sm:text-7xl tracking-tighter leading-tight">
+            Tailored for your<br/><span className="text-[var(--brand)] font-black">operating</span> model.
+          </h1>
+          <p className="mt-8 max-w-3xl text-2xl text-white/50 font-medium leading-relaxed italic">
+            From hyper-growth squads to global mission clusters, configure a command system that matches your scale and complexity.
+          </p>
+        </div>
       </section>
 
-      <section className="rounded-3xl border border-white/15 bg-slate-900/35 p-6">
-        <div className="flex flex-wrap gap-2">
+      {/* Solutions Browser */}
+      <section className="space-y-12">
+        <div className="flex flex-wrap items-center justify-center gap-6 bg-black/40 border border-white/10 p-3 rounded-[2.5rem] max-w-fit mx-auto shadow-2xl">
           {TAB_LABELS.map((item) => {
             const selected = tab === item.key;
             return (
@@ -83,10 +87,10 @@ export default function SolutionsPage() {
                 key={item.key}
                 type="button"
                 onClick={() => setTab(item.key)}
-                className={`rounded-xl border px-4 py-2 text-sm font-medium transition ${
+                className={`rounded-[1.8rem] px-10 py-4 text-[10px] font-black uppercase tracking-[0.3em] transition-all ${
                   selected
-                    ? 'border-cyan-300/70 bg-cyan-400/20 text-cyan-100'
-                    : 'border-white/20 text-slate-300 hover:border-white/40 hover:text-white'
+                    ? 'bg-[var(--brand)] text-white shadow-[0_15px_30px_rgba(13,159,127,0.4)]'
+                    : 'text-white/30 hover:text-white/60 hover:bg-white/5'
                 }`}
               >
                 {item.label}
@@ -97,71 +101,85 @@ export default function SolutionsPage() {
 
         <motion.div
           key={tab}
-          initial={{ opacity: 0, y: 14 }}
+          initial={{ opacity: 0, y: 30 }}
           animate={{ opacity: 1, y: 0 }}
-          className="mt-6 grid gap-6 lg:grid-cols-[1.05fr_0.95fr]"
+          transition={{ duration: 0.6, ease: 'easeOut' }}
+          className="grid gap-10 lg:grid-cols-[1fr_0.8fr]"
         >
-          <article className="rounded-2xl border border-white/15 bg-slate-950/45 p-6">
-            <h2 className="text-3xl font-semibold text-white">{content.title}</h2>
-            <p className="mt-3 text-slate-300">{content.subtitle}</p>
+          <article className="rounded-[3.5rem] border border-white/10 bg-white/[0.02] p-16 relative overflow-hidden group shadow-2xl">
+            <div className="absolute top-0 left-0 w-full h-full bg-gradient-to-br from-[var(--brand)]/5 to-transparent blur-[80px] opacity-0 group-hover:opacity-100 transition-opacity"></div>
+            <div className="relative z-10">
+              <h2 className="text-4xl font-bold text-white tracking-tighter sm:text-5xl mb-6">{content.title}</h2>
+              <p className="text-xl text-white/50 font-medium leading-relaxed italic mb-10 max-w-xl">{content.subtitle}</p>
 
-            <ul className="mt-6 space-y-2 text-slate-200">
-              {content.benefits.map((benefit) => (
-                <li key={benefit}>• {benefit}</li>
-              ))}
-            </ul>
+              <ul className="space-y-6 border-t border-white/5 pt-10">
+                {content.benefits.map((benefit) => (
+                  <li key={benefit} className="flex items-center gap-6 text-sm font-bold text-white/70">
+                    <div className="w-2 h-2 rounded-full bg-[var(--brand)] shadow-[0_0_10px_var(--brand)]"></div>
+                    {benefit}
+                  </li>
+                ))}
+              </ul>
+            </div>
           </article>
 
-          <aside className="rounded-2xl border border-white/15 bg-slate-950/45 p-6">
-            <p className="text-xs uppercase tracking-[0.18em] text-cyan-300/80">
-              Solution Highlight
-            </p>
-            <div className="mt-4 rounded-2xl border border-cyan-300/40 bg-cyan-500/10 p-5">
-              <p className="text-xl font-semibold text-cyan-100">{content.highlight}</p>
+          <aside className="rounded-[3.5rem] border border-white/10 bg-black/60 p-12 flex flex-col justify-between shadow-[0_30px_80px_rgba(0,0,0,0.5)]">
+            <div className="space-y-8">
+              <p className="text-[10px] font-black uppercase tracking-[0.4em] text-white/30 font-bold mb-4 px-1">
+                OUTCOME INDEX
+              </p>
+              <div className="rounded-[2.5rem] border border-[var(--brand)]/30 bg-[var(--brand)]/10 p-10 shadow-[0_20px_50px_rgba(13,159,127,0.2)]">
+                <p className="text-2xl font-black text-white tracking-tight leading-tight">{content.highlight}</p>
+                <div className="mt-6 w-full h-1 bg-white/10 rounded-full overflow-hidden">
+                   <div className="h-full bg-[var(--brand)] w-[85%] animate-pulse"></div>
+                </div>
+              </div>
             </div>
 
-            <div className="mt-5 space-y-3">
+            <div className="space-y-6 pt-12">
               <motion.div
-                className="rounded-xl border border-indigo-300/30 bg-indigo-500/10 p-3 text-sm text-indigo-100"
-                animate={{ x: [0, 8, 0] }}
-                transition={{ duration: 3.8 }}
+                className="rounded-[1.5rem] border border-white/10 bg-white/[0.04] p-6 text-[11px] font-black uppercase tracking-widest text-white/60"
+                animate={{ opacity: [0.4, 1, 0.4] }}
+                transition={{ duration: 4, repeat: Infinity }}
               >
-                Dynamic workload balancing enabled
+                Adaptive rebalancing active
               </motion.div>
               <motion.div
-                className="rounded-xl border border-purple-300/30 bg-purple-500/10 p-3 text-sm text-purple-100"
-                animate={{ x: [8, 0, 8] }}
-                transition={{ duration: 4.3 }}
+                className="rounded-[1.5rem] border border-[var(--brand)]/20 bg-[var(--brand)]/5 p-6 text-[11px] font-black uppercase tracking-widest text-[var(--brand)]"
+                animate={{ opacity: [1, 0.4, 1] }}
+                transition={{ duration: 4.5, repeat: Infinity }}
               >
-                Team-level visibility synced with leadership dashboards
+                Leaderboard sync complete
               </motion.div>
             </div>
           </aside>
         </motion.div>
       </section>
 
-      <section className="rounded-3xl border border-white/20 p-8 text-center">
-        <h2 className="text-3xl font-semibold text-white">
-          Find the right VM TaskX setup for your team
-        </h2>
-        <p className="mx-auto mt-3 max-w-2xl text-slate-300">
-          Start with proven templates and evolve to custom operating models.
-        </p>
-        <div className="mt-6 flex flex-wrap justify-center gap-3">
-          <button
-            type="button"
-            onClick={() => openAuth('signup')}
-            className="hero-btn-glow rounded-2xl border border-cyan-300/70 bg-gradient-to-r from-indigo-500 via-purple-500 to-teal-400 px-6 py-3 font-semibold text-white"
-          >
-            Start Free
-          </button>
-          <button
-            type="button"
-            onClick={() => openAuth('login')}
-            className="rounded-2xl border border-white/35 px-6 py-3 font-semibold text-white hover:border-cyan-300/70"
-          >
-            Book Demo
-          </button>
+      {/* CTA Section */}
+      <section className="rounded-[4rem] border border-white/10 bg-white/[0.03] p-20 text-center relative overflow-hidden group">
+        <div className="absolute inset-0 bg-gradient-to-tr from-[var(--brand)]/10 via-transparent to-[var(--brand-strong)]/5 blur-[120px] pointer-events-none group-hover:scale-110 transition-transform duration-1000"></div>
+        <div className="relative z-10 space-y-10">
+          <h2 className="text-5xl font-bold text-white tracking-tighter sm:text-7xl">Find your setup.</h2>
+          <p className="mx-auto max-w-2xl text-2xl text-white/40 font-medium leading-relaxed italic">
+            Start with proven mission architectures and evolve to custom operating models.
+          </p>
+          <div className="flex flex-wrap justify-center gap-10">
+             <button
+                type="button"
+                onClick={() => openAuth('signup')}
+                className="px-16 py-8 rounded-[3rem] bg-[var(--brand)] text-white text-sm font-black uppercase tracking-[0.4em] shadow-[0_50px_120px_rgba(13,159,127,0.6)] hover:scale-105 active:scale-95 transition-all"
+              >
+                Initiate Start
+              </button>
+              <button
+                type="button"
+                onClick={() => openAuth('login')}
+                className="px-16 py-8 rounded-[3rem] bg-white/10 border border-white/20 text-white/80 text-sm font-black uppercase tracking-[0.4em] hover:text-white hover:bg-white/20 transition-all"
+              >
+                Book Demo
+              </button>
+          </div>
         </div>
       </section>
     </div>

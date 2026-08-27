@@ -8,7 +8,11 @@ import { SupplierProvider } from '@/context/SupplierContext';
 import { ExpenseProvider } from '@/context/ExpenseContext';
 import { PurchaseProvider } from '@/context/PurchaseContext';
 import { TenantCapabilitiesProvider, useTenantCapabilities } from '@/context/TenantCapabilitiesContext';
-import { useEffect, useState } from 'react';
+import { KeyboardShortcutsProvider, useKeyboardShortcutsContext } from '@/context/KeyboardShortcutsContext';
+import { KeyboardShortcutsModal, KeyboardShortcutsTrigger } from '@/components/ui/KeyboardShortcutsModal';
+import { CommandPalette } from '@/components/ui/CommandPalette';
+import { useGlobalShortcuts } from '@/hooks/useGlobalShortcuts';
+import { useEffect, useState, Suspense } from 'react';
 import {
     LayoutDashboard,
     ShoppingCart,
@@ -19,7 +23,10 @@ import {
     BookOpen,
     Settings,
     Wallet,
-    Truck
+    Truck,
+    FolderKanban,
+    FileCheck,
+    Landmark
 } from 'lucide-react';
 
 import { useShop } from '@/context/ShopContext';
@@ -30,6 +37,7 @@ import { SystemAlertBanner } from '@/components/system-alerts/SystemAlertBanner'
 import { SystemAlertModal } from '@/components/system-alerts/SystemAlertModal';
 import { getAuthClaimsFromStorage } from '@/lib/auth/token';
 import '@/styles/admin-premium.css';
+import OnboardingWizardModal from '@/components/portal/OnboardingWizardModal';
 
 export default function PortalLayout({ children }: { children: React.ReactNode }) {
     return (
@@ -39,7 +47,15 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
                     <SupplierProvider>
                         <PurchaseProvider>
                             <ExpenseProvider>
-                                <PortalLayoutContent>{children}</PortalLayoutContent>
+                                <KeyboardShortcutsProvider>
+                                    <Suspense fallback={
+                                        <div className="flex h-screen w-screen items-center justify-center bg-surface text-muted font-bold text-sm">
+                                            Loading Workspace...
+                                        </div>
+                                    }>
+                                        <PortalLayoutContent>{children}</PortalLayoutContent>
+                                    </Suspense>
+                                </KeyboardShortcutsProvider>
                             </ExpenseProvider>
                         </PurchaseProvider>
                     </SupplierProvider>
@@ -54,6 +70,8 @@ function PortalLayoutContent({ children }: { children: React.ReactNode }) {
     const pathname = usePathname();
     const { shopDetails } = useShop();
     const { hasCapability, loadingCapabilities } = useTenantCapabilities();
+    const { isModalOpen, closeModal, isCommandPaletteOpen, setCommandPaletteOpen } = useKeyboardShortcutsContext();
+    useGlobalShortcuts();
     const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
     const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
@@ -63,6 +81,7 @@ function PortalLayoutContent({ children }: { children: React.ReactNode }) {
     const [tenantOptions, setTenantOptions] = useState<Array<{ id: string; label: string }>>([]);
     const [activeTenantId, setActiveTenantId] = useState('');
     const [switchingTenant, setSwitchingTenant] = useState(false);
+    const [showOnboarding, setShowOnboarding] = useState(true);
 
     useEffect(() => {
         const claims = getAuthClaimsFromStorage();
@@ -235,7 +254,7 @@ function PortalLayoutContent({ children }: { children: React.ReactNode }) {
 
     useEffect(() => {
         const ensureAuth = () => {
-            enforceAuthOrRedirect('/auth/login');
+            enforceAuthOrRedirect('/?auth=login');
         };
 
         ensureAuth();
@@ -260,7 +279,7 @@ function PortalLayoutContent({ children }: { children: React.ReactNode }) {
 
     const links: SidebarLink[] = isRestrictedAccess ? [
         { label: 'Dashboard', href: '/portal/dashboard', icon: <LayoutDashboard size={20} /> },
-        { label: 'Sales List', href: '/portal/billing/list', icon: <ShoppingCart size={20} /> },
+        { label: 'Sales Register', href: '/portal/billing/list', icon: <ShoppingCart size={20} /> },
         { label: 'Purchase Invoice List', href: '/portal/purchases/list', icon: <ShoppingCart size={20} /> },
         { label: 'Expenses', href: '/portal/expenses', icon: <Wallet size={20} /> },
         { label: 'Reports', href: '/portal/reports', icon: <FileText size={20} /> },
@@ -274,7 +293,10 @@ function PortalLayoutContent({ children }: { children: React.ReactNode }) {
             icon: <ShoppingCart size={20} className="text-teal-500" />,
             subLinks: [
                 { label: 'Create Invoice', href: '/portal/billing' },
-                { label: 'Invoice List', href: '/portal/billing/list' },
+                { label: 'Create Quotation', href: '/portal/billing?doc=quotation' },
+                { label: 'Create Proforma Invoice', href: '/portal/billing?doc=proforma' },
+                { label: 'Create Delivery Challan', href: '/portal/billing?doc=delivery-challan' },
+                { label: 'Sales Register', href: '/portal/billing/list' },
                 { label: 'Credit Note Register', href: '/portal/billing/credit-notes' },
             ]
         },
@@ -326,6 +348,12 @@ function PortalLayoutContent({ children }: { children: React.ReactNode }) {
             lockReason: 'Requires Expenses module in your subscription.',
             onLockedClick: goToUpgrade,
         },
+        {
+            label: 'Banking & Feeds',
+            href: '/portal/banking',
+            icon: <Landmark size={20} className="text-blue-500" />,
+            locked: false,
+        },
         ...((loadingCapabilities || hasCapability('reports_advanced'))
             ? [{
                 label: 'Accounts',
@@ -336,10 +364,10 @@ function PortalLayoutContent({ children }: { children: React.ReactNode }) {
                     { label: 'Chart of Accounts', href: '/portal/accounts?tab=chart-of-accounts' },
                     { label: 'Journal Entries', href: '/portal/accounts?tab=journal-entries' },
                     { label: 'General Ledger', href: '/portal/accounts?tab=general-ledger' },
-                    { label: 'Trial Balance', href: '/portal/accounts?tab=trial-balance' },
+                    { label: 'Profit & Loss (P&L)', href: '/portal/accounts?tab=profit-loss' },
                     { label: 'Balance Sheet', href: '/portal/accounts?tab=balance-sheet' },
+                    { label: 'Trial Balance', href: '/portal/accounts?tab=trial-balance' },
                     { label: 'Cash Flow', href: '/portal/accounts?tab=cash-flow' },
-                    { label: 'Bank Reconciliation', href: '/portal/accounts?tab=bank-reconciliation' },
                 ]
             } as SidebarLink]
             : []),
@@ -354,10 +382,27 @@ function PortalLayoutContent({ children }: { children: React.ReactNode }) {
                 { label: 'Financial Summary', href: '/portal/reports?tab=dashboard' },
                 { label: 'Sales Invoices', href: '/portal/reports?tab=sales' },
                 { label: 'Outstanding Dues', href: '/portal/reports?tab=outstanding' },
-                ...(!isNonGstMode ? [{ label: 'GST Report', href: '/portal/reports?tab=gst' }] : []),
+                { label: 'Ageing Summary (A/R Matrix)', href: '/portal/reports?tab=ageing-summary' },
+                ...(!isNonGstMode ? [
+                    { label: 'GSTR-3B Summary', href: '/portal/reports?tab=gst' },
+                    { label: 'HSN/SAC Summary', href: '/portal/reports?tab=hsn-summary' },
+                    { label: 'GSTR-9 (Annual Return)', href: '/portal/reports?tab=gstr-9' }
+                ] : []),
                 ...(loadingCapabilities || hasCapability('reports_advanced')
                     ? [{ label: 'Profit & Loss', href: '/portal/reports?tab=profit-loss' }]
                     : []),
+            ]
+        },
+        {
+            label: 'GST Compliance',
+            href: '/portal/gst/e-invoicing',
+            icon: <FileCheck size={20} className="text-amber-500" />,
+            locked: false,
+            subLinks: [
+                { label: 'Direct Filing (GSTR-1/3B)', href: '/portal/gst/gstr-filing' },
+                { label: 'E-Invoicing (NIC)', href: '/portal/gst/e-invoicing' },
+                { label: 'E-Way Bills', href: '/portal/gst/e-way-bills' },
+                { label: 'GSTR-2B Recon (ITC)', href: '/portal/gst/gstr-2b' },
             ]
         },
         {
@@ -375,11 +420,11 @@ function PortalLayoutContent({ children }: { children: React.ReactNode }) {
     ];
 
     const handleLogout = () => {
-        logoutAndRedirect('/auth/login');
+        logoutAndRedirect('/?auth=login');
     };
 
     return (
-        <div className="admin-premium portal-theme admin-premium-bg min-h-[100dvh] lg:h-[100dvh] flex flex-col flex-1 bg-[var(--bg-secondary)] portal-fresh font-sans text-[var(--text-primary)] transition-colors duration-300 lg:overflow-hidden">
+        <div className="admin-premium portal-theme admin-premium-bg min-h-[100dvh] lg:h-[100dvh] flex flex-col flex-1 bg-surface portal-fresh font-sans text-foreground transition-colors duration-300 lg:overflow-hidden">
             {/* Sidebar */}
             <Sidebar
                 title="VM Billing"
@@ -434,8 +479,8 @@ function PortalLayoutContent({ children }: { children: React.ReactNode }) {
                     <div className="max-w-[1600px] mx-auto w-full animate-fade-in lg:flex-1 lg:flex lg:flex-col lg:min-h-0">
                         {isTrialBlocked && (
                             <div className="mb-4 rounded-xl border border-amber-400/40 bg-amber-500/10 p-4 md:p-5">
-                                <p className="font-bold text-[var(--text-primary)]">Trial expired: read-only mode enabled.</p>
-                                <p className="mt-1 text-sm text-[var(--text-secondary)]">
+                                <p className="font-bold text-foreground">Trial expired: read-only mode enabled.</p>
+                                <p className="mt-1 text-sm text-muted">
                                     You can view invoices/reports and export data. Create/edit/delete actions remain blocked until upgrade.
                                 </p>
                             </div>
@@ -454,6 +499,16 @@ function PortalLayoutContent({ children }: { children: React.ReactNode }) {
             </div>
             {/* System Alert Modal */}
             <SystemAlertModal alert={pendingPopup} onShown={markPopupShown} />
+
+            {/* Keyboard Shortcuts Modal */}
+            <KeyboardShortcutsModal isOpen={isModalOpen} onClose={closeModal} />
+
+            {/* Command Palette */}
+            <CommandPalette isOpen={isCommandPaletteOpen} onClose={() => setCommandPaletteOpen(false)} />
+
+            {shopDetails?.onboardingStatus === 'PENDING' && showOnboarding && (
+                <OnboardingWizardModal onClose={() => setShowOnboarding(false)} />
+            )}
         </div>
     );
 }

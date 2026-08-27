@@ -935,7 +935,7 @@ function SubscriptionPageContent() {
 
     if (loading) {
         return (
-            <div className="flex min-h-[70vh] items-center justify-center text-[var(--text-secondary)]">
+            <div className="flex min-h-[70vh] items-center justify-center text-muted">
                 <Loader2 className="animate-spin mr-2" size={18} /> Loading subscription plans...
             </div>
         );
@@ -945,8 +945,8 @@ function SubscriptionPageContent() {
         return (
             <div className="max-w-xl mx-auto py-16">
                 <GlassCard>
-                    <h2 className="text-xl font-bold text-[var(--text-primary)]">Plans not configured</h2>
-                    <p className="text-sm text-[var(--text-secondary)] mt-2">
+                    <h2 className="text-xl font-bold text-foreground">Plans not configured</h2>
+                    <p className="text-sm text-muted mt-2">
                         No Starter/Standard/Premium plans are available. Configure plans in Admin → Plans & Pricing.
                     </p>
                 </GlassCard>
@@ -960,12 +960,12 @@ function SubscriptionPageContent() {
                 <div className="rounded-xl border border-amber-400/40 bg-amber-500/10 p-4 md:p-5 flex gap-3 items-start">
                     <div className="bg-amber-100 p-2 rounded-full text-amber-600 mt-1"><Zap size={18} /></div>
                     <div>
-                        <p className="font-bold text-[var(--text-primary)]">Trial expired. Upgrade required.</p>
-                        <p className="text-sm text-[var(--text-secondary)] mt-1">
+                        <p className="font-bold text-foreground">Trial expired. Upgrade required.</p>
+                        <p className="text-sm text-muted mt-1">
                             Your trial has expired. Your data is safe for 30 days. Upgrade now to continue billing.
                         </p>
                         {trialRetentionUntilLabel && (
-                            <p className="text-xs text-[var(--text-secondary)] mt-1">
+                            <p className="text-xs text-muted mt-1">
                                 Data retention until: {trialRetentionUntilLabel}
                             </p>
                         )}
@@ -987,36 +987,36 @@ function SubscriptionPageContent() {
             <GlassCard className="p-5 md:p-6">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                        <h1 className="text-2xl font-black text-[var(--text-primary)]">Subscription</h1>
-                        <p className="text-sm text-[var(--text-secondary)] mt-1">Choose Starter, Standard, or Premium with 1/2/3 year terms.</p>
+                        <h1 className="text-2xl font-black text-foreground">Subscription</h1>
+                        <p className="text-sm text-muted mt-1">Choose Starter, Standard, or Premium with 1/2/3 year terms.</p>
                     </div>
                     <div className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-700">
                         Current Plan: {currentPlanName}
                     </div>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-5 text-sm">
-                    <div className="rounded-lg border border-[var(--card-border)] p-3">
-                        <p className="text-[var(--text-secondary)]">Users</p>
-                        <p className="font-bold text-[var(--text-primary)] mt-1">
+                    <div className="rounded-lg border border-border p-3">
+                        <p className="text-muted">Users</p>
+                        <p className="font-bold text-foreground mt-1">
                             {tenantDetails?._count?.users || 0} / {resolvedUsageLimits.usersUnlimited ? 'Unlimited' : resolvedUsageLimits.users}
                         </p>
                     </div>
-                    <div className="rounded-lg border border-[var(--card-border)] p-3">
-                        <p className="text-[var(--text-secondary)]">Branches</p>
-                        <p className="font-bold text-[var(--text-primary)] mt-1">
+                    <div className="rounded-lg border border-border p-3">
+                        <p className="text-muted">Branches</p>
+                        <p className="font-bold text-foreground mt-1">
                             {tenantDetails?._count?.branches || 0} / {resolvedUsageLimits.branchesUnlimited ? 'Unlimited' : resolvedUsageLimits.branches}
                         </p>
                     </div>
-                    <div className="rounded-lg border border-[var(--card-border)] p-3">
-                        <p className="text-[var(--text-secondary)]">Invoices</p>
-                        <p className="font-bold text-[var(--text-primary)] mt-1">
+                    <div className="rounded-lg border border-border p-3">
+                        <p className="text-muted">Invoices</p>
+                        <p className="font-bold text-foreground mt-1">
                             {tenantDetails?._count?.invoices || 0} / {resolvedUsageLimits.invoicesUnlimited ? 'Unlimited' : resolvedUsageLimits.invoices}
                         </p>
                     </div>
                 </div>
 
-                <div className="mt-5 rounded-lg border border-[var(--card-border)] p-3">
-                    <p className="text-xs font-bold uppercase tracking-wide text-[var(--text-secondary)]">
+                <div className="mt-5 rounded-lg border border-border p-3">
+                    <p className="text-xs font-bold uppercase tracking-wide text-muted">
                         Upgrade Progress
                     </p>
                     <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2">
@@ -1029,19 +1029,19 @@ function SubscriptionPageContent() {
                                     className={`rounded-md border px-3 py-2 ${isActive
                                         ? 'border-indigo-500 bg-indigo-50'
                                         : isCompleted
-                                            ? 'border-emerald-300 bg-emerald-50'
-                                            : 'border-[var(--card-border)] bg-[var(--card-bg)]'
+                                            ? 'border-emerald-300 bg-success/10'
+                                            : 'border-border bg-background'
                                         }`}
                                 >
                                     <p className={`text-xs font-bold ${isActive
                                         ? 'text-indigo-700'
                                         : isCompleted
                                             ? 'text-emerald-700'
-                                            : 'text-[var(--text-secondary)]'
+                                            : 'text-muted'
                                         }`}>
                                         {index + 1}. {item.label}
                                     </p>
-                                    <p className="text-[11px] mt-1 text-[var(--text-secondary)]">{item.description}</p>
+                                    <p className="text-caption mt-1 text-muted">{item.description}</p>
                                 </div>
                             );
                         })}
@@ -1065,21 +1065,21 @@ function SubscriptionPageContent() {
                                     key={plan.id}
                                     className={`p-5 border-2 transition-all cursor-pointer ${isSelected
                                         ? 'border-indigo-600 bg-gradient-to-br from-indigo-50 to-white ring-2 ring-indigo-500/60 shadow-xl -translate-y-0.5'
-                                        : 'border-[var(--card-border)] hover:border-indigo-300 hover:shadow-sm'
-                                        } ${isCurrent ? 'bg-emerald-50/40' : ''}`}
+                                        : 'border-border hover:border-indigo-300 hover:shadow-sm'
+                                        } ${isCurrent ? 'bg-success/10/40' : ''}`}
                                     onClick={() => handlePlanChange(plan.id)}
                                 >
                                     <div className="flex items-start justify-between gap-3">
                                         <div>
-                                            <h3 className="text-xl font-bold text-[var(--text-primary)]">{code === 'OTHER' ? plan.name : code}</h3>
-                                            <p className="text-xs text-[var(--text-secondary)] mt-1">{plan.description || 'Plan configuration managed by admin.'}</p>
+                                            <h3 className="text-xl font-bold text-foreground">{code === 'OTHER' ? plan.name : code}</h3>
+                                            <p className="text-xs text-muted mt-1">{plan.description || 'Plan configuration managed by admin.'}</p>
                                         </div>
                                         <div className="flex gap-1.5">
                                             {isCurrent && (
-                                                <span className="rounded-full px-2 py-1 text-[10px] font-bold bg-emerald-600 text-white">CURRENT</span>
+                                                <span className="rounded-full px-2 py-1 text-caption font-bold bg-emerald-600 text-white">CURRENT</span>
                                             )}
                                             {isSelected && (
-                                                <span className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-bold bg-indigo-600 text-white">
+                                                <span className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-caption font-bold bg-indigo-600 text-white">
                                                     <Check size={11} /> SELECTED
                                                 </span>
                                             )}
@@ -1087,13 +1087,13 @@ function SubscriptionPageContent() {
                                     </div>
 
                                     <div className="mt-4">
-                                        <p className="text-3xl font-black text-[var(--text-primary)]">₹{pricing.net.toLocaleString('en-IN')}</p>
-                                        <p className="text-xs text-[var(--text-secondary)] mt-1">
+                                        <p className="text-3xl font-black text-foreground">₹{pricing.net.toLocaleString('en-IN')}</p>
+                                        <p className="text-xs text-muted mt-1">
                                             {pricing.termYears} year{pricing.termYears > 1 ? 's' : ''} • {pricing.discountPercent}% discount
                                         </p>
                                     </div>
 
-                                    <div className="mt-4 space-y-1.5 text-xs text-[var(--text-secondary)]">
+                                    <div className="mt-4 space-y-1.5 text-xs text-muted">
                                         <div>Users: {limits.usersUnlimited ? 'Unlimited' : limits.users}</div>
                                         <div>Branches: {limits.branchesUnlimited ? 'Unlimited' : limits.branches}</div>
                                         <div>Invoices/year: {limits.invoicesPerYearUnlimited ? 'Unlimited' : limits.invoicesPerYear}</div>
@@ -1101,15 +1101,15 @@ function SubscriptionPageContent() {
 
                                     <div className="mt-4 space-y-1">
                                         {highlights.map((entry) => (
-                                            <div key={entry} className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
-                                                <Check size={14} className="text-emerald-600" /> {entry}
+                                            <div key={entry} className="flex items-center gap-2 text-xs text-muted">
+                                                <Check size={14} className="text-success" /> {entry}
                                             </div>
                                         ))}
                                     </div>
 
                                     {code === 'PREMIUM' && (
                                         <div className="mt-4 rounded-xl border border-indigo-200/70 bg-gradient-to-br from-indigo-50 via-white to-teal-50 p-3">
-                                            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-indigo-700">
+                                            <p className="text-caption font-semibold uppercase tracking-[0.08em] text-indigo-700">
                                                 Website Plan Details
                                             </p>
                                             <div className="mt-2 space-y-1">
@@ -1124,15 +1124,15 @@ function SubscriptionPageContent() {
                                 </GlassCard>
                             );
                         })}
-                        <GlassCard className="p-5 border border-dashed border-[var(--card-border)] bg-gradient-to-br from-slate-50 to-indigo-50">
+                        <GlassCard className="p-5 border border-dashed border-border bg-gradient-to-br from-slate-50 to-indigo-50">
                             <div className="flex items-start justify-between gap-3">
                                 <div>
-                                    <h3 className="text-xl font-bold text-[var(--text-primary)]">ENTERPRISE</h3>
-                                    <p className="text-xs text-[var(--text-secondary)] mt-1">Custom deployment, custom limits, custom commercial terms.</p>
+                                    <h3 className="text-xl font-bold text-foreground">ENTERPRISE</h3>
+                                    <p className="text-xs text-muted mt-1">Custom deployment, custom limits, custom commercial terms.</p>
                                 </div>
-                                <span className="rounded-full px-2 py-1 text-[10px] font-bold bg-indigo-600 text-white">CONTACT SALES</span>
+                                <span className="rounded-full px-2 py-1 text-caption font-bold bg-indigo-600 text-white">CONTACT SALES</span>
                             </div>
-                            <div className="mt-4 space-y-1 text-xs text-[var(--text-secondary)]">
+                            <div className="mt-4 space-y-1 text-xs text-muted">
                                 <div>Custom users, branches, invoice quotas</div>
                                 <div>Custom compliance limits and SLA</div>
                                 <div>Per-tenant/per-customer override support</div>
@@ -1141,7 +1141,7 @@ function SubscriptionPageContent() {
                                 <Button variant="outline" onClick={openContactSales}>
                                     Contact Sales
                                 </Button>
-                                <p className="text-[11px] text-[var(--text-secondary)]">
+                                <p className="text-caption text-muted">
                                     {SALES_CONTACT_PHONE ? `Call: ${SALES_CONTACT_PHONE}` : `Email: ${SALES_CONTACT_EMAIL}`}
                                 </p>
                             </div>
@@ -1152,8 +1152,8 @@ function SubscriptionPageContent() {
                         <GlassCard className="p-5">
                             <div className="flex flex-wrap items-end justify-between gap-4">
                                 <div>
-                                    <p className="text-sm font-semibold text-[var(--text-primary)]">Selected Plan: {normalizePlanCode(selectedPlan)}</p>
-                                    <p className="text-xs text-[var(--text-secondary)] mt-1">Choose a subscription term.</p>
+                                    <p className="text-sm font-semibold text-foreground">Selected Plan: {normalizePlanCode(selectedPlan)}</p>
+                                    <p className="text-xs text-muted mt-1">Choose a subscription term.</p>
                                 </div>
                                 <div className="flex flex-wrap gap-2">
                                     {selectedPlanPricing.terms.map((term) => (
@@ -1162,7 +1162,7 @@ function SubscriptionPageContent() {
                                             onClick={() => setSelectedTermYears(term.years)}
                                             className={`px-4 py-2 rounded-lg text-sm font-semibold border ${selectedTermYears === term.years
                                                 ? 'bg-indigo-600 text-white border-indigo-600'
-                                                : 'border-[var(--card-border)] text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)]'
+                                                : 'border-border text-muted hover:bg-surface'
                                                 }`}
                                         >
                                             {term.years} Year{term.years > 1 ? 's' : ''}
@@ -1171,11 +1171,11 @@ function SubscriptionPageContent() {
                                 </div>
                             </div>
 
-                            <div className="mt-4 text-sm text-[var(--text-secondary)] space-y-1">
+                            <div className="mt-4 text-sm text-muted space-y-1">
                                 <p>Base Price (Per Year): ₹{selectedPlanPricing.yearlyBasePrice.toLocaleString('en-IN')}</p>
                                 <p>Price Before Discount: ₹{selectedPlanPricing.gross.toLocaleString('en-IN')}</p>
                                 <p>Discount: {selectedPlanPricing.discountPercent}% (₹{selectedPlanPricing.discountAmount.toLocaleString('en-IN')})</p>
-                                <p className="text-lg font-bold text-[var(--text-primary)] mt-2">Final Price Before Tax: ₹{selectedPlanPricing.net.toLocaleString('en-IN')}</p>
+                                <p className="text-lg font-bold text-foreground mt-2">Final Price Before Tax: ₹{selectedPlanPricing.net.toLocaleString('en-IN')}</p>
                             </div>
 
                             <div className="mt-5 flex justify-end">
@@ -1189,7 +1189,7 @@ function SubscriptionPageContent() {
             )}
 
             {step === 'review' && preview && (
-                <GlassCard className="p-0 overflow-hidden max-w-5xl mx-auto border-2 border-[var(--card-border)] shadow-xl shadow-indigo-500/10">
+                <GlassCard className="p-0 overflow-hidden max-w-5xl mx-auto border-2 border-border shadow-xl shadow-indigo-500/10">
                     <div className="relative">
                         <div className="pointer-events-none absolute -top-20 -right-20 h-64 w-64 rounded-full bg-indigo-400/20 blur-3xl" />
                         <div className="pointer-events-none absolute -bottom-16 -left-16 h-64 w-64 rounded-full bg-teal-400/20 blur-3xl" />
@@ -1201,34 +1201,34 @@ function SubscriptionPageContent() {
                                         <Check size={14} />
                                         Secure Billing Preview
                                     </span>
-                                    <h2 className="mt-3 text-2xl md:text-3xl font-black text-[var(--text-primary)]">
+                                    <h2 className="mt-3 text-2xl md:text-3xl font-black text-foreground">
                                         Review Your Subscription Upgrade
                                     </h2>
-                                    <p className="mt-1 text-sm text-[var(--text-secondary)]">
+                                    <p className="mt-1 text-sm text-muted">
                                         Validate plan, duration, and pricing before opening Razorpay.
                                     </p>
                                 </div>
 
                                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                                    <div className="rounded-xl border border-[var(--card-border)] bg-white/80 px-4 py-3">
-                                        <p className="text-xs text-[var(--text-secondary)]">Selected Plan</p>
-                                        <p className="text-base font-bold text-[var(--text-primary)]">{preview.plan?.name || selectedPlan?.name || '-'}</p>
+                                    <div className="rounded-xl border border-border bg-background/80 px-4 py-3">
+                                        <p className="text-xs text-muted">Selected Plan</p>
+                                        <p className="text-base font-bold text-foreground">{preview.plan?.name || selectedPlan?.name || '-'}</p>
                                     </div>
-                                    <div className="rounded-xl border border-[var(--card-border)] bg-white/80 px-4 py-3">
-                                        <p className="text-xs text-[var(--text-secondary)]">Subscription Duration</p>
-                                        <p className="text-base font-bold text-[var(--text-primary)]">
+                                    <div className="rounded-xl border border-border bg-background/80 px-4 py-3">
+                                        <p className="text-xs text-muted">Subscription Duration</p>
+                                        <p className="text-base font-bold text-foreground">
                                             {Math.max(1, Math.floor(toNumber(preview.plan?.termYears || preview.termYears || selectedTermYears, 1)))} year(s)
                                         </p>
                                     </div>
-                                    <div className="rounded-xl border border-[var(--card-border)] bg-white/80 px-4 py-3">
-                                        <p className="text-xs text-[var(--text-secondary)]">Amount to Pay Today</p>
-                                        <p className="text-base font-bold text-[var(--text-primary)]">{formatInr(toNumber(preview.total, 0))}</p>
+                                    <div className="rounded-xl border border-border bg-background/80 px-4 py-3">
+                                        <p className="text-xs text-muted">Amount to Pay Today</p>
+                                        <p className="text-base font-bold text-foreground">{formatInr(toNumber(preview.total, 0))}</p>
                                     </div>
                                 </div>
 
                                 {isPremiumSelection && (
                                     <div className="rounded-xl border border-indigo-200/70 bg-gradient-to-br from-indigo-50 via-white to-teal-50 p-3">
-                                        <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-indigo-700">
+                                        <p className="text-caption font-semibold uppercase tracking-[0.08em] text-indigo-700">
                                             Website Plan Details
                                         </p>
                                         <div className="mt-2 space-y-1">
@@ -1242,12 +1242,12 @@ function SubscriptionPageContent() {
                                 )}
                             </div>
 
-                            <div className="rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)]/90 p-5 md:p-6">
-                                <h3 className="text-lg font-black text-[var(--text-primary)]">Plan Summary</h3>
-                                <div className="mt-4 space-y-2 text-sm text-[var(--text-secondary)]">
-                                    <div className="flex justify-between"><span>Subtotal</span><span className="font-semibold text-[var(--text-primary)]">{formatInr(toNumber(preview.subtotal, 0))}</span></div>
-                                    <div className="flex justify-between"><span>GST</span><span className="font-semibold text-[var(--text-primary)]">{formatInr(toNumber(preview.gst, 0))}</span></div>
-                                    <div className="flex justify-between text-lg font-bold text-[var(--text-primary)] pt-2 border-t border-[var(--card-border)]">
+                            <div className="rounded-2xl border border-border bg-background/90 p-5 md:p-6">
+                                <h3 className="text-lg font-black text-foreground">Plan Summary</h3>
+                                <div className="mt-4 space-y-2 text-sm text-muted">
+                                    <div className="flex justify-between"><span>Subtotal</span><span className="font-semibold text-foreground">{formatInr(toNumber(preview.subtotal, 0))}</span></div>
+                                    <div className="flex justify-between"><span>GST</span><span className="font-semibold text-foreground">{formatInr(toNumber(preview.gst, 0))}</span></div>
+                                    <div className="flex justify-between text-lg font-bold text-foreground pt-2 border-t border-border">
                                         <span>Total</span>
                                         <span>{formatInr(toNumber(preview.total, 0))}</span>
                                     </div>
@@ -1267,7 +1267,7 @@ function SubscriptionPageContent() {
             )}
 
             {step === 'payment' && paymentRequest && (
-                <GlassCard className="p-0 overflow-hidden max-w-5xl mx-auto border-2 border-[var(--card-border)] shadow-2xl shadow-indigo-500/10">
+                <GlassCard className="p-0 overflow-hidden max-w-5xl mx-auto border-2 border-border shadow-2xl shadow-indigo-500/10">
                     <div className="relative">
                         <div className="pointer-events-none absolute -top-24 -right-24 h-72 w-72 rounded-full bg-teal-400/20 blur-3xl" />
                         <div className="pointer-events-none absolute -bottom-20 -left-20 h-72 w-72 rounded-full bg-indigo-400/20 blur-3xl" />
@@ -1279,10 +1279,10 @@ function SubscriptionPageContent() {
                                         <ShieldCheck size={14} />
                                         Secure Gateway Checkout
                                     </span>
-                                    <h2 className="mt-3 text-2xl md:text-3xl font-black text-[var(--text-primary)]">
+                                    <h2 className="mt-3 text-2xl md:text-3xl font-black text-foreground">
                                         Complete Subscription Payment
                                     </h2>
-                                    <p className="mt-1 text-sm text-[var(--text-secondary)]">
+                                    <p className="mt-1 text-sm text-muted">
                                         Instant activation after successful Razorpay payment verification.
                                     </p>
                                 </div>
@@ -1290,18 +1290,18 @@ function SubscriptionPageContent() {
                                 <div className="rounded-2xl border border-indigo-300/50 bg-gradient-to-br from-indigo-50 via-white to-teal-50 p-5 md:p-6">
                                     <div className="flex flex-wrap items-start justify-between gap-4">
                                         <div>
-                                            <p className="text-xs font-semibold tracking-[0.12em] uppercase text-[var(--text-secondary)]">
+                                            <p className="text-xs font-semibold tracking-[0.12em] uppercase text-muted">
                                                 Amount to Pay Today
                                             </p>
-                                            <p className="mt-2 text-4xl md:text-5xl font-black text-[var(--text-primary)]">
+                                            <p className="mt-2 text-4xl md:text-5xl font-black text-foreground">
                                                 {formatInr(toNumber(paymentRequest.totalAmount, 0))}
                                             </p>
                                         </div>
-                                        <div className="rounded-xl border border-[var(--card-border)] bg-white/90 px-4 py-3 text-sm text-right">
-                                            <p className="text-[11px] uppercase tracking-[0.08em] text-[var(--text-secondary)]">Plan</p>
-                                            <p className="font-bold text-[var(--text-primary)]">{preview?.plan?.name || selectedPlan?.name || 'Selected Plan'}</p>
-                                            <p className="mt-2 text-[11px] uppercase tracking-[0.08em] text-[var(--text-secondary)]">Duration</p>
-                                            <p className="font-semibold text-[var(--text-primary)]">
+                                        <div className="rounded-xl border border-border bg-background/90 px-4 py-3 text-sm text-right">
+                                            <p className="text-caption uppercase tracking-[0.08em] text-muted">Plan</p>
+                                            <p className="font-bold text-foreground">{preview?.plan?.name || selectedPlan?.name || 'Selected Plan'}</p>
+                                            <p className="mt-2 text-caption uppercase tracking-[0.08em] text-muted">Duration</p>
+                                            <p className="font-semibold text-foreground">
                                                 {Math.max(1, Math.floor(toNumber(
                                                     preview?.plan?.termYears
                                                     || preview?.termYears
@@ -1320,21 +1320,21 @@ function SubscriptionPageContent() {
                                 </div>
 
                                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                                    <div className="rounded-xl border border-[var(--card-border)] bg-white/80 px-4 py-3">
-                                        <p className="text-xs text-[var(--text-secondary)]">Subtotal</p>
-                                        <p className="text-lg font-bold text-[var(--text-primary)]">
+                                    <div className="rounded-xl border border-border bg-background/80 px-4 py-3">
+                                        <p className="text-xs text-muted">Subtotal</p>
+                                        <p className="text-lg font-bold text-foreground">
                                             {formatInr(toNumber(preview?.subtotal, toNumber(paymentRequest.amount, 0)))}
                                         </p>
                                     </div>
-                                    <div className="rounded-xl border border-[var(--card-border)] bg-white/80 px-4 py-3">
-                                        <p className="text-xs text-[var(--text-secondary)]">GST</p>
-                                        <p className="text-lg font-bold text-[var(--text-primary)]">
+                                    <div className="rounded-xl border border-border bg-background/80 px-4 py-3">
+                                        <p className="text-xs text-muted">GST</p>
+                                        <p className="text-lg font-bold text-foreground">
                                             {formatInr(toNumber(preview?.gst, toNumber(paymentRequest.gstAmount, 0)))}
                                         </p>
                                     </div>
-                                    <div className="rounded-xl border border-[var(--card-border)] bg-white/80 px-4 py-3">
-                                        <p className="text-xs text-[var(--text-secondary)]">Grand Total</p>
-                                        <p className="text-lg font-bold text-[var(--text-primary)]">
+                                    <div className="rounded-xl border border-border bg-background/80 px-4 py-3">
+                                        <p className="text-xs text-muted">Grand Total</p>
+                                        <p className="text-lg font-bold text-foreground">
                                             {formatInr(toNumber(paymentRequest.totalAmount, toNumber(preview?.total, 0)))}
                                         </p>
                                     </div>
@@ -1342,7 +1342,7 @@ function SubscriptionPageContent() {
 
                                 {isPremiumSelection && (
                                     <div className="rounded-xl border border-indigo-200/70 bg-gradient-to-br from-indigo-50 via-white to-teal-50 p-3">
-                                        <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-indigo-700">
+                                        <p className="text-caption font-semibold uppercase tracking-[0.08em] text-indigo-700">
                                             Website Plan Details
                                         </p>
                                         <div className="mt-2 space-y-1">
@@ -1356,37 +1356,37 @@ function SubscriptionPageContent() {
                                 )}
                             </div>
 
-                            <div className="rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)]/90 p-5 md:p-6 space-y-4">
+                            <div className="rounded-2xl border border-border bg-background/90 p-5 md:p-6 space-y-4">
                                 <div>
-                                    <p className="text-xs font-semibold tracking-[0.1em] uppercase text-[var(--text-secondary)]">
+                                    <p className="text-xs font-semibold tracking-[0.1em] uppercase text-muted">
                                         Payment Gateway
                                     </p>
-                                    <h3 className="mt-1 text-xl font-black text-[var(--text-primary)]">
+                                    <h3 className="mt-1 text-xl font-black text-foreground">
                                         Pay with Razorpay
                                     </h3>
-                                    <p className="mt-1 text-sm text-[var(--text-secondary)]">
+                                    <p className="mt-1 text-sm text-muted">
                                         UPI, Cards, Net Banking and Wallet options in one secure checkout.
                                     </p>
                                 </div>
 
-                                <div className="space-y-2 rounded-xl border border-[var(--card-border)] bg-[var(--bg-secondary)]/70 p-4">
-                                    <p className="flex items-center gap-2 text-sm text-[var(--text-primary)]">
-                                        <Check size={15} className="text-emerald-600" />
+                                <div className="space-y-2 rounded-xl border border-border bg-surface/70 p-4">
+                                    <p className="flex items-center gap-2 text-sm text-foreground">
+                                        <Check size={15} className="text-success" />
                                         Bank-grade encrypted payment flow
                                     </p>
-                                    <p className="flex items-center gap-2 text-sm text-[var(--text-primary)]">
-                                        <Check size={15} className="text-emerald-600" />
+                                    <p className="flex items-center gap-2 text-sm text-foreground">
+                                        <Check size={15} className="text-success" />
                                         Automatic subscription activation on success
                                     </p>
-                                    <p className="flex items-center gap-2 text-sm text-[var(--text-primary)]">
-                                        <Check size={15} className="text-emerald-600" />
+                                    <p className="flex items-center gap-2 text-sm text-foreground">
+                                        <Check size={15} className="text-success" />
                                         Retry anytime if payment fails
                                     </p>
                                 </div>
 
-                                <div className="rounded-xl border border-[var(--card-border)] bg-white/80 p-4 text-xs text-[var(--text-secondary)] space-y-1">
-                                    <p>Quotation: <span className="font-semibold text-[var(--text-primary)]">{paymentRequest.quotationNumber || '-'}</span></p>
-                                    <p>Request ID: <span className="font-semibold text-[var(--text-primary)]">{String(paymentRequest.id || '-').slice(0, 12).toUpperCase()}</span></p>
+                                <div className="rounded-xl border border-border bg-background/80 p-4 text-xs text-muted space-y-1">
+                                    <p>Quotation: <span className="font-semibold text-foreground">{paymentRequest.quotationNumber || '-'}</span></p>
+                                    <p>Request ID: <span className="font-semibold text-foreground">{String(paymentRequest.id || '-').slice(0, 12).toUpperCase()}</span></p>
                                 </div>
 
                                 {paymentStatusIssue !== 'none' && (
@@ -1453,15 +1453,15 @@ function SubscriptionPageContent() {
                                     <ShieldCheck size={42} className="text-white" />
                                 </div>
                                 <div>
-                                    <p className="text-base font-semibold text-[var(--text-primary)]">
+                                    <p className="text-base font-semibold text-foreground">
                                         Payment verified and your plan is now active.
                                     </p>
-                                    <p className="text-sm text-[var(--text-secondary)] mt-1">
+                                    <p className="text-sm text-muted mt-1">
                                         Redirecting to dashboard automatically.
                                     </p>
                                     {paymentRequest?.totalAmount !== undefined && (
-                                        <p className="mt-3 text-sm text-[var(--text-secondary)]">
-                                            Captured Amount: <span className="font-bold text-[var(--text-primary)]">{formatInr(toNumber(paymentRequest.totalAmount, 0))}</span>
+                                        <p className="mt-3 text-sm text-muted">
+                                            Captured Amount: <span className="font-bold text-foreground">{formatInr(toNumber(paymentRequest.totalAmount, 0))}</span>
                                         </p>
                                     )}
                                     <div className="mt-4">
@@ -1474,10 +1474,10 @@ function SubscriptionPageContent() {
                         ) : (
                             <>
                                 <div>
-                                    <p className="text-base font-semibold text-[var(--text-primary)]">
+                                    <p className="text-base font-semibold text-foreground">
                                         How would you like to continue?
                                     </p>
-                                    <p className="text-sm text-[var(--text-secondary)] mt-1">
+                                    <p className="text-sm text-muted mt-1">
                                         Select one migration mode to complete your upgrade setup.
                                     </p>
                                 </div>
@@ -1486,12 +1486,12 @@ function SubscriptionPageContent() {
                                     <button
                                         onClick={() => setMigrationMode('CONTINUE_TRIAL_DATA')}
                                         className={`w-full text-left rounded-xl border p-4 transition ${migrationMode === 'CONTINUE_TRIAL_DATA'
-                                            ? 'border-emerald-500 bg-emerald-50'
-                                            : 'border-[var(--card-border)] bg-[var(--card-bg)]'
+                                            ? 'border-emerald-500 bg-success/10'
+                                            : 'border-border bg-background'
                                             }`}
                                     >
-                                        <p className="font-bold text-[var(--text-primary)]">Continue Trial Data</p>
-                                        <p className="text-sm text-[var(--text-secondary)] mt-1">
+                                        <p className="font-bold text-foreground">Continue Trial Data</p>
+                                        <p className="text-sm text-muted mt-1">
                                             Keep all current invoices/customers/products and continue invoice numbering.
                                         </p>
                                     </button>
@@ -1500,11 +1500,11 @@ function SubscriptionPageContent() {
                                         onClick={() => setMigrationMode('START_FRESH')}
                                         className={`w-full text-left rounded-xl border p-4 transition ${migrationMode === 'START_FRESH'
                                             ? 'border-rose-500 bg-rose-50'
-                                            : 'border-[var(--card-border)] bg-[var(--card-bg)]'
+                                            : 'border-border bg-background'
                                             }`}
                                     >
-                                        <p className="font-bold text-[var(--text-primary)]">Start Fresh</p>
-                                        <p className="text-sm text-[var(--text-secondary)] mt-1">
+                                        <p className="font-bold text-foreground">Start Fresh</p>
+                                        <p className="text-sm text-muted mt-1">
                                             Delete trial operational data and restart invoicing from 1. Company settings stay unchanged.
                                         </p>
                                     </button>
@@ -1512,15 +1512,15 @@ function SubscriptionPageContent() {
                                     <div
                                         className={`rounded-xl border p-4 transition ${migrationMode === 'CONTINUE_EXTERNAL_SYSTEM'
                                             ? 'border-indigo-500 bg-indigo-50'
-                                            : 'border-[var(--card-border)] bg-[var(--card-bg)]'
+                                            : 'border-border bg-background'
                                             }`}
                                     >
                                         <button
                                             onClick={() => setMigrationMode('CONTINUE_EXTERNAL_SYSTEM')}
                                             className="w-full text-left"
                                         >
-                                            <p className="font-bold text-[var(--text-primary)]">Continue From Existing System</p>
-                                            <p className="text-sm text-[var(--text-secondary)] mt-1">
+                                            <p className="font-bold text-foreground">Continue From Existing System</p>
+                                            <p className="text-sm text-muted mt-1">
                                                 Set last invoice number + prefix from previous software to avoid duplicates.
                                             </p>
                                         </button>
@@ -1528,22 +1528,22 @@ function SubscriptionPageContent() {
                                         {migrationMode === 'CONTINUE_EXTERNAL_SYSTEM' && (
                                             <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
                                                 <label className="text-sm">
-                                                    <span className="text-[var(--text-secondary)]">Prefix</span>
+                                                    <span className="text-muted">Prefix</span>
                                                     <input
                                                         value={migrationPrefix}
                                                         onChange={(e) => setMigrationPrefix(e.target.value)}
-                                                        className="mt-1 w-full rounded-lg border border-[var(--card-border)] px-3 py-2 bg-white"
+                                                        className="mt-1 w-full rounded-lg border border-border px-3 py-2 bg-background"
                                                         placeholder="INV"
                                                     />
                                                 </label>
                                                 <label className="text-sm">
-                                                    <span className="text-[var(--text-secondary)]">Last Invoice Number</span>
+                                                    <span className="text-muted">Last Invoice Number</span>
                                                     <input
                                                         type="number"
                                                         min={0}
                                                         value={migrationLastInvoiceNumber}
                                                         onChange={(e) => setMigrationLastInvoiceNumber(e.target.value)}
-                                                        className="mt-1 w-full rounded-lg border border-[var(--card-border)] px-3 py-2 bg-white"
+                                                        className="mt-1 w-full rounded-lg border border-border px-3 py-2 bg-background"
                                                         placeholder="4589"
                                                     />
                                                 </label>
@@ -1589,7 +1589,7 @@ function SubscriptionPageContent() {
 
 export default function SubscriptionPage() {
     return (
-        <Suspense fallback={<div className="p-8 text-center text-gray-500">Loading...</div>}>
+        <Suspense fallback={<div className="p-8 text-center text-muted">Loading...</div>}>
             <SubscriptionPageContent />
         </Suspense>
     );

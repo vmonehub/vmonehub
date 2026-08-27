@@ -162,6 +162,7 @@ export function ExpenseForm({ onClose, initialData }: ExpenseFormProps) {
                         className="w-full bg-gray-50 border border-gray-200 rounded px-3 py-2 outline-none focus:border-indigo-500"
                         value={form.amount}
                         onChange={e => setForm({ ...form, amount: e.target.value })}
+                        onWheel={e => e.currentTarget.blur()}
                         placeholder="0.00"
                         required
                     />
@@ -174,6 +175,7 @@ export function ExpenseForm({ onClose, initialData }: ExpenseFormProps) {
                         className="w-full bg-gray-50 border border-gray-200 rounded px-3 py-2 outline-none focus:border-indigo-500"
                         value={form.gstAmount}
                         onChange={e => setForm({ ...form, gstAmount: e.target.value })}
+                        onWheel={e => e.currentTarget.blur()}
                         placeholder="0.00"
                     />
                 </div>

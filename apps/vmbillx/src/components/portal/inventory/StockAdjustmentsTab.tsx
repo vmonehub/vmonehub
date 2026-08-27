@@ -43,7 +43,7 @@ export default function StockAdjustmentsTab() {
     });
 
     const fetchAdjustments = async () => {
-        const token = localStorage.getItem('token');
+        const token = localStorage.getItem('token') || localStorage.getItem('vmbillx_token');
         if (!token) return;
         try {
             setLoading(true);
@@ -52,7 +52,7 @@ export default function StockAdjustmentsTab() {
             });
             if (res.ok) {
                 const data = await res.json();
-                setAdjustments(data);
+                setAdjustments(Array.isArray(data) ? data : []);
             }
         } catch (e) {
             console.error(e);
@@ -63,7 +63,7 @@ export default function StockAdjustmentsTab() {
     };
 
     const fetchProducts = async () => {
-        const token = localStorage.getItem('token');
+        const token = localStorage.getItem('token') || localStorage.getItem('vmbillx_token');
         if (!token) return;
         try {
             const res = await fetch(`${API_URL}/items`, {
@@ -71,7 +71,8 @@ export default function StockAdjustmentsTab() {
             });
             if (res.ok) {
                 const data = await res.json();
-                setProducts(data);
+                const productsList = Array.isArray(data) ? data : (data.items || []);
+                setProducts(productsList);
             }
         } catch (e) {
             console.error(e);
@@ -91,7 +92,7 @@ export default function StockAdjustmentsTab() {
             return;
         }
 
-        const token = localStorage.getItem('token');
+        const token = localStorage.getItem('token') || localStorage.getItem('vmbillx_token');
         setIsSubmitting(true);
         try {
             const res = await fetch(`${API_URL}/stock-adjustment`, {
@@ -206,21 +207,21 @@ export default function StockAdjustmentsTab() {
         {
             header: "Product",
             render: (row: StockAdjustment) => (
-                <div className="font-bold text-[var(--text-primary)]">{row.item.name}</div>
+                <div className="font-bold text-foreground">{row.item.name}</div>
             )
         },
         {
             header: "Type",
             render: (row: StockAdjustment) => {
                 const colors: Record<string, string> = {
-                    ADDITION: 'bg-emerald-50 text-emerald-600',
-                    SUBTRACTION: 'bg-red-50 text-red-600',
-                    SET_ABSOLUTE: 'bg-blue-50 text-blue-600',
+                    ADDITION: 'bg-success/10 text-success',
+                    SUBTRACTION: 'bg-danger/10 text-danger',
+                    SET_ABSOLUTE: 'bg-primary/10 text-primary',
                     DAMAGE: 'bg-amber-50 text-amber-600',
                     RETURN: 'bg-purple-50 text-purple-600'
                 };
                 return (
-                    <span className={`px-2 py-1 rounded-full text-[10px] font-bold uppercase ${colors[row.type]}`}>
+                    <span className={`px-2 py-1 rounded-full text-caption font-bold uppercase ${colors[row.type]}`}>
                         {row.type.replace('_', ' ')}
                     </span>
                 );
@@ -238,12 +239,12 @@ export default function StockAdjustmentsTab() {
         {
             header: "Reason",
             accessorKey: "reason" as const,
-            render: (row: StockAdjustment) => <span className="text-sm text-[var(--text-secondary)]">{row.reason || '-'}</span>
+            render: (row: StockAdjustment) => <span className="text-sm text-muted">{row.reason || '-'}</span>
         },
         {
             header: "Ref #",
             accessorKey: "referenceNo" as const,
-            render: (row: StockAdjustment) => <span className="text-xs font-mono text-[var(--text-secondary)]">{row.referenceNo || '-'}</span>
+            render: (row: StockAdjustment) => <span className="text-xs font-mono text-muted">{row.referenceNo || '-'}</span>
         }
     ];
 
@@ -252,11 +253,11 @@ export default function StockAdjustmentsTab() {
             <div className="flex flex-col md:flex-row justify-between gap-4 items-start md:items-center">
                 <div className="flex items-center gap-3 w-full">
                     <div className="relative flex-1 max-w-md w-full">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" size={18} />
                         <input
                             type="text"
                             placeholder="Search adjustment history..."
-                            className="w-full pl-12 pr-4 py-2 bg-[var(--bg-secondary)] border border-[var(--border-primary)] rounded-xl focus:ring-2 focus:ring-emerald-500/20 outline-none transition-all"
+                            className="w-full pl-12 pr-4 py-2 bg-surface border border-border rounded-xl focus:ring-2 focus:ring-emerald-500/20 outline-none transition-all"
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
                         />
@@ -264,7 +265,7 @@ export default function StockAdjustmentsTab() {
                     {filteredAdjustments.length > 0 && (
                         <button
                             onClick={toggleSelectAll}
-                            className="text-xs font-bold text-emerald-600 hover:text-emerald-700 transition-colors whitespace-nowrap"
+                            className="text-xs font-bold text-success hover:text-emerald-700 transition-colors whitespace-nowrap"
                         >
                             {filteredAdjustments.length > 0 && filteredAdjustments.every(adj => selectedIds.includes(adj.id)) ? 'DESELECT ALL' : 'SELECT ALL'}
                         </button>
@@ -275,7 +276,7 @@ export default function StockAdjustmentsTab() {
                         <Button
                             variant="outline"
                             onClick={handleExportSelected}
-                            className="h-11 min-w-[170px] whitespace-nowrap border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+                            className="h-11 min-w-[170px] whitespace-nowrap border-emerald-200 text-emerald-700 hover:bg-success/10"
                             leftIcon={<Upload size={16} />}
                         >
                             Export Selected
@@ -314,18 +315,18 @@ export default function StockAdjustmentsTab() {
             <PortalModal isOpen={showAdd} onClose={() => setShowAdd(false)}>
                 <div className="w-full max-w-lg mx-auto">
                     <GlassCard variant="fresh" className="shadow-2xl border-none">
-                        <div className="px-6 py-4 border-b border-[var(--border-primary)] flex justify-between items-center">
+                        <div className="px-6 py-4 border-b border-border flex justify-between items-center">
                             <h2 className="font-bold text-lg">Stock Adjustment</h2>
-                            <button onClick={() => setShowAdd(false)} className="text-[var(--text-muted)] hover:text-red-500">
+                            <button onClick={() => setShowAdd(false)} className="text-muted hover:text-danger">
                                 <X size={20} />
                             </button>
                         </div>
 
                         <div className="p-6 space-y-4">
                             <div className="space-y-2">
-                                <label className="text-xs font-bold text-[var(--text-secondary)] uppercase">Product</label>
+                                <label className="text-xs font-bold text-muted uppercase">Product</label>
                                 <select
-                                    className="w-full p-3 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-emerald-500/20"
+                                    className="w-full p-3 rounded-xl border border-border bg-surface text-foreground outline-none focus:ring-2 focus:ring-emerald-500/20"
                                     value={formData.itemId}
                                     onChange={e => setFormData({ ...formData, itemId: e.target.value })}
                                 >
@@ -338,9 +339,9 @@ export default function StockAdjustmentsTab() {
 
                             <div className="grid grid-cols-2 gap-4">
                                 <div className="space-y-2">
-                                    <label className="text-xs font-bold text-[var(--text-secondary)] uppercase">Adjustment Type</label>
+                                    <label className="text-xs font-bold text-muted uppercase">Adjustment Type</label>
                                     <select
-                                        className="w-full p-3 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-emerald-500/20"
+                                        className="w-full p-3 rounded-xl border border-border bg-surface text-foreground outline-none focus:ring-2 focus:ring-emerald-500/20"
                                         value={formData.type}
                                         onChange={e => setFormData({ ...formData, type: e.target.value as any })}
                                     >
@@ -352,10 +353,10 @@ export default function StockAdjustmentsTab() {
                                     </select>
                                 </div>
                                 <div className="space-y-2">
-                                    <label className="text-xs font-bold text-[var(--text-secondary)] uppercase">Quantity</label>
+                                    <label className="text-xs font-bold text-muted uppercase">Quantity</label>
                                     <input
                                         type="number"
-                                        className="w-full p-3 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-emerald-500/20"
+                                        className="w-full p-3 rounded-xl border border-border bg-surface text-foreground outline-none focus:ring-2 focus:ring-emerald-500/20"
                                         placeholder="0.00"
                                         value={formData.quantity}
                                         onChange={e => setFormData({ ...formData, quantity: e.target.value })}
@@ -365,20 +366,20 @@ export default function StockAdjustmentsTab() {
 
                             <div className="grid grid-cols-2 gap-4">
                                 <div className="space-y-2">
-                                    <label className="text-xs font-bold text-[var(--text-secondary)] uppercase">Reference #</label>
+                                    <label className="text-xs font-bold text-muted uppercase">Reference #</label>
                                     <input
                                         type="text"
-                                        className="w-full p-3 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-emerald-500/20"
+                                        className="w-full p-3 rounded-xl border border-border bg-surface text-foreground outline-none focus:ring-2 focus:ring-emerald-500/20"
                                         placeholder="Ref No."
                                         value={formData.referenceNo}
                                         onChange={e => setFormData({ ...formData, referenceNo: e.target.value })}
                                     />
                                 </div>
                                 <div className="space-y-2">
-                                    <label className="text-xs font-bold text-[var(--text-secondary)] uppercase">Date</label>
+                                    <label className="text-xs font-bold text-muted uppercase">Date</label>
                                     <input
                                         type="date"
-                                        className="w-full p-3 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-emerald-500/20"
+                                        className="w-full p-3 rounded-xl border border-border bg-surface text-foreground outline-none focus:ring-2 focus:ring-emerald-500/20"
                                         value={formData.adjustedAt}
                                         onChange={e => setFormData({ ...formData, adjustedAt: e.target.value })}
                                     />
@@ -386,9 +387,9 @@ export default function StockAdjustmentsTab() {
                             </div>
 
                             <div className="space-y-2">
-                                <label className="text-xs font-bold text-[var(--text-secondary)] uppercase">Reason / Remarks</label>
+                                <label className="text-xs font-bold text-muted uppercase">Reason / Remarks</label>
                                 <textarea
-                                    className="w-full p-3 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-emerald-500/20 h-24 resize-none"
+                                    className="w-full p-3 rounded-xl border border-border bg-surface text-foreground outline-none focus:ring-2 focus:ring-emerald-500/20 h-24 resize-none"
                                     placeholder="Brief explanation for adjustment..."
                                     value={formData.reason}
                                     onChange={e => setFormData({ ...formData, reason: e.target.value })}
@@ -396,10 +397,10 @@ export default function StockAdjustmentsTab() {
                             </div>
                         </div>
 
-                        <div className="px-6 py-4 bg-[var(--bg-secondary)] border-t border-[var(--card-border)] flex justify-end gap-3">
+                        <div className="px-6 py-4 bg-surface border-t border-border flex justify-end gap-3">
                             <button
                                 onClick={() => setShowAdd(false)}
-                                className="px-4 py-2 text-sm font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+                                className="px-4 py-2 text-sm font-bold text-muted hover:text-foreground transition-colors"
                             >
                                 Cancel
                             </button>

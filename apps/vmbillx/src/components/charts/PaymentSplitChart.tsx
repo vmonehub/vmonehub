@@ -103,7 +103,7 @@ export const PaymentSplitChart: React.FC<PaymentSplitChartProps> = ({
 
     return (
         <GlassCard className={`h-full min-h-[360px] p-6 flex flex-col backdrop-blur-0 ${cardClassName}`}>
-            <h3 className="mb-4 text-2xl font-medium leading-8" style={{ color: 'var(--text-primary)' }}>{title}</h3>
+            <h3 className="mb-3 text-[15px] font-semibold leading-5 text-gray-900">{title}</h3>
             <div className="flex-1 w-full h-full min-h-0 flex flex-col">
                 {!hasData ? (
                     <div className="h-full flex items-center justify-center text-sm font-medium text-[var(--text-muted)]">

@@ -1,0 +1,94 @@
+---
+# worker-deployment.yaml
+# BullMQ Worker (processes notifications, webhooks, audit, reports)
+# Runs as a separate Deployment so it can scale independently from the API
+# Architecture Phase 4 — Ecosystem & Scale
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vmonehub-worker
+  namespace: vmonehub
+  labels:
+    app: vmonehub-worker
+    app.kubernetes.io/component: worker
+    app.kubernetes.io/part-of: vmonehub
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: vmonehub-worker
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: vmonehub-worker
+    spec:
+      terminationGracePeriodSeconds: 60    # Allow in-flight jobs to finish
+      containers:
+        - name: worker
+          image: vmonehub/backend:latest
+          command: ["node", "dist/main.worker.js"]   # Separate entrypoint for worker-only mode
+          env:
+            - name: NODE_ENV
+              value: production
+            - name: WORKER_MODE
+              value: "true"
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: vmonehub-secrets
+                  key: DATABASE_URL
+            - name: REDIS_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: vmonehub-config
+                  key: REDIS_HOST
+            - name: REDIS_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: vmonehub-config
+                  key: REDIS_PORT
+            # Notification delivery env
+            - name: NOTIFICATIONS_EMAIL_ENABLED
+              valueFrom:
+                configMapKeyRef:
+                  name: vmonehub-config
+                  key: NOTIFICATIONS_EMAIL_ENABLED
+            - name: NOTIFICATIONS_RESEND_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: vmonehub-secrets
+                  key: NOTIFICATIONS_RESEND_API_KEY
+                  optional: true
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: vmonehub-worker-hpa
+  namespace: vmonehub
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: vmonehub-worker
+  minReplicas: 1
+  maxReplicas: 5
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70

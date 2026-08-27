@@ -7,6 +7,7 @@ interface SalesTrendChartProps {
     data: any[];
     cardClassName?: string;
     title?: string;
+    embedded?: boolean;
 }
 
 interface SalesTrendTooltipProps {
@@ -48,12 +49,15 @@ export const SalesTrendChart: React.FC<SalesTrendChartProps> = ({
     data,
     cardClassName = '',
     title = 'Sales Trend',
+    embedded = false,
 }) => {
     const hasData = Array.isArray(data) && data.some((item) => Number(item?.amount || 0) > 0);
 
-    return (
-        <GlassCard className={`h-full min-h-[320px] p-6 flex flex-col backdrop-blur-0 ${cardClassName}`}>
-            <h3 className="mb-4 text-2xl font-medium leading-8" style={{ color: 'var(--text-primary)' }}>{title}</h3>
+    const chartContent = (
+        <>
+            {title ? (
+                <h3 className="mb-3 text-[15px] font-semibold leading-5 text-gray-900">{title}</h3>
+            ) : null}
             <div className="flex-1 w-full h-full min-h-0">
                 {!hasData ? (
                     <div className="h-full flex items-center justify-center text-sm font-medium text-[var(--text-muted)]">
@@ -67,8 +71,8 @@ export const SalesTrendChart: React.FC<SalesTrendChartProps> = ({
                         >
                             <defs>
                                 <linearGradient id="colorSales" x1="0" y1="0" x2="0" y2="1">
-                                    <stop offset="5%" stopColor="var(--color-success)" stopOpacity={0.26} />
-                                    <stop offset="95%" stopColor="var(--color-success)" stopOpacity={0.03} />
+                                    <stop offset="5%" stopColor="#2563EB" stopOpacity={0.22} />
+                                    <stop offset="95%" stopColor="#2563EB" stopOpacity={0.02} />
                                 </linearGradient>
                             </defs>
                             <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--chart-grid)" />
@@ -89,7 +93,7 @@ export const SalesTrendChart: React.FC<SalesTrendChartProps> = ({
                             <Area
                                 type="monotone"
                                 dataKey="amount"
-                                stroke="var(--color-success)"
+                                stroke="#2563EB"
                                 strokeWidth={3}
                                 fillOpacity={1}
                                 fill="url(#colorSales)"
@@ -98,6 +102,16 @@ export const SalesTrendChart: React.FC<SalesTrendChartProps> = ({
                     </ResponsiveContainer>
                 )}
             </div>
+        </>
+    );
+
+    if (embedded) {
+        return <div className={`flex h-full min-h-0 flex-col ${cardClassName}`}>{chartContent}</div>;
+    }
+
+    return (
+        <GlassCard className={`h-full min-h-[320px] p-6 flex flex-col backdrop-blur-0 ${cardClassName}`}>
+            {chartContent}
         </GlassCard>
     );
 };

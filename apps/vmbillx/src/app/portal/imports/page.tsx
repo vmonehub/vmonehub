@@ -385,10 +385,10 @@ export default function ImportsPage() {
       <GlassCard>
         <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
           <div>
-            <h1 className="text-xl md:text-2xl font-bold text-[var(--text-primary)]">
+            <h1 className="text-xl md:text-2xl font-bold text-foreground">
               Enterprise Import Center
             </h1>
-            <p className="text-sm text-[var(--text-secondary)] mt-1">
+            <p className="text-sm text-muted mt-1">
               Analyze, map, validate, import in chunks, track progress, and rollback by batch.
             </p>
           </div>
@@ -411,13 +411,13 @@ export default function ImportsPage() {
       <GlassCard>
         <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wide text-[var(--text-secondary)] mb-1">
+            <label className="block text-xs font-semibold uppercase tracking-wide text-muted mb-1">
               Entity
             </label>
             <select
               value={entity}
               onChange={(event) => setEntity(event.target.value as ImportEntity)}
-              className="w-full rounded-md border border-[var(--card-border)] bg-[var(--bg-secondary)] px-3 py-2 text-sm"
+              className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm"
             >
               <option value="inventory" disabled={inventoryDisabled}>
                 Inventory {inventoryDisabled ? '(locked)' : ''}
@@ -431,14 +431,14 @@ export default function ImportsPage() {
             </select>
           </div>
           <div className="md:col-span-2">
-            <label className="block text-xs font-semibold uppercase tracking-wide text-[var(--text-secondary)] mb-1">
+            <label className="block text-xs font-semibold uppercase tracking-wide text-muted mb-1">
               File
             </label>
             <input
               type="file"
               accept=".csv,.xlsx,.xls,.xml"
               onChange={onFileSelected}
-              className="w-full rounded-md border border-[var(--card-border)] bg-[var(--bg-secondary)] px-3 py-2 text-sm"
+              className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm"
             />
           </div>
           <div className="flex items-end">
@@ -453,15 +453,15 @@ export default function ImportsPage() {
             </Button>
           </div>
         </div>
-        {feedback && <p className="mt-3 text-sm text-emerald-600">{feedback}</p>}
-        {errorText && <p className="mt-3 text-sm text-red-600 whitespace-pre-wrap">{errorText}</p>}
+        {feedback && <p className="mt-3 text-sm text-success">{feedback}</p>}
+        {errorText && <p className="mt-3 text-sm text-danger whitespace-pre-wrap">{errorText}</p>}
       </GlassCard>
 
       {analysis && (
         <GlassCard>
           <div className="flex items-center justify-between mb-3">
             <h2 className="text-lg font-semibold">Mapping & Preview</h2>
-            <div className="text-sm text-[var(--text-secondary)]">
+            <div className="text-sm text-muted">
               Rows: {analysis.previewSummary.totalRows} | Valid:{' '}
               {analysis.previewSummary.validRows} | Invalid: {analysis.previewSummary.invalidRows}
             </div>
@@ -470,7 +470,7 @@ export default function ImportsPage() {
           <div className="overflow-x-auto">
             <table className="min-w-full text-sm">
               <thead>
-                <tr className="text-left text-[var(--text-secondary)] border-b border-[var(--card-border)]">
+                <tr className="text-left text-muted border-b border-border">
                   <th className="py-2 pr-3">Your Field</th>
                   <th className="py-2 pr-3">File Column</th>
                   <th className="py-2 pr-3">Status</th>
@@ -487,11 +487,11 @@ export default function ImportsPage() {
                     : 'Unmapped';
 
                   return (
-                    <tr key={suggestion.field} className="border-b border-[var(--card-border)]">
+                    <tr key={suggestion.field} className="border-b border-border">
                       <td className="py-2 pr-3">
                         {suggestion.label}{' '}
                         {suggestion.required ? (
-                          <span className="text-red-600 text-xs">(required)</span>
+                          <span className="text-danger text-xs">(required)</span>
                         ) : null}
                       </td>
                       <td className="py-2 pr-3">
@@ -503,7 +503,7 @@ export default function ImportsPage() {
                               [suggestion.field]: event.target.value || null,
                             }))
                           }
-                          className="w-full rounded border border-[var(--card-border)] bg-[var(--bg-secondary)] px-2 py-1"
+                          className="w-full rounded border border-border bg-surface px-2 py-1"
                         >
                           <option value="">-- Unmapped --</option>
                           {analysis.headers.map((header) => (
@@ -517,9 +517,9 @@ export default function ImportsPage() {
                         <span
                           className={
                             needsRequired
-                              ? 'text-red-600'
+                              ? 'text-danger'
                               : selectedColumn
-                              ? 'text-emerald-600'
+                              ? 'text-success'
                               : 'text-amber-600'
                           }
                         >
@@ -535,13 +535,13 @@ export default function ImportsPage() {
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mt-4">
             <div>
-              <label className="block text-xs font-semibold uppercase tracking-wide text-[var(--text-secondary)] mb-1">
+              <label className="block text-xs font-semibold uppercase tracking-wide text-muted mb-1">
                 Import Mode
               </label>
               <select
                 value={importMode}
                 onChange={(event) => setImportMode(event.target.value as ImportMode)}
-                className="w-full rounded-md border border-[var(--card-border)] bg-[var(--bg-secondary)] px-3 py-2 text-sm"
+                className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm"
               >
                 <option value="MERGE">Merge (create/update)</option>
                 <option value="CREATE_ONLY">Create only</option>
@@ -550,13 +550,13 @@ export default function ImportsPage() {
             </div>
             {entity === 'inventory' && (
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wide text-[var(--text-secondary)] mb-1">
+                <label className="block text-xs font-semibold uppercase tracking-wide text-muted mb-1">
                   Stock Mode
                 </label>
                 <select
                   value={stockMode}
                   onChange={(event) => setStockMode(event.target.value as StockMode)}
-                  className="w-full rounded-md border border-[var(--card-border)] bg-[var(--bg-secondary)] px-3 py-2 text-sm"
+                  className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm"
                 >
                   <option value="SET">Set exact quantity</option>
                   <option value="INCREMENT">Increment quantity</option>
@@ -583,7 +583,7 @@ export default function ImportsPage() {
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2">
             <div>
               <h2 className="text-lg font-semibold">Import Progress</h2>
-              <p className="text-sm text-[var(--text-secondary)]">
+              <p className="text-sm text-muted">
                 Batch: <span className="font-mono">{activeLog.id}</span> | Status:{' '}
                 <span className="font-semibold">{activeLog.status}</span>
               </p>
@@ -609,13 +609,13 @@ export default function ImportsPage() {
           </div>
 
           <div className="mt-3">
-            <div className="h-3 rounded-full bg-[var(--bg-secondary)] overflow-hidden">
+            <div className="h-3 rounded-full bg-surface overflow-hidden">
               <div
                 className="h-full bg-emerald-500 transition-all"
                 style={{ width: `${Math.max(0, Math.min(100, Number(activeLog.progress || 0)))}%` }}
               />
             </div>
-            <p className="mt-2 text-sm text-[var(--text-secondary)]">
+            <p className="mt-2 text-sm text-muted">
               Progress {activeLog.progress}% | Processed {activeLog.processedRows} /{' '}
               {activeLog.totalRows} | Success {activeLog.successRows} | Errors {activeLog.errorRows}
             </p>
@@ -626,7 +626,7 @@ export default function ImportsPage() {
               <h3 className="font-semibold mb-2">Error Rows</h3>
               <table className="min-w-full text-sm">
                 <thead>
-                  <tr className="text-left border-b border-[var(--card-border)] text-[var(--text-secondary)]">
+                  <tr className="text-left border-b border-border text-muted">
                     <th className="py-2 pr-3">Row</th>
                     <th className="py-2 pr-3">Code</th>
                     <th className="py-2 pr-3">Message</th>
@@ -634,7 +634,7 @@ export default function ImportsPage() {
                 </thead>
                 <tbody>
                   {errors.slice(0, 25).map((row) => (
-                    <tr key={`${row.rowNumber}-${row.errorCode}-${row.errorMessage}`} className="border-b border-[var(--card-border)]">
+                    <tr key={`${row.rowNumber}-${row.errorCode}-${row.errorMessage}`} className="border-b border-border">
                       <td className="py-2 pr-3">{row.rowNumber}</td>
                       <td className="py-2 pr-3">{row.errorCode || '-'}</td>
                       <td className="py-2 pr-3">{row.errorMessage || '-'}</td>
@@ -650,13 +650,13 @@ export default function ImportsPage() {
       <GlassCard>
         <div className="flex items-center justify-between mb-2">
           <h2 className="text-lg font-semibold">Recent Imports ({ENTITY_LABELS[entity]})</h2>
-          {historyLoading && <span className="text-sm text-[var(--text-secondary)]">Loading...</span>}
+          {historyLoading && <span className="text-sm text-muted">Loading...</span>}
         </div>
 
         <div className="overflow-x-auto">
           <table className="min-w-full text-sm">
             <thead>
-              <tr className="text-left border-b border-[var(--card-border)] text-[var(--text-secondary)]">
+              <tr className="text-left border-b border-border text-muted">
                 <th className="py-2 pr-3">Batch</th>
                 <th className="py-2 pr-3">File</th>
                 <th className="py-2 pr-3">Status</th>
@@ -666,7 +666,7 @@ export default function ImportsPage() {
             </thead>
             <tbody>
               {history.map((item) => (
-                <tr key={item.id} className="border-b border-[var(--card-border)]">
+                <tr key={item.id} className="border-b border-border">
                   <td className="py-2 pr-3 font-mono text-xs">{item.id.slice(0, 12)}...</td>
                   <td className="py-2 pr-3">{item.fileName}</td>
                   <td className="py-2 pr-3">{item.status}</td>
@@ -690,7 +690,7 @@ export default function ImportsPage() {
               ))}
               {history.length === 0 && !historyLoading && (
                 <tr>
-                  <td className="py-3 text-[var(--text-secondary)]" colSpan={5}>
+                  <td className="py-3 text-muted" colSpan={5}>
                     No import logs found for this entity.
                   </td>
                 </tr>

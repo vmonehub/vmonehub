@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { TaxMode } from '@prisma/client';
+import { Prisma, TaxMode } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { resolveTaxModeContext } from '../common/config/tax-mode.config';
 
@@ -25,6 +25,11 @@ type InvoiceAttachmentMeta = {
   type?: string;
   lastModified?: number;
   url?: string;
+};
+
+type InvoicePoReferenceMeta = {
+  poNumber: string;
+  attachments: InvoiceAttachmentMeta[];
 };
 
 @Injectable()
@@ -319,6 +324,464 @@ export class ReportsService {
     return [];
   }
 
+  private parseInvoicePoReferences(
+    explicitPoReferences: unknown,
+    paymentTerms: unknown,
+    fallbackPoNumber?: unknown,
+    fallbackAttachments: InvoiceAttachmentMeta[] = [],
+  ): InvoicePoReferenceMeta[] {
+    const normalizeReferences = (value: unknown) => {
+      if (!Array.isArray(value)) return [];
+      return value
+        .map((raw) => {
+          if (!raw || typeof raw !== 'object') return null;
+          const row = raw as Record<string, unknown>;
+          const poNumber = String(row.poNumber || '').trim();
+          if (!poNumber) return null;
+          return {
+            poNumber,
+            attachments: Array.isArray(row.attachments)
+              ? row.attachments
+                  .map((attachment) => this.normalizeInvoiceAttachment(attachment))
+                  .filter(
+                    (
+                      attachment: InvoiceAttachmentMeta | null,
+                    ): attachment is InvoiceAttachmentMeta => Boolean(attachment),
+                  )
+              : [],
+          } as InvoicePoReferenceMeta;
+        })
+        .filter((row): row is InvoicePoReferenceMeta => Boolean(row));
+    };
+
+    const explicit = normalizeReferences(explicitPoReferences);
+    if (explicit.length > 0) return explicit;
+
+    const rawPaymentTerms = String(paymentTerms || '').trim();
+    if (rawPaymentTerms) {
+      try {
+        const parsed = JSON.parse(rawPaymentTerms);
+        if (
+          parsed &&
+          typeof parsed === 'object' &&
+          Array.isArray((parsed as any).poReferences)
+        ) {
+          const serialized = normalizeReferences((parsed as any).poReferences);
+          if (serialized.length > 0) return serialized;
+        }
+      } catch {
+        // Legacy plain-text payment terms do not carry PO references.
+      }
+    }
+
+    const poNumber = String(fallbackPoNumber || '').trim();
+    if (!poNumber) return [];
+    return [
+      {
+        poNumber,
+        attachments: fallbackAttachments,
+      },
+    ];
+  }
+
+  private parseInvoiceWorkflowMetadata(paymentTerms: unknown) {
+    const rawPaymentTerms =
+      typeof paymentTerms === 'string' ? paymentTerms.trim() : '';
+    if (!rawPaymentTerms) {
+      return {
+        convertedFromDocumentType: null,
+        convertedFromDocumentNumber: null,
+        inventoryPostedByDocumentType: null,
+      };
+    }
+
+    try {
+      const parsed = JSON.parse(rawPaymentTerms);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return {
+          convertedFromDocumentType: null,
+          convertedFromDocumentNumber: null,
+          inventoryPostedByDocumentType: null,
+        };
+      }
+
+      const payload = parsed as Record<string, unknown>;
+      return {
+        convertedFromDocumentType:
+          typeof payload.convertedFromDocumentType === 'string'
+            ? payload.convertedFromDocumentType.trim().toUpperCase() || null
+            : null,
+        convertedFromDocumentNumber:
+          typeof payload.convertedFromDocumentNumber === 'string'
+            ? payload.convertedFromDocumentNumber.trim() || null
+            : null,
+        inventoryPostedByDocumentType:
+          typeof payload.inventoryPostedByDocumentType === 'string'
+            ? payload.inventoryPostedByDocumentType.trim().toUpperCase() || null
+            : null,
+      };
+    } catch {
+      return {
+        convertedFromDocumentType: null,
+        convertedFromDocumentNumber: null,
+        inventoryPostedByDocumentType: null,
+      };
+    }
+  }
+
+  private parseInvoiceComplianceMetadata(paymentTerms: unknown) {
+    const rawPaymentTerms =
+      typeof paymentTerms === 'string' ? paymentTerms.trim() : '';
+    if (!rawPaymentTerms) {
+      return {
+        mode: null,
+        provider: null,
+        irnStatus: null,
+        ackDate: null,
+        ewayStatus: null,
+        ewayBillDate: null,
+        ewayBillValidUpto: null,
+        notes: null,
+      };
+    }
+
+    try {
+      const parsed = JSON.parse(rawPaymentTerms);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return {
+          mode: null,
+          provider: null,
+          irnStatus: null,
+          ackDate: null,
+          ewayStatus: null,
+          ewayBillDate: null,
+          ewayBillValidUpto: null,
+          notes: null,
+        };
+      }
+
+      const rawCompliance = (parsed as Record<string, unknown>).compliance;
+      if (
+        !rawCompliance ||
+        typeof rawCompliance !== 'object' ||
+        Array.isArray(rawCompliance)
+      ) {
+        return {
+          mode: null,
+          provider: null,
+          irnStatus: null,
+          ackDate: null,
+          ewayStatus: null,
+          ewayBillDate: null,
+          ewayBillValidUpto: null,
+          notes: null,
+        };
+      }
+
+      const payload = rawCompliance as Record<string, unknown>;
+      const normalizeText = (value: unknown) => {
+        const normalized = String(value || '').trim();
+        return normalized || null;
+      };
+      const normalizeDate = (value: unknown) => {
+        const normalized = String(value || '').trim();
+        if (!normalized) return null;
+        const parsedDate = new Date(normalized);
+        if (Number.isNaN(parsedDate.getTime())) return null;
+        return parsedDate.toISOString();
+      };
+      const normalizeStatus = (value: unknown) => {
+        const normalized = String(value || '').trim().toUpperCase();
+        if (
+          normalized === 'NOT_GENERATED' ||
+          normalized === 'GENERATED' ||
+          normalized === 'CANCELLED'
+        ) {
+          return normalized;
+        }
+        return null;
+      };
+
+      return {
+        mode: normalizeText(payload.mode),
+        provider: normalizeText(payload.provider),
+        irnStatus: normalizeStatus(payload.irnStatus),
+        ackDate: normalizeDate(payload.ackDate),
+        ewayStatus: normalizeStatus(payload.ewayStatus),
+        ewayBillDate: normalizeDate(payload.ewayBillDate),
+        ewayBillValidUpto: normalizeDate(payload.ewayBillValidUpto),
+        notes: normalizeText(payload.notes),
+      };
+    } catch {
+      return {
+        mode: null,
+        provider: null,
+        irnStatus: null,
+        ackDate: null,
+        ewayStatus: null,
+        ewayBillDate: null,
+        ewayBillValidUpto: null,
+        notes: null,
+      };
+    }
+  }
+
+  private resolveReportDateRange(start?: string, end?: string) {
+    let startDate = start ? new Date(start) : new Date(0);
+    if (isNaN(startDate.getTime())) {
+      startDate = new Date(0);
+    }
+
+    let endDate = end ? new Date(end) : new Date();
+    if (isNaN(endDate.getTime())) {
+      endDate = new Date();
+    }
+    endDate.setHours(23, 59, 59, 999);
+
+    return { startDate, endDate };
+  }
+
+  private async getSalesDocumentSummary(
+    tenantId: string,
+    start?: string,
+    end?: string,
+    options?: {
+      includeDraftDocuments?: boolean;
+    },
+  ) {
+    const { startDate, endDate } = this.resolveReportDateRange(start, end);
+    const includeDraftDocuments = Boolean(options?.includeDraftDocuments);
+
+    const where: Prisma.InvoiceWhereInput = {
+      tenantId,
+      date: { gte: startDate, lte: endDate },
+      NOT: {
+        documentType: 'CN',
+      },
+      status: includeDraftDocuments
+        ? { not: 'DRAFT' }
+        : { notIn: ['DRAFT', 'QUOTATION', 'CANCELLED'] },
+    };
+
+    const invoices = await this.prisma.invoice.findMany({
+      where,
+      orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
+      select: {
+        id: true,
+        date: true,
+        number: true,
+        subtotal: true,
+        taxTotal: true,
+        grandTotal: true,
+        dueDate: true,
+        deliveryNote: true,
+        paymentTerms: true,
+        status: true,
+        paymentStatus: true,
+        amountPaid: true,
+        balanceDue: true,
+        paymentMode: true,
+        taxMode: true,
+        ackNo: true,
+        ewayBillNo: true,
+        documentType: true,
+        irn: true,
+        cgstTotal: true,
+        sgstTotal: true,
+        igstTotal: true,
+        discountPercent: true,
+        discountAmount: true,
+        cancelledAt: true,
+        cancelReason: true,
+        costTotal: true,
+        profitAmount: true,
+        profitMarginPercent: true,
+        profitCostCoveragePercent: true,
+        profitIsEstimated: true,
+        customer: {
+          select: {
+            name: true,
+            email: true,
+            phone: true,
+          },
+        },
+        items: {
+          select: {
+            itemId: true,
+            description: true,
+            quantity: true,
+            total: true,
+            unitPrice: true,
+            discountAmount: true,
+            discountType: true,
+            discountValue: true,
+            cgst: true,
+            sgst: true,
+            igst: true,
+          },
+        },
+        creditNotes: {
+          where: {
+            status: 'SETTLED',
+          },
+          orderBy: {
+            settledAt: 'desc',
+          },
+          select: {
+            settlementType: true,
+            totalAmount: true,
+          },
+        },
+        _count: {
+          select: {
+            creditNotes: {
+              where: {
+                status: 'ISSUED',
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const fallbackInvoices = invoices.filter((invoice) =>
+      this.shouldRecalculateProfitSnapshot(invoice),
+    );
+    const costContext =
+      fallbackInvoices.length > 0
+        ? await this.getInventoryCostContext(
+            tenantId,
+            fallbackInvoices.flatMap((invoice) =>
+              invoice.items
+                .map((item) => item.itemId)
+                .filter((itemId): itemId is string => Boolean(itemId)),
+            ),
+          )
+        : {
+            method: 'MOVING_AVERAGE' as const,
+            itemCostById: new Map<
+              string,
+              { averageCost: number | null; standardCost: number | null }
+            >(),
+            latestCostByItemId: new Map<string, number>(),
+          };
+
+    const results = invoices.map((i) => {
+      const refundedAmount = (i.creditNotes || []).reduce(
+        (sum, note) =>
+          note.settlementType === 'REFUND'
+            ? sum + Number(note.totalAmount || 0)
+            : sum,
+        0,
+      );
+      const storedGrandTotal = Number(i.grandTotal || 0);
+      const fallbackGrandTotal = this.roundMoney(
+        Number(i.subtotal || 0) + Number(i.taxTotal || 0),
+      );
+      const grandTotal =
+        storedGrandTotal > 0 ? storedGrandTotal : fallbackGrandTotal;
+      const isRefunded =
+        refundedAmount > 0 && refundedAmount + 0.009 >= grandTotal;
+      const latestSettledCreditNoteType = String(
+        i.creditNotes?.[0]?.settlementType || '',
+      ).toUpperCase();
+
+      let displayStatus = String(i.status || '').toUpperCase();
+      let status = String(i.status || '').toUpperCase();
+      const resolvedDocumentType =
+        String(i.documentType || '')
+          .trim()
+          .toUpperCase() || (status === 'QUOTATION' ? 'QUO' : 'INV');
+      if (isRefunded) {
+        status = 'CANCELLED';
+        displayStatus = 'REFUNDED';
+      } else if (latestSettledCreditNoteType === 'ADJUST') {
+        displayStatus = 'CN_ADJUSTED';
+      } else if (latestSettledCreditNoteType === 'PARTIAL') {
+        displayStatus = 'CN_PARTIAL';
+      } else if (latestSettledCreditNoteType === 'CREDIT') {
+        displayStatus = 'CN_CREDIT';
+      }
+
+      const profitMetrics = this.shouldRecalculateProfitSnapshot(i)
+        ? this.getInvoiceProfitMetrics(i, costContext)
+        : this.getStoredProfitSnapshot(i);
+      const workflowMeta = this.parseInvoiceWorkflowMetadata(i.paymentTerms);
+      const complianceMeta = this.parseInvoiceComplianceMetadata(
+        i.paymentTerms,
+      );
+
+      return {
+        ...profitMetrics,
+        id: i.id,
+        date: i.date,
+        number: i.number,
+        customer: i.customer?.name || 'Walk-in',
+        customerEmail: i.customer?.email || null,
+        customerPhone: i.customer?.phone || null,
+        invoiceNote: i.deliveryNote || null,
+        invoiceAttachments: this.parseInvoiceAttachments(null, i.paymentTerms),
+        grandTotal,
+        amount: grandTotal,
+        dueDate: i.dueDate,
+        amountPaid: i.amountPaid,
+        balanceDue: i.balanceDue,
+        discountPercent: i.discountPercent,
+        discountAmount: i.discountAmount,
+        tax: i.taxTotal,
+        cgst: i.cgstTotal,
+        sgst: i.sgstTotal,
+        igst: i.igstTotal,
+        status,
+        displayStatus,
+        isRefunded,
+        refundedAmount,
+        hasIssuedCreditNote: Number(i?._count?.creditNotes || 0) > 0,
+        paymentStatus: i.paymentStatus,
+        paymentMode: i.paymentMode,
+        taxMode: i.taxMode,
+        irn: i.irn,
+        ackNo: i.ackNo,
+        ewayBillNo: i.ewayBillNo,
+        compliance: complianceMeta,
+        documentType: resolvedDocumentType,
+        convertedFromDocumentType: workflowMeta.convertedFromDocumentType,
+        convertedFromDocumentNumber: workflowMeta.convertedFromDocumentNumber,
+        inventoryPostedByDocumentType:
+          workflowMeta.inventoryPostedByDocumentType,
+        cancelledAt: i.cancelledAt,
+        cancelReason: i.cancelReason,
+      };
+    });
+
+    const invoicesToSync = results.filter((r, idx) =>
+      this.shouldRecalculateProfitSnapshot(invoices[idx]),
+    );
+
+    if (invoicesToSync.length > 0) {
+      Promise.all(
+        invoicesToSync.map((inv) =>
+          this.prisma.invoice
+            .update({
+              where: { id: inv.id },
+              data: {
+                costTotal: inv.estimatedCostAmount,
+                profitAmount: inv.profitAmount,
+                profitMarginPercent: inv.profitMarginPercent,
+                profitCostCoveragePercent: inv.profitCostCoveragePercent,
+                profitIsEstimated: inv.profitIsEstimated,
+              },
+            })
+            .catch((e) =>
+              console.error(`Failed to sync profit for invoice ${inv.id}:`, e),
+            ),
+        ),
+      ).catch(() => {});
+    }
+
+    return results;
+  }
+
   private getInvoiceProfitMetrics(
     invoice: {
       subtotal: unknown;
@@ -529,16 +992,10 @@ export class ReportsService {
   }
 
   async getDashboardMetrics(tenantId: string, start?: string, end?: string) {
-    let startDate = start ? new Date(start) : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
-    if (isNaN(startDate.getTime())) {
-      startDate = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
-    }
-    
-    let endDate = end ? new Date(end) : new Date();
-    if (isNaN(endDate.getTime())) {
-      endDate = new Date();
-    }
-    endDate.setHours(23, 59, 59, 999);
+    const { startDate, endDate } = this.resolveReportDateRange(
+      start,
+      end,
+    );
 
     const invoices = await this.prisma.invoice.findMany({
       where: {
@@ -560,52 +1017,19 @@ export class ReportsService {
       (sum, inv) => sum + Number(inv.amountPaid),
       0,
     );
-
-    // Outstanding snapshot should reflect net receivables after usable credits.
-    const customersWithDueOrAdvance = await this.prisma.customer.findMany({
-      where: { tenantId },
-      include: {
-        invoices: {
-          select: {
-            id: true,
-            status: true,
-            balanceDue: true,
-            amountPaid: true,
-          },
-        },
-        ledgerEntries: {
-          where: {
-            type: 'CREDIT',
-            refType: { in: ['ADVANCE', 'ADJUSTMENT'] },
-          },
-          select: { amount: true, refType: true, refId: true, type: true },
-        },
-      },
-    });
-
-    const totalOutstanding = customersWithDueOrAdvance.reduce((sum, c) => {
-      const dueInvoices = c.invoices.filter(
-        (inv) =>
-          Number(inv.balanceDue || 0) > 0 &&
-          !['QUOTATION', 'CANCELLED'].includes(String(inv.status || '')),
-      );
-      const grossDue = dueInvoices.reduce(
-        (acc, inv) => acc + Number(inv.balanceDue || 0),
+    let totalOutstanding = 0;
+    try {
+      const outstandingRows = await this.getOutstandingReport(tenantId);
+      totalOutstanding = outstandingRows.reduce(
+        (sum, customer) => sum + Number(customer?.netDue || 0),
         0,
       );
-      const invoiceById = new Map(
-        c.invoices.map((invoice) => [
-          invoice.id,
-          { amountPaid: invoice.amountPaid },
-        ]),
+    } catch (error) {
+      console.error(
+        '[DashboardMetrics] Failed to compute outstanding snapshot:',
+        error,
       );
-      const credits = c.ledgerEntries.reduce(
-        (acc, entry) =>
-          acc + this.getOutstandingCreditAmount(entry, invoiceById),
-        0,
-      );
-      return sum + Math.max(0, grossDue - credits);
-    }, 0);
+    }
 
     return {
       totalSales,
@@ -703,226 +1127,21 @@ export class ReportsService {
       .filter((c) => c.netDue > 0);
   }
 
-  async getSalesSummary(tenantId: string, start?: string, end?: string) {
-    let startDate = start ? new Date(start) : new Date(0); // All time if not specified
-    if (isNaN(startDate.getTime())) {
-      startDate = new Date(0);
-    }
-    
-    let endDate = end ? new Date(end) : new Date();
-    if (isNaN(endDate.getTime())) {
-      endDate = new Date();
-    }
-    endDate.setHours(23, 59, 59, 999);
-
-    const invoices = await this.prisma.invoice.findMany({
-      where: {
-        tenantId,
-        date: { gte: startDate, lte: endDate },
-        status: { not: 'QUOTATION' },
-      },
-      select: {
-        id: true,
-        date: true,
-        number: true,
-        subtotal: true,
-        taxTotal: true,
-        grandTotal: true,
-        dueDate: true,
-        deliveryNote: true,
-        paymentTerms: true,
-        status: true,
-        paymentStatus: true,
-        amountPaid: true,
-        balanceDue: true,
-        paymentMode: true,
-        taxMode: true,
-        ackNo: true,
-        documentType: true,
-        irn: true,
-        cgstTotal: true,
-        sgstTotal: true,
-        igstTotal: true,
-        discountPercent: true,
-        discountAmount: true,
-        cancelledAt: true,
-        cancelReason: true,
-        costTotal: true,
-        profitAmount: true,
-        profitMarginPercent: true,
-        profitCostCoveragePercent: true,
-        profitIsEstimated: true,
-        customer: {
-          select: {
-            name: true,
-            email: true,
-            phone: true,
-          },
-        },
-        items: {
-          select: {
-            itemId: true,
-            description: true,
-            quantity: true,
-            total: true,
-            unitPrice: true,
-            discountAmount: true,
-            discountType: true,
-            discountValue: true,
-            cgst: true,
-            sgst: true,
-            igst: true,
-          },
-        },
-        creditNotes: {
-          where: {
-            status: 'SETTLED',
-          },
-          orderBy: {
-            settledAt: 'desc',
-          },
-          select: {
-            settlementType: true,
-            totalAmount: true,
-          },
-        },
-        _count: {
-          select: {
-            creditNotes: {
-              where: {
-                status: 'ISSUED',
-              },
-            },
-          },
-        },
-      },
+  async getSalesSummary(
+    tenantId: string,
+    start?: string,
+    end?: string,
+    includeDraftDocuments = false,
+  ) {
+    return this.getSalesDocumentSummary(tenantId, start, end, {
+      includeDraftDocuments,
     });
+  }
 
-    const fallbackInvoices = invoices.filter((invoice) =>
-      this.shouldRecalculateProfitSnapshot(invoice),
-    );
-    const costContext =
-      fallbackInvoices.length > 0
-        ? await this.getInventoryCostContext(
-            tenantId,
-            fallbackInvoices.flatMap((invoice) =>
-              invoice.items
-                .map((item) => item.itemId)
-                .filter((itemId): itemId is string => Boolean(itemId)),
-            ),
-          )
-        : {
-            method: 'MOVING_AVERAGE' as const,
-            itemCostById: new Map<
-              string,
-              { averageCost: number | null; standardCost: number | null }
-            >(),
-            latestCostByItemId: new Map<string, number>(),
-          };
-
-    const results = invoices.map((i) => {
-      const refundedAmount = (i.creditNotes || []).reduce(
-        (sum, note) =>
-          note.settlementType === 'REFUND'
-            ? sum + Number(note.totalAmount || 0)
-            : sum,
-        0,
-      );
-      const storedGrandTotal = Number(i.grandTotal || 0);
-      const fallbackGrandTotal = this.roundMoney(
-        Number(i.subtotal || 0) + Number(i.taxTotal || 0),
-      );
-      const grandTotal =
-        storedGrandTotal > 0 ? storedGrandTotal : fallbackGrandTotal;
-      const isRefunded =
-        refundedAmount > 0 && refundedAmount + 0.009 >= grandTotal;
-      const latestSettledCreditNoteType = String(
-        i.creditNotes?.[0]?.settlementType || '',
-      ).toUpperCase();
-
-      let displayStatus = String(i.status || '').toUpperCase();
-      let status = String(i.status || '').toUpperCase();
-      if (isRefunded) {
-        status = 'CANCELLED';
-        displayStatus = 'REFUNDED';
-      } else if (latestSettledCreditNoteType === 'ADJUST') {
-        displayStatus = 'CN_ADJUSTED';
-      } else if (latestSettledCreditNoteType === 'PARTIAL') {
-        displayStatus = 'CN_PARTIAL';
-      } else if (latestSettledCreditNoteType === 'CREDIT') {
-        displayStatus = 'CN_CREDIT';
-      }
-
-      const profitMetrics = this.shouldRecalculateProfitSnapshot(i)
-        ? this.getInvoiceProfitMetrics(i, costContext)
-        : this.getStoredProfitSnapshot(i);
-
-      return {
-        ...profitMetrics,
-        id: i.id,
-        date: i.date,
-        number: i.number,
-        customer: i.customer?.name || 'Walk-in',
-        customerEmail: i.customer?.email || null,
-        customerPhone: i.customer?.phone || null,
-        invoiceNote: i.deliveryNote || null,
-        invoiceAttachments: this.parseInvoiceAttachments(null, i.paymentTerms),
-        grandTotal,
-        amount: grandTotal,
-        dueDate: i.dueDate,
-        amountPaid: i.amountPaid,
-        balanceDue: i.balanceDue,
-        discountPercent: i.discountPercent,
-        discountAmount: i.discountAmount,
-        tax: i.taxTotal,
-        cgst: i.cgstTotal,
-        sgst: i.sgstTotal,
-        igst: i.igstTotal,
-        // Treat fully refunded invoices as cancelled bucket in listing filters.
-        status,
-        displayStatus,
-        isRefunded,
-        refundedAmount,
-        hasIssuedCreditNote: Number(i?._count?.creditNotes || 0) > 0,
-        paymentStatus: i.paymentStatus,
-        paymentMode: i.paymentMode,
-        taxMode: i.taxMode,
-        irn: i.irn,
-        ackNo: i.ackNo,
-        documentType: i.documentType,
-        cancelledAt: i.cancelledAt,
-        cancelReason: i.cancelReason,
-      };
+  async getSalesRegisterSummary(tenantId: string, start?: string, end?: string) {
+    return this.getSalesDocumentSummary(tenantId, start, end, {
+      includeDraftDocuments: true,
     });
-
-    // Background: Persist recalculated snapshots to the database
-    const invoicesToSync = results.filter((r, idx) =>
-      this.shouldRecalculateProfitSnapshot(invoices[idx]),
-    );
-
-    if (invoicesToSync.length > 0) {
-      // Fire and forget (optional but safe here as we have the result for the frontend)
-      Promise.all(
-        invoicesToSync.map((inv) =>
-          this.prisma.invoice
-            .update({
-              where: { id: inv.id },
-              data: {
-                costTotal: inv.estimatedCostAmount,
-                profitAmount: inv.profitAmount,
-                profitMarginPercent: inv.profitMarginPercent,
-                profitCostCoveragePercent: inv.profitCostCoveragePercent,
-                profitIsEstimated: inv.profitIsEstimated,
-              },
-            })
-            .catch((e) =>
-              console.error(`Failed to sync profit for invoice ${inv.id}:`, e),
-            ),
-        ),
-      ).catch(() => {});
-    }
-
-    return results;
   }
 
   async getCustomerInvoices(tenantId: string, customerId: string) {
@@ -1406,6 +1625,65 @@ export class ReportsService {
     return Object.entries(buckets).map(([name, value]) => ({ name, value }));
   }
 
+  async getPayablesAging(tenantId: string) {
+    const purchases = await this.prisma.purchase.findMany({
+      where: {
+        tenantId,
+        balanceDue: { gt: 0 },
+      },
+      select: {
+        balanceDue: true,
+        date: true,
+        dueDate: true,
+        supplier: { select: { name: true } },
+      },
+    });
+
+    const buckets = {
+      '0-30 Days': 0,
+      '31-60 Days': 0,
+      '61-90 Days': 0,
+      '90+ Days': 0,
+    };
+
+    const now = new Date();
+    const supplierTotals: Record<string, number> = {};
+
+    purchases.forEach((p) => {
+      const due = Number(p.balanceDue);
+      // Use dueDate if available, otherwise fall back to purchase date
+      const referenceDate = p.dueDate ? new Date(p.dueDate) : new Date(p.date);
+      const ageInMs = now.getTime() - referenceDate.getTime();
+      const ageInDays = Math.floor(ageInMs / (1000 * 60 * 60 * 24));
+
+      if (ageInDays <= 0) buckets['0-30 Days'] += due;
+      else if (ageInDays <= 30) buckets['0-30 Days'] += due;
+      else if (ageInDays <= 60) buckets['31-60 Days'] += due;
+      else if (ageInDays <= 90) buckets['61-90 Days'] += due;
+      else buckets['90+ Days'] += due;
+
+      const supplierName = p.supplier?.name || 'Unknown';
+      supplierTotals[supplierName] = (supplierTotals[supplierName] || 0) + due;
+    });
+
+    const topSuppliers = Object.entries(supplierTotals)
+      .map(([name, amount]) => ({ name, amount: Math.round(amount * 100) / 100 }))
+      .sort((a, b) => b.amount - a.amount)
+      .slice(0, 5);
+
+    const totalPayable = purchases.reduce((sum, p) => sum + Number(p.balanceDue), 0);
+
+    return {
+      buckets: Object.entries(buckets).map(([name, value]) => ({
+        name,
+        value: Math.round(value * 100) / 100,
+      })),
+      totalPayable: Math.round(totalPayable * 100) / 100,
+      purchaseCount: purchases.length,
+      topSuppliers,
+    };
+  }
+
   async getInvoiceDetail(tenantId: string, id: string) {
     const invoice = await this.prisma.invoice.findFirst({
       where: { id, tenantId },
@@ -1495,6 +1773,18 @@ export class ReportsService {
       null,
       invoice.paymentTerms,
     );
+    const poReferences = this.parseInvoicePoReferences(
+      null,
+      invoice.paymentTerms,
+      invoice.poNumber,
+      invoiceAttachments,
+    );
+    const workflowMeta = this.parseInvoiceWorkflowMetadata(
+      invoice.paymentTerms,
+    );
+    const complianceMeta = this.parseInvoiceComplianceMetadata(
+      invoice.paymentTerms,
+    );
     const invoiceNote = invoice.deliveryNote || null;
 
     if (!this.shouldRecalculateProfitSnapshot(invoice)) {
@@ -1502,6 +1792,9 @@ export class ReportsService {
         ...invoice,
         invoiceNote,
         invoiceAttachments,
+        poReferences,
+        compliance: complianceMeta,
+        ...workflowMeta,
         ...this.getStoredProfitSnapshot(invoice),
         items: invoice.items.map((item) => ({
           ...item,
@@ -1528,6 +1821,9 @@ export class ReportsService {
       ...invoice,
       invoiceNote,
       invoiceAttachments,
+      poReferences,
+      compliance: complianceMeta,
+      ...workflowMeta,
       ...this.getInvoiceProfitMetrics(invoice, costContext),
       items: invoice.items.map((item, index) => ({
         ...item,
@@ -1538,41 +1834,4 @@ export class ReportsService {
     };
   }
 
-  async getQuotationsSummary(tenantId: string, start?: string, end?: string) {
-    const startDate = start ? new Date(start) : new Date(0);
-    const endDate = end ? new Date(end) : new Date();
-    if (end) endDate.setHours(23, 59, 59, 999);
-
-    const quotations = await this.prisma.invoice.findMany({
-      where: {
-        tenantId,
-        status: 'QUOTATION',
-        createdAt: { gte: startDate, lte: endDate },
-      },
-      select: {
-        id: true,
-        date: true,
-        number: true,
-        grandTotal: true,
-        status: true,
-        customer: {
-          select: {
-            id: true,
-            name: true,
-          },
-        },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
-
-    return quotations.map((q) => ({
-      id: q.id,
-      date: q.date,
-      number: q.number,
-      customerId: q.customer?.id || null,
-      customer: q.customer?.name || 'Walk-in',
-      amount: q.grandTotal,
-      status: q.status,
-    }));
-  }
 }

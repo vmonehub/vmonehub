@@ -39,16 +39,26 @@ export class ExpensesController {
     @Query('type') type?: string,
     @Query('supplierId') supplierId?: string,
     @Query('category') category?: string,
+    @Query('paymentMode') paymentMode?: string,
+    @Query('search') search?: string,
     @Query('startDate') startDate?: string,
     @Query('endDate') endDate?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+    @Query('paginated') paginated?: string,
   ) {
     const tenantId = req.user.tenantId;
     return this.expensesService.findAll(tenantId, {
       type,
       supplierId,
       category,
+      paymentMode,
+      search,
       startDate,
       endDate,
+      page,
+      limit,
+      paginated,
     });
   }
 

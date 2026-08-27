@@ -1,0 +1,38 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vmonehub-erp
+  namespace: vmonehub-production
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: vmonehub-erp
+  template:
+    metadata:
+      labels:
+        app: vmonehub-erp
+    spec:
+      containers:
+      - name: erp-backend
+        image: registry.gitlab.com/vmtechlabs/vmonehub/erp:latest
+        ports:
+        - containerPort: 4000
+        envFrom:
+        - secretRef:
+            name: db-secrets
+        - configMapRef:
+            name: erp-config
+        resources:
+          requests:
+            cpu: "500m"
+            memory: "1Gi"
+          limits:
+            cpu: "1000m"
+            memory: "2Gi"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 4000
+          initialDelaySeconds: 15
+          periodSeconds: 20

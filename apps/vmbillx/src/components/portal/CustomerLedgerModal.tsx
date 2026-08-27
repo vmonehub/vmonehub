@@ -439,17 +439,17 @@ export default function CustomerLedgerModal({ customer, onClose }: { customer: C
             <GlassCard
                 id={CUSTOMER_LEDGER_PRINT_ROOT_ID}
                 variant="fresh"
-                className="w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl border-[var(--card-border)]"
+                className="w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl border-border"
             >
-                <div className="p-5 border-b border-[var(--card-border)] bg-[var(--bg-secondary)]">
+                <div className="p-5 border-b border-border bg-surface">
                     <div className="flex flex-col xl:flex-row xl:items-start xl:justify-between gap-4">
                         <div>
-                            <h2 className="text-2xl font-black text-[var(--text-primary)]">Customer Ledger: {customer.name}</h2>
+                            <h2 className="text-2xl font-black text-foreground">Customer Ledger: {customer.name}</h2>
                             <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                                <span className="px-2 py-1 rounded-full bg-[var(--card-bg)] border border-[var(--card-border)] text-[var(--text-secondary)]">
+                                <span className="px-2 py-1 rounded-full bg-background border border-border text-muted">
                                     {customer.phone || 'No phone provided'}
                                 </span>
-                                <span className="px-2 py-1 rounded-full bg-[var(--card-bg)] border border-[var(--card-border)] text-[var(--text-secondary)]">
+                                <span className="px-2 py-1 rounded-full bg-background border border-border text-muted">
                                     Total Invoices: {invoices.length}
                                 </span>
                                 <span className="px-2 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-700">
@@ -464,13 +464,13 @@ export default function CustomerLedgerModal({ customer, onClose }: { customer: C
                         </div>
 
                         <div className="flex flex-wrap gap-2 justify-start xl:justify-end">
-                            <div className="inline-flex rounded-lg border border-[var(--card-border)] overflow-hidden">
+                            <div className="inline-flex rounded-lg border border-border overflow-hidden">
                                 <button
                                     type="button"
                                     onClick={() => setInvoiceViewMode('DUE_ONLY')}
                                     className={`px-3 py-2 text-xs font-bold transition-colors ${invoiceViewMode === 'DUE_ONLY'
-                                        ? 'bg-[var(--primary)] text-white'
-                                        : 'bg-[var(--card-bg)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                                        ? 'bg-primary text-white'
+                                        : 'bg-background text-muted hover:text-foreground'
                                         }`}
                                 >
                                     Due Only
@@ -479,8 +479,8 @@ export default function CustomerLedgerModal({ customer, onClose }: { customer: C
                                     type="button"
                                     onClick={() => setInvoiceViewMode('ALL')}
                                     className={`px-3 py-2 text-xs font-bold transition-colors ${invoiceViewMode === 'ALL'
-                                        ? 'bg-[var(--primary)] text-white'
-                                        : 'bg-[var(--card-bg)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                                        ? 'bg-primary text-white'
+                                        : 'bg-background text-muted hover:text-foreground'
                                         }`}
                                 >
                                     All Invoices
@@ -511,7 +511,7 @@ export default function CustomerLedgerModal({ customer, onClose }: { customer: C
                             </Button>
                             <Button
                                 variant="primary"
-                                className="text-xs bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white"
+                                className="text-xs bg-primary hover:bg-primary-hover text-white"
                                 onClick={handleExportSelectedInvoices}
                                 leftIcon={<Download size={14} />}
                                 disabled={selectedInvoices.length === 0}
@@ -528,14 +528,14 @@ export default function CustomerLedgerModal({ customer, onClose }: { customer: C
                             </Button>
                             <Button
                                 variant="fresh"
-                                className="text-xs bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white"
+                                className="text-xs bg-primary hover:bg-primary-hover text-white"
                                 onClick={() => setShowAdvanceForm(true)}
                             >
                                 Record Advance
                             </Button>
                             <button
                                 onClick={onClose}
-                                className="text-[var(--text-muted)] hover:text-red-500 w-8 h-8 flex items-center justify-center rounded-full hover:bg-red-500/10 transition-colors"
+                                className="text-muted hover:text-danger w-8 h-8 flex items-center justify-center rounded-full hover:bg-red-500/10 transition-colors"
                                 aria-label="Close"
                             >
                                 ✕
@@ -544,38 +544,38 @@ export default function CustomerLedgerModal({ customer, onClose }: { customer: C
                     </div>
                 </div>
 
-                <div className="p-5 border-b border-[var(--card-border)] bg-[var(--card-bg)]">
+                <div className="p-5 border-b border-border bg-background">
                     <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-7 gap-3">
-                        <div className="rounded-lg border border-[var(--card-border)] bg-[var(--bg-secondary)] p-3">
-                            <div className="text-[10px] font-bold uppercase text-[var(--text-muted)]">Visible Invoices</div>
-                            <div className="mt-1 text-xl font-black text-[var(--text-primary)]">{visibleInvoices.length}</div>
+                        <div className="rounded-lg border border-border bg-surface p-3">
+                            <div className="text-caption font-bold uppercase text-muted">Visible Invoices</div>
+                            <div className="mt-1 text-xl font-black text-foreground">{visibleInvoices.length}</div>
                         </div>
-                        <div className="rounded-lg border border-[var(--card-border)] bg-[var(--bg-secondary)] p-3">
-                            <div className="text-[10px] font-bold uppercase text-[var(--text-muted)]">Selected</div>
-                            <div className="mt-1 text-xl font-black text-[var(--text-primary)]">{selectedInvoices.length}</div>
+                        <div className="rounded-lg border border-border bg-surface p-3">
+                            <div className="text-caption font-bold uppercase text-muted">Selected</div>
+                            <div className="mt-1 text-xl font-black text-foreground">{selectedInvoices.length}</div>
                         </div>
                         <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3">
-                            <div className="text-[10px] font-bold uppercase text-rose-700">Customer Due</div>
+                            <div className="text-caption font-bold uppercase text-rose-700">Customer Due</div>
                             <div className="mt-1 text-xl font-black text-rose-700">₹{customerDueTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
                         </div>
                         <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3">
-                            <div className="text-[10px] font-bold uppercase text-amber-700">Selected Due</div>
+                            <div className="text-caption font-bold uppercase text-amber-700">Selected Due</div>
                             <div className="mt-1 text-xl font-black text-amber-700">₹{selectedDueTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
                         </div>
                         <div className="rounded-lg border p-3" style={{ borderColor: 'var(--dashboard-accent-border)', background: 'var(--dashboard-accent-soft)' }}>
-                            <div className="text-[10px] font-bold uppercase text-[var(--text-secondary)]">Customer Usable Credits</div>
-                            <div className="mt-1 text-xl font-black text-[var(--text-primary)]">₹{unappliedCredits.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+                            <div className="text-caption font-bold uppercase text-muted">Customer Usable Credits</div>
+                            <div className="mt-1 text-xl font-black text-foreground">₹{unappliedCredits.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
                         </div>
                         <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3">
-                            <div className="text-[10px] font-bold uppercase text-emerald-700">Customer Net Collectable</div>
+                            <div className="text-caption font-bold uppercase text-emerald-700">Customer Net Collectable</div>
                             <div className="mt-1 text-xl font-black text-emerald-700">₹{customerNetCollectable.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
                         </div>
                         <div className="rounded-lg border p-3" style={{ borderColor: 'var(--dashboard-accent-border)', background: 'var(--dashboard-accent-soft)' }}>
-                            <div className="text-[10px] font-bold uppercase text-[var(--text-secondary)]">Customer Credit Balance</div>
-                            <div className="mt-1 text-xl font-black text-[var(--text-primary)]">₹{customerCreditBalance.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+                            <div className="text-caption font-bold uppercase text-muted">Customer Credit Balance</div>
+                            <div className="mt-1 text-xl font-black text-foreground">₹{customerCreditBalance.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
                         </div>
                     </div>
-                    <div className="mt-3 text-xs text-[var(--text-secondary)]">
+                    <div className="mt-3 text-xs text-muted">
                         Selection buttons only affect checkbox selection for Download/Reminder. Customer Due, Credits, Net Collectable and Credit Balance are fixed customer totals.
                     </div>
                 </div>
@@ -583,23 +583,23 @@ export default function CustomerLedgerModal({ customer, onClose }: { customer: C
                 {showAdvanceForm && (
                     <div className="p-6 border-b animate-slide-down" style={{ background: 'var(--dashboard-accent-soft)', borderColor: 'var(--dashboard-accent-border)' }}>
                         <div className="flex justify-between items-center mb-4">
-                            <h3 className="font-bold text-[var(--text-primary)]">Record Advance Payment</h3>
-                            <button onClick={() => setShowAdvanceForm(false)} className="text-[var(--text-secondary)] hover:opacity-80">Cancel</button>
+                            <h3 className="font-bold text-foreground">Record Advance Payment</h3>
+                            <button onClick={() => setShowAdvanceForm(false)} className="text-muted hover:opacity-80">Cancel</button>
                         </div>
                         <div className="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
                             <div>
-                                <label className="block text-[10px] font-bold text-[var(--text-secondary)] uppercase mb-1">Amount *</label>
+                                <label className="block text-caption font-bold text-muted uppercase mb-1">Amount *</label>
                                 <input
                                     type="number"
-                                    className="w-full bg-[var(--input-bg)] border border-[var(--dashboard-accent-border)] rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-[var(--primary)] text-[var(--text-primary)]"
+                                    className="w-full bg-surface border border-[var(--dashboard-accent-border)] rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-primary text-foreground"
                                     value={advanceData.amount}
                                     onChange={e => setAdvanceData({ ...advanceData, amount: e.target.value })}
                                 />
                             </div>
                             <div>
-                                <label className="block text-[10px] font-bold text-[var(--text-secondary)] uppercase mb-1">Payment Mode</label>
+                                <label className="block text-caption font-bold text-muted uppercase mb-1">Payment Mode</label>
                                 <select
-                                    className="w-full bg-[var(--input-bg)] border border-[var(--dashboard-accent-border)] rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-[var(--primary)] text-[var(--text-primary)]"
+                                    className="w-full bg-surface border border-[var(--dashboard-accent-border)] rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-primary text-foreground"
                                     value={advanceData.paymentMode}
                                     onChange={e => setAdvanceData({ ...advanceData, paymentMode: e.target.value })}
                                 >
@@ -610,9 +610,9 @@ export default function CustomerLedgerModal({ customer, onClose }: { customer: C
                                 </select>
                             </div>
                             <div className="md:col-span-1">
-                                <label className="block text-[10px] font-bold text-[var(--text-secondary)] uppercase mb-1">Notes (Optional)</label>
+                                <label className="block text-caption font-bold text-muted uppercase mb-1">Notes (Optional)</label>
                                 <input
-                                    className="w-full bg-[var(--input-bg)] border border-[var(--dashboard-accent-border)] rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-[var(--primary)] text-[var(--text-primary)]"
+                                    className="w-full bg-surface border border-[var(--dashboard-accent-border)] rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-primary text-foreground"
                                     value={advanceData.description}
                                     onChange={e => setAdvanceData({ ...advanceData, description: e.target.value })}
                                     placeholder="e.g. Festival advance"
@@ -620,7 +620,7 @@ export default function CustomerLedgerModal({ customer, onClose }: { customer: C
                             </div>
                             <Button
                                 variant="fresh"
-                                className="bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white"
+                                className="bg-primary hover:bg-primary-hover text-white"
                                 onClick={handleRecordAdvance}
                                 disabled={isSaving}
                             >
@@ -631,8 +631,8 @@ export default function CustomerLedgerModal({ customer, onClose }: { customer: C
                 )}
 
                 <div className="flex-1 grid grid-cols-1 lg:grid-cols-2 min-h-0">
-                    <div className="border-r border-[var(--card-border)] min-h-0 flex flex-col">
-                        <div className="px-4 py-3 border-b border-[var(--card-border)] bg-[var(--bg-secondary)] text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] flex justify-between items-center">
+                    <div className="border-r border-border min-h-0 flex flex-col">
+                        <div className="px-4 py-3 border-b border-border bg-surface text-xs font-bold uppercase tracking-wider text-muted flex justify-between items-center">
                             <span>{invoiceViewMode === 'DUE_ONLY' ? 'Due Invoices' : 'All Invoices'} ({visibleInvoices.length})</span>
                             <span>
                                 Selected Due: ₹{selectedDueTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
@@ -647,28 +647,28 @@ export default function CustomerLedgerModal({ customer, onClose }: { customer: C
                                     <Skeleton className="h-10 w-full" />
                                 </div>
                             ) : visibleInvoices.length === 0 ? (
-                                <div className="p-8 text-center text-[var(--text-muted)]">
+                                <div className="p-8 text-center text-muted">
                                     {invoiceViewMode === 'DUE_ONLY'
                                         ? 'No due invoices for this customer.'
                                         : 'No invoices found for this customer.'}
                                 </div>
                             ) : (
                                 <table className="w-full border-collapse">
-                                    <thead className="sticky top-0 bg-[var(--card-bg)] border-b border-[var(--card-border)] z-10">
+                                    <thead className="sticky top-0 bg-background border-b border-border z-10">
                                         <tr>
                                             <th className="text-left p-3 w-10">
                                                 <input
                                                     type="checkbox"
                                                     checked={isAllVisibleSelected}
                                                     onChange={handleSelectVisibleInvoices}
-                                                    className="rounded border-[var(--card-border)] text-emerald-600 focus:ring-emerald-500"
+                                                    className="rounded border-border text-success focus:ring-emerald-500"
                                                 />
                                             </th>
-                                            <th className="text-left p-3 text-[10px] font-bold text-[var(--text-secondary)] uppercase tracking-widest">Invoice</th>
-                                            <th className="text-left p-3 text-[10px] font-bold text-[var(--text-secondary)] uppercase tracking-widest">Status</th>
-                                            <th className="text-right p-3 text-[10px] font-bold text-[var(--text-secondary)] uppercase tracking-widest">Amount</th>
-                                            <th className="text-right p-3 text-[10px] font-bold text-[var(--text-secondary)] uppercase tracking-widest">Paid</th>
-                                            <th className="text-right p-3 text-[10px] font-bold text-[var(--text-secondary)] uppercase tracking-widest">Balance Due</th>
+                                            <th className="text-left p-3 text-caption font-bold text-muted uppercase tracking-widest">Invoice</th>
+                                            <th className="text-left p-3 text-caption font-bold text-muted uppercase tracking-widest">Status</th>
+                                            <th className="text-right p-3 text-caption font-bold text-muted uppercase tracking-widest">Amount</th>
+                                            <th className="text-right p-3 text-caption font-bold text-muted uppercase tracking-widest">Paid</th>
+                                            <th className="text-right p-3 text-caption font-bold text-muted uppercase tracking-widest">Balance Due</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-[var(--card-border)]">
@@ -683,36 +683,36 @@ export default function CustomerLedgerModal({ customer, onClose }: { customer: C
                                                         ? 'bg-amber-100 text-amber-700'
                                                         : invoiceStatus === 'CANCELLED'
                                                             ? 'bg-rose-100 text-rose-700'
-                                                            : 'bg-slate-100 text-slate-700';
+                                                            : 'bg-slate-100 text-foreground';
                                             return (
-                                                <tr key={invoice.id} className={`${checked ? 'bg-emerald-500/15' : 'hover:bg-[var(--bg-secondary)]/60'} transition-colors`}>
+                                                <tr key={invoice.id} className={`${checked ? 'bg-emerald-500/15' : 'hover:bg-surface/60'} transition-colors`}>
                                                     <td className="p-3">
                                                         <input
                                                             type="checkbox"
                                                             checked={checked}
                                                             onChange={() => handleToggleInvoice(invoice.id)}
-                                                            className="rounded border-[var(--card-border)] text-emerald-600 focus:ring-emerald-500"
+                                                            className="rounded border-border text-success focus:ring-emerald-500"
                                                         />
                                                     </td>
                                                     <td className="p-3">
-                                                        <div className="text-sm font-bold text-[var(--text-primary)]">{invoice.number}</div>
-                                                        <div className="text-[10px] text-[var(--text-secondary)]">
+                                                        <div className="text-sm font-bold text-foreground">{invoice.number}</div>
+                                                        <div className="text-caption text-muted">
                                                             {new Date(invoice.date).toLocaleDateString()} • {invoice.paymentMode || 'Not Set'}
                                                         </div>
                                                     </td>
                                                     <td className="p-3">
                                                         <div className="flex flex-col items-start gap-1">
-                                                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${statusBadgeClass}`}>
+                                                            <span className={`px-2 py-0.5 rounded text-caption font-bold uppercase ${statusBadgeClass}`}>
                                                                 {formatInvoiceStatus(invoiceStatus)}
                                                             </span>
                                                             {paidToCredit && (
-                                                                <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 text-[9px] font-bold uppercase tracking-wide">
+                                                                <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 text-caption font-bold uppercase tracking-wide">
                                                                     Paid to Credit
                                                                 </span>
                                                             )}
                                                         </div>
                                                     </td>
-                                                    <td className="p-3 text-right text-sm font-bold text-[var(--text-primary)]">₹{invoice.grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                                                    <td className="p-3 text-right text-sm font-bold text-foreground">₹{invoice.grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                                                     <td className="p-3 text-right text-sm font-bold text-emerald-700">₹{invoice.amountPaid.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                                                     <td className="p-3 text-right text-sm font-bold text-amber-700">₹{invoice.balanceDue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                                                 </tr>
@@ -724,8 +724,8 @@ export default function CustomerLedgerModal({ customer, onClose }: { customer: C
                         </div>
                     </div>
 
-                    <div className="min-h-0 flex flex-col bg-[var(--card-bg)]">
-                        <div className="px-4 py-3 border-b border-[var(--card-border)] bg-[var(--bg-secondary)] text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                    <div className="min-h-0 flex flex-col bg-background">
+                        <div className="px-4 py-3 border-b border-border bg-surface text-xs font-bold uppercase tracking-wider text-muted">
                             Ledger Transactions
                         </div>
                         <div className="flex-1 overflow-auto min-h-0">
@@ -737,36 +737,36 @@ export default function CustomerLedgerModal({ customer, onClose }: { customer: C
                                     <Skeleton className="h-10 w-full" />
                                 </div>
                             ) : history.length === 0 ? (
-                                <div className="p-8 text-center text-[var(--text-muted)]">No transactions found for this customer.</div>
+                                <div className="p-8 text-center text-muted">No transactions found for this customer.</div>
                             ) : (
                                 <table className="w-full border-collapse">
-                                    <thead className="sticky top-0 bg-[var(--card-bg)] border-b border-[var(--card-border)] z-10">
+                                    <thead className="sticky top-0 bg-background border-b border-border z-10">
                                         <tr>
-                                            <th className="text-left p-3 text-[10px] font-bold text-[var(--text-secondary)] uppercase tracking-widest">Date</th>
-                                            <th className="text-left p-3 text-[10px] font-bold text-[var(--text-secondary)] uppercase tracking-widest">Description</th>
-                                            <th className="text-right p-3 text-[10px] font-bold text-[var(--text-secondary)] uppercase tracking-widest">Debit (+)</th>
-                                            <th className="text-right p-3 text-[10px] font-bold text-[var(--text-secondary)] uppercase tracking-widest">Credit (-)</th>
+                                            <th className="text-left p-3 text-caption font-bold text-muted uppercase tracking-widest">Date</th>
+                                            <th className="text-left p-3 text-caption font-bold text-muted uppercase tracking-widest">Description</th>
+                                            <th className="text-right p-3 text-caption font-bold text-muted uppercase tracking-widest">Debit (+)</th>
+                                            <th className="text-right p-3 text-caption font-bold text-muted uppercase tracking-widest">Credit (-)</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-[var(--card-border)]">
                                         {history.map((entry) => (
-                                            <tr key={entry.id} className="hover:bg-[var(--bg-secondary)]/60 transition-colors">
-                                                <td className="p-3 text-sm text-[var(--text-secondary)] font-medium">
+                                            <tr key={entry.id} className="hover:bg-surface/60 transition-colors">
+                                                <td className="p-3 text-sm text-muted font-medium">
                                                     {new Date(entry.date).toLocaleDateString()}
-                                                    <div className="text-[10px] text-[var(--text-muted)] font-normal">{new Date(entry.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
+                                                    <div className="text-caption text-muted font-normal">{new Date(entry.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
                                                 </td>
                                                 <td className="p-3">
-                                                    <div className="text-sm font-bold text-[var(--text-primary)]">{entry.description || entry.refType}</div>
-                                                    <div className="text-[10px] text-[var(--text-muted)] font-mono">{entry.refType} {entry.refId ? `#${entry.refId.slice(-6).toUpperCase()}` : ''}</div>
+                                                    <div className="text-sm font-bold text-foreground">{entry.description || entry.refType}</div>
+                                                    <div className="text-caption text-muted font-mono">{entry.refType} {entry.refId ? `#${entry.refId.slice(-6).toUpperCase()}` : ''}</div>
                                                 </td>
                                                 <td className="p-3 text-right">
                                                     {entry.type === 'DEBIT' ? (
-                                                        <span className="text-sm font-bold text-red-600">₹{parseFloat(entry.amount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                                                        <span className="text-sm font-bold text-danger">₹{parseFloat(entry.amount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                                                     ) : '-'}
                                                 </td>
                                                 <td className="p-3 text-right">
                                                     {entry.type === 'CREDIT' ? (
-                                                        <span className="text-sm font-bold text-emerald-600">₹{parseFloat(entry.amount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                                                        <span className="text-sm font-bold text-success">₹{parseFloat(entry.amount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                                                     ) : '-'}
                                                 </td>
                                             </tr>
@@ -779,17 +779,17 @@ export default function CustomerLedgerModal({ customer, onClose }: { customer: C
                 </div>
 
                 {summary && (
-                    <div className="px-6 py-3 bg-[var(--bg-secondary)] border-t border-[var(--card-border)] flex items-center justify-between text-xs font-medium text-[var(--text-secondary)]">
+                    <div className="px-6 py-3 bg-surface border-t border-border flex items-center justify-between text-xs font-medium text-muted">
                         <span>
                             Ledger Debits: ₹{summary.totalDebit.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} | Ledger Credits: ₹{summary.totalCredit.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </span>
-                        <span className={summary.balance > 0 ? 'text-amber-700' : 'text-[var(--primary)]'}>
+                        <span className={summary.balance > 0 ? 'text-amber-700' : 'text-primary'}>
                             {summary.balance > 0 ? 'Outstanding' : 'Advance'}: ₹{Math.abs(summary.balance).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </span>
                     </div>
                 )}
 
-                <div className="p-4 bg-[var(--bg-secondary)] border-t border-[var(--card-border)] flex justify-end">
+                <div className="p-4 bg-surface border-t border-border flex justify-end">
                     <Button variant="fresh" onClick={onClose}>Close Window</Button>
                 </div>
             </GlassCard>

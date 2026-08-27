@@ -5,6 +5,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { SkipThrottle } from '@nestjs/throttler';
 import { AppService } from './app.service';
 import { JwtAuthGuard } from './auth/jwt-auth.guard';
 
@@ -17,11 +18,13 @@ export class AppController {
     return this.appService.getHello();
   }
 
+  @SkipThrottle()
   @Get('health')
   getHealth() {
     return this.appService.getHealth();
   }
 
+  @SkipThrottle()
   @Get('health/routes')
   @UseGuards(JwtAuthGuard)
   getRouteHealth(@Req() req: any) {

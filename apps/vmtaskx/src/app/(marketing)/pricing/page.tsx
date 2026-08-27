@@ -52,91 +52,109 @@ export default function PricingPage() {
   const [cycle, setCycle] = useState<BillingCycle>('monthly');
 
   return (
-    <div className="space-y-12 pb-8">
-      <section className="rounded-3xl border border-white/15 bg-slate-900/40 p-8">
-        <p className="text-sm uppercase tracking-[0.2em] text-cyan-300/80">
-          Pricing
-        </p>
-        <h1 className="mt-3 text-4xl font-semibold text-white sm:text-5xl">
-          Flexible plans for every stage
-        </h1>
-        <p className="mt-4 max-w-3xl text-slate-300">
-          Start simple, then scale with advanced workflow intelligence and
-          enterprise controls.
-        </p>
+    <div className="space-y-16 pb-24">
+      {/* Header Context */}
+      <section className="relative rounded-[4rem] border border-white/10 bg-white/[0.02] p-16 overflow-hidden group">
+        <div className="absolute top-0 right-0 w-[50%] h-full bg-gradient-to-l from-[var(--brand)]/10 to-transparent blur-[120px] pointer-events-none group-hover:scale-110 transition-transform duration-1000"></div>
+        <div className="relative z-10 space-y-4">
+          <p className="text-[11px] font-black uppercase tracking-[0.5em] text-[var(--brand)] font-bold mb-4">
+            SUBSCRIPTION PROTOCOL
+          </p>
+          <h1 className="text-5xl font-bold text-white sm:text-7xl tracking-tighter leading-tight">
+            Scale your squadron.<br/>Unlock <span className="text-[var(--brand)] font-black">Velocity.</span>
+          </h1>
+          <p className="mt-8 max-w-2xl text-2xl text-white/50 font-medium leading-relaxed italic">
+            Start simple, then orchestrate at enterprise scale with adaptive workflow intelligence and immutable security.
+          </p>
+        </div>
       </section>
 
-      <section className="rounded-3xl border border-white/15 bg-slate-900/35 p-6">
-        <div className="flex items-center justify-center gap-4">
-          <span
-            className={`text-sm ${cycle === 'monthly' ? 'text-white' : 'text-slate-300'}`}
-          >
-            Monthly
-          </span>
+      {/* Cycle Selector */}
+      <section className="flex flex-col items-center gap-12">
+        <div className="inline-flex items-center gap-8 bg-black/40 border border-white/10 rounded-full px-10 py-5 shadow-2xl">
           <button
             type="button"
-            onClick={() =>
-              setCycle((current) =>
-                current === 'monthly' ? 'yearly' : 'monthly',
-              )
-            }
-            className="relative h-8 w-16 rounded-full border border-white/25 bg-slate-800/80"
+            onClick={() => setCycle('monthly')}
+            className={`text-[10px] font-black uppercase tracking-[0.3em] transition-all ${cycle === 'monthly' ? 'text-[var(--brand)]' : 'text-white/20 hover:text-white/60'}`}
           >
-            <span
-              className={`absolute top-0.5 h-6 w-6 rounded-full bg-gradient-to-r from-indigo-500 via-purple-500 to-teal-400 transition-all ${
-                cycle === 'yearly' ? 'left-[34px]' : 'left-1'
+            Monthly
+          </button>
+          <button
+            type="button"
+            onClick={() => setCycle('monthly' === 'monthly' ? 'yearly' : 'monthly')}
+            className="relative h-10 w-20 rounded-full border border-white/20 bg-white/5 hover:border-[var(--brand)]/50 transition-colors"
+          >
+            <div
+              className={`absolute top-1 h-7 w-7 rounded-full bg-[var(--brand)] shadow-[0_0_15px_var(--brand)] transition-all duration-500 ${
+                cycle === 'yearly' ? 'left-[46px]' : 'left-1'
               }`}
             />
           </button>
-          <span className={`text-sm ${cycle === 'yearly' ? 'text-white' : 'text-slate-300'}`}>
-            Yearly
-          </span>
-          <span className="rounded-full border border-cyan-300/40 bg-cyan-400/15 px-3 py-1 text-xs text-cyan-100">
-            Save up to 20%
-          </span>
+          <div className="flex items-center gap-4">
+            <button
+              type="button"
+              onClick={() => setCycle('yearly')}
+              className={`text-[10px] font-black uppercase tracking-[0.3em] transition-all ${cycle === 'yearly' ? 'text-[var(--brand)]' : 'text-white/20 hover:text-white/60'}`}
+            >
+              Yearly
+            </button>
+            <span className="rounded-full bg-[var(--brand)]/10 border border-[var(--brand)]/30 px-4 py-1.5 text-[9px] font-black uppercase text-[var(--brand)] tracking-widest shadow-2xl">
+              SAVINGS ACTIVE
+            </span>
+          </div>
         </div>
 
-        <div className="mt-8 grid gap-4 lg:grid-cols-3">
+        {/* Pricing Grid */}
+        <div className="grid gap-10 lg:grid-cols-3 w-full max-w-[1400px]">
           {PLANS.map((plan) => {
             const amount = PRICES[plan.key][cycle];
             return (
               <article
                 key={plan.name}
-                className={`rounded-2xl border p-5 transition duration-300 hover:scale-[1.02] ${
+                className={`group relative rounded-[3.5rem] border p-12 transition-all duration-500 hover:translate-y-[-10px] ${
                   plan.recommended
-                    ? 'border-cyan-300/55 bg-cyan-500/10 shadow-[0_0_34px_rgba(45,212,191,0.18)]'
-                    : 'border-white/20 bg-slate-900/55'
+                    ? 'border-[var(--brand)]/30 bg-[var(--brand)]/5 shadow-[0_40px_100px_rgba(13,159,127,0.15)]'
+                    : 'border-white/10 bg-white/[0.02] shadow-2xl'
                 }`}
               >
-                {plan.recommended ? (
-                  <span className="mb-2 inline-flex rounded-full border border-cyan-300/45 bg-cyan-400/15 px-2 py-1 text-[11px] text-cyan-100">
-                    Recommended
-                  </span>
-                ) : null}
-                <h2 className="text-2xl font-semibold text-white">{plan.name}</h2>
-                <p className="mt-2 text-slate-300">{plan.description}</p>
-                <p className="mt-5 text-4xl font-semibold text-white">
-                  ${amount}
-                  <span className="text-base font-medium text-slate-300">/user</span>
+                {plan.recommended && (
+                  <div className="absolute top-0 right-12 translate-y-[-50%] px-8 py-3 rounded-full bg-[var(--brand)] text-white text-[9px] font-black uppercase tracking-widest shadow-[0_15px_30px_rgba(13,159,127,0.4)]">
+                    PRIMARY SELECTION
+                  </div>
+                )}
+                
+                <h3 className="text-[11px] font-black uppercase tracking-[0.4em] text-white/30 mb-8 group-hover:text-[var(--brand)] transition-colors">{plan.name} Protocol</h3>
+                
+                <p className="text-5xl font-bold text-white tracking-tighter mb-4">
+                  ${amount}<span className="text-xl text-white/30 ml-2">/unit</span>
                 </p>
-                <p className="text-sm text-slate-400">
-                  billed {cycle === 'monthly' ? 'monthly' : 'yearly'}
+                <p className="text-xs font-bold text-white/40 uppercase tracking-widest italic mb-8">
+                  Billed {cycle} annually
                 </p>
-                <ul className="mt-5 space-y-2 text-sm text-slate-200">
+
+                <p className="text-lg text-white/50 font-medium leading-relaxed mb-10 min-h-[60px]">
+                  {plan.description}
+                </p>
+
+                <ul className="space-y-6 mb-12 border-t border-white/5 pt-10">
                   {plan.features.map((item) => (
-                    <li key={item}>• {item}</li>
+                    <li key={item} className="flex items-center gap-4 text-sm font-bold text-white/70">
+                      <div className="w-1.5 h-1.5 rounded-full bg-[var(--brand)]"></div>
+                      {item}
+                    </li>
                   ))}
                 </ul>
+
                 <button
                   type="button"
                   onClick={() => openAuth('signup')}
-                  className={`mt-6 w-full rounded-xl border px-4 py-2 font-semibold text-white ${
+                  className={`w-full py-6 rounded-[2rem] text-xs font-black uppercase tracking-[0.2em] transition-all ${
                     plan.recommended
-                      ? 'hero-btn-glow border-cyan-300/70 bg-gradient-to-r from-indigo-500 via-purple-500 to-teal-400'
-                      : 'border-white/35 hover:border-cyan-300/70'
+                      ? 'bg-[var(--brand)] text-white shadow-[0_30px_60px_rgba(13,159,127,0.3)] hover:scale-105 active:scale-95'
+                      : 'bg-white/10 text-white/70 hover:bg-white/20 hover:text-white border border-white/10'
                   }`}
                 >
-                  Choose {plan.name}
+                  Initiate {plan.name} Cluster
                 </button>
               </article>
             );
@@ -144,18 +162,22 @@ export default function PricingPage() {
         </div>
       </section>
 
-      <section className="rounded-3xl border border-white/20 p-8 text-center">
-        <h2 className="text-3xl font-semibold text-white">Need custom enterprise terms?</h2>
-        <p className="mx-auto mt-3 max-w-2xl text-slate-300">
-          We support dedicated architecture, compliance workflows, and custom SLA plans.
-        </p>
-        <button
-          type="button"
-          onClick={() => openAuth('login')}
-          className="mt-6 rounded-2xl border border-white/35 px-6 py-3 font-semibold text-white hover:border-cyan-300/70"
-        >
-          Talk to Sales
-        </button>
+      {/* Enterprise CTA */}
+      <section className="rounded-[4rem] border border-white/10 bg-white/[0.03] p-20 text-center relative overflow-hidden group">
+        <div className="absolute inset-0 bg-gradient-to-tr from-[var(--brand)]/10 via-transparent to-[var(--brand-strong)]/5 blur-[120px] pointer-events-none group-hover:scale-110 transition-transform duration-1000"></div>
+        <div className="relative z-10 space-y-10">
+          <h2 className="text-4xl font-bold text-white tracking-tighter sm:text-6xl">Need custom <span className="text-[var(--brand)] font-black">enterprise</span> terms?</h2>
+          <p className="mx-auto max-w-2xl text-xl text-white/40 font-medium leading-relaxed italic">
+            We architect dedicated clusters, compliance workflows, and mission-critical SLA plans for global organizations.
+          </p>
+          <button
+            type="button"
+            onClick={() => openAuth('login')}
+            className="rounded-[2.5rem] border border-[var(--brand)]/40 bg-[var(--brand)]/10 px-16 py-8 text-[11px] font-black uppercase tracking-[0.4em] text-[var(--brand)] hover:bg-[var(--brand)] hover:text-white shadow-[0_40px_80px_rgba(13,159,127,0.3)] transition-all"
+          >
+            Secure Consultation
+          </button>
+        </div>
       </section>
     </div>
   );

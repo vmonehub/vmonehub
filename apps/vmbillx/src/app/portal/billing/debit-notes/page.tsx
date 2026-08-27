@@ -216,44 +216,44 @@ export default function DebitNoteRegisterPage() {
               Track issued and settled debit notes with refund/adjust/credit outcomes.
             </p>
           </div>
-          <div className="text-sm text-[var(--text-secondary)]">
-            Total Records: <span className="font-bold text-[var(--text-primary)]">{totalRecords}</span>
+          <div className="text-sm text-muted">
+            Total Records: <span className="font-bold text-foreground">{totalRecords}</span>
           </div>
         </div>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <GlassCard className="p-4">
-          <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">Issued</div>
+          <div className="text-caption uppercase tracking-wider text-muted">Issued</div>
           <div className="mt-1 text-xl font-bold text-amber-600">{statusCounts.issued}</div>
         </GlassCard>
         <GlassCard className="p-4">
-          <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">Settled</div>
-          <div className="mt-1 text-xl font-bold text-emerald-600">{statusCounts.settled}</div>
+          <div className="text-caption uppercase tracking-wider text-muted">Settled</div>
+          <div className="mt-1 text-xl font-bold text-success">{statusCounts.settled}</div>
         </GlassCard>
         <GlassCard className="p-4">
-          <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">Cancelled</div>
+          <div className="text-caption uppercase tracking-wider text-muted">Cancelled</div>
           <div className="mt-1 text-xl font-bold text-rose-600">{statusCounts.cancelled}</div>
         </GlassCard>
         <GlassCard className="p-4">
-          <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">Total DN Amount</div>
-          <div className="mt-1 text-xl font-bold text-[var(--text-primary)]">
+          <div className="text-caption uppercase tracking-wider text-muted">Total DN Amount</div>
+          <div className="mt-1 text-xl font-bold text-foreground">
             {formatMoney(summary?.totalAmount || 0)}
           </div>
         </GlassCard>
       </div>
 
-      <div className="bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl p-3 space-y-3">
+      <div className="bg-background border border-border rounded-xl p-3 space-y-3">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
           <div className="relative lg:col-span-4">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" size={17} />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" size={17} />
             <input
               value={draftFilters.search}
               onChange={(e) =>
                 setDraftFilters((prev) => ({ ...prev, search: e.target.value }))
               }
               placeholder="Search DN #, invoice #, customer, reason..."
-              className="w-full pl-10 pr-3 py-2 rounded-lg bg-[var(--bg-secondary)] text-sm border border-[var(--card-border)] text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-[var(--primary)]"
+              className="w-full pl-10 pr-3 py-2 rounded-lg bg-surface text-sm border border-border text-foreground outline-none focus:ring-2 focus:ring-primary"
             />
           </div>
 
@@ -265,7 +265,7 @@ export default function DebitNoteRegisterPage() {
                 status: e.target.value as RegisterFilters['status'],
               }))
             }
-            className="lg:col-span-2 px-3 py-2 rounded-lg bg-[var(--bg-secondary)] border border-[var(--card-border)] text-sm text-[var(--text-primary)]"
+            className="lg:col-span-2 px-3 py-2 rounded-lg bg-surface border border-border text-sm text-foreground"
           >
             <option value="ALL">All Status</option>
             <option value="ISSUED">Issued</option>
@@ -281,7 +281,7 @@ export default function DebitNoteRegisterPage() {
                 settlementType: e.target.value as RegisterFilters['settlementType'],
               }))
             }
-            className="lg:col-span-2 px-3 py-2 rounded-lg bg-[var(--bg-secondary)] border border-[var(--card-border)] text-sm text-[var(--text-primary)]"
+            className="lg:col-span-2 px-3 py-2 rounded-lg bg-surface border border-border text-sm text-foreground"
           >
             <option value="ALL">All Settlements</option>
             <option value="ADD_TO_DUE">Add To Due</option>
@@ -296,7 +296,7 @@ export default function DebitNoteRegisterPage() {
             onChange={(e) =>
               setDraftFilters((prev) => ({ ...prev, startDate: e.target.value }))
             }
-            className="lg:col-span-2 px-3 py-2 rounded-lg bg-[var(--bg-secondary)] border border-[var(--card-border)] text-sm text-[var(--text-primary)]"
+            className="lg:col-span-2 px-3 py-2 rounded-lg bg-surface border border-border text-sm text-foreground"
           />
 
           <input
@@ -305,7 +305,7 @@ export default function DebitNoteRegisterPage() {
             onChange={(e) =>
               setDraftFilters((prev) => ({ ...prev, endDate: e.target.value }))
             }
-            className="lg:col-span-2 px-3 py-2 rounded-lg bg-[var(--bg-secondary)] border border-[var(--card-border)] text-sm text-[var(--text-primary)]"
+            className="lg:col-span-2 px-3 py-2 rounded-lg bg-surface border border-border text-sm text-foreground"
           />
         </div>
 
@@ -332,7 +332,7 @@ export default function DebitNoteRegisterPage() {
             {
               header: 'DN #',
               render: (r: any) => (
-                <div className="font-mono text-xs font-bold text-[var(--text-primary)]">
+                <div className="font-mono text-xs font-bold text-foreground">
                   {r.noteNumber || r.id}
                 </div>
               ),
@@ -341,8 +341,8 @@ export default function DebitNoteRegisterPage() {
               header: 'Invoice',
               render: (r: any) => (
                 <div className="text-xs">
-                  <div className="font-bold text-[var(--text-primary)]">{r?.invoice?.number || '-'}</div>
-                  <div className="text-[var(--text-muted)]">{formatDate(r?.invoice?.date)}</div>
+                  <div className="font-bold text-foreground">{r?.invoice?.number || '-'}</div>
+                  <div className="text-muted">{formatDate(r?.invoice?.date)}</div>
                 </div>
               ),
             },
@@ -350,15 +350,15 @@ export default function DebitNoteRegisterPage() {
               header: 'Customer',
               render: (r: any) => (
                 <div className="text-xs">
-                  <div className="font-semibold text-[var(--text-primary)]">{r?.customer?.name || '-'}</div>
-                  <div className="text-[var(--text-muted)]">{r?.customer?.phone || '-'}</div>
+                  <div className="font-semibold text-foreground">{r?.customer?.name || '-'}</div>
+                  <div className="text-muted">{r?.customer?.phone || '-'}</div>
                 </div>
               ),
             },
             {
               header: 'Reason',
               render: (r: any) => (
-                <span className="text-xs text-[var(--text-secondary)] line-clamp-2 max-w-[220px]">
+                <span className="text-xs text-muted line-clamp-2 max-w-[220px]">
                   {r.reason || '-'}
                 </span>
               ),
@@ -366,7 +366,7 @@ export default function DebitNoteRegisterPage() {
             {
               header: 'Settlement',
               render: (r: any) => (
-                <span className="text-xs font-semibold text-[var(--text-primary)]">
+                <span className="text-xs font-semibold text-foreground">
                   {settlementLabel(r.settlementType)}
                 </span>
               ),
@@ -375,7 +375,7 @@ export default function DebitNoteRegisterPage() {
               header: 'Status',
               render: (r: any) => (
                 <span
-                  className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${statusBadgeClass(
+                  className={`px-2 py-0.5 rounded text-caption font-bold uppercase ${statusBadgeClass(
                     String(r.status || ''),
                   )}`}
                 >
@@ -388,8 +388,8 @@ export default function DebitNoteRegisterPage() {
               className: 'text-right',
               render: (r: any) => (
                 <div className="text-right">
-                  <div className="font-bold text-[var(--text-primary)]">{formatMoney(r.totalAmount)}</div>
-                  <div className="text-[10px] text-[var(--text-muted)]">GST {formatMoney(r.gstAmount)}</div>
+                  <div className="font-bold text-foreground">{formatMoney(r.totalAmount)}</div>
+                  <div className="text-caption text-muted">GST {formatMoney(r.gstAmount)}</div>
                 </div>
               ),
             },
@@ -400,11 +400,11 @@ export default function DebitNoteRegisterPage() {
                 <div className="flex justify-end">
                   <button
                     onClick={() => openView(String(r.id))}
-                    className="p-1.5 hover:bg-emerald-50 text-emerald-600 rounded-lg transition-colors flex items-center gap-1"
+                    className="p-1.5 hover:bg-success/10 text-success rounded-lg transition-colors flex items-center gap-1"
                     title="View Debit Note"
                   >
                     <Eye size={16} />
-                    <span className="text-[10px] font-bold uppercase">View</span>
+                    <span className="text-caption font-bold uppercase">View</span>
                   </button>
                 </div>
               ),
@@ -414,7 +414,7 @@ export default function DebitNoteRegisterPage() {
       </GlassCard>
 
       <div className="flex items-center justify-between">
-        <div className="text-xs text-[var(--text-muted)]">
+        <div className="text-xs text-muted">
           Page {page} of {totalPages}
         </div>
         <div className="flex items-center gap-2">
@@ -445,93 +445,93 @@ export default function DebitNoteRegisterPage() {
       >
         <div className="p-6 space-y-4">
           {viewLoading ? (
-            <div className="py-10 text-center text-sm text-[var(--text-muted)]">
+            <div className="py-10 text-center text-sm text-muted">
               Loading debit note details...
             </div>
           ) : !selectedNote ? (
-            <div className="py-10 text-center text-sm text-[var(--text-muted)]">
+            <div className="py-10 text-center text-sm text-muted">
               Debit note not available.
             </div>
           ) : (
             <>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
-                <div className="rounded-lg border border-[var(--card-border)] p-3">
-                  <div className="text-[10px] uppercase text-[var(--text-muted)]">Debit Note</div>
-                  <div className="font-bold text-[var(--text-primary)] mt-1">
+                <div className="rounded-lg border border-border p-3">
+                  <div className="text-caption uppercase text-muted">Debit Note</div>
+                  <div className="font-bold text-foreground mt-1">
                     {selectedNote.noteNumber}
                   </div>
-                  <div className="text-xs text-[var(--text-muted)] mt-1">
+                  <div className="text-xs text-muted mt-1">
                     Date: {formatDate(selectedNote.date)}
                   </div>
-                  <div className="text-xs text-[var(--text-muted)] mt-1">
+                  <div className="text-xs text-muted mt-1">
                     Status: {selectedNote.status}
                   </div>
                 </div>
-                <div className="rounded-lg border border-[var(--card-border)] p-3">
-                  <div className="text-[10px] uppercase text-[var(--text-muted)]">Invoice</div>
-                  <div className="font-bold text-[var(--text-primary)] mt-1">
+                <div className="rounded-lg border border-border p-3">
+                  <div className="text-caption uppercase text-muted">Invoice</div>
+                  <div className="font-bold text-foreground mt-1">
                     {selectedNote?.invoice?.number || '-'}
                   </div>
-                  <div className="text-xs text-[var(--text-muted)] mt-1">
+                  <div className="text-xs text-muted mt-1">
                     Invoice Date: {formatDate(selectedNote?.invoice?.date)}
                   </div>
-                  <div className="text-xs text-[var(--text-muted)] mt-1">
+                  <div className="text-xs text-muted mt-1">
                     Invoice Status: {selectedNote?.invoice?.status || '-'}
                   </div>
                 </div>
               </div>
 
-              <div className="rounded-lg border border-[var(--card-border)] p-3">
-                <div className="text-[10px] uppercase text-[var(--text-muted)]">Customer</div>
-                <div className="mt-1 font-semibold text-[var(--text-primary)]">
+              <div className="rounded-lg border border-border p-3">
+                <div className="text-caption uppercase text-muted">Customer</div>
+                <div className="mt-1 font-semibold text-foreground">
                   {selectedNote?.customer?.name || '-'}
                 </div>
-                <div className="text-xs text-[var(--text-muted)] mt-1">
+                <div className="text-xs text-muted mt-1">
                   {selectedNote?.customer?.phone || '-'} | {selectedNote?.customer?.email || '-'}
                 </div>
               </div>
 
-              <div className="rounded-lg border border-[var(--card-border)] p-3">
-                <div className="text-[10px] uppercase text-[var(--text-muted)]">Reason</div>
-                <div className="mt-1 text-sm text-[var(--text-primary)]">
+              <div className="rounded-lg border border-border p-3">
+                <div className="text-caption uppercase text-muted">Reason</div>
+                <div className="mt-1 text-sm text-foreground">
                   {selectedNote.reason || '-'}
                 </div>
               </div>
 
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                <div className="rounded-lg border border-[var(--card-border)] p-3">
-                  <div className="text-[10px] uppercase text-[var(--text-muted)]">Subtotal</div>
+                <div className="rounded-lg border border-border p-3">
+                  <div className="text-caption uppercase text-muted">Subtotal</div>
                   <div className="font-bold mt-1">{formatMoney(selectedNote.subtotal)}</div>
                 </div>
-                <div className="rounded-lg border border-[var(--card-border)] p-3">
-                  <div className="text-[10px] uppercase text-[var(--text-muted)]">GST</div>
+                <div className="rounded-lg border border-border p-3">
+                  <div className="text-caption uppercase text-muted">GST</div>
                   <div className="font-bold mt-1">{formatMoney(selectedNote.gstAmount)}</div>
                 </div>
-                <div className="rounded-lg border border-[var(--card-border)] p-3">
-                  <div className="text-[10px] uppercase text-[var(--text-muted)]">Total</div>
+                <div className="rounded-lg border border-border p-3">
+                  <div className="text-caption uppercase text-muted">Total</div>
                   <div className="font-bold mt-1">{formatMoney(selectedNote.totalAmount)}</div>
                 </div>
-                <div className="rounded-lg border border-[var(--card-border)] p-3">
-                  <div className="text-[10px] uppercase text-[var(--text-muted)]">Settlement</div>
+                <div className="rounded-lg border border-border p-3">
+                  <div className="text-caption uppercase text-muted">Settlement</div>
                   <div className="font-bold mt-1">{settlementLabel(selectedNote.settlementType)}</div>
                 </div>
               </div>
 
-              <div className="rounded-lg border border-[var(--card-border)] p-3">
-                <div className="text-[10px] uppercase text-[var(--text-muted)] mb-2">Items</div>
+              <div className="rounded-lg border border-border p-3">
+                <div className="text-caption uppercase text-muted mb-2">Items</div>
                 <div className="space-y-2 max-h-48 overflow-y-auto">
                   {(selectedNote.items || []).length === 0 ? (
-                    <div className="text-xs text-[var(--text-muted)]">No line items.</div>
+                    <div className="text-xs text-muted">No line items.</div>
                   ) : (
                     selectedNote.items.map((item: any) => (
                       <div
                         key={item.id}
-                        className="rounded-md border border-[var(--card-border)] p-2 text-xs"
+                        className="rounded-md border border-border p-2 text-xs"
                       >
-                        <div className="font-semibold text-[var(--text-primary)]">
+                        <div className="font-semibold text-foreground">
                           {item.description || item.productName || 'Item'}
                         </div>
-                        <div className="text-[var(--text-muted)] mt-1">
+                        <div className="text-muted mt-1">
                           Qty {item.qty} x {formatMoney(item.rate)} | GST {item.gstRate}% | Amount{' '}
                           {formatMoney(item.amount)}
                         </div>
@@ -542,36 +542,36 @@ export default function DebitNoteRegisterPage() {
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div className="rounded-lg border border-[var(--card-border)] p-3">
-                  <div className="text-[10px] uppercase text-[var(--text-muted)] mb-2">Increase In Dues (or Added Back)</div>
+                <div className="rounded-lg border border-border p-3">
+                  <div className="text-caption uppercase text-muted mb-2">Increase In Dues (or Added Back)</div>
                   {(selectedNote.refunds || []).length === 0 ? (
-                    <div className="text-xs text-[var(--text-muted)]">No dues added back.</div>
+                    <div className="text-xs text-muted">No dues added back.</div>
                   ) : (
                     <div className="space-y-2">
                       {selectedNote.refunds.map((row: any) => (
-                        <div key={row.id} className="text-xs text-[var(--text-primary)]">
+                        <div key={row.id} className="text-xs text-foreground">
                           {formatDate(row.date)} | {row.mode} | {formatMoney(row.amount)}
                         </div>
                       ))}
                     </div>
                   )}
                 </div>
-                <div className="rounded-lg border border-[var(--card-border)] p-3">
-                  <div className="text-[10px] uppercase text-[var(--text-muted)] mb-2">
+                <div className="rounded-lg border border-border p-3">
+                  <div className="text-caption uppercase text-muted mb-2">
                     Adjustments / Carry Credit
                   </div>
                   {(selectedNote.adjustments || []).length === 0 ? (
-                    <div className="text-xs text-[var(--text-muted)]">No due adjustments.</div>
+                    <div className="text-xs text-muted">No due adjustments.</div>
                   ) : (
                     <div className="space-y-2">
                       {selectedNote.adjustments.map((row: any) => (
-                        <div key={row.id} className="text-xs text-[var(--text-primary)]">
+                        <div key={row.id} className="text-xs text-foreground">
                           {row.invoiceNumber || '-'} | {formatMoney(row.amount)}
                         </div>
                       ))}
                     </div>
                   )}
-                  <div className="text-xs text-[var(--text-muted)] mt-3">
+                  <div className="text-xs text-muted mt-3">
                     Carry Credit: {formatMoney(selectedNote?.customerCredit?.balanceAmount || 0)}
                   </div>
                 </div>

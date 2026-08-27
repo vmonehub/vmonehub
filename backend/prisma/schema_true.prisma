@@ -1,0 +1,409 @@
+Created At: 2026-08-24T15:05:58+05:30
+Completed At: 2026-08-24T15:05:59+05:30
+File Path: `file:///Users/balamurugan/Workspace/vmonehub/backend/prisma/schema.prisma`
+Total Lines: 2431
+Total Bytes: 82310
+Showing lines 1000 to 1400
+The following code has been modified to include a line number before every line, in the format: <line_number>: <original_line>. Please note that any changes targeting the original code should remove the line number, colon, and leading space.
+1000:   createdBy               User?                    @relation("CreatedItems", fields: [createdById], references: [id])
+1001:   updatedBy               User?                    @relation("UpdatedItems", fields: [updatedById], references: [id])
+1002:   purchaseItems           PurchaseItem[]
+1003:   stockLayers             StockLayer[]
+1004:   stockAdjustments        StockAdjustment[]
+1005:   creditNoteItems         CreditNoteItem[]
+1006:   debitNoteItems          DebitNoteItem[]
+1007:   branchInventoryBalances BranchInventoryBalance[]
+1008:   inventoryLedgerEntries  InventoryLedger[]
+1009:   stockTransferItems      StockTransferItem[]
+1010: 
+1011:   @@index([tenantId, sku])
+1012:   @@index([tenantId, barcode])
+1013:   @@index([tenantId, name, hsnCode])
+1014:   @@index([tenantId, isActive])
+1015:   @@index([deletedAt])
+1016: }
+1017: 
+1018: model HSNMaster {
+1019:   id          String   @id @default(uuid())
+1020:   code        String   @unique
+1021:   description String
+1022:   gstRate     Decimal  @db.Decimal(14, 2)
+1023:   type        String
+1024:   createdAt   DateTime @default(now())
+1025:   updatedAt   DateTime @updatedAt
+1026: }
+1027: 
+1028: model SACMaster {
+1029:   id          String   @id @default(uuid())
+1030:   code        String   @unique
+1031:   description String
+1032:   gstRate     Decimal  @db.Decimal(14, 2)
+1033:   type        String
+1034:   createdAt   DateTime @default(now())
+1035:   updatedAt   DateTime @updatedAt
+1036: }
+1037: 
+1038: model UQCMaster {
+1039:   id          String   @id @default(uuid())
+1040:   code        String   @unique
+1041:   description String
+1042:   type        String
+1043:   createdAt   DateTime @default(now())
+1044:   updatedAt   DateTime @updatedAt
+1045: }
+1046: 
+1047: model PincodeMaster {
+1048:   id             String   @id @default(uuid())
+1049:   pincode        String
+1050:   circleName     String?
+1051:   regionName     String?
+1052:   divisionName   String?
+1053:   officeName     String?
+1054:   officeType     String?
+1055:   deliveryStatus String?
+1056:   district       String?
+1057:   stateName      String?
+1058:   gstStateCode   String?
+1059:   latitude       String?
+1060:   longitude      String?
+1061:   createdAt      DateTime @default(now())
+1062:   updatedAt      DateTime @updatedAt
+1063: 
+1064:   @@index([pincode])
+1065:   @@index([stateName])
+1066:   @@index([district])
+1067: }
+1068: 
+1069: model Invoice {
+1070:   id                        String             @id @default(uuid())
+1071:   tenantId                  String
+1072:   customerId                String?
+1073:   createdById               String?
+1074:   updatedById               String?
+1075:   number                    String
+1076:   date                      DateTime           @default(now())
+1077:   dueDate                   DateTime?
+1078:   poNumber                  String?
+1079:   poDate                    DateTime?
+1080:   deliveryNote              String?
+1081:   deliveryDate              DateTime?
+1082:   ewayBillNo                String?
+1083:   vehicleNumber             String?
+1084:   transportMode             String?
+1085:   placeOfSupply             String?
+1086:   paymentTerms              String?
+1087:   subtotal                  Decimal            @db.Decimal(14, 2)
+1088:   taxTotal                  Decimal            @db.Decimal(14, 2)
+1089:   grandTotal                Decimal            @db.Decimal(14, 2)
+1090:   status                    String             @default("DRAFT")
+1091:   paymentStatus             String             @default("UNPAID")
+1092:   createdAt                 DateTime           @default(now())
+1093:   updatedAt                 DateTime           @updatedAt
+1094:   amountPaid                Decimal            @default(0) @db.Decimal(14, 2)
+1095:   balanceDue                Decimal            @default(0) @db.Decimal(14, 2)
+1096:   paymentMode               String             @default("Cash")
+1097:   paymentRef                String?
+1098:   ackNo                     String?
+1099:   branchId                  String?
+1100:   taxMode                   TaxMode            @default(GST)
+1101:   cgstTotal                 Decimal            @default(0) @db.Decimal(14, 2)
+1102:   documentType              String?            @default("INV")
+1103:   financialYear             String?
+1104:   igstTotal                 Decimal            @default(0) @db.Decimal(14, 2)
+1105:   irn                       String?
+1106:   placeOfDelivery           String?
+1107:   sgstTotal                 Decimal            @default(0) @db.Decimal(14, 2)
+1108:   branch                    Branch?            @relation(fields: [branchId], references: [id])
+1109:   customer                  Customer?          @relation(fields: [customerId], references: [id])
+1110:   tenant                    Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+1111:   createdBy                 User?              @relation("CreatedInvoices", fields: [createdById], references: [id])
+1112:   updatedBy                 User?              @relation("UpdatedInvoices", fields: [updatedById], references: [id])
+1113:   items                     InvoiceItem[]
+1114:   payments                  Payment[]
+1115:   discountPercent           Decimal            @default(0) @db.Decimal(14, 2)
+1116:   discountAmount            Decimal            @default(0) @db.Decimal(14, 2)
+1117:   costTotal                 Decimal            @default(0) @db.Decimal(14, 2)
+1118:   profitAmount              Decimal            @default(0) @db.Decimal(14, 2)
+1119:   profitMarginPercent       Decimal            @default(0) @db.Decimal(14, 2)
+1120:   profitCostCoveragePercent Decimal            @default(0) @db.Decimal(14, 2)
+1121:   profitIsEstimated         Boolean            @default(true)
+1122:   cancelledAt               DateTime?
+1123:   cancelReason              String?
+1124:   cancelledById             String?
+1125:   cancelledBy               User?              @relation("CancelledInvoices", fields: [cancelledById], references: [id])
+1126:   shareLogs                 InvoiceShareLog[]
+1127:   gstr1Filed                Boolean            @default(false)
+1128:   gstr1FiledAt              DateTime?
+1129:   creditNotes               CreditNote[]
+1130:   debitNotes                DebitNote[]
+1131:   creditAdjustments         CreditAdjustment[]
+1132:   debitAdjustments          DebitAdjustment[]
+1133:   einvoiceMeta              EInvoiceMeta?
+1134: 
+1135:   @@index([tenantId, date])
+1136:   @@index([tenantId, status])
+1137:   @@index([tenantId, paymentStatus])
+1138:   @@index([tenantId, customerId])
+1139:   @@index([createdById])
+1140: }
+1141: 
+1142: model EInvoiceMeta {
+1143:   id                    String   @id @default(uuid())
+1144:   invoiceId             String   @unique
+1145:   supplyType            String   @default("B2B")
+1146:   reverseCharge         Boolean  @default(false)
+1147:   igstOnIntra           Boolean  @default(false)
+1148:   ecommerceGstin        String?
+1149:   
+1150:   // Dispatch details (if different from Seller)
+1151:   dispatchName          String?
+1152:   dispatchAddress       String?
+1153:   dispatchLoc           String?
+1154:   dispatchPincode       Int?
+1155:   dispatchStcd          String?
+1156:   
+1157:   // Shipping details (if different from Buyer)
+1158:   shipToGstin           String?
+1159:   shipToLglNm           String?
+1160:   shipToAddr            String?
+1161:   shipToLoc             String?
+1162:   shipToPin             Int?
+1163:   shipToStcd            String?
+1164:   
+1165:   // E-Way Bill details
+1166:   isEWayBillEnabled     Boolean  @default(false)
+1167:   transporterId         String?
+1168:   transporterName       String?
+1169:   transporterMode       String?
+1170:   distance              Int?
+1171:   vehicleNo             String?
+1172:   vehicleType           String?
+1173:   
+1174:   // Export/SEZ details
+1175:   lutAvailable          Boolean  @default(false)
+1176:   portCode              String?
+1177:   shippingBillNo        String?
+1178:   shippingBillDate      DateTime?
+1179:   countryCode           String?
+1180:   
+1181:   invoice               Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+1182: }
+1183: 
+1184: model InvoiceItem {
+1185:   id              String           @id @default(uuid())
+1186:   invoiceId       String
+1187:   itemId          String?
+1188:   description     String
+1189:   hsnCode         String?
+1190:   quantity        Decimal          @db.Decimal(14, 2)
+1191:   unit            String?
+1192:   unitPrice       Decimal          @db.Decimal(14, 2)
+1193:   taxRate         Decimal          @db.Decimal(14, 2)
+1194:   discountType    String           @default("NONE")
+1195:   discountValue   Decimal          @default(0) @db.Decimal(14, 2)
+1196:   discountAmount  Decimal          @default(0) @db.Decimal(14, 2)
+1197:   costUnitPrice   Decimal          @default(0) @db.Decimal(14, 2)
+1198:   costTotal       Decimal          @default(0) @db.Decimal(14, 2)
+1199:   profitAmount    Decimal          @default(0) @db.Decimal(14, 2)
+1200:   total           Decimal          @db.Decimal(14, 2)
+1201:   cgst            Decimal          @default(0) @db.Decimal(14, 2)
+1202:   igst            Decimal          @default(0) @db.Decimal(14, 2)
+1203:   sgst            Decimal          @default(0) @db.Decimal(14, 2)
+1204:   invoice         Invoice          @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+1205:   item            Item?            @relation(fields: [itemId], references: [id])
+1206:   creditNoteItems CreditNoteItem[]
+1207:   debitNoteItems  DebitNoteItem[]
+1208: }
+1209: 
+1210: model Payment {
+1211:   id          String   @id @default(uuid())
+1212:   tenantId    String
+1213:   invoiceId   String
+1214:   amount      Decimal  @db.Decimal(14, 2)
+1215:   method      String
+1216:   reference   String?
+1217:   paidAt      DateTime @default(now())
+1218:   createdById String?
+1219:   invoice     Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+1220:   createdBy   User?    @relation("CreatedPayments", fields: [createdById], references: [id])
+1221: 
+1222:   @@index([tenantId])
+1223:   @@index([invoiceId, paidAt])
+1224:   @@index([createdById])
+1225: }
+1226: 
+1227: model Account {
+1228:   id                 String               @id @default(uuid())
+1229:   tenantId           String
+1230:   code               String
+1231:   name               String
+1232:   type               AccountType
+1233:   category           String?
+1234:   description        String?
+1235:   openingBalance     Decimal              @default(0) @db.Decimal(14, 2)
+1236:   openingBalanceType String               @default("DEBIT")
+1237:   isBankAccount      Boolean              @default(false)
+1238:   isCashAccount      Boolean              @default(false)
+1239:   isSystem           Boolean              @default(false)
+1240:   isActive           Boolean              @default(true)
+1241:   createdAt          DateTime             @default(now())
+1242:   updatedAt          DateTime             @updatedAt
+1243:   tenant             Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+1244:   journalLines       JournalLine[]
+1245:   bankStatements     BankStatementEntry[]
+1246: 
+1247:   @@unique([tenantId, code])
+1248:   @@unique([tenantId, name])
+1249:   @@index([tenantId, type])
+1250: }
+1251: 
+1252: model JournalEntry {
+1253:   id                String            @id @default(uuid())
+1254:   tenantId          String
+1255:   voucherNo         String
+1256:   date              DateTime          @default(now())
+1257:   sourceType        JournalSourceType @default(MANUAL)
+1258:   sourceId          String?
+1259:   narration         String?
+1260:   status            JournalStatus     @default(POSTED)
+1261:   reversedAt        DateTime?
+1262:   reversedByEntryId String?
+1263:   createdById       String?
+1264:   createdAt         DateTime          @default(now())
+1265:   updatedAt         DateTime          @updatedAt
+1266:   tenant            Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+1267:   createdBy         User?             @relation(fields: [createdById], references: [id], onDelete: SetNull)
+1268:   reversedByEntry   JournalEntry?     @relation("JournalReverse", fields: [reversedByEntryId], references: [id], onDelete: SetNull)
+1269:   reverseOfEntries  JournalEntry[]    @relation("JournalReverse")
+1270:   lines             JournalLine[]
+1271: 
+1272:   @@unique([tenantId, voucherNo])
+1273:   @@index([tenantId, date])
+1274:   @@index([tenantId, sourceType, sourceId])
+1275: }
+1276: 
+1277: model JournalLine {
+1278:   id               String               @id @default(uuid())
+1279:   journalEntryId   String
+1280:   accountId        String
+1281:   debit            Decimal              @default(0) @db.Decimal(14, 2)
+1282:   credit           Decimal              @default(0) @db.Decimal(14, 2)
+1283:   description      String?
+1284:   createdAt        DateTime             @default(now())
+1285:   journalEntry     JournalEntry         @relation(fields: [journalEntryId], references: [id], onDelete: Cascade)
+1286:   account          Account              @relation(fields: [accountId], references: [id], onDelete: Restrict)
+1287:   statementMatches BankStatementEntry[]
+1288: 
+1289:   @@index([journalEntryId])
+1290:   @@index([accountId, createdAt])
+1291: }
+1292: 
+1293: model BankStatementEntry {
+1294:   id                   String                 @id @default(uuid())
+1295:   tenantId             String
+1296:   accountId            String
+1297:   txnDate              DateTime
+1298:   direction            BankStatementDirection
+1299:   amount               Decimal                @db.Decimal(14, 2)
+1300:   reference            String?
+1301:   narration            String?
+1302:   matchedJournalLineId String?
+1303:   reconciledAt         DateTime?
+1304:   createdAt            DateTime               @default(now())
+1305:   updatedAt            DateTime               @updatedAt
+1306:   tenant               Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+1307:   account              Account                @relation(fields: [accountId], references: [id], onDelete: Restrict)
+1308:   matchedJournalLine   JournalLine?           @relation(fields: [matchedJournalLineId], references: [id], onDelete: SetNull)
+1309: 
+1310:   @@index([tenantId, accountId, txnDate])
+1311:   @@index([matchedJournalLineId])
+1312: }
+1313: 
+1314: model Purchase {
+1315:   id                    String            @id @default(uuid())
+1316:   tenantId              String
+1317:   supplierId            String
+1318:   supplierGstinSnapshot String?
+1319:   createdById           String?
+1320:   updatedById           String?
+1321:   invoiceNo             String
+1322:   date                  DateTime
+1323:   dueDate               DateTime?
+1324:   status                PurchaseStatus    @default(UNPAID)
+1325:   paymentMode           String?
+1326:   paymentRef            String?
+1327:   subtotal              Decimal           @db.Decimal(14, 2)
+1328:   taxAmount             Decimal           @db.Decimal(14, 2)
+1329:   cgst                  Decimal           @default(0) @db.Decimal(14, 2)
+1330:   sgst                  Decimal           @default(0) @db.Decimal(14, 2)
+1331:   igst                  Decimal           @default(0) @db.Decimal(14, 2)
+1332:   rounding              Decimal           @default(0) @db.Decimal(14, 2)
+1333:   totalAmount           Decimal           @db.Decimal(14, 2)
+1334:   paidAmount            Decimal           @default(0) @db.Decimal(14, 2)
+1335:   balanceDue            Decimal           @default(0) @db.Decimal(14, 2)
+1336:   notes                 String?
+1337:   attachmentUrl         String?
+1338:   createdAt             DateTime          @default(now())
+1339:   updatedAt             DateTime          @updatedAt
+1340:   supplier              Supplier          @relation(fields: [supplierId], references: [id])
+1341:   tenant                Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+1342:   createdBy             User?             @relation("CreatedPurchases", fields: [createdById], references: [id])
+1343:   updatedBy             User?             @relation("UpdatedPurchases", fields: [updatedById], references: [id])
+1344:   items                 PurchaseItem[]
+1345:   stockLayers           StockLayer[]
+1346:   payments              PurchasePayment[]
+1347:   debitNotes            DebitNote[]
+1348:   debitAdjustments      DebitAdjustment[]
+1349: 
+1350:   @@index([tenantId])
+1351:   @@index([tenantId, date])
+1352:   @@index([tenantId, status])
+1353:   @@index([supplierId])
+1354: }
+1355: 
+1356: model StockLayer {
+1357:   id           String    @id @default(uuid())
+1358:   tenantId     String
+1359:   itemId       String
+1360:   purchaseId   String
+1361:   batchNo      String?
+1362:   lotNo        String?
+1363:   expiryDate   DateTime?
+1364:   receivedAt   DateTime
+1365:   initialQty   Decimal   @db.Decimal(14, 2)
+1366:   remainingQty Decimal   @db.Decimal(14, 2)
+1367:   unitCost     Decimal   @db.Decimal(14, 2)
+1368:   createdAt    DateTime  @default(now())
+1369:   updatedAt    DateTime  @updatedAt
+1370:   item         Item      @relation(fields: [itemId], references: [id], onDelete: Cascade)
+1371:   purchase     Purchase  @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+1372:   tenant       Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+1373: 
+1374:   @@index([tenantId, itemId])
+1375:   @@index([tenantId, itemId, remainingQty])
+1376:   @@index([tenantId, itemId, receivedAt])
+1377:   @@index([tenantId, itemId, expiryDate])
+1378: }
+1379: 
+1380: model PurchasePayment {
+1381:   id         String   @id @default(uuid())
+1382:   purchaseId String
+1383:   amount     Decimal  @db.Decimal(14, 2)
+1384:   date       DateTime @default(now())
+1385:   mode       String
+1386:   reference  String?
+1387:   createdAt  DateTime @default(now())
+1388:   updatedAt  DateTime @updatedAt
+1389:   purchase   Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+1390: }
+1391: 
+1392: model PurchaseItem {
+1393:   id             String          @id @default(uuid())
+1394:   purchaseId     String
+1395:   itemId         String?
+1396:   name           String
+1397:   hsnCode        String?
+1398:   qty            Decimal         @db.Decimal(14, 2)
+1399:   unitPrice      Decimal         @db.Decimal(14, 2)
+1400:   taxRate        Decimal         @db.Decimal(14, 2)
+The above content does NOT show the entire file contents. If you need to view any lines of the file which were not shown to complete your task, call this tool again to view those lines.

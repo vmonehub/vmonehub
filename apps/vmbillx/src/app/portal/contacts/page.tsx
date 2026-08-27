@@ -43,47 +43,43 @@ function ContactsContent() {
     }
 
     return (
-        <div className="flex flex-col h-[calc(100vh-100px)] space-y-4">
-            <div className="rounded-2xl border p-5 md:p-6 admin-card-hover" style={{ borderColor: 'var(--card-border)', backgroundColor: 'var(--card-bg)' }}>
-                <div className="flex justify-between items-center mb-4">
+        <div className="space-y-6 animate-fade-in">
+             <div className="flex flex-col gap-4">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div>
-                        <h1 className="text-2xl font-bold admin-section-title" style={{ color: 'var(--primary)' }}>Contacts</h1>
-                        <p className="text-sm admin-section-subtitle">Manage your business connections in one place.</p>
+                        <div className="flex items-center gap-3 mb-0.5">
+                             <h1 className="text-base font-black text-[var(--text-primary)] leading-tight">Contacts</h1>
+                        </div>
+                        <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] pl-1">Global Customer and Merchant Directory</p>
                     </div>
                 </div>
 
-                <div className="flex gap-2 bg-[var(--card-bg)] p-1 rounded-xl border border-[var(--card-border)] w-fit">
+                <div className="flex flex-wrap items-center gap-1.5 p-1 bg-[var(--bg-secondary)] rounded-lg border border-[var(--card-border)] w-fit">
                     <button
                         onClick={() => setTab('customers')}
-                        className={`
-                        flex items-center gap-2 px-6 py-2 rounded-lg text-sm font-medium transition-all
-                        ${tab === 'customers'
-                                ? 'bg-[var(--primary)] text-white shadow-lg'
-                                : 'text-[var(--text-secondary)] hover:bg-[var(--hover-overlay)]'
-                            }
-                    `}
+                        className={`px-2.5 py-1.5 rounded-md text-[10px] font-black uppercase tracking-wider transition-all flex items-center gap-2 ${tab === 'customers'
+                            ? 'bg-[var(--primary)] text-white shadow-sm'
+                            : 'text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)]'
+                        }`}
                     >
-                        <Users size={18} />
+                        <Users size={14} />
                         Customers
                     </button>
                     <button
                         onClick={() => setTab('suppliers')}
-                        className={`
-                        flex items-center gap-2 px-6 py-2 rounded-lg text-sm font-medium transition-all
-                        ${tab === 'suppliers'
-                                ? 'bg-[var(--primary)] text-white shadow-lg'
-                                : 'text-[var(--text-secondary)] hover:bg-[var(--hover-overlay)]'
-                            }
-                    `}
+                        className={`px-2.5 py-1.5 rounded-md text-[10px] font-black uppercase tracking-wider transition-all flex items-center gap-2 ${tab === 'suppliers'
+                            ? 'bg-[var(--primary)] text-white shadow-sm'
+                            : 'text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)]'
+                        }`}
                     >
-                        <Truck size={18} />
+                        <Truck size={14} />
                         Suppliers
                     </button>
                 </div>
             </div>
 
             {/* Content Area */}
-            <div className="flex-1 overflow-auto">
+            <div className="w-full">
                 {tab === 'customers' ? <CustomersTabWithRefresh /> : <SuppliersTabWithRefresh />}
             </div>
         </div>
@@ -92,7 +88,7 @@ function ContactsContent() {
 
 export default function ContactsPage() {
     return (
-        <Suspense fallback={<div className="p-8 text-center text-gray-500">Loading contacts...</div>}>
+        <Suspense fallback={<div className="p-8 text-center text-muted">Loading contacts...</div>}>
             <ContactsContent />
         </Suspense>
     );

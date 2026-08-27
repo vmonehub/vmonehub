@@ -18,6 +18,14 @@ const nextConfig = {
         source: '/api/:path*',
         destination: `${backendApiUrl}/:path*`,
       },
+      {
+        source: '/uploads',
+        destination: `${backendApiUrl}/uploads`,
+      },
+      {
+        source: '/uploads/:path*',
+        destination: `${backendApiUrl}/uploads/:path*`,
+      },
     ];
   },
   turbopack: {

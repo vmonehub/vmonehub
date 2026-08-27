@@ -2093,8 +2093,8 @@ export class NotesService {
           tx,
         );
 
-        return tx.creditNote.findUnique({
-          where: { id: creditNote.id },
+        return tx.creditNote.findFirst({
+          where: { id: creditNote.id, tenantId },
           include: {
             invoice: {
               select: {
@@ -2403,8 +2403,8 @@ export class NotesService {
         }
       }
 
-      return tx.creditNote.findUnique({
-        where: { id: settled.id },
+      return tx.creditNote.findFirst({
+        where: { id: settled.id, tenantId },
         include: {
           invoice: {
             select: {
@@ -2685,8 +2685,8 @@ export class NotesService {
           tx,
         );
 
-        return tx.debitNote.findUnique({
-          where: { id: debitNote.id },
+        return tx.debitNote.findFirst({
+          where: { id: debitNote.id, tenantId },
           include: {
             invoice: {
               select: {
@@ -2922,8 +2922,8 @@ export class NotesService {
         tx,
       );
 
-      return tx.debitNote.findUnique({
-        where: { id: debitNote.id },
+      return tx.debitNote.findFirst({
+        where: { id: debitNote.id, tenantId },
         include: {
           purchase: {
             select: {
@@ -3326,8 +3326,8 @@ export class NotesService {
         },
       });
 
-      return tx.debitNote.findUnique({
-        where: { id: settled.id },
+      return tx.debitNote.findFirst({
+        where: { id: settled.id, tenantId },
         include: {
           invoice: {
             select: {

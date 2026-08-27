@@ -2534,8 +2534,8 @@ export class PurchasesService {
           tx,
         );
 
-        const supplierRecord = await tx.supplier.findUnique({
-          where: { id: supplierId },
+        const supplierRecord = await tx.supplier.findFirst({
+          where: { id: supplierId, tenantId },
           select: { gstin: true },
         });
         const supplierGstinSnapshot =
@@ -2580,8 +2580,8 @@ export class PurchasesService {
               ? String(item.itemId)
               : null;
           const existingItem = linkedItemId
-            ? await tx.item.findUnique({
-                where: { id: linkedItemId },
+            ? await tx.item.findFirst({
+                where: { id: linkedItemId, tenantId },
               })
             : null;
           if (linkedItemId && !existingItem) {
@@ -2704,11 +2704,12 @@ export class PurchasesService {
 
   async update(id: string, data: any) {
     console.log(`Updating Purchase ${id}:`, data);
+    const tenantId = data.tenantId;
 
     // If items are not provided, it's likely just a payment/status update
     if (!data.items || data.items.length === 0) {
       return this.prisma.$transaction(async (tx) => {
-        const currentM = await tx.purchase.findUnique({ where: { id } });
+        const currentM = await tx.purchase.findFirst({ where: { id, tenantId } });
         if (!currentM) throw new Error('Purchase not found');
 
         const paymentSnapshot = this.resolvePurchasePaymentSnapshot({
@@ -2794,8 +2795,8 @@ export class PurchasesService {
     // FULL UPDATE Logic (Transaction)
     return this.prisma.$transaction(async (tx) => {
       // 1. Fetch existing purchase with items
-      const existingPurchase = await tx.purchase.findUnique({
-        where: { id },
+      const existingPurchase = await tx.purchase.findFirst({
+        where: { id, tenantId },
         include: { items: true },
       });
       if (!existingPurchase) throw new Error('Purchase not found');
@@ -2857,8 +2858,8 @@ export class PurchasesService {
         explicitStatus: data.status,
       });
 
-      const supplierRecord = await tx.supplier.findUnique({
-        where: { id: String(data.supplierId || existingPurchase.supplierId) },
+      const supplierRecord = await tx.supplier.findFirst({
+        where: { id: String(data.supplierId || existingPurchase.supplierId), tenantId },
         select: { gstin: true },
       });
       const supplierGstinSnapshot =
@@ -2939,8 +2940,8 @@ export class PurchasesService {
         const linkedItemId =
           item.itemId && item.itemId !== 'MANUAL' ? String(item.itemId) : null;
         const existingItem = linkedItemId
-          ? await tx.item.findUnique({
-              where: { id: linkedItemId },
+          ? await tx.item.findFirst({
+              where: { id: linkedItemId, tenantId },
             })
           : null;
         if (linkedItemId && !existingItem) {
@@ -3040,11 +3041,16 @@ export class PurchasesService {
     });
   }
 
-  async findAll(tenantId: string) {
+  async findAll(tenantId: string, search?: string) {
+    const where: any = { tenantId };
+    if (search) {
+      where.OR = [
+        { invoiceNo: { contains: search, mode: 'insensitive' } },
+        { supplier: { name: { contains: search, mode: 'insensitive' } } },
+      ];
+    }
     return this.prisma.purchase.findMany({
-      where: {
-        tenantId,
-      },
+      where,
       include: {
         supplier: true,
         items: true,
@@ -3158,8 +3164,8 @@ export class PurchasesService {
 
     return this.prisma.$transaction(async (tx) => {
       // 1. Fetch existing purchase with items
-      const existingPurchase = await tx.purchase.findUnique({
-        where: { id },
+      const existingPurchase = await tx.purchase.findFirst({
+        where: { id, tenantId },
         include: { items: true },
       });
 

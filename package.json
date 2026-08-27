@@ -2,6 +2,9 @@
   "scripts": {
     "build": "npm --prefix backend run build && npm run build:apps",
     "build:apps": "npm --prefix apps/vmbillx run build && npm --prefix apps/vmtaskx run build && npm --prefix apps/admin-panel run build && npm --prefix apps/sales-panel run build && npm --prefix apps/vmonehub-root run build",
+    "test": "npm run test:backend && npm run test:frontend",
+    "test:backend": "npm --prefix backend run test -- --passWithNoTests",
+    "test:frontend": "npm --prefix apps/vmbillx run test",
     "start": "npm run dev",
     "dev": "concurrently -k -n BACKEND,VMBILLX -c cyan,green \"npm --prefix backend run start:dev\" \"npm --prefix apps/vmbillx run dev\"",
     "dev:admin": "npm --prefix apps/admin-panel run dev -- -p 3001",

@@ -33,8 +33,18 @@ export const DashboardService = {
         return [];
     },
 
-    async getCategorySales() {
-        // Not implemented in backend yet (Product Category)
+    async getCategorySales(startDate?: string, endDate?: string) {
+        const token = getToken();
+        if (!token) return [];
+        try {
+            const query = new URLSearchParams({ startDate: startDate || '', endDate: endDate || '' }).toString();
+            const res = await fetch(`${API_URL}/reports/category-sales?${query}`, {
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            if (res.ok) return await res.json();
+        } catch (e) {
+            console.error(e);
+        }
         return [];
     },
 
@@ -109,6 +119,42 @@ export const DashboardService = {
         } catch (e) {
             console.error(e);
             return null;
+        }
+    },
+
+    async getLowStockItems() {
+        const token = getToken();
+        if (!token) return [];
+        try {
+            const res = await fetch(`${API_URL}/items/low-stock`, {
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            if (res.ok) return await res.json();
+            return [];
+        } catch (e) {
+            console.error(e);
+            return [];
+        }
+    },
+
+    async getRecentInvoices(startDate?: string, endDate?: string) {
+        const token = getToken();
+        if (!token) return [];
+        try {
+            const query = new URLSearchParams({
+                startDate: startDate || '',
+                endDate: endDate || '',
+            }).toString();
+            const res = await fetch(`${API_URL}/reports/sales?${query}`, {
+                headers: { 'Authorization': `Bearer ${token}` },
+            });
+            if (!res.ok) return [];
+
+            const data = await res.json();
+            return Array.isArray(data) ? data.slice(0, 5) : [];
+        } catch (e) {
+            console.error(e);
+            return [];
         }
     }
 };

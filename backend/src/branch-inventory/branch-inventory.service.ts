@@ -116,6 +116,18 @@ export class BranchInventoryService {
     return branch;
   }
 
+  async resolveGodownIdForBranch(branchId: string, tx: any = this.prisma): Promise<string> {
+    const branch = await tx.branch.findUnique({
+      where: { id: branchId },
+    });
+    if (!branch) throw new Error('Branch not found');
+    const godown = await tx.godown.findFirst({
+      where: { code: `GDN-${branch.code}`, tenantId: branch.tenantId }
+    });
+    if (godown) return godown.id;
+    throw new Error('Godown not mapped for branch ' + branchId);
+  }
+
   private async ensureItemSeededToMainBranch(
     tx: TxClient,
     tenantId: string,

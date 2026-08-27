@@ -1,12 +1,11 @@
 'use client';
 import { usePurchases } from '@/context/PurchaseContext';
 import type { PurchaseInvoice } from '@/context/PurchaseContext';
-import { GlassCard } from '@/components/ui/GlassCard';
 import { Button } from '@/components/ui/Button';
 import { GlassTable } from '@/components/ui/GlassTable';
 import { PortalModal } from '@/components/ui/PortalModal';
 import { EmptyState } from '@/components/system-states/EmptyState';
-import { Plus, Search, Filter, Calendar, Download, MoreVertical, Eye, FileText, Wallet, ChevronDown } from 'lucide-react';
+import { Plus, Search, Filter, Calendar, Download, MoreVertical, Eye, FileText, Wallet, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -50,6 +49,8 @@ export default function PurchaseDashboard() {
     const [paymentModalData, setPaymentModalData] = useState<{ id: string; balance: number } | null>(null);
     const [showDebitNoteModal, setShowDebitNoteModal] = useState(false);
     const [debitNotePurchase, setDebitNotePurchase] = useState<PurchaseInvoice | null>(null);
+    const [currentPage, setCurrentPage] = useState(1);
+    const [pageSize, setPageSize] = useState(20);
     const statusFilters: Array<'ALL' | 'DRAFT' | 'UNPAID' | 'PARTIAL' | 'PAID'> = ['ALL', 'DRAFT', 'UNPAID', 'PARTIAL', 'PAID'];
 
     useEffect(() => {
@@ -127,6 +128,15 @@ export default function PurchaseDashboard() {
             matchesMaxAmount
         );
     }).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+
+    const totalPages = Math.ceil(filtered.length / pageSize);
+    const startIndex = (currentPage - 1) * pageSize;
+    const endIndex = startIndex + pageSize;
+    const paginatedData = filtered.slice(startIndex, endIndex);
+
+    useEffect(() => {
+        setCurrentPage(1);
+    }, [search, filter, dateRange, extraFilters]);
 
     useEffect(() => {
         setSelectedIds((prev) => {
@@ -373,8 +383,8 @@ export default function PurchaseDashboard() {
         <div className="flex flex-col gap-6">
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                 <div>
-                    <h1 className="text-2xl font-bold text-[var(--text-primary)]">Purchase Ledger</h1>
-                    <p className="text-sm text-[var(--text-secondary)]">Tracking all procurement & supplier liabilities</p>
+                    <h1 className="text-base font-black text-foreground">Purchase Ledger</h1>
+                    <p className="text-sm text-muted">Tracking all procurement & supplier liabilities</p>
                 </div>
                 {!isCAAccount && (
                     <Link href="/portal/purchases/new">
@@ -385,9 +395,9 @@ export default function PurchaseDashboard() {
 
             {/* KPI Cards */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <GlassCard className="p-6 flex flex-col gap-2 relative overflow-auto">
+                <div className="p-6 flex flex-col gap-2 relative overflow-auto bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl shadow-sm">
                     <div className="flex justify-between items-center">
-                        <span className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider">Total Accounts Payable</span>
+                        <span className="text-xs font-bold text-muted uppercase tracking-wider">Total Accounts Payable</span>
                         <div
                             className="w-10 h-10 rounded-xl flex items-center justify-center"
                             style={{ backgroundColor: 'var(--dashboard-accent-soft)', color: 'var(--primary)' }}
@@ -395,88 +405,88 @@ export default function PurchaseDashboard() {
                             <Wallet size={20} />
                         </div>
                     </div>
-                    <div className="text-3xl font-black text-[var(--text-primary)]">
+                    <div className="text-2xl font-black text-foreground">
                         {formatCurrency(stats.totalPayable)}
                     </div>
-                    <div className="text-[10px] text-emerald-500 font-bold flex items-center gap-1">
+                    <div className="text-[11px] font-bold text-[var(--primary)] flex items-center gap-1">
                         <span>↑ 12%</span>
-                        <span className="text-[var(--text-tertiary)] font-normal">from last month</span>
+                        <span className="text-muted font-normal">from last month</span>
                     </div>
-                </GlassCard>
+                </div>
 
-                <GlassCard className="p-6 flex flex-col gap-2 border-red-500/20">
+                <div className="p-6 flex flex-col gap-2 border-red-500/20 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl shadow-sm">
                     <div className="flex justify-between items-center">
-                        <span className="text-xs font-bold text-red-500 uppercase tracking-wider">Overdue Amount</span>
-                        <div className="w-10 h-10 rounded-xl bg-red-500/10 flex items-center justify-center text-red-500">
+                        <span className="text-xs font-bold text-danger uppercase tracking-wider">Overdue Amount</span>
+                        <div className="w-10 h-10 rounded-xl bg-red-500/10 flex items-center justify-center text-danger">
                             <Calendar size={20} />
                         </div>
                     </div>
-                    <div className="text-3xl font-black text-red-600">
+                    <div className="text-2xl font-black text-danger">
                         {formatCurrency(stats.overdueAmount)}
                     </div>
-                    <div className="text-[10px] text-red-500 font-bold">
+                    <div className="text-[11px] font-bold text-rose-500">
                         ⚠️ High Risk: requires immediate action
                     </div>
-                </GlassCard>
+                </div>
 
-                <GlassCard className="p-6 flex flex-col gap-2">
+                <div className="p-6 flex flex-col gap-2 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl shadow-sm">
                     <div className="flex justify-between items-center">
                         <span className="text-xs font-bold text-amber-500 uppercase tracking-wider">Bills Due This Week</span>
                         <div className="w-10 h-10 rounded-xl bg-amber-500/10 flex items-center justify-center text-amber-500">
                             <FileText size={20} />
                         </div>
                     </div>
-                    <div className="text-3xl font-black text-[var(--text-primary)]">
+                    <div className="text-2xl font-black text-foreground">
                         {stats.billsDueThisWeek} Bills
                     </div>
-                    <div className="text-[10px] text-amber-500 font-bold">
+                    <div className="text-[11px] font-bold text-amber-500">
                         Upcoming next 7 calendar days
                     </div>
-                </GlassCard>
+                </div>
             </div>
 
             {canUsePurchasesAdvanced && (
-                <GlassCard className="p-5">
+                <div className="p-5 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl shadow-sm">
                     <div className="flex items-center justify-between mb-3">
-                        <h3 className="text-sm font-bold text-[var(--text-primary)] uppercase tracking-wider">Advanced Purchases Insights</h3>
-                        <span className="text-xs font-semibold px-2 py-1 rounded bg-emerald-500/10 text-emerald-600">Enabled</span>
+                        <h3 className="text-sm font-bold text-foreground uppercase tracking-wider">Advanced Purchases Insights</h3>
+                        <span className="text-xs font-semibold px-2 py-1 rounded bg-emerald-500/10 text-success">Enabled</span>
                     </div>
                     <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                        <div className="rounded-lg border border-[var(--card-border)] p-4">
-                            <p className="text-xs text-[var(--text-secondary)]">Total Purchase Value</p>
-                            <p className="text-xl font-black text-[var(--text-primary)] mt-1">
+                        <div className="rounded-lg border border-border p-4">
+                            <p className="text-xs text-muted">Total Purchase Value</p>
+                            <p className="text-2xl font-black text-foreground mt-1">
                                 {formatCurrency(advancedInsights?.summary?.totalPurchaseValue || 0)}
                             </p>
                         </div>
-                        <div className="rounded-lg border border-[var(--card-border)] p-4">
-                            <p className="text-xs text-[var(--text-secondary)]">Top Supplier (6 months)</p>
-                            <p className="text-sm font-bold text-[var(--text-primary)] mt-1">
+                        <div className="rounded-lg border border-border p-4">
+                            <p className="text-xs text-muted">Top Supplier (6 months)</p>
+                            <p className="text-sm font-bold text-foreground mt-1">
                                 {advancedInsights?.topSuppliers?.[0]?.supplierName || 'No data'}
                             </p>
-                            <p className="text-xs text-[var(--text-secondary)] mt-1">
+                            <p className="text-xs text-muted mt-1">
                                 {formatCurrency(advancedInsights?.topSuppliers?.[0]?.totalAmount || 0)}
                             </p>
                         </div>
-                        <div className="rounded-lg border border-[var(--card-border)] p-4">
-                            <p className="text-xs text-[var(--text-secondary)]">Recent Trend (6 months)</p>
-                            <p className="text-sm font-bold text-[var(--text-primary)] mt-1">
+                        <div className="rounded-lg border border-border p-4">
+                            <p className="text-xs text-muted">Recent Trend (6 months)</p>
+                            <p className="text-sm font-bold text-foreground mt-1">
                                 {advancedInsights?.monthlyTrend?.length
                                     ? `${advancedInsights.monthlyTrend.length} month points`
                                     : 'No trend data'}
                             </p>
                         </div>
                     </div>
-                </GlassCard>
+                </div>
             )}
 
             {/* Filter Bar */}
-            <div className="bg-[var(--card-bg)] p-3 rounded-2xl border border-[var(--card-border)] flex flex-wrap items-center justify-between gap-4">
-                <div className="flex flex-wrap p-1 bg-[var(--bg-secondary)] rounded-xl border border-[var(--card-border)] w-full sm:w-auto">
+            <div className="bg-[var(--card-bg)] p-3 rounded-xl border border-[var(--card-border)] flex flex-wrap items-center justify-between gap-4 shadow-sm w-full">
+                <div className="flex flex-wrap p-1 bg-[var(--bg-secondary)] rounded-lg border border-[var(--card-border)] w-full sm:w-auto">
                     {statusFilters.map((f) => (
                         <button
                             key={f}
                             onClick={() => setFilter(f)}
-                            className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${filter === f ? 'bg-[var(--primary)] text-white shadow-md' : 'text-[var(--text-secondary)] hover:text-[var(--primary)]'}`}
+                            className={`px-2.5 py-1.5 rounded-md text-[10px] font-black uppercase tracking-[0.12em] transition-all whitespace-nowrap ${filter === f ? 'bg-[var(--primary)] text-white shadow-sm' : 'text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)]'}`}
                         >
                             {f === 'ALL' ? 'All Bills' : f.charAt(0) + f.slice(1).toLowerCase()}
                         </button>
@@ -485,18 +495,18 @@ export default function PurchaseDashboard() {
 
                 <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
                     <div className="relative flex-1 sm:flex-none">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)]" size={16} />
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" size={16} />
                         <input
                             type="text"
                             placeholder="Search supplier or invoice #"
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
-                            className="pl-12 pr-4 py-2 bg-[var(--bg-secondary)] border border-[var(--card-border)] rounded-xl text-sm outline-none focus:ring-2 focus:ring-[var(--primary)] w-64"
+                            className="pl-10 pr-3 h-[42px] bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl text-sm font-medium outline-none focus:ring-4 focus:ring-[var(--primary)]/10 focus:border-[var(--primary)] text-[var(--text-primary)] w-64 shadow-sm transition-all"
                         />
                     </div>
                     <Button
                         variant="ghost"
-                        className={`border border-[var(--card-border)] text-[var(--text-secondary)] ${hasActiveExtraFilters || showFilterPanel ? 'bg-[var(--primary)]/10 text-[var(--primary)]' : 'bg-[var(--card-bg)]'}`}
+                        className={`border border-[var(--card-border)] text-[var(--text-primary)] h-[42px] px-4 rounded-xl text-xs font-bold shadow-sm ${hasActiveExtraFilters || showFilterPanel ? 'bg-[var(--primary)]/10' : 'bg-[var(--card-bg)] hover:bg-[var(--bg-secondary)]'}`}
                         leftIcon={<Filter size={16} />}
                         onClick={() => {
                             setShowFilterPanel((prev) => !prev);
@@ -507,7 +517,7 @@ export default function PurchaseDashboard() {
                     </Button>
                     <Button
                         variant="ghost"
-                        className={`border border-[var(--card-border)] text-[var(--text-secondary)] ${hasActiveDateRange || showDatePanel ? 'bg-[var(--primary)]/10 text-[var(--primary)]' : 'bg-[var(--card-bg)]'}`}
+                        className={`border border-[var(--card-border)] text-[var(--text-primary)] h-[42px] px-4 rounded-xl text-xs font-bold shadow-sm ${hasActiveDateRange || showDatePanel ? 'bg-[var(--primary)]/10' : 'bg-[var(--card-bg)] hover:bg-[var(--bg-secondary)]'}`}
                         leftIcon={<Calendar size={16} />}
                         onClick={() => {
                             setShowDatePanel((prev) => !prev);
@@ -528,7 +538,7 @@ export default function PurchaseDashboard() {
                         <div className="relative">
                             <Button
                                 variant="cosmos"
-                                className="px-4"
+                                className="h-[42px] px-5 rounded-xl shadow-sm bg-[var(--primary)] text-white text-xs font-bold"
                                 onClick={() => setShowBulkActionsMenu((prev) => !prev)}
                                 disabled={selectedIds.length === 0 || bulkActionLoading !== null || bulkConfirmAction !== null}
                                 rightIcon={<ChevronDown size={16} />}
@@ -539,18 +549,18 @@ export default function PurchaseDashboard() {
                             {showBulkActionsMenu && (
                                 <div
                                     data-bulk-actions-menu="true"
-                                    className="absolute right-0 top-full mt-2 min-w-[240px] rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] shadow-xl z-30 p-1"
+                                    className="absolute right-0 top-full mt-2 min-w-[240px] rounded-lg border border-border bg-background shadow-xl z-30 p-1"
                                 >
                                     <button
                                         type="button"
-                                        className="w-full text-left px-3 py-2 text-sm text-[var(--text-primary)] hover:bg-[var(--bg-secondary)] rounded"
+                                        className="w-full text-left px-3 py-2 text-sm text-foreground hover:bg-surface rounded"
                                         onClick={handleBulkDownload}
                                     >
                                         Download selected ({selectedIds.length})
                                     </button>
                                     <button
                                         type="button"
-                                        className="w-full text-left px-3 py-2 text-sm text-emerald-600 hover:bg-emerald-50 rounded disabled:opacity-50"
+                                        className="w-full text-left px-3 py-2 text-sm text-success hover:bg-success/10 rounded disabled:opacity-50"
                                         onClick={handleBulkMarkPaid}
                                         disabled={bulkActionLoading !== null || selectedOutstandingPurchases.length === 0}
                                     >
@@ -558,7 +568,7 @@ export default function PurchaseDashboard() {
                                     </button>
                                     <button
                                         type="button"
-                                        className="w-full text-left px-3 py-2 text-sm text-red-500 hover:bg-red-500/10 rounded disabled:opacity-50"
+                                        className="w-full text-left px-3 py-2 text-sm text-danger hover:bg-red-500/10 rounded disabled:opacity-50"
                                         onClick={handleBulkDelete}
                                         disabled={bulkActionLoading !== null}
                                     >
@@ -566,7 +576,7 @@ export default function PurchaseDashboard() {
                                     </button>
                                     <button
                                         type="button"
-                                        className="w-full text-left px-3 py-2 text-sm text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] rounded"
+                                        className="w-full text-left px-3 py-2 text-sm text-muted hover:bg-surface rounded"
                                         onClick={() => {
                                             setSelectedIds([]);
                                             setShowBulkActionsMenu(false);
@@ -582,11 +592,11 @@ export default function PurchaseDashboard() {
             </div>
 
             {selectedIds.length > 0 && (
-                <div className="text-xs text-[var(--text-secondary)] flex items-center justify-between px-1">
+                <div className="text-xs text-muted flex items-center justify-between px-1">
                     <span>{selectedIds.length} bill(s) selected</span>
                     <button
                         type="button"
-                        className="text-[var(--primary)] hover:underline"
+                        className="text-primary hover:underline"
                         onClick={() => setSelectedIds([])}
                     >
                         Clear selection
@@ -597,10 +607,10 @@ export default function PurchaseDashboard() {
             {actionFeedback && (
                 <div className="fixed top-20 right-4 z-[60]">
                     <div className={`rounded-lg border px-4 py-3 text-sm shadow-xl ${actionFeedback.type === 'success'
-                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        ? 'bg-success/10 text-emerald-700 border-emerald-200'
                         : actionFeedback.type === 'error'
-                            ? 'bg-red-50 text-red-700 border-red-200'
-                            : 'bg-[var(--dashboard-accent-soft)] text-[var(--text-primary)] border-[var(--dashboard-accent-border)]'
+                            ? 'bg-danger/10 text-red-700 border-red-200'
+                            : 'bg-[var(--dashboard-accent-soft)] text-foreground border-[var(--dashboard-accent-border)]'
                         }`}>
                         {actionFeedback.message}
                     </div>
@@ -608,9 +618,9 @@ export default function PurchaseDashboard() {
             )}
 
             {showFilterPanel && (
-                <GlassCard className="p-4 border border-[var(--card-border)]">
+                <div className="p-4 border border-border bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl shadow-sm">
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                        <label className="flex items-center gap-2 text-sm text-[var(--text-secondary)]">
+                        <label className="flex items-center gap-2 text-sm text-muted">
                             <input
                                 type="checkbox"
                                 checked={extraFilters.overdueOnly}
@@ -619,7 +629,7 @@ export default function PurchaseDashboard() {
                             />
                             Overdue only
                         </label>
-                        <label className="flex items-center gap-2 text-sm text-[var(--text-secondary)]">
+                        <label className="flex items-center gap-2 text-sm text-muted">
                             <input
                                 type="checkbox"
                                 checked={extraFilters.withBalanceOnly}
@@ -635,7 +645,7 @@ export default function PurchaseDashboard() {
                             value={extraFilters.minAmount}
                             onChange={(e) => setExtraFilters((prev) => ({ ...prev, minAmount: e.target.value }))}
                             placeholder="Min amount"
-                            className="px-3 py-2 bg-[var(--bg-secondary)] border border-[var(--card-border)] rounded-lg text-sm outline-none focus:ring-2 focus:ring-[var(--primary)]"
+                            className="px-3 py-2 bg-surface border border-border rounded-lg text-sm outline-none focus:ring-4 focus:ring-[var(--primary)]/10 focus:border-[var(--primary)]"
                         />
                         <input
                             type="number"
@@ -644,7 +654,7 @@ export default function PurchaseDashboard() {
                             value={extraFilters.maxAmount}
                             onChange={(e) => setExtraFilters((prev) => ({ ...prev, maxAmount: e.target.value }))}
                             placeholder="Max amount"
-                            className="px-3 py-2 bg-[var(--bg-secondary)] border border-[var(--card-border)] rounded-lg text-sm outline-none focus:ring-2 focus:ring-[var(--primary)]"
+                            className="px-3 py-2 bg-surface border border-border rounded-lg text-sm outline-none focus:ring-4 focus:ring-[var(--primary)]/10 focus:border-[var(--primary)]"
                         />
                     </div>
                     <div className="mt-3 flex justify-end">
@@ -662,15 +672,15 @@ export default function PurchaseDashboard() {
                             Clear Filters
                         </Button>
                     </div>
-                </GlassCard>
+                </div>
             )}
 
             {showDatePanel && (
-                <GlassCard className="p-4 border border-[var(--card-border)]">
+                <div className="p-4 border border-border bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl shadow-sm">
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                         <select
                             defaultValue="CUSTOM"
-                            className="px-3 py-2 bg-[var(--bg-secondary)] border border-[var(--card-border)] rounded-lg text-sm outline-none focus:ring-2 focus:ring-[var(--primary)] text-[var(--text-primary)]"
+                            className="px-3 py-2 bg-surface border border-border rounded-lg text-sm outline-none focus:ring-4 focus:ring-[var(--primary)]/10 focus:border-[var(--primary)] text-foreground"
                             onChange={(e) => {
                                 const val = e.target.value;
                                 let from = '';
@@ -711,13 +721,13 @@ export default function PurchaseDashboard() {
                             type="date"
                             value={dateRange.from || ''}
                             onChange={(e) => setDateRange((prev) => ({ ...prev, from: e.target.value }))}
-                            className="px-3 py-2 bg-[var(--bg-secondary)] border border-[var(--card-border)] rounded-lg text-sm outline-none focus:ring-2 focus:ring-[var(--primary)] text-[var(--text-primary)]"
+                            className="px-3 py-2 bg-surface border border-border rounded-lg text-sm outline-none focus:ring-4 focus:ring-[var(--primary)]/10 focus:border-[var(--primary)] text-foreground"
                         />
                         <input
                             type="date"
                             value={dateRange.to || ''}
                             onChange={(e) => setDateRange((prev) => ({ ...prev, to: e.target.value }))}
-                            className="px-3 py-2 bg-[var(--bg-secondary)] border border-[var(--card-border)] rounded-lg text-sm outline-none focus:ring-2 focus:ring-[var(--primary)] text-[var(--text-primary)]"
+                            className="px-3 py-2 bg-surface border border-border rounded-lg text-sm outline-none focus:ring-4 focus:ring-[var(--primary)]/10 focus:border-[var(--primary)] text-foreground"
                         />
                     </div>
                     <div className="mt-3 flex justify-end">
@@ -725,14 +735,14 @@ export default function PurchaseDashboard() {
                             Clear Date Range
                         </Button>
                     </div>
-                </GlassCard>
+                </div>
             )}
 
             {/* Table */}
-            <GlassCard className="border-[var(--card-border)] overflow-visible">
+            <div className="border-border overflow-visible bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl shadow-sm">
                 {loading ? (
                     <div className="h-64 flex items-center justify-center">
-                        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[var(--primary)]"></div>
+                        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
                     </div>
                 ) : filtered.length === 0 ? (
                     <div className="p-20">
@@ -744,7 +754,7 @@ export default function PurchaseDashboard() {
                     </div>
                 ) : (
                     <GlassTable
-                        data={filtered}
+                        data={paginatedData}
                         columns={[
                             {
                                 header: (
@@ -776,16 +786,10 @@ export default function PurchaseDashboard() {
                             {
                                 header: 'Supplier Name + GSTIN',
                                 render: (row) => (
-                                    <div className="flex items-center gap-3">
-                                        <div
-                                            className="w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs"
-                                            style={{ backgroundColor: 'var(--dashboard-accent-soft)', color: 'var(--primary)' }}
-                                        >
-                                            {row.supplierName.charAt(0)}
-                                        </div>
+                                    <div className="flex flex-col">
                                         <div>
-                                            <div className="font-bold text-sm text-[var(--text-primary)]">{row.supplierName}</div>
-                                            <div className="text-[10px] font-mono text-[var(--primary)]">{row.supplierGstin || 'Unregistered'}</div>
+                                            <div className="font-bold text-sm text-foreground">{row.supplierName}</div>
+                                            <div className="text-[11px] font-mono text-primary">{row.supplierGstin || 'Unregistered'}</div>
                                         </div>
                                     </div>
                                 )
@@ -800,7 +804,7 @@ export default function PurchaseDashboard() {
                                 render: (row) => (
                                     <div>
                                         <div className="text-sm">{new Date(row.date).toLocaleDateString()}</div>
-                                        <div className={`text-[10px] ${new Date(row.dueDate) < new Date() ? 'text-red-500' : 'text-amber-500'}`}>
+                                        <div className={`text-[11px] ${new Date(row.dueDate) < new Date() ? 'text-danger' : 'text-amber-500'}`}>
                                             Due {new Date(row.dueDate).toLocaleDateString()}
                                         </div>
                                     </div>
@@ -811,17 +815,17 @@ export default function PurchaseDashboard() {
                                 render: (row) => (
                                     <div>
                                         <div className="font-black text-sm">{formatCurrency(row.totalAmount)}</div>
-                                        <div className="text-[10px] text-[var(--primary)] font-bold">ITC: {formatCurrency(row.taxAmount)}</div>
+                                        <div className="text-[11px] font-bold text-[var(--primary)]">ITC: {formatCurrency(row.taxAmount)}</div>
                                     </div>
                                 )
                             },
                             {
                                 header: 'Status',
                                 render: (row) => (
-                                    <span className={`px-2 py-1 rounded-full text-[10px] font-black uppercase tracking-widest ${row.status === 'PAID' ? 'bg-emerald-500/10 text-emerald-600' :
+                                    <span className={`px-2 py-1 rounded-md text-[10px] font-bold uppercase tracking-[0.12em] ${row.status === 'PAID' ? 'bg-emerald-500/10 text-success' :
                                         row.status === 'PARTIAL' ? 'bg-amber-500/10 text-amber-600' :
-                                        row.status === 'DRAFT' ? 'bg-slate-500/10 text-slate-500' :
-                                            'bg-red-500/10 text-red-600'
+                                        row.status === 'DRAFT' ? 'bg-slate-500/10 text-muted' :
+                                            'bg-red-500/10 text-danger'
                                         }`}>
                                         {row.status}
                                     </span>
@@ -830,7 +834,7 @@ export default function PurchaseDashboard() {
                             {
                                 header: 'Paid',
                                 render: (row) => (
-                                    <div className="text-sm font-semibold text-emerald-600">
+                                    <div className="text-sm font-semibold text-success">
                                         {formatCurrency(row.paidAmount)}
                                     </div>
                                 )
@@ -838,7 +842,7 @@ export default function PurchaseDashboard() {
                             {
                                 header: 'Balance',
                                 render: (row) => (
-                                    <div className="text-sm font-semibold text-red-500">
+                                    <div className="text-sm font-semibold text-danger">
                                         {formatCurrency(row.totalAmount - row.paidAmount)}
                                     </div>
                                 )
@@ -869,7 +873,7 @@ export default function PurchaseDashboard() {
                                             type="button"
                                             onClick={() => setOpenActionMenuId(prev => prev === row.id ? null : row.id)}
                                             data-purchase-action-trigger="true"
-                                            className="p-1.5 hover:bg-[var(--bg-secondary)] rounded text-[var(--text-muted)]"
+                                            className="p-1.5 hover:bg-surface rounded text-muted"
                                             title="More Actions"
                                         >
                                             <MoreVertical size={16} />
@@ -877,7 +881,7 @@ export default function PurchaseDashboard() {
                                         {openActionMenuId === row.id && (
                                             <div
                                                 data-purchase-action-menu="true"
-                                                className="absolute top-full right-0 mt-1 min-w-[150px] rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] shadow-xl z-20 p-1"
+                                                className="absolute top-full right-0 mt-1 min-w-[150px] rounded-lg border border-border bg-background shadow-xl z-20 p-1"
                                             >
                                                 <button
                                                     type="button"
@@ -885,7 +889,7 @@ export default function PurchaseDashboard() {
                                                         setOpenActionMenuId(null);
                                                         setSelectedPurchase(row);
                                                     }}
-                                                    className="w-full text-left px-3 py-2 text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] rounded"
+                                                    className="w-full text-left px-3 py-2 text-xs text-muted hover:bg-surface rounded"
                                                 >
                                                     View Details
                                                 </button>
@@ -897,7 +901,7 @@ export default function PurchaseDashboard() {
                                                                 setOpenActionMenuId(null);
                                                                 router.push(`/portal/purchases/edit/${row.id}`);
                                                             }}
-                                                            className="w-full text-left px-3 py-2 text-xs text-[var(--text-primary)] hover:bg-[var(--hover-overlay)] rounded font-medium"
+                                                            className="w-full text-left px-3 py-2 text-xs text-foreground hover:bg-surface rounded font-medium"
                                                         >
                                                             Edit Invoice
                                                         </button>
@@ -908,7 +912,7 @@ export default function PurchaseDashboard() {
                                                                     setOpenActionMenuId(null);
                                                                     router.push(`/portal/purchases/edit/${row.id}?post=true`);
                                                                 }}
-                                                                className="w-full text-left px-3 py-2 text-xs text-blue-600 hover:bg-blue-50 rounded font-bold"
+                                                                className="w-full text-left px-3 py-2 text-xs text-primary hover:bg-primary/10 rounded font-bold"
                                                             >
                                                                 Post Invoice
                                                             </button>
@@ -919,7 +923,7 @@ export default function PurchaseDashboard() {
                                                                     setOpenActionMenuId(null);
                                                                     setPaymentModalData({ id: row.id, balance: row.totalAmount - row.paidAmount });
                                                                 }}
-                                                                className="w-full text-left px-3 py-2 text-xs text-emerald-600 hover:bg-emerald-50 rounded font-medium"
+                                                                className="w-full text-left px-3 py-2 text-xs text-success hover:bg-success/10 rounded font-medium"
                                                             >
                                                                 Record Payment
                                                             </button>
@@ -930,7 +934,7 @@ export default function PurchaseDashboard() {
                                                                 setOpenActionMenuId(null);
                                                                 setRowDeleteTarget({ id: row.id, invoiceNo: row.invoiceNo });
                                                             }}
-                                                            className="w-full text-left px-3 py-2 text-xs text-red-500 hover:bg-red-500/10 rounded"
+                                                            className="w-full text-left px-3 py-2 text-xs text-danger hover:bg-red-500/10 rounded"
                                                         >
                                                             Delete Invoice
                                                         </button>
@@ -957,14 +961,80 @@ export default function PurchaseDashboard() {
                         ]}
                     />
                 )}
-            </GlassCard>
+            </div>
+
+            {filtered.length > 0 && (
+                <div className="flex items-center justify-between px-4 py-3 bg-background border border-border rounded-xl">
+                    <div className="flex items-center gap-4">
+                        <span className="text-sm text-muted">
+                            Showing {startIndex + 1}-{Math.min(endIndex, filtered.length)} of {filtered.length} invoices
+                        </span>
+                        <select
+                            value={pageSize}
+                            onChange={(e) => {
+                                setPageSize(Number(e.target.value));
+                                setCurrentPage(1);
+                            }}
+                            className="bg-surface border border-border text-sm px-3 py-1.5 rounded-lg outline-none focus:ring-4 focus:ring-[var(--primary)]/10 focus:border-[var(--primary)] text-foreground"
+                        >
+                            <option value={10}>10 per page</option>
+                            <option value={20}>20 per page</option>
+                            <option value={50}>50 per page</option>
+                            <option value={100}>100 per page</option>
+                        </select>
+                    </div>
+                    <div className="flex items-center gap-2">
+                        <button
+                            onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                            disabled={currentPage === 1}
+                            className="p-2 rounded-lg border border-border hover:bg-surface disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                        >
+                            <ChevronLeft size={16} />
+                        </button>
+                        <div className="flex items-center gap-1">
+                            {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
+                                let pageNum;
+                                if (totalPages <= 5) {
+                                    pageNum = i + 1;
+                                } else if (currentPage <= 3) {
+                                    pageNum = i + 1;
+                                } else if (currentPage >= totalPages - 2) {
+                                    pageNum = totalPages - 4 + i;
+                                } else {
+                                    pageNum = currentPage - 2 + i;
+                                }
+                                return (
+                                    <button
+                                        key={pageNum}
+                                        onClick={() => setCurrentPage(pageNum)}
+                                        className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
+                                            currentPage === pageNum
+                                                ? 'bg-primary text-white'
+                                                : 'border border-border hover:bg-surface'
+                                        }`}
+                                    >
+                                        {pageNum}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                        <button
+                            onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                            disabled={currentPage === totalPages}
+                            className="p-2 rounded-lg border border-border hover:bg-surface disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                        >
+                            <ChevronRight size={16} />
+                        </button>
+                    </div>
+                </div>
+            )}
 
             <PortalModal isOpen={!!bulkConfirmAction} onClose={() => (bulkActionLoading ? null : setBulkConfirmAction(null))}>
                 <div className="p-6 md:p-7">
-                    <h3 className="text-lg font-bold text-[var(--text-primary)]">
+                    <h3 className="text-lg font-bold text-foreground">
                         {bulkConfirmConfig?.title || 'Confirm Action'}
                     </h3>
-                    <p className="text-sm text-[var(--text-secondary)] mt-2">
+                    <p className="text-sm text-muted mt-2">
                         {bulkConfirmConfig?.description || 'Please confirm to continue.'}
                     </p>
                     <div className="mt-6 flex justify-end gap-2">
@@ -989,11 +1059,11 @@ export default function PurchaseDashboard() {
 
             <PortalModal isOpen={!!rowDeleteTarget} onClose={() => (rowDeleteLoading ? null : setRowDeleteTarget(null))}>
                 <div className="p-6 md:p-7">
-                    <h3 className="text-lg font-bold text-[var(--text-primary)]">
+                    <h3 className="text-lg font-bold text-foreground">
                         Confirm Delete Invoice
                     </h3>
-                    <p className="text-sm text-[var(--text-secondary)] mt-2">
-                        Delete invoice <span className="font-semibold text-[var(--text-primary)]">{rowDeleteTarget?.invoiceNo}</span>? This cannot be undone.
+                    <p className="text-sm text-muted mt-2">
+                        Delete invoice <span className="font-semibold text-foreground">{rowDeleteTarget?.invoiceNo}</span>? This cannot be undone.
                     </p>
                     <div className="mt-6 flex justify-end gap-2">
                         <Button
@@ -1017,15 +1087,15 @@ export default function PurchaseDashboard() {
 
             {selectedPurchase && (
                 <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-                    <div className="w-full max-w-3xl bg-[var(--card-bg)] border border-[var(--card-border)] rounded-2xl shadow-2xl overflow-auto">
-                        <div className="px-6 py-4 border-b border-[var(--card-border)] bg-[var(--bg-secondary)] flex items-center justify-between">
+                    <div className="w-full max-w-3xl bg-background border border-border rounded-xl shadow-2xl overflow-auto">
+                        <div className="px-6 py-4 border-b border-border bg-surface flex items-center justify-between">
                             <div>
-                                <h2 className="font-bold text-lg text-[var(--text-primary)]">Purchase Invoice Details</h2>
-                                <p className="text-xs text-[var(--text-secondary)] font-mono">{selectedPurchase.invoiceNo}</p>
+                                <h2 className="font-bold text-lg text-foreground">Purchase Invoice Details</h2>
+                                <p className="text-xs text-muted font-mono">{selectedPurchase.invoiceNo}</p>
                             </div>
                             <button
                                 onClick={() => setSelectedPurchase(null)}
-                                className="text-[var(--text-muted)] hover:text-red-500"
+                                className="text-muted hover:text-danger"
                             >
                                 ✕
                             </button>
@@ -1033,52 +1103,52 @@ export default function PurchaseDashboard() {
                         <div className="p-6 space-y-4 max-h-[70vh] overflow-auto">
                             <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
                                 <div>
-                                    <p className="text-[10px] uppercase font-bold text-[var(--text-secondary)]">Supplier</p>
-                                    <p className="text-[var(--text-primary)] font-semibold">{selectedPurchase.supplierName}</p>
+                                    <p className="text-[11px] uppercase font-bold text-muted">Supplier</p>
+                                    <p className="text-foreground font-semibold">{selectedPurchase.supplierName}</p>
                                 </div>
                                 <div>
-                                    <p className="text-[10px] uppercase font-bold text-[var(--text-secondary)]">Supplier GSTIN</p>
-                                    <p className="text-[var(--text-primary)] font-mono text-xs">{selectedPurchase.supplierGstin || 'Unregistered'}</p>
+                                    <p className="text-[11px] uppercase font-bold text-muted">Supplier GSTIN</p>
+                                    <p className="text-foreground font-mono text-xs">{selectedPurchase.supplierGstin || 'Unregistered'}</p>
                                 </div>
                                 <div>
-                                    <p className="text-[10px] uppercase font-bold text-[var(--text-secondary)]">Date</p>
-                                    <p className="text-[var(--text-primary)]">{new Date(selectedPurchase.date).toLocaleDateString()}</p>
+                                    <p className="text-[11px] uppercase font-bold text-muted">Date</p>
+                                    <p className="text-foreground">{new Date(selectedPurchase.date).toLocaleDateString()}</p>
                                 </div>
                                 <div>
-                                    <p className="text-[10px] uppercase font-bold text-[var(--text-secondary)]">Due Date</p>
-                                    <p className="text-[var(--text-primary)]">{new Date(selectedPurchase.dueDate).toLocaleDateString()}</p>
+                                    <p className="text-[11px] uppercase font-bold text-muted">Due Date</p>
+                                    <p className="text-foreground">{new Date(selectedPurchase.dueDate).toLocaleDateString()}</p>
                                 </div>
                                 <div>
-                                    <p className="text-[10px] uppercase font-bold text-[var(--text-secondary)]">Status</p>
-                                    <p className="text-[var(--text-primary)] font-semibold">{selectedPurchase.status}</p>
+                                    <p className="text-[11px] uppercase font-bold text-muted">Status</p>
+                                    <p className="text-foreground font-semibold">{selectedPurchase.status}</p>
                                 </div>
                                 <div>
-                                    <p className="text-[10px] uppercase font-bold text-[var(--text-secondary)]">Paid Amount</p>
+                                    <p className="text-[11px] uppercase font-bold text-muted">Paid Amount</p>
                                     <p className="text-emerald-500 font-semibold">{formatCurrency(selectedPurchase.paidAmount)}</p>
                                 </div>
                                 <div>
-                                    <p className="text-[10px] uppercase font-bold text-[var(--text-secondary)]">Balance Due</p>
-                                    <p className="text-red-500 font-semibold">{formatCurrency(selectedPurchase.totalAmount - selectedPurchase.paidAmount)}</p>
+                                    <p className="text-[11px] uppercase font-bold text-muted">Balance Due</p>
+                                    <p className="text-danger font-semibold">{formatCurrency(selectedPurchase.totalAmount - selectedPurchase.paidAmount)}</p>
                                 </div>
                             </div>
 
-                            <div className="rounded-xl border border-[var(--card-border)] overflow-auto">
+                            <div className="rounded-xl border border-border overflow-auto">
                                 <table className="w-full text-sm">
-                                    <thead className="bg-[var(--bg-secondary)]">
+                                    <thead className="bg-surface">
                                         <tr>
-                                            <th className="text-left px-4 py-2 text-[10px] uppercase text-[var(--text-secondary)]">Item</th>
-                                            <th className="text-right px-4 py-2 text-[10px] uppercase text-[var(--text-secondary)]">Qty</th>
-                                            <th className="text-right px-4 py-2 text-[10px] uppercase text-[var(--text-secondary)]">Rate</th>
-                                            <th className="text-right px-4 py-2 text-[10px] uppercase text-[var(--text-secondary)]">Total</th>
+                                            <th className="text-left px-4 py-2 text-[11px] uppercase text-muted">Item</th>
+                                            <th className="text-right px-4 py-2 text-[11px] uppercase text-muted">Qty</th>
+                                            <th className="text-right px-4 py-2 text-[11px] uppercase text-muted">Rate</th>
+                                            <th className="text-right px-4 py-2 text-[11px] uppercase text-muted">Total</th>
                                         </tr>
                                     </thead>
                                     <tbody>
                                         {selectedPurchase.items.map((item, idx) => (
-                                            <tr key={`${item.itemId}-${idx}`} className="border-t border-[var(--card-border)]">
-                                                <td className="px-4 py-2 text-[var(--text-primary)]">{item.name}</td>
-                                                <td className="px-4 py-2 text-right text-[var(--text-secondary)]">{item.qty}</td>
-                                                <td className="px-4 py-2 text-right text-[var(--text-secondary)]">{formatCurrency(item.unitPrice)}</td>
-                                                <td className="px-4 py-2 text-right text-[var(--text-primary)] font-semibold">{formatCurrency(item.total)}</td>
+                                            <tr key={`${item.itemId}-${idx}`} className="border-t border-border">
+                                                <td className="px-4 py-2 text-foreground">{item.name}</td>
+                                                <td className="px-4 py-2 text-right text-muted">{item.qty}</td>
+                                                <td className="px-4 py-2 text-right text-muted">{formatCurrency(item.unitPrice)}</td>
+                                                <td className="px-4 py-2 text-right text-foreground font-semibold">{formatCurrency(item.total)}</td>
                                             </tr>
                                         ))}
                                     </tbody>
@@ -1088,26 +1158,26 @@ export default function PurchaseDashboard() {
 
                         {selectedPurchase.payments && selectedPurchase.payments.length > 0 && (
                             <div className="mt-4">
-                                <h4 className="text-xs font-bold text-[var(--text-secondary)] uppercase mb-2">Payment History</h4>
-                                <div className="rounded-xl border border-[var(--card-border)] overflow-auto">
+                                <h4 className="text-xs font-bold text-muted uppercase mb-2">Payment History</h4>
+                                <div className="rounded-xl border border-border overflow-auto">
                                     <table className="w-full text-sm">
-                                        <thead className="bg-[var(--bg-secondary)]">
+                                        <thead className="bg-surface">
                                             <tr>
-                                                <th className="text-left px-4 py-2 text-[10px] uppercase text-[var(--text-secondary)]">Date</th>
-                                                <th className="text-left px-4 py-2 text-[10px] uppercase text-[var(--text-secondary)]">Mode</th>
-                                                <th className="text-left px-4 py-2 text-[10px] uppercase text-[var(--text-secondary)]">Ref</th>
-                                                <th className="text-right px-4 py-2 text-[10px] uppercase text-[var(--text-secondary)]">Amount</th>
+                                                <th className="text-left px-4 py-2 text-[11px] uppercase text-muted">Date</th>
+                                                <th className="text-left px-4 py-2 text-[11px] uppercase text-muted">Mode</th>
+                                                <th className="text-left px-4 py-2 text-[11px] uppercase text-muted">Ref</th>
+                                                <th className="text-right px-4 py-2 text-[11px] uppercase text-muted">Amount</th>
                                             </tr>
                                         </thead>
                                         <tbody>
                                             {selectedPurchase.payments.map((pay) => (
-                                                <tr key={pay.id} className="border-t border-[var(--card-border)]">
-                                                    <td className="px-4 py-2 text-[var(--text-primary)]">
+                                                <tr key={pay.id} className="border-t border-border">
+                                                    <td className="px-4 py-2 text-foreground">
                                                         {new Date(pay.date).toLocaleDateString()}
                                                     </td>
-                                                    <td className="px-4 py-2 text-[var(--text-primary)]">{pay.mode}</td>
-                                                    <td className="px-4 py-2 text-[var(--text-secondary)] font-mono text-xs">{pay.reference || '-'}</td>
-                                                    <td className="px-4 py-2 text-right text-emerald-600 font-semibold">{formatCurrency(pay.amount)}</td>
+                                                    <td className="px-4 py-2 text-foreground">{pay.mode}</td>
+                                                    <td className="px-4 py-2 text-muted font-mono text-xs">{pay.reference || '-'}</td>
+                                                    <td className="px-4 py-2 text-right text-success font-semibold">{formatCurrency(pay.amount)}</td>
                                                 </tr>
                                             ))}
                                         </tbody>
@@ -1116,7 +1186,7 @@ export default function PurchaseDashboard() {
                             </div>
                         )}
 
-                        <div className="px-6 py-4 border-t border-[var(--card-border)] bg-[var(--bg-secondary)] flex justify-end gap-2">
+                        <div className="px-6 py-4 border-t border-border bg-surface flex justify-end gap-2">
                             <Button
                                 variant="outline"
                                 onClick={() => {

@@ -19,6 +19,7 @@ const ROLE_WEIGHT: Record<TaskAccessRole, number> = {
   MANAGER: 3,
   MEMBER: 2,
   VIEWER: 1,
+  GUEST: 0,
 };
 
 @Injectable()

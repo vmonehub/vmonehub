@@ -1,4 +1,6 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import type { Cache } from 'cache-manager';
 import { PrismaService } from '../prisma/prisma.service';
 import { getPincodeDetailsFromPostalApi } from '../common/utils/postal-pincode.util';
 
@@ -6,7 +8,15 @@ import * as xlsx from 'xlsx';
 
 @Injectable()
 export class MasterDataService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    @Inject(CACHE_MANAGER) private cacheManager: Cache,
+  ) {}
+
+  private async invalidateMasterCache(...keys: string[]) {
+    const allKeys = ['master:uqc', 'master:gst-states', 'master:expense-master', ...keys];
+    await Promise.all(allKeys.map((key) => this.cacheManager.del(key)));
+  }
 
   private normalizeExpenseCategory(value: any) {
     return String(value || '')
@@ -132,9 +142,15 @@ export class MasterDataService {
   }
 
   async getUQC() {
-    return this.prisma.uQCMaster.findMany({
+    const cacheKey = 'master:uqc';
+    const cached = await this.cacheManager.get(cacheKey);
+    if (cached) return cached;
+
+    const result = await this.prisma.uQCMaster.findMany({
       orderBy: { description: 'asc' },
     });
+    await this.cacheManager.set(cacheKey, result);
+    return result;
   }
 
   async importMasterData(buffer: Buffer, type: 'HSN' | 'SAC') {
@@ -267,6 +283,7 @@ export class MasterDataService {
 
     const duration = (Date.now() - start) / 1000;
     console.log(`[Import] Completed in ${duration}s`);
+    await this.invalidateMasterCache();
 
     return {
       status: 'success',
@@ -388,6 +405,7 @@ export class MasterDataService {
     }
 
     const duration = (Date.now() - start) / 1000;
+    await this.invalidateMasterCache();
     return {
       status: 'success',
       message: `Import successful! Created ${created}, Updated ${updated}. Time: ${duration.toFixed(2)}s`,
@@ -399,9 +417,11 @@ export class MasterDataService {
     description: string;
     gstRate: number;
   }) {
-    return this.prisma.hSNMaster.create({
+    const result = await this.prisma.hSNMaster.create({
       data: { ...data, type: 'GOOD' },
     });
+    await this.invalidateMasterCache();
+    return result;
   }
 
   async createSAC(data: {
@@ -409,15 +429,19 @@ export class MasterDataService {
     description: string;
     gstRate: number;
   }) {
-    return this.prisma.sACMaster.create({
+    const result = await this.prisma.sACMaster.create({
       data: { ...data, type: 'SERVICE' },
     });
+    await this.invalidateMasterCache();
+    return result;
   }
 
   async createUQC(data: { code: string; description: string }) {
-    return this.prisma.uQCMaster.create({
+    const result = await this.prisma.uQCMaster.create({
       data: { ...data, type: 'UQC' },
     });
+    await this.invalidateMasterCache();
+    return result;
   }
 
   async updateUQC(
@@ -430,23 +454,33 @@ export class MasterDataService {
       );
     }
 
-    return this.prisma.uQCMaster.update({
+    const result = await this.prisma.uQCMaster.update({
       where: { code },
       data: {
         description: data.description,
         type: data.type,
       },
     });
+    await this.invalidateMasterCache();
+    return result;
   }
 
   async deleteUQC(code: string) {
-    return this.prisma.uQCMaster.delete({
+    const result = await this.prisma.uQCMaster.delete({
       where: { code },
     });
+    await this.invalidateMasterCache();
+    return result;
   }
 
   async getPincodeDetails(pincode: string) {
-    return getPincodeDetailsFromPostalApi(pincode);
+    const cacheKey = `master:pincode:${pincode}`;
+    const cached = await this.cacheManager.get(cacheKey);
+    if (cached) return cached;
+
+    const result = await getPincodeDetailsFromPostalApi(pincode);
+    if (result) await this.cacheManager.set(cacheKey, result);
+    return result;
   }
 
   async importPincodeData(buffer: Buffer) {
@@ -741,6 +775,7 @@ export class MasterDataService {
       }
     }
 
+    await this.invalidateMasterCache();
     return {
       status: 'success',
       message: `Import successful! Created ${created}, Updated ${updated}.`,
@@ -748,9 +783,15 @@ export class MasterDataService {
   }
 
   async getGSTStates() {
-    return this.prisma.gstStateMaster.findMany({
+    const cacheKey = 'master:gst-states';
+    const cached = await this.cacheManager.get(cacheKey);
+    if (cached) return cached;
+
+    const result = await this.prisma.gstStateMaster.findMany({
       orderBy: { stateCode: 'asc' },
     });
+    await this.cacheManager.set(cacheKey, result);
+    return result;
   }
 
   async updateGSTState(
@@ -770,24 +811,34 @@ export class MasterDataService {
     if (existing) {
       throw new Error('State Code already exists');
     }
-    return this.prisma.gstStateMaster.create({
+    const result = await this.prisma.gstStateMaster.create({
       data: {
         stateCode: data.stateCode,
         stateName: data.stateName,
       },
     });
+    await this.invalidateMasterCache();
+    return result;
   }
 
   async deleteGSTState(stateCode: string) {
-    return this.prisma.gstStateMaster.delete({
+    const result = await this.prisma.gstStateMaster.delete({
       where: { stateCode },
     });
+    await this.invalidateMasterCache();
+    return result;
   }
 
   async getExpenseMaster() {
-    return this.prisma.expenseMaster.findMany({
+    const cacheKey = 'master:expense-master';
+    const cached = await this.cacheManager.get(cacheKey);
+    if (cached) return cached;
+
+    const result = await this.prisma.expenseMaster.findMany({
       orderBy: { category: 'asc' },
     });
+    await this.cacheManager.set(cacheKey, result);
+    return result;
   }
 
   async createExpenseMaster(data: { category: string; description?: string }) {
@@ -797,12 +848,14 @@ export class MasterDataService {
     }
     const description = String(data?.description || '').trim();
 
-    return this.prisma.expenseMaster.create({
+    const result = await this.prisma.expenseMaster.create({
       data: {
         category,
         description: description || null,
       },
     });
+    await this.invalidateMasterCache();
+    return result;
   }
 
   async updateExpenseMaster(
@@ -831,16 +884,20 @@ export class MasterDataService {
       payload.description = description || null;
     }
 
-    return this.prisma.expenseMaster.update({
+    const result = await this.prisma.expenseMaster.update({
       where: { id },
       data: payload,
     });
+    await this.invalidateMasterCache();
+    return result;
   }
 
   async deleteExpenseMaster(id: string) {
-    return this.prisma.expenseMaster.delete({
+    const result = await this.prisma.expenseMaster.delete({
       where: { id },
     });
+    await this.invalidateMasterCache();
+    return result;
   }
 
   // ── Bulk Delete Methods ────────────────────────────────────────────────
@@ -849,6 +906,7 @@ export class MasterDataService {
     const result = await this.prisma.hSNMaster.deleteMany({
       where: { code: { in: codes } },
     });
+    await this.invalidateMasterCache();
     return { deleted: result.count };
   }
 
@@ -856,6 +914,7 @@ export class MasterDataService {
     const result = await this.prisma.sACMaster.deleteMany({
       where: { code: { in: codes } },
     });
+    await this.invalidateMasterCache();
     return { deleted: result.count };
   }
 
@@ -863,6 +922,7 @@ export class MasterDataService {
     const result = await this.prisma.uQCMaster.deleteMany({
       where: { code: { in: codes } },
     });
+    await this.invalidateMasterCache();
     return { deleted: result.count };
   }
 
@@ -870,6 +930,7 @@ export class MasterDataService {
     const result = await this.prisma.gstStateMaster.deleteMany({
       where: { stateCode: { in: stateCodes } },
     });
+    await this.invalidateMasterCache();
     return { deleted: result.count };
   }
 
@@ -986,6 +1047,7 @@ export class MasterDataService {
       }
     }
 
+    await this.invalidateMasterCache();
     return {
       status: 'success',
       message: `Import successful! Created ${created}, Updated ${updated}.`,

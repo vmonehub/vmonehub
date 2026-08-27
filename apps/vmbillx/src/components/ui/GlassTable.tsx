@@ -94,7 +94,7 @@ export function GlassTable<T extends object>({
                         <thead>
                             <tr className={`text-xs uppercase tracking-wider font-semibold ${headerClass}`} style={{ color: 'var(--text-muted)', borderColor: 'var(--card-border)' }}>
                                 {columns.map((col, idx) => (
-                                    <th key={idx} className={`pb-3 px-4 ${col.className || ''}`}>{col.header}</th>
+                            <th key={idx} className={`pb-2 px-3 ${col.className || ''}`}>{col.header}</th>
                                 ))}
                             </tr>
                         </thead>
@@ -102,7 +102,7 @@ export function GlassTable<T extends object>({
                             {data.map((row, rowIdx) => (
                                 <tr key={rowIdx} className={`border-b last:border-0 transition-colors ${rowBorder} ${rowHover}`} style={{ borderColor: 'var(--card-border)' }}>
                                     {columns.map((col, colIdx) => (
-                                        <td key={colIdx} className={`py-4 px-4 ${col.className || ''}`}>
+                                        <td key={colIdx} className={`py-2.5 px-3 ${col.className || ''}`}>
                                             {col.render ? col.render(row) : (col.accessorKey !== undefined ? String(row[col.accessorKey]) : '')}
                                         </td>
                                     ))}
@@ -122,7 +122,7 @@ export function GlassTable<T extends object>({
                 <thead>
                     <tr className={`text-xs uppercase tracking-wider font-semibold ${headerClass}`} style={{ color: 'var(--text-muted)', borderColor: 'var(--card-border)' }}>
                         {columns.map((col, idx) => (
-                            <th key={idx} className={`pb-3 px-4 ${col.className || ''}`}>{col.header}</th>
+                            <th key={idx} className={`pb-2 px-3 ${col.className || ''}`}>{col.header}</th>
                         ))}
                     </tr>
                 </thead>
@@ -130,7 +130,7 @@ export function GlassTable<T extends object>({
                     {data.map((row, rowIdx) => (
                         <tr key={rowIdx} className={`border-b last:border-0 transition-colors ${rowBorder} ${rowHover}`} style={{ borderColor: 'var(--card-border)' }}>
                             {columns.map((col, colIdx) => (
-                                <td key={colIdx} className={`py-4 px-4 ${col.className || ''}`}>
+                                <td key={colIdx} className={`py-2.5 px-3 ${col.className || ''}`}>
                                     {col.render ? col.render(row) : (col.accessorKey !== undefined ? String(row[col.accessorKey]) : '')}
                                 </td>
                             ))}

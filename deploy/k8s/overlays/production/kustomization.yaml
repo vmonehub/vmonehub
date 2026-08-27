@@ -1,0 +1,19 @@
+---
+# production kustomization overlay — patches base for production scale
+# Usage: kubectl apply -k deploy/k8s/overlays/production
+# Architecture Phase 4 — Ecosystem & Scale
+
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: vmonehub
+
+bases:
+  - ../../base
+
+patchesStrategicMerge:
+  - backend-patch.yaml
+
+images:
+  - name: vmonehub/backend
+    newTag: "${IMAGE_TAG}"    # Set via CI/CD pipeline: kustomize edit set image

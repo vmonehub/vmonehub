@@ -1,0 +1,55 @@
+---
+# configmap.yaml — Non-sensitive runtime configuration for VM One Hub
+# Architecture Phase 4 — Ecosystem & Scale
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: vmonehub-config
+  namespace: vmonehub
+data:
+  # Redis (shared by BullMQ, JWT cache, FeatureFlags)
+  REDIS_HOST: "redis-service"
+  REDIS_PORT: "6379"
+
+  # OpenTelemetry
+  OTEL_ENABLED: "true"
+  OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4318/v1/traces"
+
+  # Rate limits (per-tier)
+  THROTTLE_AUTH_TTL: "60000"
+  THROTTLE_AUTH_LIMIT: "10"
+  THROTTLE_WRITE_TTL: "60000"
+  THROTTLE_WRITE_LIMIT: "60"
+  THROTTLE_READ_TTL: "60000"
+  THROTTLE_READ_LIMIT: "300"
+
+  # Notification settings
+  NOTIFICATIONS_EMAIL_ENABLED: "true"
+  NOTIFICATIONS_EMAIL_MODE: "resend"
+
+  # CORS (comma-separated list)
+  CORS_ALLOWED_ORIGINS: "https://app.vmonehub.com,https://admin.vmonehub.com"
+---
+# secrets-template.yaml — Template ONLY (never commit real values)
+# Create the real secret with:
+#   kubectl create secret generic vmonehub-secrets \
+#     --from-literal=DATABASE_URL='postgres://...' \
+#     --from-literal=JWT_SECRET='...' \
+#     --from-literal=NOTIFICATIONS_RESEND_API_KEY='...' \
+#     -n vmonehub
+#
+# Or use sealed-secrets / external-secrets-operator for production.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: vmonehub-secrets
+  namespace: vmonehub
+  annotations:
+    # Reminder: use external-secrets-operator or SealedSecrets in production
+    kubernetes.io/description: "Sensitive credentials for VM One Hub — DO NOT COMMIT real values"
+type: Opaque
+stringData:
+  DATABASE_URL: "REPLACE_ME"
+  JWT_SECRET: "REPLACE_ME_WITH_64_CHAR_HEX"
+  NOTIFICATIONS_RESEND_API_KEY: "REPLACE_ME"

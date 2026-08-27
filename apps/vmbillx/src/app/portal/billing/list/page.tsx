@@ -2,12 +2,12 @@
 import { GlassCard } from '@/components/ui/GlassCard';
 import { GlassTable } from '@/components/ui/GlassTable';
 import { Button } from '@/components/ui/Button';
-import { useState, useEffect } from 'react';
-import { useSystemState } from '@/context/SystemStateContext';
-import { Eye, Download, Search, Filter, X, Mail, MessageCircle, Wallet, Ban, Plus, Edit2, Printer, ArrowUpRight, ArrowDownRight } from 'lucide-react';
+import { useState, useEffect, useMemo } from 'react';
+import { Download, Search, X, Mail, MessageCircle, Wallet, Ban, Plus, Edit2, Printer, ArrowUpRight, ShieldCheck, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
 import { PortalModal } from '@/components/ui/PortalModal';
 import { ErrorState } from '@/components/system-states/ErrorState';
 import { EmptyState } from '@/components/system-states/EmptyState';
+import { useSystemState } from '@/context/SystemStateContext';
 import { printElementById } from '@/utils/print';
 import { OriginalInvoiceDocument } from '@/components/invoices/OriginalInvoiceDocument';
 import { appConfirm, appNotify, appPrompt } from '@/lib/appDialog';
@@ -16,71 +16,42 @@ import { IssueDebitNoteModal } from '@/components/billing/modals/IssueDebitNoteM
 import { EditInvoiceModal } from '@/components/billing/modals/EditInvoiceModal';
 import { useShop } from '@/context/ShopContext';
 import { getAuthClaimsFromStorage } from '@/lib/auth/token';
+import { 
+    BILLING_INVOICE_PRINT_ROOT_ID, 
+    BILLING_BULK_PRINT_ROOT_ID, 
+    INVOICE_COPY_VARIANTS, 
+    INVOICE_COPY_PAGE_BREAK_STYLE,
+    STATUS_FILTERS,
+    DOCUMENT_FILTERS,
+    DATE_PRESETS,
+    type InvoiceStatusFilter,
+    type SalesDocumentFilter,
+    type DatePreset
+} from '@/data/billingConstants';
+import {
+    normalizeReminderPhone,
+    formatCurrency,
+    toDateInputValue,
+    getDateRangeForPreset,
+    formatDateFilterLabel,
+    resolveSalesDocumentType,
+    getSalesDocumentLabel,
+    getSalesDocumentBadgeClass,
+    isConvertibleSalesDocument,
+    isConvertedFromDeliveryChallan,
+    isOpenDeliveryChallan,
+    buildInvoiceWhatsappMessage,
+    getApiErrorMessage,
+    parseSalesRegisterComplianceMeta,
+    toDateTimeLocalValue,
+    createComplianceFormState,
+    mapInvoiceRowToSalesRegisterRow,
+    fmt,
+    toNumber
+} from '@/utils/billingUtils';
 
-const BILLING_INVOICE_PRINT_ROOT_ID = 'billing-invoice-print-root';
-const BILLING_BULK_PRINT_ROOT_ID = 'billing-bulk-print-root';
-const INVOICE_COPY_VARIANTS = [
-    { key: 'original', label: 'ORIGINAL FOR RECIPIENT' },
-    { key: 'duplicate', label: 'DUPLICATE' },
-    { key: 'triplicate', label: 'TRIPLICATE' },
-] as const;
-const INVOICE_COPY_PAGE_BREAK_STYLE = `
-    @media print {
-        .invoice-copy-page-break {
-            page-break-after: always;
-            break-after: page;
-        }
-        .invoice-copy-page-break:last-child {
-            page-break-after: auto;
-            break-after: auto;
-        }
-    }
-`;
-type InvoiceStatusFilter = 'ALL' | 'PAID' | 'UNPAID' | 'CANCELLED';
-const STATUS_FILTERS: Array<{ id: InvoiceStatusFilter; label: string }> = [
-    { id: 'ALL', label: 'All' },
-    { id: 'PAID', label: 'Paid' },
-    { id: 'UNPAID', label: 'Unpaid' },
-    { id: 'CANCELLED', label: 'Cancelled' },
-];
 
-const normalizeReminderPhone = (value: unknown) => {
-    const digits = String(value ?? '').replace(/\D/g, '');
-    if (!digits) return '';
-    return digits.length > 10 ? digits.slice(-10) : digits;
-};
 
-const formatCurrency = (value: unknown) =>
-    `₹ ${Number(value || 0).toLocaleString('en-IN', {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-    })}`;
-
-const fmt = formatCurrency;
-const toNumber = (v: any) => Number(v || 0);
-
-const buildInvoiceWhatsappMessage = (invoice: any, invoiceLink: string) => {
-    const invoiceDate = new Date(invoice?.date || '');
-    const dateLabel = Number.isNaN(invoiceDate.getTime())
-        ? '-'
-        : invoiceDate.toLocaleDateString('en-IN');
-    return [
-        `Dear ${invoice?.customer || 'Customer'},`,
-        `Please find your sales invoice ${invoice?.number || ''} dated ${dateLabel}.`,
-        `Invoice Amount: ${formatCurrency(invoice?.amount)}`,
-        `Paid: ${formatCurrency(invoice?.amountPaid)}`,
-        `Balance Due: ${formatCurrency(invoice?.balanceDue)}`,
-        `Download Invoice PDF: ${invoiceLink}`,
-        'Thank you.',
-    ].join('\n');
-};
-
-const getApiErrorMessage = (payload: any, fallbackMessage: string) => {
-    const message = Array.isArray(payload?.message)
-        ? payload.message.join(', ')
-        : payload?.message;
-    return String(message || fallbackMessage);
-};
 
 const renderInvoiceCopies = (
     invoice: any,
@@ -114,9 +85,10 @@ export default function SalesInvoiceList() {
     const [salesData, setSalesData] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const [search, setSearch] = useState('');
+    const [documentFilter, setDocumentFilter] = useState<SalesDocumentFilter>('ALL');
     const [statusFilter, setStatusFilter] = useState<InvoiceStatusFilter>('ALL');
+    const [datePreset, setDatePreset] = useState<DatePreset>('ALL_TIME');
     const [dateRange, setDateRange] = useState({ start: '', end: '' });
-    const [draftDateRange, setDraftDateRange] = useState({ start: '', end: '' });
     const [selectedInvoice, setSelectedInvoice] = useState<any>(null);
     const [showInvoiceModal, setShowInvoiceModal] = useState(false);
     const [sharingInvoiceId, setSharingInvoiceId] = useState<string>('');
@@ -127,8 +99,43 @@ export default function SalesInvoiceList() {
     const [debitNoteInvoice, setDebitNoteInvoice] = useState<any>(null);
     const [showEditModal, setShowEditModal] = useState(false);
     const [editInvoice, setEditInvoice] = useState<any>(null);
+    const [showConvertModal, setShowConvertModal] = useState(false);
+    const [convertDocument, setConvertDocument] = useState<any>(null);
+    const [converting, setConverting] = useState(false);
+    const [showComplianceModal, setShowComplianceModal] = useState(false);
+    const [complianceInvoice, setComplianceInvoice] = useState<any>(null);
+    const [savingCompliance, setSavingCompliance] = useState(false);
+    const [isGeneratingIrn, setIsGeneratingIrn] = useState(false);
+    const [isGeneratingEway, setIsGeneratingEway] = useState(false);
+    const [complianceForm, setComplianceForm] = useState({
+        provider: 'NIC',
+        irn: '',
+        ackNo: '',
+        irnStatus: 'NOT_GENERATED',
+        ackDate: '',
+        ewayBillNo: '',
+        ewayStatus: 'NOT_GENERATED',
+        ewayBillDate: '',
+        ewayBillValidUpto: '',
+        notes: '',
+    });
+    const [convertPaymentData, setConvertPaymentData] = useState({
+        paymentMode: 'Cash',
+        amountPaid: '',
+        paymentRef: '',
+    });
     const [isBulkPrinting, setIsBulkPrinting] = useState(false);
     const [bulkPrintInvoices, setBulkPrintInvoices] = useState<any[]>([]);
+    const [currentPage, setCurrentPage] = useState(1);
+    const [pageSize, setPageSize] = useState(20);
+    const [showGstModal, setShowGstModal] = useState(false);
+    const [gstExportMode, setGstExportMode] = useState<'monthly' | 'custom'>('monthly');
+    const [gstMonth, setGstMonth] = useState(new Date().getMonth() + 1);
+    const [gstYear, setGstYear] = useState(new Date().getFullYear());
+    const [gstStartDate, setGstStartDate] = useState('');
+    const [gstEndDate, setGstEndDate] = useState('');
+    const [isExportingGst, setIsExportingGst] = useState(false);
+
     const role = getAuthClaimsFromStorage()?.role;
     const isCAAccount = role === 'TENANT_CA';
     
@@ -141,6 +148,52 @@ export default function SalesInvoiceList() {
 
     const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
 
+    const handleGstExport = async () => {
+        try {
+            if (gstExportMode === 'custom' && (!gstStartDate || !gstEndDate)) {
+                appPrompt('Missing Dates', 'Please select both start and end date for custom range');
+                return;
+            }
+            setIsExportingGst(true);
+            const token = localStorage.getItem('token');
+            const query = new URLSearchParams();
+            if (gstExportMode === 'monthly') {
+                query.append('month', gstMonth.toString());
+                query.append('year', gstYear.toString());
+            } else {
+                query.append('startDate', gstStartDate);
+                query.append('endDate', gstEndDate);
+            }
+            
+            const res = await fetch(`${API_URL}/reports/gst-export?${query.toString()}`, {
+                headers: { Authorization: `Bearer ${token}` }
+            });
+            if (!res.ok) {
+                const err = await res.json().catch(() => ({}));
+                throw new Error(err.message || 'Failed to export GST data');
+            }
+            const blob = await res.blob();
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            const filename = gstExportMode === 'monthly' 
+                ? `GST_Export_${gstMonth}_${gstYear}.xlsx` 
+                : `GST_Export_${gstStartDate}_to_${gstEndDate}.xlsx`;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            window.URL.revokeObjectURL(url);
+            document.body.removeChild(a);
+            setShowGstModal(false);
+            appNotify('GST Data Exported Successfully');
+        } catch (error: any) {
+            console.error('GST Export Error:', error);
+            appPrompt('Failed to export GST data', error.message || 'An error occurred during export.');
+        } finally {
+            setIsExportingGst(false);
+        }
+    };
+
     const fetchInvoices = async () => {
         const token = localStorage.getItem('token');
         if (!token) return;
@@ -148,17 +201,52 @@ export default function SalesInvoiceList() {
             setLoading(true);
             const query = new URLSearchParams({
                 startDate: dateRange.start,
-                endDate: dateRange.end
+                endDate: dateRange.end,
+                includeDraftDocuments: '1',
             }).toString();
+            const authHeaders = { 'Authorization': `Bearer ${token}` };
             const res = await fetch(`${API_URL}/reports/sales?${query}`, {
-                headers: { 'Authorization': `Bearer ${token}` }
+                headers: authHeaders
             });
             if (res.ok) {
                 const data = await res.json();
-                setSalesData(data || []);
-            } else {
-                showServerError('Failed to fetch invoices.');
+                const normalizedData = Array.isArray(data) ? data : [];
+                const hasDraftDocuments = normalizedData.some((row) =>
+                    ['QUO', 'PROFORMA', 'DN'].includes(resolveSalesDocumentType(row)),
+                );
+                if (hasDraftDocuments) {
+                    setSalesData(normalizedData);
+                    return;
+                }
             }
+
+            const fallbackRes = await fetch(`${API_URL}/invoices`, {
+                headers: authHeaders
+            });
+            if (fallbackRes.ok) {
+                const fallbackData = await fallbackRes.json();
+                const startMs = dateRange.start ? new Date(dateRange.start).getTime() : null;
+                const endMs = dateRange.end
+                    ? new Date(`${dateRange.end}T23:59:59.999`).getTime()
+                    : null;
+                const normalizedRows = Array.isArray(fallbackData)
+                    ? fallbackData
+                        .map(mapInvoiceRowToSalesRegisterRow)
+                        .filter((row) => String(row?.documentType || '').toUpperCase() !== 'CN')
+                        .filter((row) => {
+                            const rowTime = new Date(row?.date || '').getTime();
+                            if (Number.isNaN(rowTime)) return true;
+                            if (startMs !== null && rowTime < startMs) return false;
+                            if (endMs !== null && rowTime > endMs) return false;
+                            return true;
+                        })
+                    : [];
+                setSalesData(normalizedRows);
+                return;
+            }
+
+            const payload = await fallbackRes.json().catch(() => ({}));
+            showServerError(getApiErrorMessage(payload, 'Failed to fetch sales documents.'));
         } catch (e) {
             console.error(e);
             showServerError();
@@ -169,18 +257,33 @@ export default function SalesInvoiceList() {
 
     useEffect(() => {
         fetchInvoices();
-    }, [dateRange]);
+    }, [dateRange.start, dateRange.end]);
 
-    const applyFilters = () => {
-        setDateRange({ ...draftDateRange });
+    useEffect(() => {
+        if (typeof window !== 'undefined') {
+            const params = new URLSearchParams(window.location.search);
+            const viewId = params.get('view');
+            if (viewId) {
+                handleViewInvoice(viewId);
+                const url = new URL(window.location.href);
+                url.searchParams.delete('view');
+                window.history.replaceState({}, '', url.toString());
+            }
+        }
+    }, []);
+
+    const handleDatePresetChange = (preset: DatePreset) => {
+        setDatePreset(preset);
+        if (preset === 'CUSTOM') return;
+        setDateRange(getDateRangeForPreset(preset));
     };
 
     const clearFilters = () => {
         setSearch('');
+        setDocumentFilter('ALL');
         setStatusFilter('ALL');
-        const cleared = { start: '', end: '' };
-        setDraftDateRange(cleared);
-        setDateRange(cleared);
+        setDatePreset('ALL_TIME');
+        setDateRange({ start: '', end: '' });
     };
 
     const fetchInvoiceDetails = async (invoiceId: string) => {
@@ -208,14 +311,149 @@ export default function SalesInvoiceList() {
         return data;
     };
 
+    const openComplianceModal = async (invoice: any) => {
+        const fullInvoice = await fetchInvoiceDetails(invoice.id);
+        const resolvedInvoice = fullInvoice || invoice;
+        setComplianceInvoice(resolvedInvoice);
+        setComplianceForm(createComplianceFormState(resolvedInvoice));
+        setShowComplianceModal(true);
+    };
+
+    const handleGenerateIrn = async () => {
+        if (!complianceInvoice) return;
+        const token = localStorage.getItem('token');
+        setIsGeneratingIrn(true);
+        try {
+            const res = await fetch(`${API_URL}/gst/invoices/${complianceInvoice.id}/generate-irn`, {
+                method: 'POST',
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            if (res.ok) {
+                const data = await res.json();
+                setComplianceForm(prev => ({
+                    ...prev,
+                    irn: data.irn,
+                    ackNo: data.ackNo,
+                    ackDate: new Date().toISOString().slice(0, 16),
+                    irnStatus: 'GENERATED'
+                }));
+                appNotify('IRN Generated Successfully (Simulated)', 'success');
+            } else {
+                throw new Error('Failed to generate IRN');
+            }
+        } catch (error: any) {
+            appNotify(error.message, 'error');
+        } finally {
+            setIsGeneratingIrn(false);
+        }
+    };
+
+    const handleGenerateEway = async () => {
+        if (!complianceInvoice) return;
+        const token = localStorage.getItem('token');
+        setIsGeneratingEway(true);
+        try {
+            const res = await fetch(`${API_URL}/gst/invoices/${complianceInvoice.id}/generate-ewaybill`, {
+                method: 'POST',
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            if (res.ok) {
+                const data = await res.json();
+                setComplianceForm(prev => ({
+                    ...prev,
+                    ewayBillNo: data.ewayBillNo,
+                    ewayBillDate: new Date().toISOString().slice(0, 16),
+                    ewayStatus: 'GENERATED'
+                }));
+                appNotify('E-Way Bill Generated Successfully (Simulated)', 'success');
+            } else {
+                throw new Error('Failed to generate E-Way Bill');
+            }
+        } catch (error: any) {
+            appNotify(error.message, 'error');
+        } finally {
+            setIsGeneratingEway(false);
+        }
+    };
+
+    const submitComplianceUpdate = async () => {
+        if (!complianceInvoice?.id) return;
+        const token = localStorage.getItem('token');
+        if (!token) {
+            showServerError('Authentication required. Please login again.');
+            return;
+        }
+
+        const documentType = resolveSalesDocumentType(complianceInvoice);
+        const isInvoiceDocument = documentType === 'INV';
+        const payload = {
+            provider: complianceForm.provider,
+            irn: isInvoiceDocument ? complianceForm.irn : '',
+            ackNo: isInvoiceDocument ? complianceForm.ackNo : '',
+            irnStatus: isInvoiceDocument ? complianceForm.irnStatus : 'NOT_GENERATED',
+            ackDate: isInvoiceDocument && complianceForm.ackDate
+                ? new Date(complianceForm.ackDate).toISOString()
+                : null,
+            ewayBillNo: complianceForm.ewayBillNo,
+            ewayStatus: complianceForm.ewayStatus,
+            ewayBillDate: complianceForm.ewayBillDate
+                ? new Date(complianceForm.ewayBillDate).toISOString()
+                : null,
+            ewayBillValidUpto: complianceForm.ewayBillValidUpto
+                ? new Date(complianceForm.ewayBillValidUpto).toISOString()
+                : null,
+            notes: complianceForm.notes,
+        };
+
+        setSavingCompliance(true);
+        try {
+            const res = await fetch(`${API_URL}/invoices/${complianceInvoice.id}/compliance`, {
+                method: 'PATCH',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${token}`,
+                },
+                body: JSON.stringify(payload),
+            });
+            const responsePayload = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                throw new Error(
+                    getApiErrorMessage(
+                        responsePayload,
+                        'Failed to save manual compliance details.',
+                    ),
+                );
+            }
+
+            setShowComplianceModal(false);
+            setComplianceInvoice(null);
+            appNotify('Manual compliance details saved.', 'success');
+            await fetchInvoices();
+
+            if (selectedInvoice?.id === complianceInvoice.id) {
+                const refreshed = await fetchInvoiceDetails(complianceInvoice.id);
+                if (refreshed) setSelectedInvoice(refreshed);
+            }
+        } catch (error: any) {
+            appNotify(
+                String(
+                    error?.message || 'Failed to save manual compliance details.',
+                ),
+                'error',
+            );
+        } finally {
+            setSavingCompliance(false);
+        }
+    };
+
     const handleBulkPrint = async () => {
         if (!filteredData || filteredData.length === 0) {
-            appNotify('No invoices available to print.', 'info');
+            appNotify('No sales documents available to print.', 'info');
             return;
         }
 
         if (filteredData.length > 50) {
-            const confirmed = await appConfirm(`You are about to process ${filteredData.length} invoices. This might take a while. Do you want to continue?`, {
+            const confirmed = await appConfirm(`You are about to process ${filteredData.length} sales documents. This might take a while. Do you want to continue?`, {
                 title: 'High Volume Print',
                 confirmLabel: 'Yes, Continue',
             });
@@ -223,7 +461,7 @@ export default function SalesInvoiceList() {
         }
 
         setIsBulkPrinting(true);
-        appNotify(`Preparing ${filteredData.length} invoices...`, 'info');
+        appNotify(`Preparing ${filteredData.length} sales documents...`, 'info');
 
         try {
             const fullInvoices = [];
@@ -239,7 +477,7 @@ export default function SalesInvoiceList() {
 
             setTimeout(() => {
                 const printed = printElementById(BILLING_BULK_PRINT_ROOT_ID, {
-                    title: `Bulk_Sales_Invoices_${new Date().toISOString().split('T')[0]}`,
+                    title: `Sales_Documents_${new Date().toISOString().split('T')[0]}`,
                 });
                 if (!printed) {
                     appNotify('Unable to generate print preview. Please retry.', 'error');
@@ -249,7 +487,7 @@ export default function SalesInvoiceList() {
             }, 1500);
         } catch (error) {
             console.error('Bulk print error:', error);
-            appNotify('Failed to prepare invoices.', 'error');
+            appNotify('Failed to prepare sales documents.', 'error');
             setIsBulkPrinting(false);
             setBulkPrintInvoices([]);
         }
@@ -266,12 +504,12 @@ export default function SalesInvoiceList() {
         if (!isAlreadyOpen) {
             const invoiceData = await handleViewInvoice(invoiceId);
             if (!invoiceData) {
-                alert('Unable to load invoice for printing.');
+                alert('Unable to load document for printing.');
                 return;
             }
             setTimeout(() => {
                 const printed = printElementById(BILLING_INVOICE_PRINT_ROOT_ID, {
-                    title: `Invoice ${invoiceData.number || invoiceId}`,
+                    title: `${getSalesDocumentLabel(invoiceData)} ${invoiceData.number || invoiceId}`,
                 });
                 if (!printed) {
                     alert('Unable to generate print preview. Please retry.');
@@ -281,7 +519,7 @@ export default function SalesInvoiceList() {
         }
 
         const printed = printElementById(BILLING_INVOICE_PRINT_ROOT_ID, {
-            title: `Invoice ${selectedInvoice?.number || invoiceId}`,
+            title: `${getSalesDocumentLabel(selectedInvoice)} ${selectedInvoice?.number || invoiceId}`,
         });
         if (!printed) {
             alert('Unable to generate print preview. Please retry.');
@@ -290,11 +528,11 @@ export default function SalesInvoiceList() {
 
     const handlePrintSelectedInvoice = () => {
         if (!selectedInvoice) {
-            alert('Open an invoice before printing.');
+            alert('Open a document before printing.');
             return;
         }
         const printed = printElementById(BILLING_INVOICE_PRINT_ROOT_ID, {
-            title: `Invoice ${selectedInvoice?.number || ''}`,
+            title: `${getSalesDocumentLabel(selectedInvoice)} ${selectedInvoice?.number || ''}`,
         });
         if (!printed) {
             alert('Unable to generate print preview. Please retry.');
@@ -341,7 +579,7 @@ export default function SalesInvoiceList() {
                     appNotify('Unable to open WhatsApp. Please allow pop-ups and retry.', 'error');
                     return;
                 }
-                appNotify(`Opening invoice share for ${invoice?.customer || 'customer'}.`, 'info');
+                appNotify(`Opening document share for ${invoice?.customer || 'customer'}.`, 'info');
             } catch (error: any) {
                 appNotify(String(error?.message || 'Failed to create share link.'), 'error');
             } finally {
@@ -354,7 +592,7 @@ export default function SalesInvoiceList() {
         let target = defaultTarget;
         if (!target) {
             const userInput = await appPrompt('Enter customer email', '', {
-                title: 'Share Invoice',
+                title: 'Share Document',
                 placeholder: 'Enter email',
                 confirmLabel: 'Continue',
                 required: true,
@@ -364,7 +602,7 @@ export default function SalesInvoiceList() {
         }
 
         if (!target) {
-            appNotify('Customer email is required to share invoice.', 'error');
+            appNotify('Customer email is required to share the document.', 'error');
             return;
         }
 
@@ -413,6 +651,111 @@ export default function SalesInvoiceList() {
         }
         setPaymentInvoice(invoice);
         setShowPaymentModal(true);
+    };
+
+    const openConvertModal = (invoice: any) => {
+        const totalAmount = Number(invoice?.amount ?? invoice?.grandTotal ?? 0);
+        setConvertDocument(invoice);
+        setConvertPaymentData({
+            paymentMode: 'Cash',
+            amountPaid: totalAmount > 0 ? totalAmount.toFixed(2) : '',
+            paymentRef: '',
+        });
+        setShowConvertModal(true);
+    };
+
+    const handleCancelDeliveryChallan = async (invoice: any) => {
+        const token = localStorage.getItem('token');
+        if (!token) return;
+
+        const reasonInput = await appPrompt(
+            'Reason for cancelling this delivery challan',
+            `Cancelled delivery challan ${invoice.number}`,
+            {
+                title: 'Cancel Delivery Challan',
+                placeholder: 'Optional reason',
+                confirmLabel: 'Continue',
+                required: false,
+            },
+        );
+        if (reasonInput === null) return;
+
+        const confirmed = await appConfirm(
+            `Cancel ${invoice.number} and restore stock back to inventory?`,
+            {
+                title: 'Restore Stock',
+                confirmLabel: 'Cancel Challan',
+                intent: 'danger',
+            },
+        );
+        if (!confirmed) return;
+
+        try {
+            await cancelInvoiceRequest(invoice, token, reasonInput || undefined);
+            await fetchInvoices();
+            appNotify('Delivery challan cancelled and stock restored.', 'success');
+        } catch (error: any) {
+            appNotify(String(error?.message || 'Failed to cancel delivery challan.'), 'error');
+        }
+    };
+
+    const submitConvertToInvoice = async () => {
+        if (!convertDocument) return;
+        const token = localStorage.getItem('token');
+        if (!token) {
+            appNotify('Authentication required.', 'error');
+            return;
+        }
+
+        const paymentMode = convertPaymentData.paymentMode || 'Cash';
+        const amountPaid =
+            paymentMode === 'Due' ? 0 : Number(convertPaymentData.amountPaid || 0);
+
+        setConverting(true);
+        try {
+            const res = await fetch(`${API_URL}/invoices/${convertDocument.id}/convert`, {
+                method: 'PATCH',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${token}`,
+                },
+                body: JSON.stringify({
+                    paymentMode,
+                    amountPaid,
+                    paymentRef: convertPaymentData.paymentRef || undefined,
+                }),
+            });
+
+            const payload = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                const message = Array.isArray(payload?.message)
+                    ? payload.message.join(', ')
+                    : payload?.message || 'Failed to convert document.';
+                const shortageText =
+                    Array.isArray(payload?.shortages) && payload.shortages.length > 0
+                        ? payload.shortages
+                            .slice(0, 4)
+                            .map(
+                                (row: any) =>
+                                    `${row?.itemName || row?.itemId || 'Item'} (${Number(row?.availableQty || 0).toFixed(2)}/${Number(row?.requiredQty || 0).toFixed(2)})`,
+                            )
+                            .join('\n')
+                        : '';
+                throw new Error(shortageText ? `${message}\n${shortageText}` : message);
+            }
+
+            appNotify(
+                `${getSalesDocumentLabel(convertDocument)} ${convertDocument.number} converted to invoice.`,
+                'success',
+            );
+            setShowConvertModal(false);
+            setConvertDocument(null);
+            fetchInvoices();
+        } catch (error: any) {
+            appNotify(String(error?.message || 'Failed to convert document.'), 'error');
+        } finally {
+            setConverting(false);
+        }
     };
 
     const submitPayment = async (data: { amount: number; method: string; reference?: string }) => {
@@ -1021,42 +1364,110 @@ export default function SalesInvoiceList() {
         const balanceDue = Number(invoice?.balanceDue || 0);
         return balanceDue > 0 || ['UNPAID', 'DUE', 'PARTIAL'].includes(status);
     };
+    const statusFilterEnabled = documentFilter === 'INV';
+    const effectiveStatusFilter: InvoiceStatusFilter = statusFilterEnabled
+        ? statusFilter
+        : 'ALL';
 
-    const statusCounts = salesData.reduce(
-        (acc, invoice) => {
+    const searchTerm = search.trim().toLowerCase();
+    const {
+        documentCounts,
+        filteredData,
+        filteredGrossAmount,
+    } = useMemo(() => {
+        const matchesSearch = (invoice: any) => {
+            if (!searchTerm) return true;
+            const searchableValues = [
+                invoice?.number,
+                invoice?.customer,
+                invoice?.customerPhone,
+                invoice?.customerEmail,
+                invoice?.invoiceNote,
+                getSalesDocumentLabel(invoice),
+                invoice?.paymentStatus,
+                invoice?.status,
+            ];
+            return searchableValues.some((value) =>
+                String(value || '').toLowerCase().includes(searchTerm),
+            );
+        };
+
+        const matchesDocument = (
+            invoice: any,
+            filter: SalesDocumentFilter,
+        ) => (filter === 'ALL'
+            ? true
+            : resolveSalesDocumentType(invoice) === filter);
+
+        const matchesStatus = (
+            invoice: any,
+            filter: InvoiceStatusFilter,
+        ) => {
             const status = normalizeInvoiceStatus(invoice?.status);
-            acc.ALL += 1;
-            if (status === 'PAID') acc.PAID += 1;
-            if (status === 'CANCELLED') acc.CANCELLED += 1;
-            if (isUnpaidInvoice(invoice)) acc.UNPAID += 1;
-            return acc;
-        },
-        { ALL: 0, PAID: 0, UNPAID: 0, CANCELLED: 0 } as Record<InvoiceStatusFilter, number>,
+            if (filter === 'ALL') return true;
+            if (filter === 'PAID') return status === 'PAID';
+            if (filter === 'CANCELLED') return status === 'CANCELLED';
+            return isUnpaidInvoice(invoice);
+        };
+
+        const searchScopedRows = salesData.filter(matchesSearch);
+
+        const nextDocumentCounts = DOCUMENT_FILTERS.reduce(
+            (acc, option) => {
+                const count = searchScopedRows.filter(
+                    (invoice) => matchesDocument(invoice, option.id),
+                ).length;
+                acc[option.id] = count;
+                return acc;
+            },
+            { ALL: 0, INV: 0, QUO: 0, PROFORMA: 0, DN: 0 } as Record<
+                SalesDocumentFilter,
+                number
+            >,
+        );
+
+        const rows = searchScopedRows
+            .filter(
+                (invoice) =>
+                    matchesDocument(invoice, documentFilter)
+                    && matchesStatus(invoice, effectiveStatusFilter),
+            )
+            .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+
+        const grossAmount = rows.reduce(
+            (sum, invoice) => sum + Number(invoice?.grandTotal || invoice?.amount || 0),
+            0,
+        );
+
+        return {
+            documentCounts: nextDocumentCounts,
+            filteredData: rows,
+            filteredGrossAmount: grossAmount,
+        };
+    }, [salesData, searchTerm, documentFilter, effectiveStatusFilter]);
+
+    const totalPages = Math.ceil(filteredData.length / pageSize);
+    const startIndex = (currentPage - 1) * pageSize;
+    const endIndex = startIndex + pageSize;
+    const paginatedData = filteredData.slice(startIndex, endIndex);
+    const hasActiveFilters = Boolean(
+        search.trim()
+        || documentFilter !== 'ALL'
+        || effectiveStatusFilter !== 'ALL'
+        || dateRange.start
+        || dateRange.end,
     );
+    const dateSummaryLabel = formatDateFilterLabel(datePreset, dateRange, DATE_PRESETS);
 
-    const filteredData = salesData.filter((invoice) => {
-        const invoiceNumber = String(invoice?.number || '').toLowerCase();
-        const customerName = String(invoice?.customer || '').toLowerCase();
-        const invoiceNote = String(invoice?.invoiceNote || '').toLowerCase();
-        const searchTerm = search.trim().toLowerCase();
-        const matchesSearch =
-            searchTerm.length === 0 ||
-            invoiceNumber.includes(searchTerm) ||
-            customerName.includes(searchTerm) ||
-            invoiceNote.includes(searchTerm);
+    useEffect(() => {
+        setCurrentPage(1);
+    }, [search, documentFilter, statusFilter, dateRange]);
 
-        const status = normalizeInvoiceStatus(invoice?.status);
-        const matchesStatus =
-            statusFilter === 'ALL'
-                ? true
-                : statusFilter === 'PAID'
-                    ? status === 'PAID'
-                    : statusFilter === 'CANCELLED'
-                        ? status === 'CANCELLED'
-                        : isUnpaidInvoice(invoice);
-
-        return matchesSearch && matchesStatus;
-    }).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+    useEffect(() => {
+        if (!statusFilterEnabled && statusFilter !== 'ALL') {
+            setStatusFilter('ALL');
+        }
+    }, [statusFilterEnabled, statusFilter]);
 
     const fmt = (val: number) => `₹ ${(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     const toNumber = (val: unknown) => Number(val || 0);
@@ -1090,7 +1501,7 @@ export default function SalesInvoiceList() {
         const prefix = normalized >= 0 ? '+ ' : '- ';
         return `${prefix}${fmt(Math.abs(normalized))}`;
     };
-    const getProfitColor = (val: number) => (toNumber(val) >= 0 ? 'text-emerald-600' : 'text-red-600');
+    const getProfitColor = (val: number) => (toNumber(val) >= 0 ? 'text-success' : 'text-danger');
 
     if (state === 'ERROR') {
         return (
@@ -1101,190 +1512,237 @@ export default function SalesInvoiceList() {
     }
 
     return (
-        <div className="space-y-6">
-            <div className="rounded-2xl border p-5 md:p-6 admin-card-hover" style={{ borderColor: 'var(--card-border)', backgroundColor: 'var(--card-bg)' }}>
-                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-                    <div>
-                        <h1 className="text-2xl font-bold admin-section-title" style={{ color: 'var(--primary)' }}>Sales Invoices</h1>
-                        <p className="text-sm admin-section-subtitle">Manage and view your generated sales invoices.</p>
+        <div className="space-y-3">
+        <div className="bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl p-4 shrink-0 flex flex-col gap-3 shadow-sm w-full">
+                
+                {/* 1. Header & Actions */}
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 flex-wrap">
+                        <h1 className="text-base font-black text-[var(--text-primary)] leading-tight">Sales Register</h1>
+                        <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] bg-[var(--bg-secondary)] px-2.5 py-1 rounded-md border border-[var(--card-border)]">
+                            {loading ? 'Refreshing...' : `${filteredData.length} records • ${fmt(filteredGrossAmount)}`}
+                        </div>
                     </div>
-
-                    <div className="flex gap-2 w-full sm:w-auto items-center">
-                        <select
-                            defaultValue="CUSTOM"
-                            className="bg-[var(--input-bg)] border border-[var(--input-border)] text-sm p-2 rounded-lg outline-none focus:ring-1 focus:ring-[var(--primary)] text-[var(--text-primary)]"
-                            onChange={(e) => {
-                                const val = e.target.value;
-                                let start = '';
-                                let end = '';
-                                const today = new Date();
-                                const format = (d: Date) => {
-                                    const offset = d.getTimezoneOffset() * 60000;
-                                    return new Date(d.getTime() - offset).toISOString().split('T')[0];
-                                };
-
-                                if (val === 'TODAY') {
-                                    start = format(today);
-                                    end = format(today);
-                                } else if (val === 'ONE_WEEK') {
-                                    const last7 = new Date(today);
-                                    last7.setDate(today.getDate() - 7);
-                                    start = format(last7);
-                                    end = format(today);
-                                } else if (val === 'LAST_WEEK') {
-                                    const lastWeekStart = new Date(today);
-                                    lastWeekStart.setDate(today.getDate() - today.getDay() - 7);
-                                    const lastWeekEnd = new Date(lastWeekStart);
-                                    lastWeekEnd.setDate(lastWeekStart.getDate() + 6);
-                                    start = format(lastWeekStart);
-                                    end = format(lastWeekEnd);
-                                }
-
-                                setDraftDateRange({ start, end });
-                                if (val !== 'CUSTOM') {
-                                    setDateRange({ start, end });
-                                }
-                            }}
-                        >
-                            <option value="CUSTOM">Date Filter</option>
-                            <option value="TODAY">Today</option>
-                            <option value="ONE_WEEK">Last 7 Days</option>
-                            <option value="LAST_WEEK">Last Week</option>
-                            <option value="CUSTOM">Custom Dates</option>
-                        </select>
-                        <input
-                            type="date"
-                            className="bg-[var(--input-bg)] border border-[var(--input-border)] text-sm p-2 rounded-lg outline-none focus:ring-1 focus:ring-[var(--primary)] text-[var(--text-primary)]"
-                            value={draftDateRange.start || ''}
-                            onChange={e => setDraftDateRange(prev => ({ ...prev, start: e.target.value }))}
-                        />
-                        <input
-                            type="date"
-                            className="bg-[var(--input-bg)] border border-[var(--input-border)] text-sm p-2 rounded-lg outline-none focus:ring-1 focus:ring-[var(--primary)] text-[var(--text-primary)]"
-                            value={draftDateRange.end || ''}
-                            onChange={e => setDraftDateRange(prev => ({ ...prev, end: e.target.value }))}
-                        />
-                    </div>
-                </div>
-            </div>
-
-            <div className="flex flex-col lg:flex-row lg:items-center gap-3 bg-[var(--card-bg)] p-3 rounded-xl border border-[var(--card-border)]">
-                <div className="relative w-full lg:flex-1 lg:max-w-md">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" size={18} />
-                    <input
-                        type="text"
-                        placeholder="Search by invoice # or customer..."
-                        className="w-full pl-12 pr-4 py-2 bg-[var(--bg-secondary)] border-none rounded-lg text-sm focus:ring-2 focus:ring-[var(--primary)] outline-none text-[var(--text-primary)]"
-                        value={search}
-                        onChange={e => setSearch(e.target.value)}
-                    />
-                </div>
-                <div className="flex items-center gap-2 w-full lg:w-auto lg:ml-auto lg:justify-end">
-                    <Button variant="ghost" onClick={clearFilters} className="w-full lg:w-auto">Clear</Button>
-                    <Button
-                        variant="fresh"
-                        leftIcon={<Filter size={16} />}
-                        onClick={applyFilters}
-                        className="w-full lg:w-auto lg:justify-center"
-                        disabled={false}
-                    >
-                        Apply Filters
-                    </Button>
-                    <Button
-                        variant="ghost"
-                        leftIcon={<Printer size={16} />}
-                        onClick={handleBulkPrint}
-                        className="w-full lg:w-auto lg:justify-center border border-[var(--card-border)] bg-[var(--card-bg)] hover:bg-[var(--bg-secondary)]"
-                        disabled={filteredData.length === 0 || isBulkPrinting}
-                    >
-                        {isBulkPrinting ? 'Prepping...' : 'Download / Print All'}
-                    </Button>
-                </div>
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-                {STATUS_FILTERS.map((option) => {
-                    const isActive = statusFilter === option.id;
-                    return (
+                    
+                    <div className="flex items-center gap-2">
                         <button
-                            key={option.id}
-                            type="button"
-                            onClick={() => setStatusFilter(option.id)}
-                            className={`px-3 py-1.5 rounded-lg border text-xs font-bold transition-colors ${isActive
-                                ? 'bg-[var(--primary)] border-[var(--primary)] text-white'
-                                : 'bg-[var(--card-bg)] border-[var(--card-border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--input-border)]'
-                                }`}
+                            onClick={clearFilters}
+                            className="flex items-center gap-1.5 h-[34px] rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] px-3 text-xs font-semibold text-[var(--text-muted)] hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 transition-colors"
                         >
-                            {option.label} ({statusCounts[option.id] || 0})
+                            <X size={14} /> Clear
                         </button>
-                    );
-                })}
+                        <button
+                            onClick={handleBulkPrint}
+                            disabled={filteredData.length === 0 || isBulkPrinting}
+                            className="flex items-center gap-1.5 h-[34px] rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] px-3 text-xs font-semibold text-[var(--text-muted)] hover:bg-primary/10 hover:text-primary hover:border-primary/30 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            <Printer size={14} /> {isBulkPrinting ? 'Wait...' : 'Print'}
+                        </button>
+                        <button
+                            onClick={() => setShowGstModal(true)}
+                            className="flex items-center gap-1.5 h-[34px] rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] px-3 text-xs font-semibold text-[var(--text-muted)] hover:bg-success/10 hover:text-success hover:border-emerald-200 transition-colors"
+                        >
+                            <Download size={14} /> GST Export
+                        </button>
+                    </div>
+                </div>
+
+                {/* 2. Primary Filters (Search & Selectors) */}
+                <div className="flex flex-wrap items-center gap-3">
+                    <div className="relative w-full sm:w-[240px] shrink-0">
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" size={14} />
+                        <input
+                            type="text"
+                            placeholder="Search document, customer..."
+                            className="w-full rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] pl-9 pr-3 text-sm font-medium outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--primary)]/10 transition-all text-[var(--text-primary)] h-[42px] shadow-sm"
+                            value={search}
+                            onChange={e => setSearch(e.target.value)}
+                        />
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <div className="flex items-center gap-1.5 shrink-0 sm:ml-1">
+                            <span className="text-[11px] font-bold text-[var(--text-muted)] whitespace-nowrap">Date:</span>
+                            <select
+                                value={datePreset}
+                                onChange={(e) => handleDatePresetChange(e.target.value as DatePreset)}
+                                className="v-select w-auto text-xs font-bold h-[34px] py-0 rounded-lg bg-[var(--card-bg)] border-[var(--card-border)] shadow-sm text-[var(--text-primary)] hover:bg-[var(--bg-secondary-hover)] focus:ring-1 focus:ring-primary cursor-pointer"
+                            >
+                                {DATE_PRESETS.map((option) => (
+                                    <option key={option.id} value={option.id}>
+                                        {option.label}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                        
+                        {datePreset === 'CUSTOM' && (
+                            <div className="flex items-center gap-2 bg-[var(--card-bg)] px-2.5 py-1 rounded-lg border border-[var(--card-border)] h-[34px] shadow-sm ml-1">
+                                <input
+                                    type="date"
+                                    className="v-input w-[110px] text-xs font-medium h-[24px] py-0 px-1.5 rounded-md border-none ring-0 shadow-none bg-[var(--card-bg)] focus:ring-1 focus:ring-primary text-[var(--text-primary)]"
+                                    value={dateRange.start}
+                                    onChange={(e) => setDateRange((prev) => ({ ...prev, start: e.target.value }))}
+                                />
+                                <span className="text-[11px] text-[var(--text-muted)] font-bold">TO</span>
+                                <input
+                                    type="date"
+                                    className="v-input w-[110px] text-xs font-medium h-[24px] py-0 px-1.5 rounded-md border-none ring-0 shadow-none bg-[var(--card-bg)] focus:ring-1 focus:ring-primary text-[var(--text-primary)]"
+                                    value={dateRange.end}
+                                    onChange={(e) => setDateRange((prev) => ({ ...prev, end: e.target.value }))}
+                                />
+                            </div>
+                        )}
+                    </div>
+                </div>
+
+                {/* 3. Document Category Pills / Tabs */}
+                <div className="flex items-center gap-2 overflow-x-auto pb-1 mt-1 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+                    {DOCUMENT_FILTERS.map((option) => {
+                        const isActive = documentFilter === option.id;
+                        return (
+                            <button
+                                key={option.id}
+                                type="button"
+                                onClick={() => setDocumentFilter(option.id)}
+                                className={`flex items-center px-2.5 py-1.5 rounded-md text-[10px] uppercase font-black tracking-wider whitespace-nowrap transition-all ${
+                                    isActive
+                                        ? 'bg-[var(--primary)] text-white shadow-sm'
+                                        : 'bg-[var(--bg-secondary)] text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)]'
+                                }`}
+                            >
+                                {option.label}
+                                <span className={`ml-2 text-[10px] px-1.5 py-0.5 rounded-md ${isActive ? 'bg-white/20 text-white' : 'bg-[var(--card-bg)] border border-[var(--card-border)] text-[var(--text-muted)]'}`}>
+                                    {documentCounts[option.id] || 0}
+                                </span>
+                            </button>
+                        );
+                    })}
+
+                    {statusFilterEnabled && (
+                        <div className="flex items-center gap-1.5 shrink-0 ml-1">
+                            <div className="h-5 w-[1px] bg-[var(--card-border)] mr-1" />
+                            <span className="text-[11px] font-bold text-[var(--text-muted)] whitespace-nowrap">Status:</span>
+                            <select
+                                value={statusFilter}
+                                onChange={(e) => setStatusFilter(e.target.value as InvoiceStatusFilter)}
+                                className="v-select w-auto text-xs font-bold h-[32px] py-0 rounded-lg bg-[var(--card-bg)] border-[var(--card-border)] shadow-sm text-[var(--text-primary)] hover:bg-[var(--bg-secondary-hover)] focus:ring-1 focus:ring-primary cursor-pointer"
+                            >
+                                {STATUS_FILTERS.map((option) => (
+                                    <option key={option.id} value={option.id}>
+                                        {option.label}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                    )}
+                </div>
             </div>
 
             <GlassCard className="overflow-auto">
                 {loading ? (
                     <div className="p-20 flex justify-center">
-                        <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-[var(--primary)]"></div>
+                        <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-primary"></div>
                     </div>
                 ) : filteredData.length === 0 ? (
                     <div className="p-20">
                         <EmptyState
-                            title="No Invoices Found"
-                            message={search || dateRange.start || dateRange.end || statusFilter !== 'ALL'
-                                ? 'No invoices match your filters.'
-                                : "You haven't generated any invoices yet."}
+                            title="No Sales Documents Found"
+                            message={hasActiveFilters
+                                ? 'No sales documents match your filters.'
+                                : "You haven't generated any sales documents yet."}
                         />
                     </div>
                 ) : (
                     <GlassTable
-                        data={filteredData}
+                        data={paginatedData}
                         isLoading={loading}
                         columns={[
                             {
                                 header: 'Date', render: (r) => (
-                                    <span className="text-xs font-semibold text-[var(--text-secondary)]">
+                                    <span className="text-xs font-semibold text-[var(--text-muted)]">
                                         {new Date(r.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
                                     </span>
                                 )
                             },
                             {
-                                header: 'Invoice #',
+                                header: 'Document #',
                                 className: 'font-mono font-bold',
-                                render: (r) => (
-                                    <div className="flex flex-col gap-0.5">
+                                render: (r) => {
+                                    const documentType = resolveSalesDocumentType(r);
+                                    return (
+                                    <div className="flex flex-col gap-1">
                                         <span
-                                            className="font-bold text-emerald-400 cursor-pointer hover:underline underline-offset-4 decoration-emerald-400/30"
+                                            className="text-[12.5px] font-bold text-[var(--primary)] cursor-pointer hover:underline underline-offset-4"
                                             onClick={() => handleViewInvoice(r.id)}
                                         >
                                             {r.number}
                                         </span>
+                                        <span className={`text-[10px] font-bold uppercase tracking-[0.12em] px-1.5 py-0.5 rounded-md w-fit border ${getSalesDocumentBadgeClass(documentType)}`}>
+                                            {getSalesDocumentLabel(r)}
+                                        </span>
                                         {r.isRefunded && (
-                                            <span className="text-[10px] font-bold tracking-widest bg-red-500/10 text-red-400 px-1.5 py-0.5 rounded-full w-fit uppercase border border-red-500/20">
+                                            <span className="text-[10px] font-bold uppercase tracking-[0.12em] bg-red-500/10 text-red-400 px-1.5 py-0.5 rounded-md w-fit border border-red-500/20">
                                                 Refunded
                                             </span>
                                         )}
                                     </div>
-                                )
+                                );
+                                }
                             },
                             {
                                 header: 'Customer',
                                 render: (r) => (
                                     <div className="flex flex-col">
                                         <span className="font-bold text-[var(--text-primary)]">{r.customer}</span>
-                                        {r.customerPhone && <span className="text-[10px] text-[var(--text-muted)]">{r.customerPhone}</span>}
+                                        {r.customerPhone && <span className="text-[11px] text-[var(--text-muted)]">{r.customerPhone}</span>}
                                     </div>
                                 )
                             },
                             {
-                                header: 'Payment Status',
+                                header: 'Status',
                                 render: (r) => {
+                                    const complianceMeta = parseSalesRegisterComplianceMeta(r);
+                                    const hasActiveIrn =
+                                        Boolean(r.irn || r.ackNo)
+                                        && complianceMeta.irnStatus !== 'CANCELLED';
+                                    const hasActiveEwayBill =
+                                        Boolean(r.ewayBillNo)
+                                        && complianceMeta.ewayStatus !== 'CANCELLED';
+                                    if (isConvertibleSalesDocument(r)) {
+                                        const isDeliveryChallan = resolveSalesDocumentType(r) === 'DN';
+                                        return (
+                                            <div className="flex flex-col gap-1">
+                                                <span className={`px-2 py-1 rounded-md text-[10px] font-bold border ${getSalesDocumentBadgeClass(resolveSalesDocumentType(r))}`}>
+                                                    {isDeliveryChallan ? 'STOCK ISSUED' : 'READY TO CONVERT'}
+                                                </span>
+                                                <span className="text-[11px] font-medium text-[var(--text-muted)] text-center">
+                                                    {isDeliveryChallan ? 'Invoice pending' : 'Non-posting'}
+                                                </span>
+                                                {(hasActiveIrn || hasActiveEwayBill) && (
+                                                    <div className="flex flex-wrap justify-center gap-1">
+                                                        {hasActiveIrn && (
+                                                            <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold border bg-sky-50 text-sky-700 border-sky-100">
+                                                                IRN
+                                                            </span>
+                                                        )}
+                                                        {hasActiveEwayBill && (
+                                                            <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold border bg-amber-50 text-amber-700 border-amber-100">
+                                                                EWB
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        );
+                                    }
+
                                     const status = String(r.paymentStatus || 'UNPAID').toUpperCase();
                                     const isPaid = status === 'PAID';
-                                    const isPartial = status === 'PARTIAL';
-                                    const isUnpaid = status === 'UNPAID' || status === 'DUE';
+                                    const isPartial = status === 'PARTIAL' || status === 'PARTIALLY_PAID';
 
                                     const badgeClass = isPaid
-                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-100'
+                                        ? 'bg-success/10 text-emerald-700 border-emerald-100'
                                         : isPartial
                                             ? 'bg-amber-50 text-amber-700 border-amber-100'
                                             : 'bg-rose-50 text-rose-700 border-rose-100';
@@ -1294,8 +1752,22 @@ export default function SalesInvoiceList() {
                                             <span className={`px-2 py-1 rounded-md text-[10px] font-bold border ${badgeClass}`}>
                                                 {status}
                                             </span>
+                                            {(hasActiveIrn || hasActiveEwayBill) && (
+                                                <div className="flex flex-wrap justify-center gap-1">
+                                                    {hasActiveIrn && (
+                                                        <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold border bg-sky-50 text-sky-700 border-sky-100">
+                                                            IRN
+                                                        </span>
+                                                    )}
+                                                    {hasActiveEwayBill && (
+                                                        <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold border bg-amber-50 text-amber-700 border-amber-100">
+                                                            EWB
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            )}
                                             {Number(r.balanceDue || 0) > 0 && (
-                                                <span className="text-[9px] font-medium text-rose-500 text-center">
+                                                <span className="text-[11px] font-medium text-rose-500 text-center">
                                                     Due: {fmt(toNumber(r.balanceDue))}
                                                 </span>
                                             )}
@@ -1312,7 +1784,7 @@ export default function SalesInvoiceList() {
                                             {fmt(toNumber(r.grandTotal || r.amount))}
                                         </div>
                                         {toNumber(r.amountPaid) > 0 && (
-                                            <div className="text-[9px] text-emerald-600 font-medium">
+                                            <div className="text-[11px] font-medium text-[var(--primary)]">
                                                 Paid: {fmt(toNumber(r.amountPaid))}
                                             </div>
                                         )}
@@ -1323,6 +1795,13 @@ export default function SalesInvoiceList() {
                                 header: 'Profit (Est.)',
                                 className: 'text-right',
                                 render: (r) => {
+                                    if (isConvertibleSalesDocument(r)) {
+                                        return (
+                                            <div className="text-right text-[11px] font-medium text-[var(--text-muted)]">
+                                                Realized on invoice conversion
+                                            </div>
+                                        );
+                                    }
                                     const profitVal = toNumber(r.profitAmount);
                                     const isPositive = profitVal >= 0;
                                     const marginVal = toNumber(r.profitMarginPercent);
@@ -1335,7 +1814,7 @@ export default function SalesInvoiceList() {
                                             </div>
                                             <div className="flex items-center gap-1.5 mt-0.5">
                                                 <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded border ${isPositive
-                                                        ? 'bg-emerald-50 text-emerald-600 border-emerald-100'
+                                                        ? 'bg-success/10 text-success border-emerald-100'
                                                         : 'bg-rose-50 text-rose-600 border-rose-100'
                                                     }`}>
                                                     {marginVal.toFixed(1)}% margin
@@ -1353,9 +1832,27 @@ export default function SalesInvoiceList() {
                             {
                                 header: 'Actions',
                                 className: 'text-right',
-                                render: (r) => (
+                                render: (r) => {
+                                    const isDraftDocument = isConvertibleSalesDocument(r);
+                                    const isDcConvertedInvoice = isConvertedFromDeliveryChallan(r);
+                                    const isDraftDeliveryChallan = isOpenDeliveryChallan(r);
+                                    const isCancelled = String(r.status || '').toUpperCase() === 'CANCELLED';
+                                    const canManageCompliance =
+                                        !isReadOnly
+                                        && !isCancelled
+                                        && ['INV', 'DN'].includes(resolveSalesDocumentType(r));
+                                    return (
                                     <div className="flex justify-end gap-1.5">
-                                        {!isReadOnly && !r.gstr1Filed && String(r.status || '').toUpperCase() !== 'CANCELLED' && (
+                                        {canManageCompliance && (
+                                            <button
+                                                onClick={() => openComplianceModal(r)}
+                                                className="p-2 hover:bg-sky-100 text-sky-600 rounded-lg transition-all"
+                                                title="Manual IRN / E-Way Bill"
+                                            >
+                                                <ShieldCheck size={16} />
+                                            </button>
+                                        )}
+                                        {!isReadOnly && !isDraftDocument && !isDcConvertedInvoice && !r.gstr1Filed && !isCancelled && (
                                             <button
                                                 onClick={async () => {
                                                     const fullInvoice = await fetchInvoiceDetails(r.id);
@@ -1365,14 +1862,14 @@ export default function SalesInvoiceList() {
                                                     }
                                                 }}
                                                 className="p-2 hover:bg-amber-100 text-amber-600 rounded-lg transition-all"
-                                                title="Edit Invoice"
+                                                title="Edit document"
                                             >
                                                 <Edit2 size={16} />
                                             </button>
                                         )}
                                         <button
                                             onClick={() => handlePrintInvoice(r.id)}
-                                            className="p-2 hover:bg-blue-100 text-blue-600 rounded-lg transition-all"
+                                            className="p-2 hover:bg-blue-100 text-primary rounded-lg transition-all"
                                             title="Print / Download"
                                         >
                                             <Download size={16} />
@@ -1388,12 +1885,33 @@ export default function SalesInvoiceList() {
                                         <button
                                             onClick={() => handleShareInvoice(r, 'WHATSAPP')}
                                             disabled={sharingInvoiceId === r.id}
-                                            className="p-2 hover:bg-emerald-100 text-emerald-600 rounded-lg transition-all disabled:opacity-50"
+                                            className="p-2 hover:bg-emerald-100 text-success rounded-lg transition-all disabled:opacity-50"
                                             title="Share via WhatsApp"
                                         >
                                             <MessageCircle size={16} />
                                         </button>
+                                        {!isReadOnly && isDraftDocument && (
+                                            <button
+                                                onClick={() => openConvertModal(r)}
+                                                disabled={actionInvoiceId === r.id}
+                                                className="p-2 hover:bg-emerald-100 text-success rounded-lg transition-all disabled:opacity-50"
+                                                title="Convert to Invoice"
+                                            >
+                                                <ArrowUpRight size={16} />
+                                            </button>
+                                        )}
+                                        {!isReadOnly && isDraftDeliveryChallan && (
+                                            <button
+                                                onClick={() => handleCancelDeliveryChallan(r)}
+                                                disabled={actionInvoiceId === r.id}
+                                                className="p-2 hover:bg-rose-100 text-rose-600 rounded-lg transition-all disabled:opacity-50"
+                                                title="Cancel Challan & Restore Stock"
+                                            >
+                                                <Ban size={16} />
+                                            </button>
+                                        )}
                                         {!isReadOnly &&
+                                            !isDraftDocument &&
                                             Number(r.balanceDue || 0) > 0 &&
                                             !['QUOTATION', 'DRAFT', 'CANCELLED', 'CREDIT_NOTE'].includes(String(r.status || '').toUpperCase()) && (
                                                 <button
@@ -1405,7 +1923,7 @@ export default function SalesInvoiceList() {
                                                     <Wallet size={16} />
                                                 </button>
                                             )}
-                                        {!isReadOnly && isCancelSettlementActionEligible(r) && (
+                                        {!isReadOnly && !isDcConvertedInvoice && isCancelSettlementActionEligible(r) && (
                                             <button
                                                 onClick={() => handleCancelSettlementAction(r)}
                                                 disabled={actionInvoiceId === r.id}
@@ -1420,6 +1938,7 @@ export default function SalesInvoiceList() {
                                             </button>
                                         )}
                                         {!isReadOnly &&
+                                            !isDraftDocument &&
                                             Number(r.amount || 0) > 0 &&
                                             String(r.status || '').toUpperCase() !== 'CANCELLED' && (
                                             <button
@@ -1429,27 +1948,460 @@ export default function SalesInvoiceList() {
                                                 }}
                                                 className="p-2 hover:bg-orange-100 text-orange-600 rounded-lg transition-all disabled:opacity-50"
                                                 title="Issue Debit Note (Price increase / Extra charges)"
-                                            >
-                                                <Plus size={16} />
-                                            </button>
+                                                >
+                                                    <Plus size={16} />
+                                                </button>
                                         )}
                                     </div>
-                                )
+                                );
+                                }
                             }
                         ]}
                     />
                 )}
             </GlassCard>
 
+            {filteredData.length > 0 && (
+                <div className="flex items-center justify-between px-4 py-3 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl">
+                    <div className="flex items-center gap-4">
+                        <span className="text-sm text-[var(--text-muted)]">
+                            Showing {startIndex + 1}-{Math.min(endIndex, filteredData.length)} of {filteredData.length} documents
+                        </span>
+                        <select
+                            value={pageSize}
+                            onChange={(e) => {
+                                setPageSize(Number(e.target.value));
+                                setCurrentPage(1);
+                            }}
+                            className="bg-[var(--card-bg)] border border-[var(--card-border)] text-sm px-3 py-1.5 rounded-lg outline-none focus:ring-2 focus:ring-primary text-[var(--text-primary)]"
+                        >
+                            <option value={10}>10 per page</option>
+                            <option value={20}>20 per page</option>
+                            <option value={50}>50 per page</option>
+                            <option value={100}>100 per page</option>
+                        </select>
+                    </div>
+                    <div className="flex items-center gap-2">
+                        <button
+                            onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                            disabled={currentPage === 1}
+                            className="p-2 rounded-lg border border-[var(--card-border)] hover:bg-[var(--card-bg)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                        >
+                            <ChevronLeft size={16} />
+                        </button>
+                        <div className="flex items-center gap-1">
+                            {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
+                                let pageNum;
+                                if (totalPages <= 5) {
+                                    pageNum = i + 1;
+                                } else if (currentPage <= 3) {
+                                    pageNum = i + 1;
+                                } else if (currentPage >= totalPages - 2) {
+                                    pageNum = totalPages - 4 + i;
+                                } else {
+                                    pageNum = currentPage - 2 + i;
+                                }
+                                return (
+                                    <button
+                                        key={pageNum}
+                                        onClick={() => setCurrentPage(pageNum)}
+                                        className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
+                                            currentPage === pageNum
+                                                ? 'bg-primary text-white'
+                                                : 'border border-[var(--card-border)] hover:bg-[var(--card-bg)]'
+                                        }`}
+                                    >
+                                        {pageNum}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                        <button
+                            onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                            disabled={currentPage === totalPages}
+                            className="p-2 rounded-lg border border-[var(--card-border)] hover:bg-[var(--card-bg)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                        >
+                            <ChevronRight size={16} />
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            <PortalModal isOpen={showConvertModal} onClose={() => setShowConvertModal(false)}>
+                <div className="w-full max-w-md p-6 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl shadow-2xl">
+                    <h2 className="text-base font-black text-[var(--text-primary)] leading-tight mb-4">Convert to Invoice</h2>
+                    <p className="text-xs text-[var(--text-muted)] mb-6">
+                        Convert <b>{convertDocument?.number}</b> from {convertDocument ? getSalesDocumentLabel(convertDocument).toLowerCase() : 'draft document'} into a billable invoice.
+                        {resolveSalesDocumentType(convertDocument) === 'DN' ? ' Stock already issued through the challan will be reused.' : ''}
+                    </p>
+
+                    <div className="space-y-4 mb-8">
+                        <div>
+                            <label className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] block mb-2">Payment Mode</label>
+                            <div className="grid grid-cols-2 gap-2">
+                                {['Cash', 'UPI/QR', 'Bank Transfer', 'Due'].map(mode => (
+                                    <button
+                                        key={mode}
+                                        onClick={() =>
+                                            setConvertPaymentData(prev => ({
+                                                ...prev,
+                                                paymentMode: mode,
+                                                amountPaid:
+                                                    mode === 'Due'
+                                                        ? '0'
+                                                        : prev.amountPaid || Number(convertDocument?.amount || convertDocument?.grandTotal || 0).toFixed(2),
+                                            }))
+                                        }
+                                        className={`py-2 px-3 rounded-xl text-[10px] font-bold border transition-all ${convertPaymentData.paymentMode === mode
+                                            ? 'bg-emerald-600 border-emerald-600 text-white shadow-lg shadow-emerald-100'
+                                            : 'bg-[var(--card-bg)] border-[var(--card-border)] text-[var(--text-muted)] hover:border-[var(--card-border)]-hover'}`}
+                                    >
+                                        {mode}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+
+                        {convertPaymentData.paymentMode !== 'Due' && (
+                            <div>
+                                <label className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] block mb-2">Amount Paid</label>
+                                <div className="relative">
+                                    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--text-muted)] font-bold">₹</span>
+                                    <input
+                                        type="number"
+                                        value={convertPaymentData.amountPaid}
+                                        onChange={e => setConvertPaymentData(prev => ({ ...prev, amountPaid: e.target.value }))}
+                                        className="w-full bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl pl-8 pr-4 py-3 text-sm font-medium text-[var(--text-primary)] outline-none focus:ring-4 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all"
+                                    />
+                                </div>
+                            </div>
+                        )}
+
+                        {(convertPaymentData.paymentMode === 'UPI/QR' || convertPaymentData.paymentMode === 'Bank Transfer') && (
+                            <div>
+                                <label className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] block mb-1">Payment Reference (TXN ID)</label>
+                                <input
+                                    type="text"
+                                    placeholder="Optional reference..."
+                                    value={convertPaymentData.paymentRef}
+                                    onChange={e => setConvertPaymentData(prev => ({ ...prev, paymentRef: e.target.value }))}
+                                    className="w-full bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl px-4 py-3 text-sm font-bold text-[var(--text-primary)] outline-none focus:ring-4 focus:ring-primary/10 transition-all placeholder:font-medium placeholder:text-[var(--text-muted)]"
+                                />
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="flex gap-3">
+                        <button
+                            onClick={() => setShowConvertModal(false)}
+                            className="flex-1 py-3 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors"
+                        >
+                            Cancel
+                        </button>
+                        <Button
+                            onClick={submitConvertToInvoice}
+                            disabled={converting}
+                            className="flex-1"
+                        >
+                            {converting ? 'Converting...' : 'Convert'}
+                        </Button>
+                    </div>
+                </div>
+            </PortalModal>
+
+            <PortalModal
+                isOpen={showComplianceModal}
+                onClose={() => {
+                    if (savingCompliance) return;
+                    setShowComplianceModal(false);
+                    setComplianceInvoice(null);
+                }}
+            >
+                <div className="w-full max-w-2xl p-6 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl shadow-2xl">
+                    <div className="flex items-start justify-between gap-4 mb-5">
+                        <div>
+                            <h2 className="text-base font-black text-[var(--text-primary)] leading-tight">
+                                {resolveSalesDocumentType(complianceInvoice) === 'DN'
+                                    ? 'Manual E-Way Bill'
+                                    : 'Manual E-Invoice / E-Way Bill'}
+                            </h2>
+                            <p className="text-xs text-[var(--text-muted)] mt-1">
+                                Save portal-generated compliance references for <b>{complianceInvoice?.number || '-'}</b>. This phase stores manual references only and does not call NIC/GSP APIs.
+                            </p>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                if (!savingCompliance) {
+                                    setShowComplianceModal(false);
+                                    setComplianceInvoice(null);
+                                }
+                            }}
+                            className="text-[var(--text-muted)] hover:text-danger transition-colors"
+                        >
+                            <X size={18} />
+                        </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] block mb-2">
+                                Provider
+                            </label>
+                            <select
+                                value={complianceForm.provider}
+                                onChange={(e) =>
+                                    setComplianceForm((prev) => ({
+                                        ...prev,
+                                        provider: e.target.value,
+                                    }))
+                                }
+                                className="w-full bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl px-4 py-3 text-sm font-bold text-[var(--text-primary)] outline-none"
+                            >
+                                <option value="NIC">NIC</option>
+                                <option value="GSP">GSP</option>
+                                <option value="CUSTOM">Custom</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] block mb-2">
+                                E-Way Bill Status
+                            </label>
+                            <select
+                                value={complianceForm.ewayStatus}
+                                onChange={(e) =>
+                                    setComplianceForm((prev) => ({
+                                        ...prev,
+                                        ewayStatus: e.target.value,
+                                    }))
+                                }
+                                className="w-full bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl px-4 py-3 text-sm font-bold text-[var(--text-primary)] outline-none"
+                            >
+                                <option value="NOT_GENERATED">Not Generated</option>
+                                <option value="GENERATED">Generated</option>
+                                <option value="CANCELLED">Cancelled on Portal</option>
+                            </select>
+                        </div>
+
+                        {resolveSalesDocumentType(complianceInvoice) === 'INV' && (
+                            <>
+                                <div>
+                                    <label className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] block mb-2">
+                                        IRN Status
+                                    </label>
+                                    <div className="flex gap-2">
+                                        <select
+                                            value={complianceForm.irnStatus}
+                                            onChange={(e) =>
+                                                setComplianceForm((prev) => ({
+                                                    ...prev,
+                                                    irnStatus: e.target.value,
+                                                }))
+                                            }
+                                            className="flex-1 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl px-4 py-3 text-sm font-bold text-[var(--text-primary)] outline-none"
+                                        >
+                                            <option value="NOT_GENERATED">Not Generated</option>
+                                            <option value="GENERATED">Generated</option>
+                                            <option value="CANCELLED">Cancelled on Portal</option>
+                                        </select>
+                                        {complianceForm.irnStatus === 'NOT_GENERATED' && (
+                                            <button 
+                                                onClick={handleGenerateIrn}
+                                                disabled={isGeneratingIrn}
+                                                className="vm-btn-primary px-3 text-[10px] font-bold whitespace-nowrap"
+                                            >
+                                                {isGeneratingIrn ? <Loader2 size={14} className="animate-spin" /> : 'Auto-Gen IRN'}
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+                                <div>
+                                    <label className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] block mb-2">
+                                        IRN
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={complianceForm.irn}
+                                        onChange={(e) =>
+                                            setComplianceForm((prev) => ({
+                                                ...prev,
+                                                irn: e.target.value,
+                                            }))
+                                        }
+                                        className="w-full bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl px-4 py-3 text-sm font-medium text-[var(--text-primary)] outline-none"
+                                        placeholder="Portal-generated IRN"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] block mb-2">
+                                        Ack No
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={complianceForm.ackNo}
+                                        onChange={(e) =>
+                                            setComplianceForm((prev) => ({
+                                                ...prev,
+                                                ackNo: e.target.value,
+                                            }))
+                                        }
+                                        className="w-full bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl px-4 py-3 text-sm font-medium text-[var(--text-primary)] outline-none"
+                                        placeholder="Acknowledgement number"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] block mb-2">
+                                        Ack Date / Time
+                                    </label>
+                                    <input
+                                        type="datetime-local"
+                                        value={complianceForm.ackDate}
+                                        onChange={(e) =>
+                                            setComplianceForm((prev) => ({
+                                                ...prev,
+                                                ackDate: e.target.value,
+                                            }))
+                                        }
+                                        className="w-full bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl px-4 py-3 text-sm font-medium text-[var(--text-primary)] outline-none"
+                                    />
+                                </div>
+                            </>
+                        )}
+
+                        <div>
+                            <label className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] block mb-2">
+                                E-Way Bill Status
+                            </label>
+                            <div className="flex gap-2">
+                                <select
+                                    value={complianceForm.ewayStatus}
+                                    onChange={(e) =>
+                                        setComplianceForm((prev) => ({
+                                            ...prev,
+                                            ewayStatus: e.target.value,
+                                        }))
+                                    }
+                                    className="flex-1 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl px-4 py-3 text-sm font-bold text-[var(--text-primary)] outline-none"
+                                >
+                                    <option value="NOT_GENERATED">Not Generated</option>
+                                    <option value="GENERATED">Generated</option>
+                                    <option value="CANCELLED">Cancelled on Portal</option>
+                                </select>
+                                {complianceForm.ewayStatus === 'NOT_GENERATED' && (
+                                    <button 
+                                        onClick={handleGenerateEway}
+                                        disabled={isGeneratingEway}
+                                        className="vm-btn-primary px-3 text-[10px] font-bold whitespace-nowrap"
+                                    >
+                                        {isGeneratingEway ? <Loader2 size={14} className="animate-spin" /> : 'Auto-Gen EWB'}
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+
+                        <div>
+                            <label className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] block mb-2">
+                                E-Way Bill No
+                            </label>
+                            <input
+                                type="text"
+                                value={complianceForm.ewayBillNo}
+                                onChange={(e) =>
+                                    setComplianceForm((prev) => ({
+                                        ...prev,
+                                        ewayBillNo: e.target.value,
+                                    }))
+                                }
+                                className="w-full bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl px-4 py-3 text-sm font-medium text-[var(--text-primary)] outline-none"
+                                placeholder="Portal-generated EWB number"
+                            />
+                        </div>
+                        <div>
+                            <label className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] block mb-2">
+                                E-Way Bill Date / Time
+                            </label>
+                            <input
+                                type="datetime-local"
+                                value={complianceForm.ewayBillDate}
+                                onChange={(e) =>
+                                    setComplianceForm((prev) => ({
+                                        ...prev,
+                                        ewayBillDate: e.target.value,
+                                    }))
+                                }
+                                className="w-full bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl px-4 py-3 text-sm font-medium text-[var(--text-primary)] outline-none"
+                            />
+                        </div>
+                        <div className="md:col-span-2">
+                            <label className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] block mb-2">
+                                E-Way Bill Valid Upto
+                            </label>
+                            <input
+                                type="datetime-local"
+                                value={complianceForm.ewayBillValidUpto}
+                                onChange={(e) =>
+                                    setComplianceForm((prev) => ({
+                                        ...prev,
+                                        ewayBillValidUpto: e.target.value,
+                                    }))
+                                }
+                                className="w-full bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl px-4 py-3 text-sm font-medium text-[var(--text-primary)] outline-none"
+                            />
+                        </div>
+                        <div className="md:col-span-2">
+                            <label className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] block mb-2">
+                                Notes
+                            </label>
+                            <textarea
+                                value={complianceForm.notes}
+                                onChange={(e) =>
+                                    setComplianceForm((prev) => ({
+                                        ...prev,
+                                        notes: e.target.value,
+                                    }))
+                                }
+                                className="w-full min-h-[92px] bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl px-4 py-3 text-sm font-medium text-[var(--text-primary)] outline-none"
+                                placeholder="Optional portal reference notes, cancellation remarks, or manual compliance remarks."
+                            />
+                        </div>
+                    </div>
+
+                    <div className="mt-5 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-[11px] text-sky-700">
+                        If IRN or EWB is cancelled on the portal, update the status here to <b>Cancelled on Portal</b>. This lets the system stop treating that compliance reference as active.
+                    </div>
+
+                    <div className="mt-6 flex justify-end gap-3">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setShowComplianceModal(false);
+                                setComplianceInvoice(null);
+                            }}
+                            className="px-6 py-2 text-sm font-bold text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors"
+                            disabled={savingCompliance}
+                        >
+                            Close
+                        </button>
+                        <Button
+                            variant="fresh"
+                            onClick={submitComplianceUpdate}
+                            disabled={savingCompliance}
+                        >
+                            {savingCompliance ? 'Saving...' : 'Save Compliance'}
+                        </Button>
+                    </div>
+                </div>
+            </PortalModal>
+
             <PortalModal isOpen={showInvoiceModal} onClose={() => setShowInvoiceModal(false)}>
                 <div className="relative w-full md:max-w-4xl my-auto p-4 sm:p-6">
                     <GlassCard variant="fresh" className="shadow-2xl border-none overflow-auto flex flex-col max-h-[90vh]">
-                        <div className="px-6 py-4 border-b border-[var(--border-primary)] flex justify-between items-center bg-[var(--bg-secondary)]">
+                        <div className="px-6 py-4 border-b border-[var(--card-border)] flex justify-between items-center bg-[var(--card-bg)]">
                             <div>
-                                <h2 className="font-bold text-lg text-[var(--text-primary)]">Invoice Details</h2>
-                                <p className="text-[10px] text-[var(--text-secondary)] font-mono tracking-wider uppercase">{selectedInvoice?.number}</p>
+                                <h2 className="font-bold text-lg text-[var(--text-primary)]">Document Details</h2>
+                                <p className="text-[11px] text-[var(--text-muted)] font-mono tracking-wider uppercase">{selectedInvoice?.number}</p>
                             </div>
-                            <button onClick={() => setShowInvoiceModal(false)} className="text-[var(--text-muted)] hover:text-red-500 transition-colors">
+                            <button onClick={() => setShowInvoiceModal(false)} className="text-[var(--text-muted)] hover:text-danger transition-colors">
                                 <X size={20} />
                             </button>
                         </div>
@@ -1470,10 +2422,10 @@ export default function SalesInvoiceList() {
                                 })}
                         </div>
 
-                        <div className="px-6 py-4 bg-[var(--bg-secondary)] border-t border-[var(--card-border)] flex justify-end gap-3">
+                        <div className="px-6 py-4 bg-[var(--card-bg)] border-t border-[var(--card-border)] flex justify-end gap-3">
                             <button
                                 onClick={() => setShowInvoiceModal(false)}
-                                className="px-6 py-2 text-sm font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+                                className="px-6 py-2 text-sm font-bold text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors"
                             >
                                 Close
                             </button>
@@ -1511,10 +2463,108 @@ export default function SalesInvoiceList() {
                 onUpdate={fetchInvoices}
             />
 
+            <PortalModal isOpen={showGstModal} onClose={() => setShowGstModal(false)}>
+                <div className="relative w-full max-w-sm my-auto p-4 sm:p-6">
+                    <GlassCard variant="fresh" className="shadow-2xl border-none overflow-hidden flex flex-col">
+                        <div className="px-6 py-4 border-b border-[var(--card-border)] bg-[var(--card-bg)] flex justify-between items-center">
+                            <h2 className="font-bold text-lg text-[var(--text-primary)]">GST Auditor Export</h2>
+                            <button onClick={() => setShowGstModal(false)} className="text-[var(--text-muted)] hover:text-danger transition-colors">
+                                <X size={20} />
+                            </button>
+                        </div>
+                        <div className="p-6 space-y-5">
+                            <div className="flex bg-[var(--card-bg)] p-1 rounded-lg border border-[var(--card-border)] shadow-sm">
+                                <button
+                                    onClick={() => setGstExportMode('monthly')}
+                                    className={`flex-1 text-xs font-bold py-1.5 rounded-md transition-colors ${gstExportMode === 'monthly' ? 'bg-[var(--card-bg)] shadow-sm text-[var(--text-primary)] border border-[var(--card-border)]' : 'text-[var(--text-muted)] hover:text-[var(--text-muted)]'}`}
+                                >
+                                    Monthly
+                                </button>
+                                <button
+                                    onClick={() => setGstExportMode('custom')}
+                                    className={`flex-1 text-xs font-bold py-1.5 rounded-md transition-colors ${gstExportMode === 'custom' ? 'bg-[var(--card-bg)] shadow-sm text-[var(--text-primary)] border border-[var(--card-border)]' : 'text-[var(--text-muted)] hover:text-[var(--text-muted)]'}`}
+                                >
+                                    Custom Range
+                                </button>
+                            </div>
+
+                            {gstExportMode === 'monthly' ? (
+                                <div className="space-y-4">
+                                    <div>
+                                        <label className="block text-xs font-bold text-[var(--text-muted)] mb-1.5">Select Month</label>
+                                        <select 
+                                            className="w-full rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] py-2 px-3 text-sm font-medium outline-none transition focus:ring-2 focus:ring-primary text-[var(--text-primary)] shadow-sm"
+                                            value={gstMonth}
+                                            onChange={(e) => setGstMonth(parseInt(e.target.value))}
+                                        >
+                                            {Array.from({ length: 12 }).map((_, i) => (
+                                                <option key={i + 1} value={i + 1}>{new Date(2000, i).toLocaleString('default', { month: 'long' })}</option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-bold text-[var(--text-muted)] mb-1.5">Select Year</label>
+                                        <select
+                                            className="w-full rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] py-2 px-3 text-sm font-medium outline-none transition focus:ring-2 focus:ring-primary text-[var(--text-primary)] shadow-sm"
+                                            value={gstYear}
+                                            onChange={(e) => setGstYear(parseInt(e.target.value))}
+                                        >
+                                            {[0, 1, 2, 3].map((offset) => {
+                                                const y = new Date().getFullYear() - offset;
+                                                return <option key={y} value={y}>{y}</option>;
+                                            })}
+                                        </select>
+                                    </div>
+                                </div>
+                            ) : (
+                                <div className="space-y-4">
+                                    <div>
+                                        <label className="block text-xs font-bold text-[var(--text-muted)] mb-1.5">Start Date</label>
+                                        <input 
+                                            type="date"
+                                            className="w-full rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] py-2 px-3 text-sm font-medium outline-none transition focus:ring-2 focus:ring-primary text-[var(--text-primary)] shadow-sm"
+                                            value={gstStartDate}
+                                            onChange={(e) => setGstStartDate(e.target.value)}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-bold text-[var(--text-muted)] mb-1.5">End Date</label>
+                                        <input 
+                                            type="date"
+                                            className="w-full rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] py-2 px-3 text-sm font-medium outline-none transition focus:ring-2 focus:ring-primary text-[var(--text-primary)] shadow-sm"
+                                            value={gstEndDate}
+                                            onChange={(e) => setGstEndDate(e.target.value)}
+                                        />
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                        <div className="px-6 py-4 bg-[var(--card-bg)] border-t border-[var(--card-border)] flex justify-end gap-3 flex-wrap">
+                            <button
+                                onClick={() => setShowGstModal(false)}
+                                className="px-5 py-2 text-sm font-bold text-[var(--text-muted)] hover:bg-[var(--bg-hover)] rounded-xl transition-colors"
+                                disabled={isExportingGst}
+                            >
+                                Cancel
+                            </button>
+                            <Button
+                                variant="cosmos"
+                                className="px-6 shadow-md shadow-[var(--primary)]/20 text-sm h-10"
+                                leftIcon={<Download size={16} />}
+                                onClick={handleGstExport}
+                                disabled={isExportingGst}
+                            >
+                                {isExportingGst ? 'Exporting...' : 'Export to Excel'}
+                            </Button>
+                        </div>
+                    </GlassCard>
+                </div>
+            </PortalModal>
+
             {/* Hidden container for bulk print rendering */}
             {bulkPrintInvoices.length > 0 && (
-                <div className="hidden print:block print:w-full print:m-0 print:p-0 absolute top-0 left-0 -z-50 opacity-0 bg-white min-h-screen pointer-events-none">
-                    <div id={BILLING_BULK_PRINT_ROOT_ID} className="flex flex-col bg-white">
+                <div className="hidden print:block print:w-full print:m-0 print:p-0 absolute top-0 left-0 -z-50 opacity-0 bg-[var(--card-bg)] min-h-screen pointer-events-none">
+                    <div id={BILLING_BULK_PRINT_ROOT_ID} className="flex flex-col bg-[var(--card-bg)]">
                         <style dangerouslySetInnerHTML={{
                             __html: `
                             @media print {
@@ -1547,7 +2597,7 @@ export default function SalesInvoiceList() {
                             }
                         `}} />
                         {bulkPrintInvoices.map((bulkInv, idx) => (
-                            <div key={bulkInv.id || idx} className="print-page-break print:w-full bg-white mb-0 print:mb-0">
+                            <div key={bulkInv.id || idx} className="print-page-break print:w-full bg-[var(--card-bg)] mb-0 print:mb-0">
                                 {renderInvoiceCopies(bulkInv, {
                                     hideExtraCopiesOnScreen: false,
                                     keyPrefix: `bulk-${bulkInv.id || idx}`,

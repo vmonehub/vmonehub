@@ -1582,8 +1582,8 @@ export class ImportsService {
       };
     }
 
-    const afterItem = await this.prisma.item.findUnique({
-      where: { id: itemId },
+    const afterItem = await this.prisma.item.findFirst({
+      where: { id: itemId, tenantId: params.tenantId },
       select: {
         id: true,
         name: true,

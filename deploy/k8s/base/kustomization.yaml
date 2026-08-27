@@ -1,0 +1,26 @@
+---
+# kustomization.yaml — Kustomize base manifest
+# Bundles all base resources into a single deployable unit
+# Architecture Phase 4 — Ecosystem & Scale
+
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: vmonehub
+
+resources:
+  - namespace.yaml
+  - configmap.yaml
+  - redis-deployment.yaml
+  - postgres-statefulset.yaml
+  - backend-deployment.yaml
+  - worker-deployment.yaml
+  - api-gateway.yaml
+
+commonLabels:
+  app.kubernetes.io/managed-by: kustomize
+  app.kubernetes.io/part-of: vmonehub
+
+images:
+  - name: vmonehub/backend
+    newTag: latest

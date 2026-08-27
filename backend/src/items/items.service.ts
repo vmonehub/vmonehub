@@ -771,15 +771,60 @@ export class ItemsService {
     }
   }
 
-  async findAll(tenantId: string): Promise<Item[]> {
+  async findAll(tenantId: string, search?: string): Promise<Item[]> {
+    const where: any = { tenantId, deletedAt: null };
+    if (search) {
+      where.OR = [
+        { name: { contains: search, mode: 'insensitive' } },
+        { sku: { contains: search, mode: 'insensitive' } },
+        { hsnCode: { contains: search, mode: 'insensitive' } },
+      ];
+    }
     return this.prisma.item.findMany({
-      where: {
-        tenantId,
-      },
+      where,
       orderBy: {
         createdAt: 'desc',
       },
     });
+  }
+
+  async getLowStockItems(tenantId: string, threshold?: number) {
+    const tenant = await this.prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { businessConfig: true },
+    });
+    const globalThreshold = threshold ?? (tenant?.businessConfig as any)?.lowStockThreshold ?? 10;
+
+    const items = await this.prisma.item.findMany({
+      where: {
+        tenantId,
+        deletedAt: null,
+        isActive: true,
+      },
+      select: {
+        id: true,
+        name: true,
+        sku: true,
+        stock: true,
+        lowStockThreshold: true,
+        unit: true,
+      },
+    });
+
+    const lowStockItems = items.filter((item) => {
+      const stock = Number(item.stock || 0);
+      const itemThreshold = item.lowStockThreshold ? Number(item.lowStockThreshold) : globalThreshold;
+      return stock <= itemThreshold;
+    });
+
+    return lowStockItems.map((item) => ({
+      id: item.id,
+      name: item.name,
+      sku: item.sku,
+      stock: item.stock,
+      threshold: item.lowStockThreshold ? item.lowStockThreshold : globalThreshold,
+      unit: item.unit,
+    }));
   }
 
   async update(id: string, data: any, tenantId: string): Promise<Item> {
@@ -821,20 +866,16 @@ export class ItemsService {
   }
 
   async remove(id: string, tenantId: string): Promise<void> {
-    await this.prisma.item.deleteMany({
-      where: {
-        id,
-        tenantId, // Security check: ensure item belongs to tenant
-      },
+    await this.prisma.item.updateMany({
+      where: { id, tenantId },
+      data: { isActive: false, deletedAt: new Date() },
     });
   }
 
   async removeBulk(ids: string[], tenantId: string): Promise<void> {
-    await this.prisma.item.deleteMany({
-      where: {
-        id: { in: ids },
-        tenantId,
-      },
+    await this.prisma.item.updateMany({
+      where: { id: { in: ids }, tenantId },
+      data: { isActive: false, deletedAt: new Date() },
     });
   }
 
@@ -904,5 +945,60 @@ export class ItemsService {
       console.error('Error in updateBulk:', error);
       throw error;
     }
+  }
+
+  async getStockValuation(tenantId: string) {
+    const items = await this.prisma.item.findMany({
+      where: { tenantId, deletedAt: null },
+      select: {
+        id: true,
+        name: true,
+        sku: true,
+        stock: true,
+        averageCost: true,
+        standardCost: true,
+        price: true,
+        isActive: true,
+        lowStockThreshold: true,
+        updatedAt: true,
+      },
+    });
+
+    let totalStockValue = 0;
+    let totalItems = 0;
+    let lowStockCount = 0;
+    let deadStockCount = 0;
+    const now = Date.now();
+    const thirtyDaysAgo = now - 30 * 24 * 60 * 60 * 1000;
+    const ninetyDaysAgo = now - 90 * 24 * 60 * 60 * 1000;
+
+    for (const item of items) {
+      const stockNum = Number(item.stock || 0);
+      const cost = Number(item.averageCost || item.standardCost || item.price || 0);
+
+      if (stockNum > 0) {
+        totalStockValue += stockNum * cost;
+        totalItems++;
+
+        const threshold = item.lowStockThreshold
+          ? Number(item.lowStockThreshold)
+          : 10;
+        if (stockNum <= threshold) {
+          lowStockCount++;
+        }
+
+        if (item.updatedAt.getTime() < ninetyDaysAgo) {
+          deadStockCount++;
+        }
+      }
+    }
+
+    return {
+      totalStockValue: Math.round(totalStockValue * 100) / 100,
+      totalItems,
+      lowStockCount,
+      deadStockCount,
+      itemCount: items.length,
+    };
   }
 }

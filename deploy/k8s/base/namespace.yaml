@@ -1,0 +1,9 @@
+---
+# namespace.yaml — VM One Hub Kubernetes namespace
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: vmonehub
+  labels:
+    app.kubernetes.io/part-of: vmonehub
+    environment: production

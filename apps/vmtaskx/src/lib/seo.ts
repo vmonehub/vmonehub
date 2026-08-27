@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 export const SITE_NAME = 'VM TaskX';
 export const DEFAULT_SITE_URL = 'https://www.vmtaskx.com';
 export const DEFAULT_DESCRIPTION =
-  'VM TaskX is an intelligent, multi-tenant work management platform for tasks, projects, collaboration, workflow automation, and delivery analytics.';
+  'VM TaskX is an enterprise-grade work management platform. Optimized for high-throughput delivery and absolute operational clarity.';
 
 export const DEFAULT_KEYWORDS = [
   'VM TaskX',

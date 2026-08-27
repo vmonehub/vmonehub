@@ -9,9 +9,13 @@ import React, {
   useEffect,
   useMemo,
   useState,
+  useCallback,
+  useRef,
+  memo,
 } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
 import { saveAuthSession } from '@/lib/auth';
+import ClientOnly from '@/components/common/client-only';
+import { Eye, EyeOff } from 'lucide-react';
 
 type AuthMode = 'login' | 'signup' | 'forgot';
 
@@ -34,22 +38,14 @@ function useThemeMode() {
   const [theme, setTheme] = useState<'light' | 'dark'>('dark');
 
   useEffect(() => {
-    const stored = String(window.localStorage.getItem('vmtaskx-theme') || '');
-    const nextTheme = stored === 'light' ? 'light' : 'dark';
-    setTheme(nextTheme);
-    document.documentElement.dataset.theme = nextTheme;
+    // 🛡️ REBRANDING FORCE: TaskX is now exclusively Premium Dark mode 
+    // to support the VmBillX Green brand identity.
+    document.documentElement.dataset.theme = 'dark';
+    document.documentElement.classList.add('dark');
+    setTheme('dark');
   }, []);
 
-  const toggle = () => {
-    setTheme((previous) => {
-      const next = previous === 'dark' ? 'light' : 'dark';
-      document.documentElement.dataset.theme = next;
-      window.localStorage.setItem('vmtaskx-theme', next);
-      return next;
-    });
-  };
-
-  return { theme, toggle };
+  return { theme, toggle: () => {} };
 }
 
 function parseApiError(raw: string, fallback: string) {
@@ -63,49 +59,56 @@ function parseApiError(raw: string, fallback: string) {
   }
 }
 
-function AuthOverlay({
-  open,
+// ✅ FINAL FIX: Hydration-safe AuthOverlay with zero focus interference
+const AuthOverlay = memo(function AuthOverlay({
   mode,
   onClose,
   onModeChange,
 }: {
-  open: boolean;
   mode: AuthMode;
   onClose: () => void;
   onModeChange: (mode: AuthMode) => void;
 }) {
   const router = useRouter();
   const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
+  const inputRef = useRef<HTMLInputElement>(null);
+  // Track whether the initial slide-in animation has finished
+  const animDoneRef = useRef(false);
+  // Track the last mode we focused for — prevents re-firing on unrelated renders  
+  const lastFocusedModeRef = useRef<AuthMode | null>(null);
 
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [signupEmail, setSignupEmail] = useState('');
-  const [signupPhone, setSignupPhone] = useState('');
   const [signupPassword, setSignupPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [forgotEmail, setForgotEmail] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose, open]);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showSignupPassword, setShowSignupPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
+  // ✅ STABLE FOCUS: Only fires when `mode` actually changes — NOT on every
+  // render. We track the last focused mode in a ref so React's StrictMode
+  // double-invoke does not cause a second focus steal.
   useEffect(() => {
+    if (lastFocusedModeRef.current === mode) return; // already handled this mode
+    lastFocusedModeRef.current = mode;
     setError('');
     setNote('');
-  }, [mode]);
+    setShowPassword(false);
+    setShowSignupPassword(false);
+    setShowConfirmPassword(false);
 
-  const canSubmitSignup =
-    Boolean(signupEmail.trim()) &&
-    Boolean(signupPassword) &&
-    signupPassword === confirmPassword;
+    if (!animDoneRef.current) return; // wait for slide animation to end first
+    // Use requestAnimationFrame to focus AFTER the current paint cycle
+    const frameId = requestAnimationFrame(() => {
+      inputRef.current?.focus();
+    });
+    return () => cancelAnimationFrame(frameId);
+  }, [mode]);
 
   const login = async (event: FormEvent) => {
     event.preventDefault();
@@ -126,48 +129,16 @@ function AuthOverlay({
 
       const raw = await response.text();
       if (!response.ok) {
-        setError(parseApiError(raw, 'Login failed'));
+        setError(parseApiError(raw, 'Authentication failed. Please check your credentials.'));
         return;
       }
 
-      const payload = raw ? JSON.parse(raw) : {};
-      const role = String(payload?.user?.role || '').trim();
-
-      if (role === 'SUPER_ADMIN') {
-        const adminPanelUrl = String(
-          process.env.NEXT_PUBLIC_ADMIN_PANEL_URL || '',
-        ).trim();
-        if (adminPanelUrl) {
-          window.location.href = `${adminPanelUrl.replace(/\/$/, '')}/admin/login`;
-          return;
-        }
-      }
-
-      if (role === 'SALES_EXECUTIVE') {
-        const salesPanelUrl = String(
-          process.env.NEXT_PUBLIC_SALES_PANEL_URL || '',
-        ).trim();
-        if (salesPanelUrl) {
-          window.location.href = `${salesPanelUrl.replace(/\/$/, '')}/sales/login`;
-          return;
-        }
-      }
-
-      const allowed =
-        role === 'TENANT_ADMIN' ||
-        role === 'TENANT_USER' ||
-        role === 'TENANT_CA';
-
-      if (!allowed) {
-        setError('Access denied for VM TaskX.');
-        return;
-      }
-
+      const payload = JSON.parse(raw);
       saveAuthSession(payload.access_token, payload.user || {});
       onClose();
-      router.replace('/portal/tasks');
+      router.push('/portal');
     } catch {
-      setError('Server is unreachable. Please try again.');
+      setError('Connection failed. Please verify your network.');
     } finally {
       setBusy(false);
     }
@@ -175,292 +146,281 @@ function AuthOverlay({
 
   const signup = async (event: FormEvent) => {
     event.preventDefault();
-    if (!canSubmitSignup) {
-      setError('Please complete signup form and match passwords.');
+    if (signupPassword !== confirmPassword) {
+      setError('Passwords do not match.');
       return;
     }
-
     setBusy(true);
     setError('');
-    setNote('');
-
     try {
       const response = await fetch(`${API_URL}/auth/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           email: signupEmail.trim(),
-          phone: signupPhone.trim() || undefined,
           password: signupPassword,
           role: 'TENANT_ADMIN',
+          productCode: 'VMTASKX',
         }),
       });
-
-      const raw = await response.text();
       if (!response.ok) {
-        setError(parseApiError(raw, 'Signup failed'));
+        const raw = await response.text();
+        setError(parseApiError(raw, 'Registration failed.'));
         return;
       }
-
-      setNote('Account created successfully. You can now sign in.');
+      setNote('Workspace ready. Please sign in.');
       setIdentifier(signupEmail.trim());
-      setPassword('');
       onModeChange('login');
     } catch {
-      setError('Server is unreachable. Please try again.');
+      setError('Registration failed.');
     } finally {
       setBusy(false);
     }
   };
 
-  const forgot = async (event: FormEvent) => {
+  const forgotPassword = async (event: FormEvent) => {
     event.preventDefault();
+    if (!identifier.trim()) {
+      setError('Please enter your email.');
+      return;
+    }
     setBusy(true);
     setError('');
     setNote('');
-
     try {
       const response = await fetch(`${API_URL}/auth/forgot-password`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          email: forgotEmail.trim(),
-          scope: 'tenant',
+          email: identifier.trim(),
           portal: 'vmtaskx',
         }),
       });
-
-      const raw = await response.text();
       if (!response.ok) {
-        setError(parseApiError(raw, 'Request failed'));
+        const raw = await response.text();
+        setError(parseApiError(raw, 'Failed to send reset link.'));
         return;
       }
-
-      setNote('If your account exists, a reset link has been sent.');
+      setNote('If an account exists, a reset link has been sent to your email.');
+      setIdentifier('');
     } catch {
-      setError('Server is unreachable. Please try again.');
+      setError('Connection failed. Please verify your network.');
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <AnimatePresence>
-      {open ? (
-        <>
-          <motion.div
-            className="fixed inset-0 z-40 bg-slate-900/55 backdrop-blur-sm"
-            onClick={onClose}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-          />
-
-          <motion.aside
-            className="fixed right-0 top-0 z-50 h-full w-full max-w-md border-l border-white/20 bg-white/10 p-4 backdrop-blur-2xl"
-            initial={{ x: 420, opacity: 0 }}
-            animate={{ x: 0, opacity: 1 }}
-            exit={{ x: 420, opacity: 0 }}
-            transition={{ duration: 0.35, ease: 'ease' }}
-          >
-            <div className="glass-panel h-full overflow-y-auto rounded-3xl p-6 text-slate-100">
-              <div className="mb-6 flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-xs uppercase tracking-[0.22em] text-teal-300/80">
-                    VM TaskX Auth
-                  </p>
-                  <h2 className="mt-2 text-2xl font-semibold text-white">
-                    {mode === 'login'
-                      ? 'Welcome back'
-                      : mode === 'signup'
-                        ? 'Create your workspace'
-                        : 'Reset password'}
-                  </h2>
+    <>
+      {/* Pure CSS backdrop — zero JS events, zero re-renders */}
+      <div
+        className="fixed inset-0 z-40 bg-[#020a09]/60 backdrop-blur-md auth-backdrop-in"
+        onClick={onClose}
+      />
+      <aside
+        ref={(el) => {
+          if (el) {
+            // Fire CSS slide-in then focus the input 
+            requestAnimationFrame(() => {
+              el.style.transform = 'translateX(0)';
+              // After transition ends (~350ms), focus the first input
+              const t = setTimeout(() => {
+                animDoneRef.current = true;
+                if (!lastFocusedModeRef.current) {
+                  lastFocusedModeRef.current = mode;
+                  inputRef.current?.focus();
+                }
+              }, 360);
+              (el as any).__focusTimer = t;
+            });
+          }
+        }}
+        className="fixed right-0 top-0 z-50 h-full w-full max-w-md border-l border-white/5 bg-[#051a15]/40 shadow-[-20px_0_100px_rgba(0,0,0,0.8)] backdrop-blur-[80px] flex flex-col auth-sidebar-in"
+        style={{ transform: 'translateX(100%)', transition: 'transform 0.35s cubic-bezier(0.32, 0.72, 0, 1)' }}
+      >
+        <div className="flex-1 overflow-y-auto p-12 text-slate-100 custom-scrollbar">
+          <div className="mb-16 flex items-start justify-between gap-4">
+            <div className="space-y-2">
+              <div className="flex items-center gap-3 mb-4">
+                <div className="w-9 h-9 rounded-xl bg-[var(--brand)] flex items-center justify-center shadow-[0_6px_20px_rgba(13,159,127,0.4)]">
+                  <img src="/icon.png" alt="VM TaskX" className="w-5 h-5" />
                 </div>
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="rounded-full border border-white/20 px-3 py-1 text-sm text-white/80 hover:border-white/40 hover:text-white"
-                >
-                  Close
+                <span className="text-sm font-black text-white/40 uppercase tracking-widest">VM TaskX</span>
+              </div>
+              <p className="text-[10px] font-black uppercase tracking-[0.4em] text-[var(--brand)]">SECURE GATEWAY</p>
+              <h2 className="text-4xl font-bold text-white tracking-tighter">
+                {mode === 'login' ? 'Welcome' : mode === 'signup' ? 'Join' : 'Reset'}
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-10 h-10 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center hover:bg-[var(--brand)] transition-all hover:scale-110"
+            >
+              ✕
+            </button>
+          </div>
+
+          {mode === 'login' && (
+            <form onSubmit={login} className="space-y-8" noValidate>
+              <div className="space-y-3">
+                <label className="text-[10px] font-black uppercase tracking-widest text-white/30 px-1">Email / Username</label>
+                <input
+                  ref={inputRef}
+                  type="text"
+                  placeholder="Enter your email"
+                  autoComplete="username email"
+                  value={identifier}
+                  onChange={(e) => setIdentifier(e.target.value)}
+                  className="w-full px-6 py-5 rounded-[1.5rem] bg-white/[0.03] border border-white/5 text-base text-white placeholder:text-white/10 outline-none focus:border-[var(--brand)] transition-colors"
+                  required
+                />
+              </div>
+              <div className="space-y-3">
+                <label className="text-[10px] font-black uppercase tracking-widest text-white/30 px-1">Security Code</label>
+                <div className="relative">
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    placeholder="••••••••"
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="w-full px-6 py-5 pr-14 rounded-[1.5rem] bg-white/[0.03] border border-white/5 text-base text-white placeholder:text-white/10 outline-none focus:border-[var(--brand)] transition-colors"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-5 top-1/2 -translate-y-1/2 text-white/30 hover:text-white transition-colors"
+                  >
+                    {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
+                  </button>
+                </div>
+              </div>
+              <button
+                type="submit"
+                disabled={busy}
+                className="w-full py-5 rounded-[1.5rem] bg-[var(--brand)] text-white text-sm font-black uppercase tracking-widest shadow-[0_20px_50px_rgba(13,159,127,0.3)] hover:scale-[1.02] active:scale-[0.98] transition-all disabled:opacity-50"
+              >
+                {busy ? 'Verifying...' : 'Access Workspace'}
+              </button>
+
+              <div className="flex flex-col gap-6 text-center pt-6">
+                <button type="button" onClick={() => onModeChange('forgot')} className="text-[10px] font-black uppercase tracking-widest text-white/10 hover:text-[var(--brand)] transition-colors">
+                  Lost Credentials?
+                </button>
+                <button type="button" onClick={() => onModeChange('signup')} className="text-[10px] font-black uppercase tracking-widest text-[var(--brand)] hover:scale-105 transition-all">
+                  Create New Workspace
                 </button>
               </div>
+            </form>
+          )}
 
-              {mode === 'login' ? (
-                <form onSubmit={login} className="space-y-4">
-                  <div>
-                    <label className="mb-1 block text-sm text-white/80">
-                      Email / Username
-                    </label>
-                    <input
-                      type="text"
-                      value={identifier}
-                      onChange={(event) => setIdentifier(event.target.value)}
-                      className="w-full rounded-xl border border-white/25 bg-slate-900/45 px-3 py-2 text-white outline-none transition focus:border-teal-300/70"
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-sm text-white/80">
-                      Password
-                    </label>
-                    <input
-                      type="password"
-                      value={password}
-                      onChange={(event) => setPassword(event.target.value)}
-                      className="w-full rounded-xl border border-white/25 bg-slate-900/45 px-3 py-2 text-white outline-none transition focus:border-teal-300/70"
-                      required
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={busy}
-                    className="w-full rounded-xl border border-teal-300/70 bg-gradient-to-r from-indigo-500 via-purple-500 to-teal-400 px-4 py-2 font-semibold text-white shadow-[0_0_28px_rgba(45,212,191,0.35)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-70"
-                  >
-                    {busy ? 'Signing in...' : 'Login'}
-                  </button>
-                  <div className="space-y-2">
-                    <button
-                      type="button"
-                      onClick={() => setNote('Google SSO is coming soon.')}
-                      className="w-full rounded-xl border border-white/25 px-3 py-2 text-sm text-white/90 transition hover:border-white/45"
-                    >
-                      Continue with Google
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setNote('Microsoft SSO is coming soon.')}
-                      className="w-full rounded-xl border border-white/25 px-3 py-2 text-sm text-white/90 transition hover:border-white/45"
-                    >
-                      Continue with Microsoft
-                    </button>
-                  </div>
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                    <button
-                      type="button"
-                      onClick={() => onModeChange('forgot')}
-                      className="text-teal-300 hover:text-teal-200"
-                    >
-                      Forgot Password?
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onModeChange('signup')}
-                      className="text-indigo-300 hover:text-indigo-200"
-                    >
-                      New here? Create Account
-                    </button>
-                  </div>
-                </form>
-              ) : null}
-
-              {mode === 'signup' ? (
-                <form onSubmit={signup} className="space-y-4">
-                  <div>
-                    <label className="mb-1 block text-sm text-white/80">
-                      Work Email
-                    </label>
-                    <input
-                      type="email"
-                      value={signupEmail}
-                      onChange={(event) => setSignupEmail(event.target.value)}
-                      className="w-full rounded-xl border border-white/25 bg-slate-900/45 px-3 py-2 text-white outline-none transition focus:border-teal-300/70"
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-sm text-white/80">
-                      Phone (optional)
-                    </label>
-                    <input
-                      type="tel"
-                      value={signupPhone}
-                      onChange={(event) => setSignupPhone(event.target.value)}
-                      className="w-full rounded-xl border border-white/25 bg-slate-900/45 px-3 py-2 text-white outline-none transition focus:border-teal-300/70"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-sm text-white/80">
-                      Password
-                    </label>
-                    <input
-                      type="password"
-                      value={signupPassword}
-                      onChange={(event) => setSignupPassword(event.target.value)}
-                      className="w-full rounded-xl border border-white/25 bg-slate-900/45 px-3 py-2 text-white outline-none transition focus:border-teal-300/70"
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-sm text-white/80">
-                      Confirm Password
-                    </label>
-                    <input
-                      type="password"
-                      value={confirmPassword}
-                      onChange={(event) => setConfirmPassword(event.target.value)}
-                      className="w-full rounded-xl border border-white/25 bg-slate-900/45 px-3 py-2 text-white outline-none transition focus:border-teal-300/70"
-                      required
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={busy || !canSubmitSignup}
-                    className="w-full rounded-xl border border-teal-300/70 bg-gradient-to-r from-indigo-500 via-purple-500 to-teal-400 px-4 py-2 font-semibold text-white shadow-[0_0_28px_rgba(45,212,191,0.35)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-70"
-                  >
-                    {busy ? 'Creating account...' : 'Create Account'}
-                  </button>
+          {mode === 'signup' && (
+            <form onSubmit={signup} className="space-y-8" noValidate>
+              <div className="space-y-3">
+                <label className="text-[10px] font-black uppercase tracking-widest text-white/30 px-1">Email</label>
+                <input
+                  ref={inputRef}
+                  type="email"
+                  value={signupEmail}
+                  placeholder="Enter your email"
+                  autoComplete="email"
+                  onChange={(e) => setSignupEmail(e.target.value)}
+                  className="w-full px-6 py-5 rounded-[1.5rem] bg-white/[0.03] border border-white/5 text-base text-white placeholder:text-white/10 outline-none focus:border-[var(--brand)] transition-colors"
+                  required
+                />
+              </div>
+              <div className="space-y-3">
+                <label className="text-[10px] font-black uppercase tracking-widest text-white/30 px-1">Password</label>
+                <div className="relative">
+                  <input
+                    type={showSignupPassword ? "text" : "password"}
+                    placeholder="Create a password"
+                    autoComplete="new-password"
+                    value={signupPassword}
+                    onChange={(e) => setSignupPassword(e.target.value)}
+                    className="w-full px-6 py-5 pr-14 rounded-[1.5rem] bg-white/[0.03] border border-white/5 text-base text-white placeholder:text-white/10 outline-none focus:border-[var(--brand)] transition-colors"
+                    required
+                  />
                   <button
                     type="button"
-                    onClick={() => onModeChange('login')}
-                    className="text-sm text-indigo-300 hover:text-indigo-200"
+                    onClick={() => setShowSignupPassword(!showSignupPassword)}
+                    className="absolute right-5 top-1/2 -translate-y-1/2 text-white/30 hover:text-white transition-colors"
                   >
-                    Already have an account? Sign in
+                    {showSignupPassword ? <EyeOff size={20} /> : <Eye size={20} />}
                   </button>
-                </form>
-              ) : null}
-
-              {mode === 'forgot' ? (
-                <form onSubmit={forgot} className="space-y-4">
-                  <div>
-                    <label className="mb-1 block text-sm text-white/80">
-                      Account Email
-                    </label>
-                    <input
-                      type="email"
-                      value={forgotEmail}
-                      onChange={(event) => setForgotEmail(event.target.value)}
-                      className="w-full rounded-xl border border-white/25 bg-slate-900/45 px-3 py-2 text-white outline-none transition focus:border-teal-300/70"
-                      required
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={busy}
-                    className="w-full rounded-xl border border-teal-300/70 bg-gradient-to-r from-indigo-500 via-purple-500 to-teal-400 px-4 py-2 font-semibold text-white shadow-[0_0_28px_rgba(45,212,191,0.35)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-70"
-                  >
-                    {busy ? 'Submitting...' : 'Send Reset Link'}
-                  </button>
+                </div>
+              </div>
+              <div className="space-y-3">
+                <label className="text-[10px] font-black uppercase tracking-widest text-white/30 px-1">Confirm</label>
+                <div className="relative">
+                  <input
+                    type={showConfirmPassword ? "text" : "password"}
+                    placeholder="Repeat your password"
+                    autoComplete="new-password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    className="w-full px-6 py-5 pr-14 rounded-[1.5rem] bg-white/[0.03] border border-white/5 text-base text-white placeholder:text-white/10 outline-none focus:border-[var(--brand)] transition-colors"
+                    required
+                  />
                   <button
                     type="button"
-                    onClick={() => onModeChange('login')}
-                    className="text-sm text-indigo-300 hover:text-indigo-200"
+                    onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                    className="absolute right-5 top-1/2 -translate-y-1/2 text-white/30 hover:text-white transition-colors"
                   >
-                    Back to login
+                    {showConfirmPassword ? <EyeOff size={20} /> : <Eye size={20} />}
                   </button>
-                </form>
-              ) : null}
+                </div>
+              </div>
+              <button
+                type="submit"
+                disabled={busy}
+                className="w-full py-5 rounded-[1.5rem] bg-[var(--brand)] text-white text-sm font-black uppercase tracking-widest disabled:opacity-50"
+              >
+                {busy ? 'Processing...' : 'Register Now'}
+              </button>
+              <button type="button" onClick={() => onModeChange('login')} className="w-full text-[10px] font-black uppercase tracking-widest text-white/10 hover:text-white transition-colors">
+                Back to Sign In
+              </button>
+            </form>
+          )}
 
-              {error ? <p className="mt-4 text-sm text-rose-300">{error}</p> : null}
-              {note ? <p className="mt-4 text-sm text-teal-200">{note}</p> : null}
-            </div>
-          </motion.aside>
-        </>
-      ) : null}
-    </AnimatePresence>
+          {mode === 'forgot' && (
+            <form onSubmit={forgotPassword} className="space-y-8" noValidate>
+              <div className="space-y-3">
+                <label className="text-[10px] font-black uppercase tracking-widest text-white/30 px-1">Email</label>
+                <input
+                  ref={inputRef}
+                  type="email"
+                  placeholder="Enter your email"
+                  autoComplete="email"
+                  value={identifier}
+                  onChange={(e) => setIdentifier(e.target.value)}
+                  className="w-full px-6 py-5 rounded-[1.5rem] bg-white/[0.03] border border-white/5 text-base text-white placeholder:text-white/10 outline-none focus:border-[var(--brand)] transition-colors"
+                  required
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={busy}
+                className="w-full py-5 rounded-[1.5rem] bg-[var(--brand)] text-white text-sm font-black uppercase tracking-widest shadow-[0_20px_50px_rgba(13,159,127,0.3)] hover:scale-[1.02] active:scale-[0.98] transition-all disabled:opacity-50"
+              >
+                {busy ? 'Sending Link...' : 'Send Reset Link'}
+              </button>
+              <button type="button" onClick={() => onModeChange('login')} className="w-full text-[10px] font-black uppercase tracking-widest text-white/10 hover:text-white transition-colors">
+                Back to Sign In
+              </button>
+            </form>
+          )}
+
+          {error && <p className="mt-12 text-xs font-bold text-rose-400 uppercase tracking-widest text-center bg-rose-500/5 p-4 rounded-2xl border border-rose-500/10">{error}</p>}
+          {note && <p className="mt-12 text-xs font-bold text-[var(--brand)] uppercase tracking-widest text-center bg-[var(--brand)]/5 p-4 rounded-2xl border border-[var(--brand)]/10">{note}</p>}
+        </div>
+      </aside>
+    </>
   );
-}
+});
 
 const LINKS = [
   { href: '/', label: 'Home' },
@@ -481,141 +441,123 @@ export default function MarketingShell({
   const [authMode, setAuthMode] = useState<AuthMode>('login');
 
   useEffect(() => {
-    const mode = String(
-      new URLSearchParams(window.location.search).get('auth') || '',
-    ).toLowerCase();
+    const params = new URLSearchParams(window.location.search);
+    const mode = String(params.get('auth') || '').toLowerCase();
     if (mode === 'login' || mode === 'signup' || mode === 'forgot') {
       setAuthMode(mode as AuthMode);
       setAuthOpen(true);
     }
   }, [pathname]);
 
-  const context = useMemo<AuthOverlayContextValue>(
-    () => ({
-      openAuth: (mode = 'login') => {
-        setAuthMode(mode);
-        setAuthOpen(true);
-      },
-      closeAuth: () => setAuthOpen(false),
-    }),
-    [],
-  );
+  const openAuth = useCallback((mode: AuthMode = 'login') => {
+    setAuthMode(mode);
+    setAuthOpen(true);
+  }, []);
+
+  const closeAuth = useCallback(() => {
+    setAuthOpen(false);
+  }, []);
+
+  const contextValue = useMemo(() => ({ openAuth, closeAuth }), [openAuth, closeAuth]);
 
   return (
-    <AuthOverlayContext.Provider value={context}>
-      <div className="marketing-root relative min-h-screen w-full overflow-x-hidden bg-[var(--app-bg)] text-[var(--app-text)]">
-        <div className="marketing-mesh pointer-events-none absolute inset-0 z-0" />
+    <AuthOverlayContext.Provider value={contextValue}>
+      <div 
+        className="marketing-root relative min-h-screen w-full overflow-x-hidden bg-[#020a09] text-[#f8fafc]"
+        style={{ backgroundColor: '#020a09' }}
+      >
+        <div className="marketing-mesh pointer-events-none absolute inset-0 z-0 opacity-25" />
 
-        <header className="sticky top-0 z-30 border-b border-white/10 bg-[color:var(--glass-bg)]">
-          <nav className="flex w-full items-center justify-between gap-3 px-4 py-3 md:px-8 xl:px-12">
-            <Link href="/" className="flex items-center gap-2 group">
-              <img src="/logo.png" alt="VM TaskX" className="w-8 h-8 object-contain rounded-lg" />
-              <span className="text-lg font-semibold tracking-tight">VM <span className="text-cyan-300">TaskX</span></span>
+        <header className="sticky top-0 z-30 border-b border-white/5 bg-[color:var(--glass-bg)] backdrop-blur-2xl">
+          <nav className="flex w-full items-center justify-between gap-3 px-8 py-6 md:px-12 xl:px-20 max-w-[1920px] mx-auto">
+            <Link href="/" className="flex items-center gap-4 group">
+              <div className="w-10 h-10 rounded-xl bg-[var(--brand)] flex items-center justify-center shadow-[0_8px_24px_rgba(13,159,127,0.4)] group-hover:scale-110 active:scale-95 transition-all duration-300">
+                <img src="/icon.png" alt="VM TaskX" className="w-6 h-6" />
+              </div>
+              <span className="text-2xl font-bold tracking-tighter text-white">VM <span className="text-[var(--brand)] font-black">TaskX</span></span>
             </Link>
 
-            <div className="hidden items-center gap-6 md:flex">
-              {LINKS.map((link) => {
-                const active = pathname === link.href;
-                return (
-                  <Link
-                    key={link.href}
-                    href={link.href}
-                    className={`text-sm transition ${
-                      active
-                        ? 'text-white'
-                        : 'text-slate-300 hover:text-white'
-                    }`}
-                  >
-                    {link.label}
-                  </Link>
-                );
-              })}
+            <div className="hidden items-center gap-10 md:flex">
+              {LINKS.map((link) => (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  className={`text-[11px] font-black uppercase tracking-[0.3em] transition-all hover:scale-105 ${
+                    pathname === link.href ? 'text-[var(--brand)] border-b-2 border-[var(--brand)]/50 pb-1' : 'text-white/60 hover:text-white'
+                  }`}
+                >
+                  {link.label}
+                </Link>
+              ))}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-6">
               <button
                 type="button"
-                onClick={toggle}
-                className="rounded-full border border-white/20 px-3 py-1 text-xs text-slate-100 hover:border-white/40"
-              >
-                {theme === 'dark' ? 'Light' : 'Dark'}
-              </button>
-              <button
-                type="button"
-                onClick={() => context.openAuth('login')}
-                className="rounded-full border border-white/20 px-3 py-1 text-xs text-slate-100 hover:border-white/40"
+                onClick={() => openAuth('login')}
+                className="text-[10px] font-black uppercase tracking-widest text-white/30 hover:text-[var(--brand)] transition-colors px-4"
               >
                 Login
               </button>
               <button
                 type="button"
-                onClick={() => context.openAuth('signup')}
-                className="rounded-full border border-cyan-300/70 bg-gradient-to-r from-indigo-500 via-purple-500 to-teal-400 px-3 py-1 text-xs font-semibold text-white shadow-[0_0_22px_rgba(45,212,191,0.3)]"
+                onClick={() => openAuth('signup')}
+                className="rounded-[1.2rem] bg-[var(--brand)] text-white px-8 py-3.5 text-xs font-black uppercase tracking-widest hover:scale-105 active:scale-95 transition-all shadow-[0_15px_40px_rgba(13,159,127,0.3)]"
               >
-                Start Free
+                Join Platform
               </button>
             </div>
           </nav>
-
-          <div className="scrollbar-none flex w-full gap-2 overflow-x-auto px-4 pb-3 md:hidden">
-            {LINKS.map((link) => {
-              const active = pathname === link.href;
-              return (
-                <Link
-                  key={`mobile-${link.href}`}
-                  href={link.href}
-                  className={`whitespace-nowrap rounded-full border px-3 py-1 text-xs ${
-                    active
-                      ? 'border-cyan-300/70 bg-cyan-400/20 text-cyan-100'
-                      : 'border-white/20 text-slate-200'
-                  }`}
-                >
-                  {link.label}
-                </Link>
-              );
-            })}
-          </div>
         </header>
 
-        <main className="relative z-20 w-full px-4 pb-12 pt-8 md:px-8 md:pb-16 xl:px-12">
+        <main className="relative z-20 w-full px-8 pb-12 pt-8 md:px-12 md:pb-24 xl:px-20 max-w-[1920px] mx-auto min-h-[60vh]">
           {children}
         </main>
 
-        <footer className="relative z-20 border-t border-white/10 bg-[color:var(--glass-bg)] px-4 py-8 lg:px-8">
-          <div className="flex w-full flex-wrap items-center justify-between gap-6">
-            <div className="flex flex-col gap-4">
-              <div className="flex items-center gap-2.5">
-                <img src="/logo.png" alt="VM TaskX" className="w-7 h-7 object-contain rounded-md" />
-                <span className="font-bold text-white">VM TaskX</span>
+        <footer className="relative z-20 border-t border-white/5 bg-[color:var(--glass-bg)] px-8 py-24 md:px-12 lg:px-20">
+          <div className="flex w-full flex-wrap items-start justify-between gap-16 max-w-[1920px] mx-auto">
+            <div className="flex flex-col gap-10 max-w-sm">
+              <div className="flex items-center gap-5">
+                <img src="/icon.png" alt="VM TaskX" className="w-10 h-10" />
+                <span className="font-bold text-3xl text-white tracking-tighter">VM <span className="text-[var(--brand)] font-black">TaskX</span></span>
               </div>
-              <div className="flex flex-wrap gap-4 text-sm text-slate-300">
-              <Link href="/about" className="hover:text-white">
-                About Us
-              </Link>
-              <Link href="/contact" className="hover:text-white">
-                Contact
-              </Link>
-              <Link href="/privacy" className="hover:text-white">
-                Privacy Policy
-              </Link>
-              <Link href="/terms" className="hover:text-white">
-                Terms of Service
-              </Link>
-                <Link href="/careers" className="hover:text-white">
-                  Careers
-                </Link>
-              </div>
+              <p className="text-base text-white/60 leading-relaxed font-bold italic pr-10">Precision workflow orchestration for scaling teams and enterprise operations. Built for absolute delivery reliability.</p>
             </div>
-            <p className="text-sm text-slate-400">© 2026 VM TaskX. All rights reserved.</p>
+            <div className="flex flex-wrap gap-24">
+               <div className="space-y-8">
+                  <h4 className="text-[10px] font-black uppercase tracking-[0.4em] text-white/20">Solutions</h4>
+                  <ul className="space-y-4 text-xs font-bold text-white/30">
+                    <li><Link href="/product" className="hover:text-[var(--brand)] transition-all hover:translate-x-2 inline-block">Productivity Hub</Link></li>
+                    <li><Link href="/solutions" className="hover:text-[var(--brand)] transition-all hover:translate-x-2 inline-block">Agile Frameworks</Link></li>
+                  </ul>
+               </div>
+               <div className="space-y-8">
+                  <h4 className="text-[10px] font-black uppercase tracking-[0.4em] text-white/20">Company</h4>
+                  <ul className="space-y-4 text-xs font-bold text-white/30">
+                    <li><Link href="/about" className="hover:text-[var(--brand)] transition-all hover:translate-x-2 inline-block">Our Vision</Link></li>
+                    <li><Link href="/careers" className="hover:text-[var(--brand)] transition-all hover:translate-x-2 inline-block">Careers</Link></li>
+                  </ul>
+               </div>
+            </div>
+          </div>
+          <div className="mt-32 pt-12 border-t border-white/5 flex flex-col md:flex-row justify-between items-center gap-8 max-w-[1920px] mx-auto">
+             <p className="text-[10px] font-black uppercase tracking-[0.3em] text-white/30">© 2026 Visionary Minds Hub • Powering Global Finance</p>
+             <div className="flex gap-10 text-[10px] font-black uppercase tracking-[0.3em] text-white/30">
+                <Link href="/privacy" className="hover:text-white transition-colors">Privacy Shield</Link>
+                <Link href="/terms" className="hover:text-white transition-colors">Terms of Service</Link>
+             </div>
           </div>
         </footer>
 
-        <AuthOverlay
-          open={authOpen}
-          mode={authMode}
-          onClose={context.closeAuth}
-          onModeChange={setAuthMode}
-        />
+        {authOpen && (
+          <ClientOnly>
+            <AuthOverlay
+              mode={authMode}
+              onClose={closeAuth}
+              onModeChange={setAuthMode}
+            />
+          </ClientOnly>
+        )}
       </div>
     </AuthOverlayContext.Provider>
   );

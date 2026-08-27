@@ -10,6 +10,8 @@ export type AuthTokenClaims = {
     products?: string[];
     globalAuth?: boolean;
     username?: string;
+    phone?: string;
+    name?: string;
     exp?: number;
     iat?: number;
 };

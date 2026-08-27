@@ -11,6 +11,7 @@ import {
   UploadedFiles,
   UploadedFile,
   UseInterceptors,
+  Query,
 } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
 import { Roles } from '../auth/roles.decorator';
@@ -152,9 +153,9 @@ export class InvoicesController {
   }
 
   @Get()
-  findAll(@Request() req) {
+  findAll(@Request() req, @Query('search') search?: string) {
     const tenantId = req.user.tenantId;
-    return this.invoicesService.findAll(tenantId);
+    return this.invoicesService.findAll(tenantId, search);
   }
 
   @Get(':id/cancel-settlement-check')
@@ -293,6 +294,19 @@ export class InvoicesController {
   ) {
     const tenantId = req.user.tenantId;
     return this.invoicesService.setInvoiceGstr1Status(tenantId, id, body);
+  }
+
+  @Patch(':id/compliance')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
+  updateCompliance(@Param('id') id: string, @Body() body: any, @Request() req) {
+    const tenantId = req.user.tenantId;
+    return this.invoicesService.updateManualCompliance(
+      tenantId,
+      id,
+      body || {},
+      req.user,
+    );
   }
 
   @Patch(':id')

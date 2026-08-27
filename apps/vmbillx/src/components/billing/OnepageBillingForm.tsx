@@ -6,15 +6,18 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Switch } from "@/components/ui/Switch";
+import { PortalModal } from "@/components/ui/PortalModal";
 import { OriginalInvoiceDocument } from "@/components/invoices/OriginalInvoiceDocument";
 import {
   ArrowLeft,
   CheckCircle,
+  CircleHelp,
   ChevronDown,
   FileText,
   Mail,
+  Paperclip,
   Plus,
   Search,
   Share2,
@@ -26,6 +29,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { useBillingState } from "@/hooks/useBillingState";
+import { useProducts } from "@/hooks/useProducts";
 import { useShop } from "@/context/ShopContext";
 import { useSystemState } from "@/context/SystemStateContext";
 import { useCustomers } from "@/context/CustomerContext";
@@ -48,8 +52,10 @@ import {
   Product,
   Customer,
   DiscountType,
+  InvoiceAttachment,
   PaymentMethod,
   BillingType,
+  PoReference,
 } from "./types";
 
 // ─── tiny helpers ───────────────────────────────────────────────────────────
@@ -94,6 +100,69 @@ const resolveLineDescription = (item: {
   return `${name}\n${description}`;
 };
 
+const makeAttachmentIdentity = (attachment: InvoiceAttachment) =>
+  [
+    String(attachment.name || "").trim(),
+    Number(attachment.size || 0),
+    String(attachment.url || "").trim(),
+    String(attachment.type || "").trim(),
+  ].join("::");
+
+const dedupeInvoiceAttachments = (attachments: InvoiceAttachment[]) => {
+  const seen = new Set<string>();
+  return attachments.filter((attachment) => {
+    const key = makeAttachmentIdentity(attachment);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+};
+
+const upsertPoReferenceEntry = (
+  references: PoReference[],
+  poNumber: string,
+  attachments: InvoiceAttachment[],
+  editingIndex: number | null = null,
+) => {
+  const normalizedPoNumber = String(poNumber || "").trim();
+  if (!normalizedPoNumber) return references;
+
+  const normalizedAttachments = dedupeInvoiceAttachments(attachments);
+  const next = references.filter((_, index) => index !== editingIndex);
+  const duplicateIndex = next.findIndex(
+    (reference) =>
+      reference.poNumber.trim().toLowerCase() === normalizedPoNumber.toLowerCase(),
+  );
+
+  if (duplicateIndex >= 0) {
+    const existing = next[duplicateIndex];
+    next[duplicateIndex] = {
+      ...existing,
+      poNumber: normalizedPoNumber,
+      attachments: dedupeInvoiceAttachments([
+        ...(Array.isArray(existing.attachments) ? existing.attachments : []),
+        ...normalizedAttachments,
+      ]),
+    };
+    return next;
+  }
+
+  const insertAt =
+    editingIndex === null ? next.length : Math.min(Math.max(editingIndex, 0), next.length);
+  next.splice(insertAt, 0, {
+    poNumber: normalizedPoNumber,
+    attachments: normalizedAttachments,
+  });
+  return next;
+};
+
+const flattenPoReferenceAttachments = (references: PoReference[]) =>
+  dedupeInvoiceAttachments(
+    references.flatMap((reference) =>
+      Array.isArray(reference.attachments) ? reference.attachments : [],
+    ),
+  );
+
 type PayMode = PaymentMethod;
 const PAY_MODES: PayMode[] = [
   "Cash",
@@ -102,6 +171,66 @@ const PAY_MODES: PayMode[] = [
   "Partial",
   "Due",
 ];
+
+type BillingTypeConfig = {
+  type: BillingType;
+  title: string;
+  shortLabel: string;
+  documentType: "INV" | "QUO" | "PROFORMA" | "DN";
+  queryValue: string;
+  isDraft: boolean;
+  supportsPayment: boolean;
+};
+
+const BILLING_TYPE_OPTIONS: BillingTypeConfig[] = [
+  {
+    type: "Invoice",
+    title: "Sales Invoice",
+    shortLabel: "Invoice",
+    documentType: "INV",
+    queryValue: "invoice",
+    isDraft: false,
+    supportsPayment: true,
+  },
+  {
+    type: "Quotation",
+    title: "Quotation",
+    shortLabel: "Quotation",
+    documentType: "QUO",
+    queryValue: "quotation",
+    isDraft: true,
+    supportsPayment: false,
+  },
+  {
+    type: "Proforma Invoice",
+    title: "Proforma Invoice",
+    shortLabel: "Proforma",
+    documentType: "PROFORMA",
+    queryValue: "proforma",
+    isDraft: true,
+    supportsPayment: false,
+  },
+  {
+    type: "Delivery Challan",
+    title: "Delivery Challan",
+    shortLabel: "Challan",
+    documentType: "DN",
+    queryValue: "delivery-challan",
+    isDraft: true,
+    supportsPayment: false,
+  },
+];
+
+const getBillingTypeConfig = (type: BillingType) =>
+  BILLING_TYPE_OPTIONS.find((option) => option.type === type) || BILLING_TYPE_OPTIONS[0];
+
+const resolveBillingTypeFromQuery = (value: string | null): BillingType => {
+  const normalized = String(value || "").trim().toLowerCase();
+  const matched = BILLING_TYPE_OPTIONS.find(
+    (option) => option.queryValue === normalized,
+  );
+  return matched?.type || "Invoice";
+};
 
 export const ONEPAGE_PRINT_ROOT_ID = "onepage-billing-print-root";
 const INVOICE_COPY_VARIANTS = [
@@ -127,6 +256,7 @@ const INVOICE_COPY_PAGE_BREAK_STYLE = `
 // ─── component ───────────────────────────────────────────────────────────────
 export function OnepageBillingForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { shopDetails } = useShop();
   const billing = useBillingState();
   const {
@@ -155,52 +285,15 @@ export function OnepageBillingForm() {
   }, []);
 
   /* ── products ── */
-  const [products, setProducts] = useState<Product[]>([]);
+  const { products, loading: productsLoading, defaultGstRate } = useProducts();
   const configuredGstRates = useMemo(
     () => normalizeGstRates(shopDetails.gstRates),
     [shopDetails.gstRates],
-  );
-  const defaultGstRate = useMemo(
-    () => resolveDefaultGstRate(configuredGstRates, shopDetails.defaultGstRate),
-    [configuredGstRates, shopDetails.defaultGstRate],
   );
   const isGstMode = useMemo(
     () => String(shopDetails.taxMode || "GST").toUpperCase() !== "NON_GST",
     [shopDetails.taxMode],
   );
-
-  useEffect(() => {
-    const fetch_ = async () => {
-      const token = getToken();
-      const res = await fetch(`${API_URL}/items`, {
-        headers: { Authorization: `Bearer ${token}` },
-      }).catch(() => null);
-      if (!res?.ok) return;
-      const data = await res.json();
-      setProducts(
-        Array.isArray(data)
-          ? data.map((i: any) => ({
-              id: i.id,
-              name: i.name,
-              description: String(i.description || "").trim(),
-              sku: i.sku || "",
-              hsn: i.hsnCode || i.hsn || "",
-              unit: i.unit || "PCS",
-              price: Number(i.price || 0),
-              stock: Number(i.stock || 0),
-              taxRate: Number(i.taxRate ?? i.gstRate ?? defaultGstRate),
-              defaultDiscountType: (["PERCENT", "AMOUNT"].includes(
-                String(i.defaultDiscountType || "").toUpperCase(),
-              )
-                ? String(i.defaultDiscountType).toUpperCase()
-                : "NONE") as DiscountType,
-              defaultDiscountValue: Number(i.defaultDiscountValue || 0),
-            }))
-          : [],
-      );
-    };
-    fetch_();
-  }, [API_URL, defaultGstRate]);
 
   /* ── GST rate from HSN ── */
   const fetchGstRate = useCallback(
@@ -235,24 +328,115 @@ export function OnepageBillingForm() {
     setDueDate(d.toISOString().split("T")[0]);
   }, [paymentDays, invoiceDate]);
   const [billingType, setBillingType] = useState<BillingType>("Invoice");
-  const [paymentMethod, setPaymentMethod] = useState<PayMode>("Cash");
-  const [partialAmount, setPartialAmount] = useState("");
-  const [invoiceNote, setInvoiceNote] = useState("");
-  const [poNumber, setPoNumber] = useState("");
-  const [vehicleNo, setVehicleNo] = useState("");
-  const [paymentRef, setPaymentRef] = useState("");
+  const billingTypeConfig = useMemo(
+    () => getBillingTypeConfig(billingType),
+    [billingType],
+  );
+  const isDraftBillingType = billingTypeConfig.isDraft;
+  const isInvoiceBillingType = billingTypeConfig.supportsPayment;
+  const paymentMethod = billing.paymentMethod;
+  const partialAmount = billing.partialAmount;
+  const invoiceNote = billing.invoiceNote;
+  const setPaymentMethod = billing.setPaymentMethod;
+  const setPartialAmount = billing.setPartialAmount;
+  const setInvoiceNote = billing.setInvoiceNote;
+  const setPaymentRef = billing.setPaymentRef;
+  const poNumber = billing.transportDetails.poNumber;
+  const vehicleNo = billing.transportDetails.vehicleNumber;
+  const paymentRef = billing.paymentRef;
+  const setPoNumber = useCallback((val: string) => {
+    billing.setTransportDetails((prev) => ({ ...prev, poNumber: val }));
+  }, [billing]);
+  const setVehicleNo = useCallback((val: string) => {
+    billing.setTransportDetails((prev) => ({ ...prev, vehicleNumber: val }));
+  }, [billing]);
+  const singlePoAttachmentInputRef = useRef<HTMLInputElement>(null);
+  const modalPoAttachmentInputRef = useRef<HTMLInputElement>(null);
+  const [isUploadingAttachments, setIsUploadingAttachments] = useState(false);
+  const [isMultiPoEnabled, setIsMultiPoEnabled] = useState(false);
+  const [showPoManager, setShowPoManager] = useState(false);
+  const [draftPoAttachments, setDraftPoAttachments] = useState<InvoiceAttachment[]>([]);
+  const [poReferences, setPoReferences] = useState<PoReference[]>([]);
+  const [modalPoNumber, setModalPoNumber] = useState("");
+  const [modalPoAttachments, setModalPoAttachments] = useState<InvoiceAttachment[]>([]);
+  const [editingPoReferenceIndex, setEditingPoReferenceIndex] = useState<number | null>(
+    null,
+  );
+  const invoiceAttachments = useMemo(
+    () =>
+      poReferences.length > 0
+        ? flattenPoReferenceAttachments(poReferences)
+        : dedupeInvoiceAttachments(draftPoAttachments),
+    [draftPoAttachments, poReferences],
+  );
+  const poAttachmentFieldValue = useMemo(() => {
+    if (isUploadingAttachments) return "Uploading PO attachment...";
+    if (draftPoAttachments.length === 0) return "Choose PO attachment";
+    if (draftPoAttachments.length === 1) {
+      return draftPoAttachments[0]?.name || "1 file attached";
+    }
+    const firstName =
+      String(draftPoAttachments[0]?.name || "").trim() || "PO attachment";
+    return `${firstName} +${draftPoAttachments.length - 1} more`;
+  }, [draftPoAttachments, isUploadingAttachments]);
+  const modalPoAttachmentFieldValue = useMemo(() => {
+    if (isUploadingAttachments) return "Uploading PO attachment...";
+    if (modalPoAttachments.length === 0) return "Choose PO attachment";
+    if (modalPoAttachments.length === 1) {
+      return modalPoAttachments[0]?.name || "1 file attached";
+    }
+    const firstName =
+      String(modalPoAttachments[0]?.name || "").trim() || "PO attachment";
+    return `${firstName} +${modalPoAttachments.length - 1} more`;
+  }, [isUploadingAttachments, modalPoAttachments]);
+  const hasPendingMultiPoDraft = Boolean(
+    String(modalPoNumber || "").trim() || modalPoAttachments.length > 0,
+  );
+  const multiPoSummaryValue = useMemo(() => {
+    const draftPoNumber = String(modalPoNumber || "").trim();
+    if (poReferences.length === 0) {
+      if (draftPoNumber) return `${draftPoNumber} (draft)`;
+      if (modalPoAttachments.length > 0) return "PO draft pending";
+      return "No PO references added";
+    }
+
+    const firstReference = String(poReferences[0]?.poNumber || "PO Reference").trim();
+    const extraSavedCount = Math.max(poReferences.length - 1, 0);
+    const draftSuffix = hasPendingMultiPoDraft ? " + draft" : "";
+    return extraSavedCount > 0
+      ? `${firstReference} +${extraSavedCount} more${draftSuffix}`
+      : `${firstReference}${draftSuffix}`;
+  }, [hasPendingMultiPoDraft, modalPoAttachments.length, modalPoNumber, poReferences]);
+  const multiPoStatusText = useMemo(() => {
+    const draftCount = hasPendingMultiPoDraft ? 1 : 0;
+    const totalEntries = poReferences.length + draftCount;
+    if (totalEntries === 0) return "No entries yet.";
+    return `${totalEntries} PO entr${totalEntries === 1 ? "y" : "ies"}`;
+  }, [hasPendingMultiPoDraft, poReferences.length]);
+
+  useEffect(() => {
+    const nextType = resolveBillingTypeFromQuery(searchParams.get("doc"));
+    setBillingType((current) => (current === nextType ? current : nextType));
+  }, [searchParams]);
+
+  const handleBillingTypeChange = useCallback(
+    (nextType: BillingType) => {
+      setBillingType(nextType);
+      const params = new URLSearchParams(searchParams.toString());
+      const nextQuery = getBillingTypeConfig(nextType).queryValue;
+      if (nextQuery === "invoice") params.delete("doc");
+      else params.set("doc", nextQuery);
+      const query = params.toString();
+      router.replace(query ? `/portal/billing?${query}` : "/portal/billing");
+    },
+    [router, searchParams],
+  );
 
   /* ── customer panel ── */
   const defaultPos = resolveDefaultPlaceOfSupply(shopDetails);
   const [custSearch, setCustSearch] = useState("");
   const [showCustPanel, setShowCustPanel] = useState(false);
-  const [customer, setCustomer] = useState<Customer>(
-    billing.customer || {
-      name: "",
-      requirePhoneForBill: true,
-      placeOfSupply: defaultPos,
-    },
-  );
+  const customer = billing.customer;
   const custPanelRef = useRef<HTMLDivElement>(null);
 
   const filteredCustomers = useMemo(() => {
@@ -290,7 +474,6 @@ export function OnepageBillingForm() {
         sameAsBilling: !c.delivery || c.delivery === c.billing,
         placeOfSupply: resolvePos(c),
       };
-      setCustomer(mapped);
       billing.setCustomer(mapped);
       setShowCustPanel(false);
     },
@@ -306,7 +489,6 @@ export function OnepageBillingForm() {
       sameAsBilling: true,
       placeOfSupply: defaultPos,
     };
-    setCustomer(w);
     billing.setCustomer(w);
     setShowCustPanel(false);
   }, [billing, defaultPos]);
@@ -358,6 +540,242 @@ export function OnepageBillingForm() {
       setAddCustLoading(false);
     }
   };
+
+  const uploadPoFiles = useCallback(
+    async (files: File[]) => {
+      if (files.length === 0) return [] as InvoiceAttachment[];
+
+      const token = getToken();
+      if (!token) {
+        appNotify("Login required to upload PO files.", "error");
+        return [] as InvoiceAttachment[];
+      }
+
+      const formData = new FormData();
+      files.forEach((file) => formData.append("files", file));
+      setIsUploadingAttachments(true);
+
+      try {
+        const response = await fetch(`${API_URL}/invoices/attachments/upload`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+          body: formData,
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          const message = Array.isArray(payload?.message)
+            ? payload.message.join(", ")
+            : payload?.message || "Failed to upload PO files.";
+          throw new Error(message);
+        }
+
+        const uploaded = Array.isArray(payload?.files)
+          ? payload.files
+              .map((file: any): InvoiceAttachment | null => {
+                const name = String(file?.name || "").trim();
+                if (!name) return null;
+                return {
+                  name,
+                  size: Number.isFinite(Number(file?.size))
+                    ? Number(file.size)
+                    : 0,
+                  type: String(file?.type || "").trim() || undefined,
+                  lastModified: Number.isFinite(Number(file?.lastModified))
+                    ? Number(file.lastModified)
+                    : Date.now(),
+                  url: String(file?.url || "").trim() || undefined,
+                };
+              })
+              .filter(
+                (file: InvoiceAttachment | null): file is InvoiceAttachment =>
+                  Boolean(file),
+              )
+          : [];
+
+        appNotify(`${uploaded.length || files.length} PO file(s) uploaded.`, "success");
+        return uploaded;
+      } catch (error: any) {
+        appNotify(
+          String(error?.message || "Unable to upload PO files."),
+          "error",
+        );
+        return [] as InvoiceAttachment[];
+      } finally {
+        setIsUploadingAttachments(false);
+      }
+    },
+    [API_URL, appNotify],
+  );
+
+  const handleAttachSinglePoFiles = useCallback(() => {
+    singlePoAttachmentInputRef.current?.click();
+  }, []);
+
+  const handleAttachModalPoFiles = useCallback(() => {
+    modalPoAttachmentInputRef.current?.click();
+  }, []);
+
+  const handleSinglePoFilesChange = useCallback(
+    async (event: React.ChangeEvent<HTMLInputElement>) => {
+      const files = Array.from(event.target.files || []);
+      event.currentTarget.value = "";
+      const uploaded = await uploadPoFiles(files);
+      if (uploaded.length === 0) return;
+      setDraftPoAttachments((prev) =>
+        dedupeInvoiceAttachments([...(prev || []), ...uploaded]),
+      );
+    },
+    [uploadPoFiles],
+  );
+
+  const handleModalPoFilesChange = useCallback(
+    async (event: React.ChangeEvent<HTMLInputElement>) => {
+      const files = Array.from(event.target.files || []);
+      event.currentTarget.value = "";
+      const uploaded = await uploadPoFiles(files);
+      if (uploaded.length === 0) return;
+      setModalPoAttachments((prev) =>
+        dedupeInvoiceAttachments([...(prev || []), ...uploaded]),
+      );
+    },
+    [uploadPoFiles],
+  );
+
+  const clearSinglePoDraft = useCallback(() => {
+    setPoNumber("");
+    setDraftPoAttachments([]);
+  }, []);
+
+  const clearModalPoDraft = useCallback(() => {
+    setModalPoNumber("");
+    setModalPoAttachments([]);
+    setEditingPoReferenceIndex(null);
+  }, []);
+
+  const handleSavePoReferenceDraft = useCallback(() => {
+    const normalizedPoNumber = String(modalPoNumber || "").trim();
+    if (!normalizedPoNumber) {
+      appNotify("Enter a PO number before saving it.", "error");
+      return;
+    }
+
+    setPoReferences((prev) =>
+      upsertPoReferenceEntry(
+        prev,
+        normalizedPoNumber,
+        modalPoAttachments,
+        editingPoReferenceIndex,
+      ),
+    );
+    clearModalPoDraft();
+  }, [
+    appNotify,
+    clearModalPoDraft,
+    editingPoReferenceIndex,
+    modalPoAttachments,
+    modalPoNumber,
+  ]);
+
+  const removePoReference = useCallback((index: number) => {
+    setPoReferences((prev) => prev.filter((_, referenceIndex) => referenceIndex !== index));
+  }, []);
+
+  const removePoReferenceAttachment = useCallback(
+    (referenceIndex: number, attachmentIndex: number) => {
+      setPoReferences((prev) =>
+        prev.map((reference, currentIndex) => {
+          if (currentIndex !== referenceIndex) return reference;
+          return {
+            ...reference,
+            attachments: reference.attachments.filter(
+              (_, currentAttachmentIndex) =>
+                currentAttachmentIndex !== attachmentIndex,
+            ),
+          };
+        }),
+      );
+    },
+    [],
+  );
+
+  const startEditingPoReference = useCallback(
+    (index: number) => {
+      const reference = poReferences[index];
+      if (!reference) return;
+      setModalPoNumber(reference.poNumber);
+      setModalPoAttachments(
+        Array.isArray(reference.attachments) ? [...reference.attachments] : [],
+      );
+      setEditingPoReferenceIndex(index);
+      setShowPoManager(true);
+    },
+    [poReferences],
+  );
+
+  const handleMultiplePoToggle = useCallback(
+    async (checked: boolean) => {
+      if (checked) {
+        setIsMultiPoEnabled(true);
+        setShowPoManager(true);
+        if (
+          (String(poNumber || "").trim() || draftPoAttachments.length > 0) &&
+          !String(modalPoNumber || "").trim() &&
+          modalPoAttachments.length === 0 &&
+          editingPoReferenceIndex === null
+        ) {
+          setModalPoNumber(String(poNumber || "").trim());
+          setModalPoAttachments(draftPoAttachments);
+          setPoNumber("");
+          setDraftPoAttachments([]);
+        }
+        return;
+      }
+
+      const normalizedModalPoNumber = String(modalPoNumber || "").trim();
+      const resolvedReferences =
+        normalizedModalPoNumber || modalPoAttachments.length > 0
+          ? upsertPoReferenceEntry(
+              poReferences,
+              normalizedModalPoNumber,
+              modalPoAttachments,
+              editingPoReferenceIndex,
+            )
+          : poReferences;
+
+      if (resolvedReferences.length > 1) {
+        const confirmed = await appConfirm(
+          "Switching off Multiple PO will keep only the first PO entry on this invoice.",
+          {
+            title: "Turn Off Multiple PO",
+            confirmLabel: "Keep First PO",
+          },
+        );
+        if (!confirmed) return;
+      }
+
+      const firstReference = resolvedReferences[0];
+      setIsMultiPoEnabled(false);
+      setShowPoManager(false);
+      setPoReferences([]);
+      setEditingPoReferenceIndex(null);
+      setModalPoNumber("");
+      setModalPoAttachments([]);
+      setPoNumber(firstReference?.poNumber || normalizedModalPoNumber);
+      setDraftPoAttachments(
+        firstReference?.attachments || dedupeInvoiceAttachments(modalPoAttachments),
+      );
+    },
+    [
+      draftPoAttachments,
+      editingPoReferenceIndex,
+      modalPoAttachments,
+      modalPoNumber,
+      poNumber,
+      poReferences,
+    ],
+  );
 
   /* ── product search ── */
   const [searchQuery, setSearchQuery] = useState("");
@@ -523,10 +941,43 @@ export function OnepageBillingForm() {
       }
       setIsProcessing(true);
       try {
-        const isQuo = billingType === "Quotation";
+        const normalizedPoNumber = String(poNumber || "").trim();
+        const normalizedModalPoNumber = String(modalPoNumber || "").trim();
+        if (!isMultiPoEnabled && !normalizedPoNumber && draftPoAttachments.length > 0) {
+          appNotify("Enter a PO number before saving attached PO files.", "error");
+          setIsProcessing(false);
+          return;
+        }
+        if (isMultiPoEnabled && !normalizedModalPoNumber && modalPoAttachments.length > 0) {
+          appNotify("Enter a PO number before saving the current PO draft.", "error");
+          setIsProcessing(false);
+          return;
+        }
+
+        const resolvedPoReferences = isMultiPoEnabled
+          ? normalizedModalPoNumber
+            ? upsertPoReferenceEntry(
+                poReferences,
+                normalizedModalPoNumber,
+                modalPoAttachments,
+                editingPoReferenceIndex,
+              )
+            : poReferences
+          : normalizedPoNumber
+            ? [
+                {
+                  poNumber: normalizedPoNumber,
+                  attachments: dedupeInvoiceAttachments(draftPoAttachments),
+                },
+              ]
+            : poReferences.slice(0, 1);
+        const resolvedInvoiceAttachments =
+          flattenPoReferenceAttachments(resolvedPoReferences);
+        const primaryPoNumber = resolvedPoReferences[0]?.poNumber || normalizedPoNumber;
+        const isDraftDocument = billingTypeConfig.isDraft;
         const grandTotal = totals.grand;
         let amountPaid = 0;
-        if (!isQuo) {
+        if (billingTypeConfig.supportsPayment) {
           if (paymentMethod === "Due") amountPaid = 0;
           else if (paymentMethod === "Partial")
             amountPaid = round2(Number(partialAmount) || 0);
@@ -539,13 +990,19 @@ export function OnepageBillingForm() {
           customerPhone: customer.phone || "",
           customerAddress: customer.billingAddress || "",
           customerGstin: isGstMode ? customer.gstin : undefined,
-          paymentMode: paymentMethod === "Partial" ? "Partial" : paymentMethod,
+          paymentMode: billingTypeConfig.supportsPayment
+            ? paymentMethod === "Partial"
+              ? "Partial"
+              : paymentMethod
+            : "Due",
           date: invoiceDate,
           amountPaid,
           balanceDue,
           paymentRef,
-          status: isQuo ? "QUOTATION" : "PAID",
-          poNumber,
+          status: isDraftDocument ? "QUOTATION" : "PAID",
+          documentType: billingTypeConfig.documentType,
+          poNumber: primaryPoNumber || undefined,
+          poReferences: resolvedPoReferences,
           vehicleNumber: vehicleNo,
           placeOfSupply: isGstMode
             ? resolveBuyerPlaceOfSupply(
@@ -556,6 +1013,7 @@ export function OnepageBillingForm() {
             : undefined,
           dueDate: dueDate ? new Date(dueDate).toISOString() : undefined,
           invoiceNote,
+          invoiceAttachments: resolvedInvoiceAttachments,
           cgstTotal: isGstMode ? totals.cgst : 0,
           sgstTotal: isGstMode ? totals.sgst : 0,
           igstTotal: isGstMode ? totals.igst : 0,
@@ -570,7 +1028,7 @@ export function OnepageBillingForm() {
           billDiscountAmount: totals.billDisc,
           itemDiscountAmount: totals.itemDisc,
           stockOverride:
-            billingType !== "Quotation" && stockOverrideEnabled
+            billingTypeConfig.supportsPayment && stockOverrideEnabled
               ? {
                   allowNegative: true,
                   reason: stockOverrideReason.trim() || "Manual Override",
@@ -620,7 +1078,7 @@ export function OnepageBillingForm() {
           );
           if (saveAndNew) {
             billing.resetBilling();
-            setCustomer({
+            billing.setCustomer({
               name: "",
               requirePhoneForBill: true,
               placeOfSupply: defaultPos,
@@ -628,10 +1086,31 @@ export function OnepageBillingForm() {
             setInvoiceDate(todayStr());
             setDueDate("");
             setInvoiceNote("");
+            setIsMultiPoEnabled(false);
+            setShowPoManager(false);
             setPoNumber("");
+            setDraftPoAttachments([]);
+            setPoReferences([]);
+            setModalPoNumber("");
+            setModalPoAttachments([]);
+            setEditingPoReferenceIndex(null);
             setVehicleNo("");
-            appNotify(`${billingType} #${number} saved!`, "success");
+            appNotify(`${billingTypeConfig.title} #${number} saved!`, "success");
           } else {
+            setIsMultiPoEnabled(isMultiPoEnabled || resolvedPoReferences.length > 1);
+            setShowPoManager(false);
+            setPoReferences(resolvedPoReferences);
+            setPoNumber(resolvedPoReferences.length > 1 ? "" : primaryPoNumber || "");
+            setDraftPoAttachments(
+              resolvedPoReferences.length > 1
+                ? []
+                : Array.isArray(resolvedPoReferences[0]?.attachments)
+                  ? resolvedPoReferences[0].attachments
+                  : [],
+            );
+            setModalPoNumber("");
+            setModalPoAttachments([]);
+            setEditingPoReferenceIndex(null);
             setGeneratedInfo({ id, number });
           }
         } else {
@@ -674,19 +1153,31 @@ export function OnepageBillingForm() {
     },
     [
       API_URL,
+      appAlert,
+      appConfirm,
       billing,
-      billingType,
+      billingTypeConfig,
+      canOverrideNegativeStock,
       customer,
       defaultPos,
+      draftPoAttachments,
+      editingPoReferenceIndex,
       dueDate,
       invoiceNote,
+      isMultiPoEnabled,
       isGstMode,
+      modalPoAttachments,
+      modalPoNumber,
       partialAmount,
       paymentMethod,
       paymentRef,
+      poReferences,
       poNumber,
       shopDetails,
       appNotify,
+      appPrompt,
+      stockOverrideEnabled,
+      stockOverrideReason,
       totals,
       vehicleNo,
     ],
@@ -722,7 +1213,7 @@ export function OnepageBillingForm() {
           const link =
             lp?.publicUrl ||
             `${window.location.origin}/invoice/shared/${lp?.token}`;
-          const msg = `Dear ${customer.name || "Customer"},\nInvoice #${generatedInfo.number}\nTotal: ${fmt(totals.grand)}\n${link}`;
+          const msg = `Dear ${customer.name || "Customer"},\n${billingTypeConfig.title} #${generatedInfo.number}\nTotal: ${fmt(totals.grand)}\n${link}`;
           window.open(
             `https://wa.me/91${phone}?text=${encodeURIComponent(msg)}`,
             "_blank",
@@ -732,7 +1223,7 @@ export function OnepageBillingForm() {
           const target =
             String(customer.email || "").trim() ||
             (await appPrompt("Enter email:", "", {
-              title: "Share Invoice",
+              title: `Share ${billingTypeConfig.shortLabel}`,
               placeholder: "Email",
               required: true,
             })) ||
@@ -757,7 +1248,7 @@ export function OnepageBillingForm() {
         setIsSharing(false);
       }
     },
-    [API_URL, customer, generatedInfo, totals.grand],
+    [API_URL, appNotify, appPrompt, billingTypeConfig, customer, generatedInfo, totals.grand],
   );
 
   // ─── UI ─────────────────────────────────────────────────────────────────
@@ -765,40 +1256,52 @@ export function OnepageBillingForm() {
     "w-full h-[42px] rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] px-4 text-sm font-medium text-[var(--text-primary)] outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--primary)]/10 transition-all duration-200";
   const labelCls =
     "block text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] mb-2 ml-1";
+  const compactInvoiceLabelCls =
+    "block text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--text-muted)] mb-0.5 ml-0.5";
+  const compactInvoiceFieldCls =
+    `${inputCls} h-8 rounded-lg px-2.5 text-[12.5px]`;
   const lineItemGridTemplate = isGstMode
     ? "minmax(300px, 1fr) 100px 75px 90px 130px 100px 80px 140px 50px"
     : "minmax(300px, 1fr) 100px 75px 90px 130px 100px 140px 50px";
+  const previewAmountPaid = isInvoiceBillingType
+    ? paymentMethod === "Due"
+      ? 0
+      : paymentMethod === "Partial"
+        ? Number(partialAmount) || 0
+        : totals.grand
+    : 0;
+  const previewBalanceDue = Math.max(0, totals.grand - previewAmountPaid);
 
   return (
     <div className="flex flex-col h-full w-full bg-[var(--bg-primary)] overflow-hidden">
       {/* ── top bar ─────────────────────────────────────────────────── */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--card-border)] bg-[var(--card-bg)] shrink-0 print:hidden">
-        <div className="flex items-center gap-3">
+      <div className="flex items-center justify-between px-4 py-1.5 border-b border-[var(--card-border)] bg-[var(--card-bg)] shrink-0 print:hidden">
+        <div className="flex items-center gap-2.5">
           <button
             onClick={() => router.back()}
             className="p-2 rounded-lg hover:bg-[var(--bg-secondary)] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors"
           >
             <ArrowLeft size={18} />
           </button>
-          <div>
+          <div className="py-0">
             <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--text-muted)]">
               New Document
             </p>
             <h1 className="text-base font-black text-[var(--text-primary)] leading-tight">
-              Create Sales {billingType}
+              Create {billingTypeConfig.title}
             </h1>
           </div>
         </div>
         <div className="flex items-center gap-2">
           {/* doc type toggle */}
-          <div className="hidden sm:flex rounded-lg border border-[var(--card-border)] bg-[var(--bg-secondary)] p-0.5">
-            {(["Invoice", "Quotation"] as BillingType[]).map((t) => (
+          <div className="hidden sm:flex flex-wrap rounded-lg border border-[var(--card-border)] bg-[var(--bg-secondary)] p-0.5">
+            {BILLING_TYPE_OPTIONS.map((option) => (
               <button
-                key={t}
-                onClick={() => setBillingType(t)}
-                className={`px-3 py-1.5 text-[10px] font-black uppercase rounded-md transition-all ${billingType === t ? "bg-[var(--primary)] text-white shadow-sm" : "text-[var(--text-secondary)]"}`}
+                key={option.type}
+                onClick={() => handleBillingTypeChange(option.type)}
+                className={`px-2.5 py-1.5 text-[10px] font-black uppercase rounded-md transition-all ${billingType === option.type ? "bg-[var(--primary)] text-white shadow-sm" : "text-[var(--text-secondary)]"}`}
               >
-                {t}
+                {option.shortLabel}
               </button>
             ))}
           </div>
@@ -819,21 +1322,21 @@ export function OnepageBillingForm() {
             ) : (
               <Zap size={14} />
             )}
-            Save
+            Save {billingTypeConfig.shortLabel}
           </button>
         </div>
       </div>
 
       {/* ── main body ─────────────────────────────────────────────── */}
       <div className="flex-1 overflow-y-auto custom-scrollbar bg-[var(--bg-secondary)]/30">
-        <div className="p-6 space-y-8 w-full max-w-none">
+        <div className="px-5 pt-4 pb-5 space-y-6 w-full max-w-none">
           {/* ── BILL TO + INVOICE META ── */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
               {/* Bill To card */}
-              <div className="lg:col-span-8 flex flex-col rounded-[24px] border border-[var(--card-border)] bg-white p-6 shadow-sm hover:shadow-md transition-all duration-300 relative"
+              <div className="lg:col-span-8 flex flex-col rounded-[24px] border border-[var(--card-border)] bg-white p-5 shadow-sm hover:shadow-md transition-all duration-300 relative"
                 ref={custPanelRef}
               >
-                <div className="flex items-center justify-between mb-3 relative">
+                <div className="flex items-center justify-between mb-2 relative">
                   <p className={labelCls}>Bill To</p>
                   <div className="relative">
                     <button
@@ -902,8 +1405,8 @@ export function OnepageBillingForm() {
                 </div>
 
                 {customer.name ? (
-                  <div className="flex flex-col gap-4">
-                    <div className="flex items-start gap-3 border-b border-[var(--card-border)] pb-3">
+                  <div className="flex flex-col gap-3">
+                    <div className="flex items-start gap-3 border-b border-[var(--card-border)] pb-2.5">
                         <div className="w-10 h-10 rounded-xl bg-[var(--primary)]/10 text-[var(--primary)] flex items-center justify-center font-black text-sm shrink-0">
                         {customer.isWalkin ? (
                             <User size={18} />
@@ -924,16 +1427,14 @@ export function OnepageBillingForm() {
                     </div>
                     
                     {/* Editable customer fields */}
-                    <div className="flex flex-col gap-3 text-xs w-full">
-                        <div className="grid grid-cols-2 gap-3 w-full">
+                    <div className="flex flex-col gap-2.5 text-xs w-full">
+                        <div className="grid grid-cols-2 gap-2.5 w-full">
                             <div className="col-span-1">
                                 <label className="text-[10px] uppercase text-[var(--text-muted)] font-black tracking-widest mb-1.5 block">Phone Number</label>
                                 <input 
                                     value={customer.phone || ''} 
                                     onChange={e => {
-                                        const p = {...customer, phone: e.target.value};
-                                        setCustomer(p);
-                                        billing.setCustomer(p);
+                                        billing.setCustomer({...customer, phone: e.target.value});
                                     }}
                                     className="w-full h-8 rounded-lg border border-[var(--card-border)] bg-[var(--bg-secondary)] px-2 font-medium text-[var(--text-primary)] outline-none focus:border-[var(--primary)]"
                                 />
@@ -944,9 +1445,7 @@ export function OnepageBillingForm() {
                                     <input 
                                         value={customer.placeOfSupply || ''} 
                                         onChange={e => {
-                                            const p = {...customer, placeOfSupply: e.target.value};
-                                            setCustomer(p);
-                                            billing.setCustomer(p);
+                                            billing.setCustomer({...customer, placeOfSupply: e.target.value});
                                         }}
                                         className="w-full h-8 rounded-lg border border-[var(--card-border)] bg-[var(--bg-secondary)] px-2 font-medium text-[var(--text-primary)] outline-none focus:border-[var(--primary)]"
                                     />
@@ -956,15 +1455,13 @@ export function OnepageBillingForm() {
                             </div>
                         </div>
                         
-                        <div className="grid grid-cols-2 gap-3 w-full">
+                        <div className="grid grid-cols-2 gap-2.5 w-full">
                             <div className="col-span-1">
                                 <div className="flex items-center justify-between mb-1.5 h-6"><label className="text-[10px] uppercase text-[var(--text-muted)] font-black tracking-widest">Billing Address</label></div>
                                 <textarea 
                                     value={customer.billingAddress || ''} 
                                     onChange={e => {
-                                        const p = {...customer, billingAddress: e.target.value};
-                                        setCustomer(p);
-                                        billing.setCustomer(p);
+                                        billing.setCustomer({...customer, billingAddress: e.target.value});
                                     }}
                                     rows={1}
                                     className="w-full rounded-lg border border-[var(--card-border)] bg-[var(--bg-secondary)] px-2 py-1.5 text-xs font-medium text-[var(--text-primary)] outline-none focus:border-[var(--primary)] resize-none"
@@ -983,9 +1480,7 @@ export function OnepageBillingForm() {
                                         <Switch
                                             checked={!!customer.sameAsBilling}
                                             onChange={(checked) => {
-                                                const p = {...customer, sameAsBilling: checked, shippingAddress: checked ? customer.billingAddress : (customer.shippingAddress || '')};
-                                                setCustomer(p);
-                                                billing.setCustomer(p);
+                                                billing.setCustomer({...customer, sameAsBilling: checked, shippingAddress: checked ? customer.billingAddress : (customer.shippingAddress || '')});
                                             }}
                                             size="sm" ariaLabel="Toggle"
                                         /> 
@@ -995,9 +1490,7 @@ export function OnepageBillingForm() {
                                     <textarea 
                                         value={customer.shippingAddress || ''} 
                                         onChange={e => {
-                                            const p = {...customer, shippingAddress: e.target.value};
-                                            setCustomer(p);
-                                            billing.setCustomer(p);
+                                            billing.setCustomer({...customer, shippingAddress: e.target.value});
                                         }}
                                         rows={1}
                                         className="w-full rounded-lg border border-[var(--card-border)] bg-[var(--bg-secondary)] px-2 py-1.5 text-xs font-medium text-[var(--text-primary)] outline-none focus:border-[var(--primary)] resize-none"
@@ -1023,37 +1516,37 @@ export function OnepageBillingForm() {
                   </button>
                 )}
               </div>
-              {/* Invoice Details card */}
-              <div className="lg:col-span-4 flex flex-col rounded-[24px] border border-[var(--card-border)] bg-white p-6 shadow-sm hover:shadow-md transition-all duration-300 space-y-5">
-                <div className="flex items-center gap-2 mb-2">
-                  <div className="w-6 h-6 rounded bg-amber-500/10 flex items-center justify-center text-amber-600"><FileText size={14} /></div>
-                  <p className="block text-xs font-black uppercase tracking-wider text-[var(--text-secondary)]">
-                    Invoice Details
+              {/* Document Details card */}
+              <div className="lg:col-span-4 flex flex-col rounded-[24px] border border-[var(--card-border)] bg-white px-3 py-2.5 shadow-sm hover:shadow-md transition-all duration-300 space-y-2">
+                <div className="flex items-center gap-1.5">
+                  <div className="flex h-5 w-5 items-center justify-center rounded bg-amber-500/10 text-amber-600"><FileText size={12} /></div>
+                  <p className="block text-[11px] font-black uppercase tracking-wider text-[var(--text-secondary)]">
+                    Document Details
                   </p>
                 </div>
-                <div className="grid grid-cols-2 gap-x-5 gap-y-4 flex-1">
+                <div className="grid grid-cols-2 gap-x-2 gap-y-1.5 flex-1">
                 <div>
-                  <label className={labelCls}>Invoice Date</label>
+                  <label className={compactInvoiceLabelCls}>Document Date</label>
                   <input
                     type="date"
                     value={invoiceDate}
                     onChange={(e) => setInvoiceDate(e.target.value)}
-                    className={inputCls}
+                    className={compactInvoiceFieldCls}
                   />
                 </div>
                 <div>
-                  <label className={labelCls}>Payment Days</label>
+                  <label className={compactInvoiceLabelCls}>Payment Days</label>
                   <input
                     type="number"
                     min="0"
                     value={paymentDays}
                     onChange={(e) => setPaymentDays(e.target.value)}
                     placeholder="e.g. 15"
-                    className={inputCls}
+                    className={compactInvoiceFieldCls}
                   />
                 </div>
                 <div>
-                  <label className={labelCls}>Due Date</label>
+                  <label className={compactInvoiceLabelCls}>Due Date</label>
                   <input
                     type="date"
                     value={dueDate}
@@ -1061,29 +1554,141 @@ export function OnepageBillingForm() {
                       setDueDate(e.target.value);
                       setPaymentDays("");
                     }}
-                    className={inputCls}
+                    className={compactInvoiceFieldCls}
                   />
                 </div>
                 <div>
-                  <label className={labelCls}>PO Number</label>
-                  <input
-                    type="text"
-                    value={poNumber}
-                    onChange={(e) => setPoNumber(e.target.value)}
-                    placeholder="Optional"
-                    className={inputCls}
-                  />
+                  <label className={compactInvoiceLabelCls}>
+                    {isMultiPoEnabled ? "PO References" : "PO Number"}
+                  </label>
+                  {isMultiPoEnabled ? (
+                    <button
+                      type="button"
+                      onClick={() => setShowPoManager(true)}
+                      className="flex h-8 w-full items-center gap-2 rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] px-2.5 text-left text-[12.5px] font-medium text-[var(--text-primary)] outline-none transition-all duration-200 hover:border-[var(--primary)]/30 focus-visible:border-[var(--primary)] focus-visible:ring-4 focus-visible:ring-[var(--primary)]/10"
+                    >
+                      <span className="min-w-0 flex-1 truncate">{multiPoSummaryValue}</span>
+                      <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wider text-[var(--primary)]">
+                        Manage
+                      </span>
+                    </button>
+                  ) : (
+                    <input
+                      type="text"
+                      value={poNumber}
+                      onChange={(e) => setPoNumber(e.target.value)}
+                      placeholder="Optional"
+                      className={compactInvoiceFieldCls}
+                    />
+                  )}
                 </div>
                 <div>
-                  <label className={labelCls}>Vehicle No.</label>
+                  <label className={compactInvoiceLabelCls}>Vehicle No.</label>
                   <input
                     type="text"
                     value={vehicleNo}
                     onChange={(e) => setVehicleNo(e.target.value)}
                     placeholder="KA-01-AB-1234"
-                    className={inputCls}
+                    className={compactInvoiceFieldCls}
                   />
                 </div>
+                <div>
+                  <label className={compactInvoiceLabelCls}>
+                    {isMultiPoEnabled ? "PO Dialog" : "PO Attachment"}
+                  </label>
+                  {isMultiPoEnabled ? (
+                    <button
+                      type="button"
+                      onClick={() => setShowPoManager(true)}
+                      className="flex h-8 w-full items-center gap-2 rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] px-2.5 text-left text-[12.5px] font-medium text-[var(--text-primary)] outline-none transition-all duration-200 hover:border-[var(--primary)]/30 focus-visible:border-[var(--primary)] focus-visible:ring-4 focus-visible:ring-[var(--primary)]/10"
+                    >
+                      <span className="min-w-0 flex-1 truncate">{multiPoStatusText}</span>
+                      <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wider text-[var(--primary)]">
+                        Open
+                      </span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleAttachSinglePoFiles}
+                      disabled={isUploadingAttachments}
+                      aria-label="Upload purchase order attachment"
+                      className={`w-full h-8 rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] px-2.5 text-[12.5px] font-medium outline-none transition-all duration-200 flex items-center gap-2 text-left focus-visible:border-[var(--primary)] focus-visible:ring-4 focus-visible:ring-[var(--primary)]/10 disabled:opacity-60 ${draftPoAttachments.length > 0 ? "border-[var(--primary)]/30 bg-[var(--primary)]/5 text-[var(--text-primary)]" : "text-[var(--text-muted)]"}`}
+                    >
+                      <span className="min-w-0 flex-1 truncate">
+                        {poAttachmentFieldValue}
+                      </span>
+                      <span className={`shrink-0 text-[10px] font-semibold uppercase tracking-wider ${draftPoAttachments.length > 0 ? "text-[var(--primary)]" : "text-[var(--text-muted)]"}`}>
+                        {draftPoAttachments.length > 0
+                          ? `${draftPoAttachments.length} file${draftPoAttachments.length === 1 ? "" : "s"}`
+                          : "Browse"}
+                      </span>
+                      <Paperclip
+                        size={13}
+                        className={draftPoAttachments.length > 0 ? "shrink-0 text-[var(--primary)]" : "shrink-0 text-[var(--text-muted)]"}
+                      />
+                    </button>
+                  )}
+                </div>
+                <div className="col-span-2 flex items-center justify-between gap-2 rounded-lg border border-[var(--card-border)] bg-[var(--bg-secondary)]/35 px-2.5 py-1">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1">
+                      <p className="text-[10px] font-black uppercase tracking-wider text-[var(--text-secondary)]">
+                        Multiple PO?
+                      </p>
+                      <CircleHelp size={12} className="text-[var(--text-muted)]" />
+                    </div>
+                    <p className="truncate text-[10px] text-[var(--text-muted)]">
+                      {isMultiPoEnabled
+                        ? multiPoStatusText
+                        : "Only for multi-PO bills."}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {!isMultiPoEnabled && (poNumber.trim() || draftPoAttachments.length > 0) && (
+                      <button
+                        type="button"
+                        onClick={clearSinglePoDraft}
+                        className="inline-flex items-center gap-1 rounded-md border border-[var(--card-border)] px-2 py-1 text-[9px] font-black uppercase tracking-wider text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-secondary)] transition-colors"
+                      >
+                        Clear
+                      </button>
+                    )}
+                    {isMultiPoEnabled && (
+                      <button
+                        type="button"
+                        onClick={() => setShowPoManager(true)}
+                        className="inline-flex items-center gap-1 rounded-md border border-[var(--card-border)] px-2 py-1 text-[9px] font-black uppercase tracking-wider text-[var(--primary)] hover:bg-[var(--primary)]/5 transition-colors"
+                      >
+                        Open
+                      </button>
+                    )}
+                    <Switch
+                      checked={isMultiPoEnabled}
+                      onChange={(checked) => {
+                        void handleMultiplePoToggle(checked);
+                      }}
+                      size="sm"
+                      ariaLabel="Toggle multiple purchase orders"
+                    />
+                  </div>
+                </div>
+                <input
+                  ref={singlePoAttachmentInputRef}
+                  type="file"
+                  multiple
+                  accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.csv,.doc,.docx,.xls,.xlsx"
+                  className="hidden"
+                  onChange={handleSinglePoFilesChange}
+                />
+                <input
+                  ref={modalPoAttachmentInputRef}
+                  type="file"
+                  multiple
+                  accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.csv,.doc,.docx,.xls,.xlsx"
+                  className="hidden"
+                  onChange={handleModalPoFilesChange}
+                />
               </div>
             </div>
           </div>
@@ -1596,7 +2201,7 @@ export function OnepageBillingForm() {
                 </div>
 
                 <div className="rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] p-4">
-                  <label className={labelCls}>Notes / Terms</label>
+                  <label className={`${labelCls} mb-2`}>Notes / Terms</label>
                   <textarea
                     value={invoiceNote}
                     onChange={(e) => setInvoiceNote(e.target.value)}
@@ -1604,12 +2209,97 @@ export function OnepageBillingForm() {
                     placeholder="Add invoice notes..."
                     className="w-full rounded-lg border border-[var(--card-border)] bg-[var(--bg-secondary)] px-3 py-2 text-sm text-[var(--text-primary)] outline-none focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--primary)]/20 transition-all resize-none"
                   />
+                  {poReferences.length > 0 && (
+                    <div className="mt-3 space-y-2">
+                      <p className="text-[10px] font-black uppercase tracking-[0.18em] text-[var(--text-muted)]">
+                        PO References ({poReferences.length})
+                      </p>
+                      {poReferences.map((reference, referenceIndex) => (
+                        <div
+                          key={`${reference.poNumber}-${referenceIndex}`}
+                          className="rounded-lg border border-[var(--card-border)] bg-[var(--bg-secondary)] px-3 py-3"
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <p className="text-[10px] font-black uppercase tracking-wider text-[var(--text-muted)]">
+                                PO Number
+                              </p>
+                              <p className="truncate text-sm font-semibold text-[var(--text-primary)]">
+                                {reference.poNumber}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => removePoReference(referenceIndex)}
+                              className="text-[var(--text-muted)] hover:text-red-500 transition-colors"
+                              aria-label={`Remove ${reference.poNumber}`}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                          {reference.attachments.length > 0 ? (
+                            <div className="mt-2 space-y-1.5">
+                              {reference.attachments.map((file, attachmentIndex) => (
+                                <div
+                                  key={`${file.name}-${attachmentIndex}`}
+                                  className="flex items-center justify-between gap-3 rounded-md border border-[var(--card-border)] bg-[var(--card-bg)] px-2.5 py-2"
+                                >
+                                  <div className="min-w-0">
+                                    <p
+                                      className="truncate text-xs font-semibold text-[var(--text-primary)]"
+                                      title={file.name}
+                                    >
+                                      {file.name}
+                                    </p>
+                                    <p className="text-[10px] text-[var(--text-muted)]">
+                                      {file.size > 0
+                                        ? `${(file.size / 1024 / 1024).toFixed(2)} MB`
+                                        : "Uploaded"}
+                                    </p>
+                                  </div>
+                                  <div className="flex items-center gap-3 shrink-0">
+                                    {file.url && (
+                                      <a
+                                        href={file.url}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="text-[10px] font-bold uppercase tracking-wider text-[var(--primary)] hover:underline"
+                                      >
+                                        View
+                                      </a>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        removePoReferenceAttachment(
+                                          referenceIndex,
+                                          attachmentIndex,
+                                        )
+                                      }
+                                      className="text-[var(--text-muted)] hover:text-red-500 transition-colors"
+                                      aria-label={`Remove ${file.name}`}
+                                    >
+                                      <X size={12} />
+                                    </button>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <p className="mt-2 text-[11px] text-[var(--text-muted)]">
+                              No attachment linked to this PO.
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
 
               {/* Right Column: Payment & Save */}
               <div className="lg:col-span-5 space-y-6">
-                {billingType !== "Quotation" && (
+                {isInvoiceBillingType ? (
                   <div className="space-y-3">
                     <p className={labelCls}>Payment Method</p>
                     <div className="grid grid-cols-2 gap-2">
@@ -1660,13 +2350,26 @@ export function OnepageBillingForm() {
                     <div className="rounded-xl bg-[var(--bg-secondary)] p-4 space-y-2 text-xs border border-[var(--card-border)]/50">
                       <div className="flex justify-between font-bold">
                         <span className="text-[var(--text-secondary)]">Amount Paid</span>
-                        <span className="text-emerald-600">{fmt(paymentMethod === "Due" ? 0 : paymentMethod === "Partial" ? Number(partialAmount) || 0 : totals.grand)}</span>
+                        <span className="text-emerald-600">{fmt(previewAmountPaid)}</span>
                       </div>
                       <div className="flex justify-between font-bold">
                         <span className="text-[var(--text-secondary)]">Balance Due</span>
-                        <span className="text-red-500">{fmt(paymentMethod === "Due" ? totals.grand : paymentMethod === "Partial" ? Math.max(0, totals.grand - Number(partialAmount)) : 0)}</span>
+                        <span className="text-red-500">{fmt(previewBalanceDue)}</span>
                       </div>
                     </div>
+                  </div>
+                ) : (
+                  <div className="rounded-2xl border border-[var(--card-border)] bg-[var(--bg-secondary)] p-4 space-y-2">
+                    <p className="text-[10px] font-black uppercase tracking-[0.18em] text-[var(--primary)]">
+                      {billingTypeConfig.documentType === "DN"
+                        ? "Dispatch Document"
+                        : "Non-Posting Document"}
+                    </p>
+                    <p className="text-xs text-[var(--text-secondary)]">
+                      {billingTypeConfig.documentType === "DN"
+                        ? "Saving this delivery challan will issue stock now. Convert it to invoice later from the Sales Register."
+                        : `Save this ${billingTypeConfig.shortLabel.toLowerCase()} now and convert it to an invoice later from the Sales Register.`}
+                    </p>
                   </div>
                 )}
 
@@ -1685,7 +2388,7 @@ export function OnepageBillingForm() {
                     className="w-full h-14 rounded-2xl bg-[var(--primary)] text-white font-black text-base flex items-center justify-center gap-3 hover:bg-[var(--primary-hover)] transition-all disabled:opacity-50 shadow-xl shadow-[var(--primary)]/20 active:scale-[0.98]"
                   >
                     {isProcessing ? <RefreshCw size={20} className="animate-spin" /> : <Zap size={20} />}
-                    Save {billingType}
+                    Save {billingTypeConfig.shortLabel}
                   </button>
                   <button
                     type="button"
@@ -1700,6 +2403,202 @@ export function OnepageBillingForm() {
             </div>
           </div>
         </div>
+
+      <PortalModal
+        isOpen={showPoManager}
+        onClose={() => setShowPoManager(false)}
+        title="Multiple PO References"
+        size="xl"
+      >
+        <div className="flex h-[calc(95vh-7.5rem)] min-h-0 flex-col md:h-[calc(90vh-8rem)]">
+          <div className="min-h-0 flex-1 overflow-y-auto p-3.5 md:p-4">
+            <div className="space-y-4">
+          <div className="rounded-2xl border border-[var(--card-border)] bg-[var(--bg-secondary)]/35 p-3.5 space-y-2.5">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-sm font-black text-[var(--text-primary)]">
+                  {editingPoReferenceIndex === null ? "Add PO Reference" : "Edit PO Reference"}
+                </p>
+                <p className="text-xs text-[var(--text-muted)]">
+                  Add one PO and its file.
+                </p>
+              </div>
+              {hasPendingMultiPoDraft && (
+                <button
+                  type="button"
+                  onClick={clearModalPoDraft}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[var(--card-border)] px-3 py-2 text-[10px] font-black uppercase tracking-wider text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] transition-colors"
+                >
+                  Clear Draft
+                </button>
+              )}
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div>
+                <label className={labelCls}>PO Number</label>
+                <input
+                  type="text"
+                  value={modalPoNumber}
+                  onChange={(e) => setModalPoNumber(e.target.value)}
+                  placeholder="Enter PO number"
+                  className={`${inputCls} h-9 px-3`}
+                />
+              </div>
+              <div>
+                <label className={labelCls}>PO Attachment</label>
+                <button
+                  type="button"
+                  onClick={handleAttachModalPoFiles}
+                  disabled={isUploadingAttachments}
+                  className={`w-full h-9 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] px-3 text-sm font-medium outline-none transition-all duration-200 flex items-center gap-2 text-left focus-visible:border-[var(--primary)] focus-visible:ring-4 focus-visible:ring-[var(--primary)]/10 disabled:opacity-60 ${modalPoAttachments.length > 0 ? "border-[var(--primary)]/30 bg-[var(--primary)]/5 text-[var(--text-primary)]" : "text-[var(--text-muted)]"}`}
+                >
+                  <span className="min-w-0 flex-1 truncate">{modalPoAttachmentFieldValue}</span>
+                  <span className={`shrink-0 text-[10px] font-semibold uppercase tracking-wider ${modalPoAttachments.length > 0 ? "text-[var(--primary)]" : "text-[var(--text-muted)]"}`}>
+                    {modalPoAttachments.length > 0
+                      ? `${modalPoAttachments.length} file${modalPoAttachments.length === 1 ? "" : "s"}`
+                      : "Browse"}
+                  </span>
+                  <Paperclip
+                    size={13}
+                    className={modalPoAttachments.length > 0 ? "shrink-0 text-[var(--primary)]" : "shrink-0 text-[var(--text-muted)]"}
+                  />
+                </button>
+              </div>
+            </div>
+            <div className="flex items-center justify-end">
+              <button
+                type="button"
+                onClick={handleSavePoReferenceDraft}
+                disabled={!String(modalPoNumber || "").trim()}
+                className="inline-flex items-center gap-1 rounded-lg bg-[var(--primary)] px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-white hover:bg-[var(--primary-hover)] transition-colors disabled:opacity-50"
+              >
+                <Plus size={12} />
+                {editingPoReferenceIndex === null ? "Save PO" : "Update PO"}
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-[var(--text-muted)]">
+                  Saved PO References ({poReferences.length})
+                </p>
+                <p className="text-xs text-[var(--text-muted)]">
+                  Stored with invoice and print.
+                </p>
+              </div>
+            </div>
+            {poReferences.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-[var(--card-border)] bg-[var(--bg-secondary)]/20 px-4 py-6 text-center text-sm text-[var(--text-muted)]">
+                No PO references saved yet.
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {poReferences.map((reference, referenceIndex) => (
+                  <div
+                    key={`${reference.poNumber}-${referenceIndex}`}
+                    className="rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] px-3.5 py-2.5"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-black uppercase tracking-wider text-[var(--text-muted)]">
+                          PO Number
+                        </p>
+                        <p className="truncate text-sm font-semibold text-[var(--text-primary)]">
+                          {reference.poNumber}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => startEditingPoReference(referenceIndex)}
+                          className="text-[10px] font-black uppercase tracking-wider text-[var(--primary)] hover:underline"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => removePoReference(referenceIndex)}
+                          className="text-[var(--text-muted)] hover:text-red-500 transition-colors"
+                          aria-label={`Remove ${reference.poNumber}`}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </div>
+                    {reference.attachments.length > 0 ? (
+                      <div className="mt-2 space-y-1.5">
+                        {reference.attachments.map((file, attachmentIndex) => (
+                          <div
+                            key={`${file.name}-${attachmentIndex}`}
+                            className="flex items-center justify-between gap-3 rounded-md border border-[var(--card-border)] bg-[var(--bg-secondary)] px-2.5 py-1.5"
+                          >
+                            <div className="min-w-0">
+                              <p
+                                className="truncate text-xs font-semibold text-[var(--text-primary)]"
+                                title={file.name}
+                              >
+                                {file.name}
+                              </p>
+                              <p className="text-[10px] text-[var(--text-muted)]">
+                                {file.size > 0
+                                  ? `${(file.size / 1024 / 1024).toFixed(2)} MB`
+                                  : "Uploaded"}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-3 shrink-0">
+                              {file.url && (
+                                <a
+                                  href={file.url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="text-[10px] font-bold uppercase tracking-wider text-[var(--primary)] hover:underline"
+                                >
+                                  View
+                                </a>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  removePoReferenceAttachment(referenceIndex, attachmentIndex)
+                                }
+                                className="text-[var(--text-muted)] hover:text-red-500 transition-colors"
+                                aria-label={`Remove ${file.name}`}
+                              >
+                                <X size={12} />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="mt-2 text-[11px] text-[var(--text-muted)]">
+                        No attachment linked to this PO.
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+            </div>
+          </div>
+
+          <div className="shrink-0 border-t border-[var(--card-border)] bg-[var(--card-bg)] px-4 py-3">
+            <div className="flex items-center justify-end">
+              <button
+                type="button"
+                onClick={() => setShowPoManager(false)}
+                className="inline-flex items-center gap-2 rounded-xl bg-[var(--primary)] px-4 py-2.5 text-sm font-black text-white hover:bg-[var(--primary-hover)] transition-colors"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
+      </PortalModal>
 
       {/* ── Add Customer Modal ── */}
       {showAddCust && (
@@ -1768,7 +2667,8 @@ export function OnepageBillingForm() {
               invoice={{
                 id: generatedInfo.id,
                 number: generatedInfo.number,
-                type: billingType.toUpperCase(),
+                type: billingTypeConfig.documentType,
+                documentType: billingTypeConfig.documentType,
                 date: invoiceDate,
                 dueDate: dueDate || undefined,
                 customer: {
@@ -1782,12 +2682,13 @@ export function OnepageBillingForm() {
                 customerAddress: customer.billingAddress,
                 customerGstin: customer.gstin,
                 placeOfSupply: customer.placeOfSupply,
-                poNumber: poNumber,
+                poNumber: poReferences[0]?.poNumber || poNumber,
+                poReferences,
                 vehicleNumber: vehicleNo,
-                paymentMode: paymentMethod,
-                amountPaid: (paymentMethod === "Cash" || paymentMethod === "UPI/QR" || paymentMethod === "Bank Transfer") ? totals.grand : (paymentMethod === "Partial" ? Number(partialAmount) : 0),
-                balanceDue: totals.grand - ((paymentMethod === "Cash" || paymentMethod === "UPI/QR" || paymentMethod === "Bank Transfer") ? totals.grand : (paymentMethod === "Partial" ? Number(partialAmount) : 0)),
-                status: billingType === "Quotation" ? "QUOTATION" : "PAID",
+                paymentMode: isInvoiceBillingType ? paymentMethod : "Due",
+                amountPaid: previewAmountPaid,
+                balanceDue: previewBalanceDue,
+                status: isDraftBillingType ? "QUOTATION" : "PAID",
                 taxMode: isGstMode ? "GST" : "NON_GST",
                 subtotal: totals.subtotal,
                 taxTotal: totals.taxTotal,
@@ -1799,7 +2700,8 @@ export function OnepageBillingForm() {
                 billDiscountAmount: totals.billDisc || 0,
                 itemDiscountAmount: totals.itemDisc || 0,
                 discountTotal: (totals.itemDisc || 0) + (totals.billDisc || 0),
-                notes: invoiceNote,
+                invoiceNote,
+                invoiceAttachments,
                 items: billing.cart.map(item => {
                   const qty = Number(item.qty) || 0;
                   const price = Number(item.price) || 0;
@@ -1863,7 +2765,7 @@ export function OnepageBillingForm() {
               <CheckCircle size={40} />
             </div>
             <h2 className="text-2xl font-black text-[var(--text-primary)] mb-2">
-              {billingType} Saved!
+              {billingTypeConfig.title} Saved!
             </h2>
             <p className="text-sm font-medium text-[var(--text-secondary)] mb-8">
               Document <span className="font-bold text-[var(--text-primary)]">#{generatedInfo?.number}</span> has been successfully saved to your system.
@@ -1873,7 +2775,7 @@ export function OnepageBillingForm() {
               <button
                 onClick={() =>
                   printElementById(ONEPAGE_PRINT_ROOT_ID, {
-                    title: `Invoice ${generatedInfo?.number}`,
+                    title: `${billingTypeConfig.title} ${generatedInfo?.number}`,
                   })
                 }
                 className="w-full h-12 flex items-center justify-center gap-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white rounded-xl font-bold tracking-wider transition-colors"
@@ -1905,7 +2807,7 @@ export function OnepageBillingForm() {
               onClick={() => {
                 setGeneratedInfo(null);
                 billing.resetBilling();
-                setCustomer({
+                billing.setCustomer({
                     name: "",
                     requirePhoneForBill: true,
                     placeOfSupply: defaultPos,
@@ -1914,6 +2816,8 @@ export function OnepageBillingForm() {
                 setDueDate("");
                 setInvoiceNote("");
                 setPoNumber("");
+                setDraftPoAttachments([]);
+                setPoReferences([]);
                 setVehicleNo("");
               }}
               className="mt-8 text-sm font-bold text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors"

@@ -18,6 +18,7 @@ import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 import { TenantAccountsService } from '../tenant-accounts/tenant-accounts.service';
 import { AccountingService } from '../accounting/accounting.service';
 import { BranchInventoryService } from '../branch-inventory/branch-inventory.service';
+import { AuditService } from '../audit/audit.service';
 import { ShareInvoiceDto } from './dto/share-invoice.dto';
 import {
   resolveTaxModeContext,
@@ -86,6 +87,31 @@ type InvoiceAttachmentMeta = {
   url?: string;
 };
 
+type InvoicePoReferenceMeta = {
+  poNumber: string;
+  attachments: InvoiceAttachmentMeta[];
+};
+
+type InvoiceComplianceStatus =
+  | 'NOT_GENERATED'
+  | 'GENERATED'
+  | 'CANCELLED';
+
+type InvoiceComplianceMode = 'MANUAL' | 'API';
+
+type InvoiceComplianceMeta = {
+  mode: InvoiceComplianceMode | null;
+  provider: string | null;
+  irnStatus: InvoiceComplianceStatus | null;
+  ackDate: string | null;
+  ewayStatus: InvoiceComplianceStatus | null;
+  ewayBillDate: string | null;
+  ewayBillValidUpto: string | null;
+  notes: string | null;
+  updatedAt: string | null;
+  updatedByUserId: string | null;
+};
+
 type GstStateLookup = {
   byCode: Map<string, string>;
   byName: Map<string, string>;
@@ -107,6 +133,7 @@ export class InvoicesService {
     private accountingService: AccountingService,
     private branchInventoryService: BranchInventoryService,
     private objectStorageService: ObjectStorageService,
+    private auditService: AuditService,
   ) {}
 
   private getInvoiceShareSecret() {
@@ -377,23 +404,70 @@ export class InvoicesService {
     return normalized.slice(0, 10);
   }
 
+  private normalizeInvoicePoReferences(value: unknown): InvoicePoReferenceMeta[] {
+    if (!Array.isArray(value)) return [];
+    const normalized = value
+      .map((raw) => {
+        if (!raw || typeof raw !== 'object') return null;
+        const row = raw as Record<string, unknown>;
+        const poNumber = String(row.poNumber || '').trim();
+        if (!poNumber) return null;
+        return {
+          poNumber,
+          attachments: this.normalizeInvoiceAttachments(row.attachments),
+        } as InvoicePoReferenceMeta;
+      })
+      .filter((row): row is InvoicePoReferenceMeta => Boolean(row));
+
+    return normalized.slice(0, 10);
+  }
+
+  private flattenInvoicePoReferenceAttachments(
+    references: InvoicePoReferenceMeta[],
+  ) {
+    return this.normalizeInvoiceAttachments(
+      references.flatMap((reference) => reference.attachments || []),
+    );
+  }
+
+  private resolveInvoicePoReferences(
+    value: unknown,
+    fallbackPoNumber?: unknown,
+    fallbackAttachments: InvoiceAttachmentMeta[] = [],
+  ) {
+    const normalized = this.normalizeInvoicePoReferences(value);
+    if (normalized.length > 0) return normalized;
+
+    const poNumber = String(fallbackPoNumber || '').trim();
+    if (!poNumber) return [];
+    return [
+      {
+        poNumber,
+        attachments: fallbackAttachments,
+      },
+    ];
+  }
+
   private serializeInvoiceAttachmentPayload(
     existingPaymentTerms: unknown,
     attachments: InvoiceAttachmentMeta[],
+    poReferences: InvoicePoReferenceMeta[] = [],
   ): string | null {
     const trimmedExisting = String(existingPaymentTerms || '').trim();
 
-    if (attachments.length === 0) {
+    if (attachments.length === 0 && poReferences.length === 0) {
       if (!trimmedExisting) return null;
       try {
         const parsed = JSON.parse(trimmedExisting);
         if (
           parsed &&
           typeof parsed === 'object' &&
-          Array.isArray(parsed.invoiceAttachments)
+          (Array.isArray(parsed.invoiceAttachments) ||
+            Array.isArray(parsed.poReferences))
         ) {
           const nextPayload = { ...(parsed as Record<string, unknown>) };
           delete (nextPayload as any).invoiceAttachments;
+          delete (nextPayload as any).poReferences;
           if (Object.keys(nextPayload).length === 0) return null;
           return JSON.stringify(nextPayload);
         }
@@ -417,8 +491,368 @@ export class InvoicesService {
       }
     }
 
-    payload.invoiceAttachments = attachments;
+    if (attachments.length > 0) {
+      payload.invoiceAttachments = attachments;
+    } else {
+      delete (payload as any).invoiceAttachments;
+    }
+    if (poReferences.length > 0) {
+      payload.poReferences = poReferences;
+    } else {
+      delete (payload as any).poReferences;
+    }
+    if (Object.keys(payload).length === 0) return null;
     return JSON.stringify(payload);
+  }
+
+  private parseInvoiceWorkflowMetadata(existingPaymentTerms: unknown) {
+    const trimmed =
+      typeof existingPaymentTerms === 'string'
+        ? existingPaymentTerms.trim()
+        : '';
+    if (!trimmed) {
+      return {
+        convertedFromDocumentType: null,
+        convertedFromDocumentNumber: null,
+        inventoryPostedByDocumentType: null,
+      };
+    }
+
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return {
+          convertedFromDocumentType: null,
+          convertedFromDocumentNumber: null,
+          inventoryPostedByDocumentType: null,
+        };
+      }
+
+      const payload = parsed as Record<string, unknown>;
+      const convertedFromDocumentType =
+        typeof payload.convertedFromDocumentType === 'string'
+          ? payload.convertedFromDocumentType.trim().toUpperCase() || null
+          : null;
+      const convertedFromDocumentNumber =
+        typeof payload.convertedFromDocumentNumber === 'string'
+          ? payload.convertedFromDocumentNumber.trim() || null
+          : null;
+      const inventoryPostedByDocumentType =
+        typeof payload.inventoryPostedByDocumentType === 'string'
+          ? payload.inventoryPostedByDocumentType.trim().toUpperCase() || null
+          : null;
+
+      return {
+        convertedFromDocumentType,
+        convertedFromDocumentNumber,
+        inventoryPostedByDocumentType,
+      };
+    } catch {
+      return {
+        convertedFromDocumentType: null,
+        convertedFromDocumentNumber: null,
+        inventoryPostedByDocumentType: null,
+      };
+    }
+  }
+
+  private mergeInvoiceWorkflowMetadata(
+    existingPaymentTerms: unknown,
+    workflowMeta: {
+      convertedFromDocumentType?: string | null;
+      convertedFromDocumentNumber?: string | null;
+      inventoryPostedByDocumentType?: string | null;
+    },
+  ) {
+    const trimmed =
+      typeof existingPaymentTerms === 'string'
+        ? existingPaymentTerms.trim()
+        : '';
+
+    let payload: Record<string, unknown> = {};
+    if (trimmed) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          payload = { ...(parsed as Record<string, unknown>) };
+        } else {
+          payload = { terms: trimmed };
+        }
+      } catch {
+        payload = { terms: trimmed };
+      }
+    }
+
+    const normalizedConvertedType =
+      typeof workflowMeta.convertedFromDocumentType === 'string'
+        ? workflowMeta.convertedFromDocumentType.trim().toUpperCase()
+        : '';
+    const normalizedConvertedNumber =
+      typeof workflowMeta.convertedFromDocumentNumber === 'string'
+        ? workflowMeta.convertedFromDocumentNumber.trim()
+        : '';
+    const normalizedInventoryPostedType =
+      typeof workflowMeta.inventoryPostedByDocumentType === 'string'
+        ? workflowMeta.inventoryPostedByDocumentType.trim().toUpperCase()
+        : '';
+
+    if (normalizedConvertedType) {
+      payload.convertedFromDocumentType = normalizedConvertedType;
+    } else {
+      delete payload.convertedFromDocumentType;
+    }
+
+    if (normalizedConvertedNumber) {
+      payload.convertedFromDocumentNumber = normalizedConvertedNumber;
+    } else {
+      delete payload.convertedFromDocumentNumber;
+    }
+
+    if (normalizedInventoryPostedType) {
+      payload.inventoryPostedByDocumentType = normalizedInventoryPostedType;
+    } else {
+      delete payload.inventoryPostedByDocumentType;
+    }
+
+    if (Object.keys(payload).length === 0) return null;
+    return JSON.stringify(payload);
+  }
+
+  private getEmptyInvoiceComplianceMeta(): InvoiceComplianceMeta {
+    return {
+      mode: null,
+      provider: null,
+      irnStatus: null,
+      ackDate: null,
+      ewayStatus: null,
+      ewayBillDate: null,
+      ewayBillValidUpto: null,
+      notes: null,
+      updatedAt: null,
+      updatedByUserId: null,
+    };
+  }
+
+  private parseInvoiceComplianceMetadata(
+    existingPaymentTerms: unknown,
+  ): InvoiceComplianceMeta {
+    const trimmed =
+      typeof existingPaymentTerms === 'string'
+        ? existingPaymentTerms.trim()
+        : '';
+    if (!trimmed) return this.getEmptyInvoiceComplianceMeta();
+
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return this.getEmptyInvoiceComplianceMeta();
+      }
+
+      const rawCompliance =
+        parsed &&
+        typeof parsed === 'object' &&
+        !Array.isArray((parsed as Record<string, unknown>).compliance)
+          ? (parsed as Record<string, unknown>).compliance
+          : null;
+      if (!rawCompliance || typeof rawCompliance !== 'object') {
+        return this.getEmptyInvoiceComplianceMeta();
+      }
+
+      const payload = rawCompliance as Record<string, unknown>;
+      const normalizeStatus = (
+        value: unknown,
+      ): InvoiceComplianceStatus | null => {
+        const normalized = String(value || '').trim().toUpperCase();
+        if (
+          normalized === 'NOT_GENERATED' ||
+          normalized === 'GENERATED' ||
+          normalized === 'CANCELLED'
+        ) {
+          return normalized;
+        }
+        return null;
+      };
+      const normalizeMode = (value: unknown): InvoiceComplianceMode | null => {
+        const normalized = String(value || '').trim().toUpperCase();
+        if (normalized === 'MANUAL' || normalized === 'API') {
+          return normalized;
+        }
+        return null;
+      };
+      const normalizeText = (value: unknown) => {
+        const normalized = String(value || '').trim();
+        return normalized || null;
+      };
+      const normalizeIsoDate = (value: unknown) => {
+        const normalized = String(value || '').trim();
+        if (!normalized) return null;
+        const parsedDate = new Date(normalized);
+        if (Number.isNaN(parsedDate.getTime())) return null;
+        return parsedDate.toISOString();
+      };
+
+      return {
+        mode: normalizeMode(payload.mode),
+        provider: normalizeText(payload.provider),
+        irnStatus: normalizeStatus(payload.irnStatus),
+        ackDate: normalizeIsoDate(payload.ackDate),
+        ewayStatus: normalizeStatus(payload.ewayStatus),
+        ewayBillDate: normalizeIsoDate(payload.ewayBillDate),
+        ewayBillValidUpto: normalizeIsoDate(payload.ewayBillValidUpto),
+        notes: normalizeText(payload.notes),
+        updatedAt: normalizeIsoDate(payload.updatedAt),
+        updatedByUserId: normalizeText(payload.updatedByUserId),
+      };
+    } catch {
+      return this.getEmptyInvoiceComplianceMeta();
+    }
+  }
+
+  private mergeInvoiceComplianceMetadata(
+    existingPaymentTerms: unknown,
+    complianceMeta: Partial<InvoiceComplianceMeta> | null,
+  ) {
+    const trimmed =
+      typeof existingPaymentTerms === 'string'
+        ? existingPaymentTerms.trim()
+        : '';
+
+    let payload: Record<string, unknown> = {};
+    if (trimmed) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          payload = { ...(parsed as Record<string, unknown>) };
+        } else {
+          payload = { terms: trimmed };
+        }
+      } catch {
+        payload = { terms: trimmed };
+      }
+    }
+
+    const nextCompliance = {
+      ...this.getEmptyInvoiceComplianceMeta(),
+      ...this.parseInvoiceComplianceMetadata(existingPaymentTerms),
+      ...(complianceMeta || {}),
+    };
+
+    const normalizedCompliance = {
+      mode:
+        typeof nextCompliance.mode === 'string'
+          ? nextCompliance.mode.trim().toUpperCase()
+          : '',
+      provider:
+        typeof nextCompliance.provider === 'string'
+          ? nextCompliance.provider.trim().toUpperCase()
+          : '',
+      irnStatus:
+        typeof nextCompliance.irnStatus === 'string'
+          ? nextCompliance.irnStatus.trim().toUpperCase()
+          : '',
+      ackDate:
+        typeof nextCompliance.ackDate === 'string'
+          ? nextCompliance.ackDate.trim()
+          : '',
+      ewayStatus:
+        typeof nextCompliance.ewayStatus === 'string'
+          ? nextCompliance.ewayStatus.trim().toUpperCase()
+          : '',
+      ewayBillDate:
+        typeof nextCompliance.ewayBillDate === 'string'
+          ? nextCompliance.ewayBillDate.trim()
+          : '',
+      ewayBillValidUpto:
+        typeof nextCompliance.ewayBillValidUpto === 'string'
+          ? nextCompliance.ewayBillValidUpto.trim()
+          : '',
+      notes:
+        typeof nextCompliance.notes === 'string'
+          ? nextCompliance.notes.trim()
+          : '',
+      updatedAt:
+        typeof nextCompliance.updatedAt === 'string'
+          ? nextCompliance.updatedAt.trim()
+          : '',
+      updatedByUserId:
+        typeof nextCompliance.updatedByUserId === 'string'
+          ? nextCompliance.updatedByUserId.trim()
+          : '',
+    };
+
+    const shouldPersistCompliance = Object.values(normalizedCompliance).some(
+      Boolean,
+    );
+    if (shouldPersistCompliance) {
+      payload.compliance = normalizedCompliance;
+    } else {
+      delete payload.compliance;
+    }
+
+    if (Object.keys(payload).length === 0) return null;
+    return JSON.stringify(payload);
+  }
+
+  private normalizeInvoiceComplianceStatus(
+    value: unknown,
+    fallbackWhenReferenceExists = false,
+  ): InvoiceComplianceStatus | null {
+    const normalized = String(value || '').trim().toUpperCase();
+    if (
+      normalized === 'NOT_GENERATED' ||
+      normalized === 'GENERATED' ||
+      normalized === 'CANCELLED'
+    ) {
+      return normalized;
+    }
+    if (fallbackWhenReferenceExists) return 'GENERATED';
+    return null;
+  }
+
+  private normalizeInvoiceComplianceProvider(value: unknown): string | null {
+    const normalized = String(value || '').trim().toUpperCase();
+    if (!normalized) return null;
+    if (['NIC', 'GSP', 'CUSTOM'].includes(normalized)) return normalized;
+    return normalized.slice(0, 40);
+  }
+
+  private normalizeInvoiceComplianceDate(value: unknown): string | null {
+    const normalized = String(value || '').trim();
+    if (!normalized) return null;
+    const parsed = new Date(normalized);
+    if (Number.isNaN(parsed.getTime())) {
+      throw new BadRequestException('Invalid compliance date value.');
+    }
+    return parsed.toISOString();
+  }
+
+  private normalizeInvoiceComplianceText(
+    value: unknown,
+    limit = 255,
+  ): string | null {
+    const normalized = String(value || '').trim();
+    if (!normalized) return null;
+    return normalized.slice(0, limit);
+  }
+
+  private hasActiveInvoiceIrn(
+    invoice: { irn?: unknown; ackNo?: unknown; paymentTerms?: unknown },
+  ) {
+    const complianceMeta = this.parseInvoiceComplianceMetadata(
+      invoice?.paymentTerms,
+    );
+    if (complianceMeta.irnStatus === 'CANCELLED') return false;
+    return Boolean(invoice?.irn || invoice?.ackNo);
+  }
+
+  private hasActiveInvoiceEwayBill(
+    invoice: { ewayBillNo?: unknown; paymentTerms?: unknown },
+  ) {
+    const complianceMeta = this.parseInvoiceComplianceMetadata(
+      invoice?.paymentTerms,
+    );
+    if (complianceMeta.ewayStatus === 'CANCELLED') return false;
+    return Boolean(invoice?.ewayBillNo);
   }
 
   private parseStoredInvoiceAttachments(
@@ -441,6 +875,39 @@ export class InvoicesService {
     } catch {
       return [];
     }
+  }
+
+  private parseStoredInvoicePoReferences(
+    existingPaymentTerms: unknown,
+    fallbackPoNumber?: unknown,
+    fallbackAttachments: InvoiceAttachmentMeta[] = [],
+  ): InvoicePoReferenceMeta[] {
+    const trimmed = String(existingPaymentTerms || '').trim();
+    if (trimmed) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (
+          parsed &&
+          typeof parsed === 'object' &&
+          Array.isArray((parsed as Record<string, unknown>).poReferences)
+        ) {
+          return this.normalizeInvoicePoReferences(
+            (parsed as Record<string, unknown>).poReferences,
+          );
+        }
+      } catch {
+        // Legacy plain-text payment terms do not carry PO references.
+      }
+    }
+
+    const poNumber = String(fallbackPoNumber || '').trim();
+    if (!poNumber) return [];
+    return [
+      {
+        poNumber,
+        attachments: fallbackAttachments,
+      },
+    ];
   }
 
   private resolveGeneratedInvoiceName(
@@ -542,6 +1009,9 @@ export class InvoicesService {
     const existingAttachments = this.parseStoredInvoiceAttachments(
       invoice.paymentTerms,
     );
+    const existingPoReferences = this.parseStoredInvoicePoReferences(
+      invoice.paymentTerms,
+    );
     const nextAttachments = [generatedAttachment, ...existingAttachments].slice(
       0,
       10,
@@ -549,6 +1019,7 @@ export class InvoicesService {
     const paymentTerms = this.serializeInvoiceAttachmentPayload(
       invoice.paymentTerms,
       nextAttachments,
+      existingPoReferences,
     );
 
     await this.prisma.invoice.update({
@@ -562,6 +1033,196 @@ export class InvoicesService {
       invoiceId: invoice.id,
       file: generatedAttachment,
       actorUserId: actor?.id || null,
+    };
+  }
+
+  async updateManualCompliance(
+    tenantId: string,
+    invoiceId: string,
+    data: any,
+    actor?: { id?: string },
+  ) {
+    const invoice = await this.prisma.invoice.findFirst({
+      where: { id: invoiceId, tenantId },
+      select: {
+        id: true,
+        number: true,
+        documentType: true,
+        status: true,
+        irn: true,
+        ackNo: true,
+        ewayBillNo: true,
+        paymentTerms: true,
+      },
+    });
+
+    if (!invoice) {
+      throw new NotFoundException('Invoice not found');
+    }
+
+    if (String(invoice.status || '').toUpperCase() === 'CANCELLED') {
+      throw new BadRequestException(
+        'Compliance references cannot be updated on cancelled documents.',
+      );
+    }
+
+    const documentType = String(invoice.documentType || 'INV')
+      .trim()
+      .toUpperCase();
+    const canManageIrn = documentType === 'INV';
+    const canManageEwayBill = documentType === 'INV' || documentType === 'DN';
+
+    if (!canManageIrn && !canManageEwayBill) {
+      throw new BadRequestException(
+        'Manual compliance capture is available only for invoices and delivery challans.',
+      );
+    }
+
+    const existingComplianceMeta = this.parseInvoiceComplianceMetadata(
+      invoice.paymentTerms,
+    );
+    const rawIrn = canManageIrn
+      ? this.normalizeInvoiceComplianceText(data?.irn, 128)
+      : null;
+    const rawAckNo = canManageIrn
+      ? this.normalizeInvoiceComplianceText(data?.ackNo, 128)
+      : null;
+    const rawEwayBillNo = canManageEwayBill
+      ? this.normalizeInvoiceComplianceText(data?.ewayBillNo, 128)
+      : null;
+
+    const nextComplianceMeta: Partial<InvoiceComplianceMeta> = {
+      mode: 'MANUAL',
+      provider: this.normalizeInvoiceComplianceProvider(
+        data?.provider ?? existingComplianceMeta.provider ?? 'NIC',
+      ),
+      irnStatus: canManageIrn
+        ? this.normalizeInvoiceComplianceStatus(
+            data?.irnStatus,
+            Boolean(rawIrn || rawAckNo),
+          )
+        : null,
+      ackDate: canManageIrn
+        ? this.normalizeInvoiceComplianceDate(data?.ackDate)
+        : null,
+      ewayStatus: canManageEwayBill
+        ? this.normalizeInvoiceComplianceStatus(
+          data?.ewayStatus,
+            Boolean(rawEwayBillNo),
+          )
+        : null,
+      ewayBillDate: canManageEwayBill
+        ? this.normalizeInvoiceComplianceDate(data?.ewayBillDate)
+        : null,
+      ewayBillValidUpto: canManageEwayBill
+        ? this.normalizeInvoiceComplianceDate(data?.ewayBillValidUpto)
+        : null,
+      notes: this.normalizeInvoiceComplianceText(data?.notes, 1000),
+      updatedAt: new Date().toISOString(),
+      updatedByUserId: actor?.id || null,
+    };
+
+    if (
+      canManageIrn &&
+      nextComplianceMeta.irnStatus === 'GENERATED' &&
+      !rawIrn
+    ) {
+      throw new BadRequestException('IRN is required when IRN status is generated.');
+    }
+
+    if (
+      canManageEwayBill &&
+      nextComplianceMeta.ewayStatus === 'GENERATED' &&
+      !rawEwayBillNo
+    ) {
+      throw new BadRequestException(
+        'E-Way Bill number is required when E-Way Bill status is generated.',
+      );
+    }
+
+    const irn =
+      nextComplianceMeta.irnStatus === 'GENERATED' ||
+      nextComplianceMeta.irnStatus === 'CANCELLED'
+        ? rawIrn
+        : null;
+    const ackNo =
+      nextComplianceMeta.irnStatus === 'GENERATED' ||
+      nextComplianceMeta.irnStatus === 'CANCELLED'
+        ? rawAckNo
+        : null;
+    const ewayBillNo =
+      nextComplianceMeta.ewayStatus === 'GENERATED' ||
+      nextComplianceMeta.ewayStatus === 'CANCELLED'
+        ? rawEwayBillNo
+        : null;
+
+    if (!canManageIrn) {
+      nextComplianceMeta.irnStatus = null;
+      nextComplianceMeta.ackDate = null;
+    } else if (nextComplianceMeta.irnStatus === 'NOT_GENERATED') {
+      nextComplianceMeta.ackDate = null;
+    }
+    if (!canManageEwayBill) {
+      nextComplianceMeta.ewayStatus = null;
+      nextComplianceMeta.ewayBillDate = null;
+      nextComplianceMeta.ewayBillValidUpto = null;
+    } else if (nextComplianceMeta.ewayStatus === 'NOT_GENERATED') {
+      nextComplianceMeta.ewayBillDate = null;
+      nextComplianceMeta.ewayBillValidUpto = null;
+    }
+
+    const compliancePayload = this.mergeInvoiceComplianceMetadata(
+      invoice.paymentTerms,
+      nextComplianceMeta,
+    );
+    const updated = await this.prisma.invoice.update({
+      where: { id: invoice.id },
+      data: {
+        irn,
+        ackNo,
+        ewayBillNo,
+        paymentTerms: compliancePayload,
+      },
+      select: {
+        id: true,
+        number: true,
+        documentType: true,
+        irn: true,
+        ackNo: true,
+        ewayBillNo: true,
+        paymentTerms: true,
+      },
+    });
+
+    await this.auditService.log({
+      tenantId,
+      userId: actor?.id,
+      action: 'UPDATE',
+      entity: 'Invoice',
+      entityId: invoice.id,
+      details: {
+        scope: 'MANUAL_COMPLIANCE',
+        invoiceNumber: invoice.number,
+        documentType,
+        previous: {
+          irn: invoice.irn,
+          ackNo: invoice.ackNo,
+          ewayBillNo: invoice.ewayBillNo,
+          compliance: existingComplianceMeta,
+        },
+        next: {
+          irn: updated.irn,
+          ackNo: updated.ackNo,
+          ewayBillNo: updated.ewayBillNo,
+          compliance: this.parseInvoiceComplianceMetadata(updated.paymentTerms),
+        },
+        updatedAt: new Date().toISOString(),
+      },
+    });
+
+    return {
+      ...updated,
+      compliance: this.parseInvoiceComplianceMetadata(updated.paymentTerms),
     };
   }
 
@@ -856,7 +1517,11 @@ export class InvoicesService {
       invoiceNumber: string;
       reason: string;
       shortages: StockShortage[];
-      source: 'INVOICE_CREATE' | 'QUOTATION_CONVERT' | 'INVOICE_UPDATE';
+      source:
+        | 'INVOICE_CREATE'
+        | 'DELIVERY_CHALLAN_CREATE'
+        | 'QUOTATION_CONVERT'
+        | 'INVOICE_UPDATE';
     },
   ) {
     await tx.auditLog.create({
@@ -1461,7 +2126,7 @@ export class InvoicesService {
     tx: any,
     tenantId: string,
     branchId: string,
-    type: 'INV' | 'QUO' | 'CN' | 'DN',
+    type: 'INV' | 'QUO' | 'PROFORMA' | 'CN' | 'DN',
     date: Date,
   ): Promise<string> {
     const month = date.getMonth(); // 0-11
@@ -1480,7 +2145,9 @@ export class InvoicesService {
     let docShort: string = type;
     if (type === 'INV') docShort = 'IV';
     if (type === 'QUO') docShort = 'QO';
-    // CN/DN remain same
+    if (type === 'PROFORMA') docShort = 'PO';
+    if (type === 'DN') docShort = 'DC';
+    // CN remains same
 
     // Find and increment, or create series
     // We use Prisma's upsert-like logic manually to ensure we catch nextNumber correctly
@@ -1521,9 +2188,16 @@ export class InvoicesService {
     // Use (nextNumber - 1) as the current number
     const currentSeq = series.nextNumber - 1;
     const seqStr = currentSeq.toString().padStart(6, '0');
-    const prefix =
-      String(series?.prefix || `${branchCode}-${docShort}`).trim() ||
-      `${branchCode}-${docShort}`;
+    const desiredPrefix = `${branchCode}-${docShort}`;
+    let prefix =
+      String(series?.prefix || desiredPrefix).trim() || desiredPrefix;
+    if (prefix !== desiredPrefix && ['QUO', 'PROFORMA', 'DN'].includes(type)) {
+      await tx.invoiceSeries.update({
+        where: { id: series.id },
+        data: { prefix: desiredPrefix },
+      });
+      prefix = desiredPrefix;
+    }
     return `${prefix}-${fyShort}-${seqStr}`;
   }
 
@@ -1697,14 +2371,25 @@ export class InvoicesService {
       const normalizedInvoiceNote = this.normalizeInvoiceNote(
         data.invoiceNote ?? data.deliveryNote,
       );
-      const normalizedInvoiceAttachments = this.normalizeInvoiceAttachments(
+      const inputInvoiceAttachments = this.normalizeInvoiceAttachments(
         data.invoiceAttachments,
       );
+      const normalizedPoReferences = this.resolveInvoicePoReferences(
+        data.poReferences,
+        data.poNumber,
+        inputInvoiceAttachments,
+      );
+      const normalizedInvoiceAttachments =
+        normalizedPoReferences.length > 0
+          ? this.flattenInvoicePoReferenceAttachments(normalizedPoReferences)
+          : inputInvoiceAttachments;
       const serializedAttachmentPayload =
         this.serializeInvoiceAttachmentPayload(
           data.paymentTerms,
           normalizedInvoiceAttachments,
+          normalizedPoReferences,
         );
+      const primaryPoNumber = normalizedPoReferences[0]?.poNumber || null;
 
       // 1. Create Customer if needed
       let customerId = data.customerId;
@@ -2278,14 +2963,30 @@ export class InvoicesService {
         const normalizedDocumentType = String(data.documentType || '')
           .trim()
           .toUpperCase();
-        const createStatus: 'INV' | 'QUO' | 'CN' | 'DN' =
+        const createStatus: 'INV' | 'QUO' | 'PROFORMA' | 'CN' | 'DN' =
           normalizedDocumentType === 'CN'
             ? 'CN'
             : normalizedDocumentType === 'DN'
               ? 'DN'
-              : status === 'QUOTATION'
-                ? 'QUO'
-                : 'INV';
+              : normalizedDocumentType === 'PROFORMA'
+                ? 'PROFORMA'
+                : normalizedDocumentType === 'QUO'
+                  ? 'QUO'
+                  : status === 'QUOTATION'
+                    ? 'QUO'
+                    : 'INV';
+        const isDeliveryChallanDocument = createStatus === 'DN';
+        const shouldPostInventory =
+          status !== 'QUOTATION' || isDeliveryChallanDocument;
+        const shouldPostFinancials = status !== 'QUOTATION';
+        const persistedPaymentTerms = this.mergeInvoiceWorkflowMetadata(
+          serializedAttachmentPayload,
+          {
+            inventoryPostedByDocumentType: isDeliveryChallanDocument
+              ? 'DN'
+              : null,
+          },
+        );
         const invoiceNumber = await this.generateInvoiceNumber(
           tx,
           tenantId,
@@ -2300,7 +3001,7 @@ export class InvoicesService {
           date.getMonth() >= 3 ? date.getFullYear() : date.getFullYear() - 1;
         const fyDb = `${startYear % 100}-${(startYear + 1) % 100}`;
 
-        if (status !== 'QUOTATION') {
+        if (shouldPostInventory) {
           stockValidationResult = await this.validateStockBeforeDeduction(tx, {
             tenantId,
             requirements: stockRequirements,
@@ -2360,7 +3061,7 @@ export class InvoicesService {
             balanceDue: round(adjustedBalanceDue),
             status: status === 'QUOTATION' ? 'QUOTATION' : status,
             paymentStatus,
-            poNumber: data.poNumber,
+            poNumber: primaryPoNumber,
             deliveryNote: normalizedInvoiceNote,
             vehicleNumber: data.vehicleNumber,
             transportMode: data.transportMode,
@@ -2372,7 +3073,7 @@ export class InvoicesService {
                   resolvedSupplierPlaceOfSupply ||
                   null,
             placeOfDelivery: data.placeOfDelivery,
-            paymentTerms: serializedAttachmentPayload,
+            paymentTerms: persistedPaymentTerms,
             dueDate: data.dueDate ? new Date(data.dueDate) : null,
             paymentRef:
               data.paymentRef && data.paymentRef.trim()
@@ -2394,7 +3095,7 @@ export class InvoicesService {
           creditsUsed > 0 &&
           customerId &&
           this.isUuid(customerId) &&
-          status !== 'QUOTATION'
+          shouldPostFinancials
         ) {
           console.log(`[S18.1] Consuming credits: ${creditsUsed}`);
           const credits = await tx.customerCredit.findMany({
@@ -2428,6 +3129,7 @@ export class InvoicesService {
           // Create a Payment record for the Credit Usage
           await tx.payment.create({
             data: {
+              tenantId,
               invoiceId: invoice.id,
               amount: creditsUsed,
               method: 'CREDIT_BALANCE',
@@ -2438,9 +3140,10 @@ export class InvoicesService {
         }
 
         // Create a Payment record for the Cash/Other payment
-        if (cashPaid > 0 && status !== 'QUOTATION') {
+        if (cashPaid > 0 && shouldPostFinancials) {
           await tx.payment.create({
             data: {
+              tenantId,
               invoiceId: invoice.id,
               amount: cashPaid,
               method: data.paymentMode || 'Cash',
@@ -2454,7 +3157,7 @@ export class InvoicesService {
         const overpaidAmount = round(amountPaid - grandTotal);
         if (
           overpaidAmount > 0 &&
-          status !== 'QUOTATION' &&
+          shouldPostFinancials &&
           customerId &&
           this.isUuid(customerId)
         ) {
@@ -2494,7 +3197,7 @@ export class InvoicesService {
           });
         }
 
-        if (status !== 'QUOTATION') {
+        if (shouldPostInventory) {
           const layerConsumptions = invoiceItemsData.flatMap((lineItem: any) =>
             Array.isArray(lineItem._layerConsumptions)
               ? lineItem._layerConsumptions
@@ -2542,11 +3245,14 @@ export class InvoicesService {
             requirements: stockRequirements,
             direction: 'OUT',
             txnType: InventoryTxnType.SALE,
-            referenceType: 'INVOICE',
+            referenceType: isDeliveryChallanDocument
+              ? 'DELIVERY_CHALLAN'
+              : 'INVOICE',
             referenceId: invoice.id,
             allowNegative: stockValidationResult.useOverride,
             metadata: {
               invoiceNumber: invoice.number,
+              documentType: createStatus,
             } as Prisma.InputJsonValue,
           });
 
@@ -2561,13 +3267,15 @@ export class InvoicesService {
               invoiceNumber: invoice.number,
               reason: stockValidationResult.overrideReason,
               shortages: stockValidationResult.shortages,
-              source: 'INVOICE_CREATE',
+              source: isDeliveryChallanDocument
+                ? 'DELIVERY_CHALLAN_CREATE'
+                : 'INVOICE_CREATE',
             });
           }
         }
 
         // 4. Record in Ledger if there is a customer AND NOT a quotation
-        if (customerId && this.isUuid(customerId) && status !== 'QUOTATION') {
+        if (customerId && this.isUuid(customerId) && shouldPostFinancials) {
           console.log(`[S19] Recording ledger entries...`);
           try {
             await this.ledgerService.addEntryUsingTransaction(tx, {
@@ -2607,7 +3315,7 @@ export class InvoicesService {
           }
         }
 
-        if (status !== 'QUOTATION') {
+        if (shouldPostFinancials) {
           try {
             await this.accountingService.postInvoiceJournal(
               tenantId,
@@ -2676,7 +3384,18 @@ export class InvoicesService {
       });
 
       if (!quotation)
-        throw new Error('Quotation not found or already converted');
+        throw new Error('Sales document not found or already converted');
+
+      const sourceDocumentType = String(
+        quotation.documentType || 'QUO',
+      ).toUpperCase();
+      const shouldReuseDeliveredStock = sourceDocumentType === 'DN';
+      const sourceDocumentLabel =
+        sourceDocumentType === 'PROFORMA'
+          ? 'Proforma Invoice'
+          : sourceDocumentType === 'DN'
+            ? 'Delivery Challan'
+            : 'Quotation';
 
       // Find Branch ID from Quotation (if it has it) or default
       if (!actor?.id) {
@@ -2731,15 +3450,18 @@ export class InvoicesService {
       const branchAddress =
         tenant?.address?.trim() || legacyAddressParts.join(', ') || undefined;
 
-      const branchId = await this.tenantAccountsService.resolveBranchForBilling(
-        tenantId,
-        actor.id,
-        quotation.branchId || undefined,
-        {
-          tx,
-          fallbackAddress: branchAddress,
-        },
-      );
+      const branchId =
+        shouldReuseDeliveredStock && quotation.branchId
+          ? quotation.branchId
+          : await this.tenantAccountsService.resolveBranchForBilling(
+              tenantId,
+              actor.id,
+              quotation.branchId || undefined,
+              {
+                tx,
+                fallbackAddress: branchAddress,
+              },
+            );
 
       const grandTotal = Number(quotation.grandTotal);
       const cashPaid = Number(paymentData.amountPaid) || 0;
@@ -2780,81 +3502,136 @@ export class InvoicesService {
         date.getMonth() >= 3 ? date.getFullYear() : date.getFullYear() - 1;
       const fyDb = `${startYear % 100}-${(startYear + 1) % 100}`;
 
-      const inventoryCostContext = await this.getInventoryCostContext(
-        tenantId,
-        quotation.items
-          .map((item) => item.itemId)
-          .filter((itemId): itemId is string => Boolean(itemId)),
-        tx,
-      );
       const stockRequirements = this.buildStockRequirementMap(
         quotation.items.map((item) => ({
           itemId: item.itemId,
           quantity: item.quantity,
         })),
       );
-      const stockValidationResult = await this.validateStockBeforeDeduction(
-        tx,
-        {
+      let stockValidationResult: {
+        useOverride: boolean;
+        overrideReason: string | null;
+        shortages: StockShortage[];
+      } = {
+        useOverride: false,
+        overrideReason: null,
+        shortages: [],
+      };
+      let inventoryCostContext: any = null;
+
+      type LineProfitSnapshot = {
+        id: string;
+        costUnitPrice: number;
+        costTotal: number;
+        profitAmount: number;
+        lineRevenue: number;
+        hasResolvedCost: boolean;
+        layerConsumptions: Array<{ layerId: string; quantity: number }>;
+      };
+
+      let lineProfitSnapshots: LineProfitSnapshot[] = [];
+
+      if (shouldReuseDeliveredStock) {
+        lineProfitSnapshots = quotation.items.map((item) => {
+          const lineRevenue = this.getLineTaxableAmount(item);
+          const costUnitPrice = round(Number(item.costUnitPrice || 0));
+          const costTotal = round(Number(item.costTotal || 0));
+          const hasResolvedCost = costUnitPrice > 0 || costTotal > 0;
+
+          return {
+            id: item.id,
+            costUnitPrice,
+            costTotal,
+            profitAmount: round(lineRevenue - costTotal),
+            lineRevenue,
+            hasResolvedCost,
+            layerConsumptions: [],
+          };
+        });
+      } else {
+        inventoryCostContext = await this.getInventoryCostContext(
+          tenantId,
+          quotation.items
+            .map((item) => item.itemId)
+            .filter((itemId): itemId is string => Boolean(itemId)),
+          tx,
+        );
+
+        stockValidationResult = await this.validateStockBeforeDeduction(tx, {
           tenantId,
           requirements: stockRequirements,
           allowNegativeStock,
           stockOverride,
           actor,
-        },
-      );
-      const branchValidation =
-        await this.branchInventoryService.validateBranchRequirements(tx, {
-          tenantId,
-          branchId,
-          requirements: stockRequirements,
-          allowNegative: stockValidationResult.useOverride,
         });
-      if (
-        branchValidation.shortages.length > 0 &&
-        !stockValidationResult.useOverride
-      ) {
-        throw new BadRequestException({
-          code: 'BRANCH_INSUFFICIENT_STOCK',
-          message:
-            'Insufficient stock in issuing branch. Choose stock transfer or multi-invoice.',
-          branchId,
-          recommendedAction: preferredRoutingAction,
-          shortages: branchValidation.shortages,
-        });
-      }
-      const lineProfitSnapshots = quotation.items.map((item) => {
-        const lineRevenue = this.getLineTaxableAmount(item);
-        const resolvedCost =
-          item.itemId !== null
-            ? this.resolveLineCost(
-                item.itemId,
-                Number(item.quantity || 0),
-                inventoryCostContext,
-              )
-            : {
-                unitCost: 0,
-                costTotal: 0,
-                hasResolvedCost: false,
-                layerConsumptions: [],
-              };
-        const hasResolvedCost = resolvedCost.hasResolvedCost;
-        const costUnitPrice = hasResolvedCost
-          ? round(Number(resolvedCost.unitCost || 0))
-          : 0;
-        const costTotal = round(Number(resolvedCost.costTotal || 0));
-        const profitAmount = round(lineRevenue - costTotal);
+        const branchValidation =
+          await this.branchInventoryService.validateBranchRequirements(tx, {
+            tenantId,
+            branchId,
+            requirements: stockRequirements,
+            allowNegative: stockValidationResult.useOverride,
+          });
+        if (
+          branchValidation.shortages.length > 0 &&
+          !stockValidationResult.useOverride
+        ) {
+          throw new BadRequestException({
+            code: 'BRANCH_INSUFFICIENT_STOCK',
+            message:
+              'Insufficient stock in issuing branch. Choose stock transfer or multi-invoice.',
+            branchId,
+            recommendedAction: preferredRoutingAction,
+            shortages: branchValidation.shortages,
+          });
+        }
 
-        return {
-          id: item.id,
-          costUnitPrice,
-          costTotal,
-          profitAmount,
-          lineRevenue,
-          hasResolvedCost,
-          layerConsumptions: resolvedCost.layerConsumptions,
-        };
-      });
+        lineProfitSnapshots = quotation.items.map((item) => {
+          const lineRevenue = this.getLineTaxableAmount(item);
+          const resolvedCost =
+            item.itemId !== null
+              ? this.resolveLineCost(
+                  item.itemId,
+                  Number(item.quantity || 0),
+                  inventoryCostContext!,
+                )
+              : {
+                  unitCost: 0,
+                  costTotal: 0,
+                  hasResolvedCost: false,
+                  layerConsumptions: [],
+                };
+          const hasResolvedCost = resolvedCost.hasResolvedCost;
+          const costUnitPrice = hasResolvedCost
+            ? round(Number(resolvedCost.unitCost || 0))
+            : 0;
+          const costTotal = round(Number(resolvedCost.costTotal || 0));
+          const profitAmount = round(lineRevenue - costTotal);
+
+          return {
+            id: item.id,
+            costUnitPrice,
+            costTotal,
+            profitAmount,
+            lineRevenue,
+            hasResolvedCost,
+            layerConsumptions: resolvedCost.layerConsumptions,
+          };
+        });
+
+        await Promise.all(
+          lineProfitSnapshots.map((line) =>
+            tx.invoiceItem.update({
+              where: { id: line.id },
+              data: {
+                costUnitPrice: line.costUnitPrice,
+                costTotal: line.costTotal,
+                profitAmount: line.profitAmount,
+              },
+            }),
+          ),
+        );
+      }
+
       const profitSnapshot = this.buildProfitSnapshotFromLines(
         Number(quotation.subtotal || 0),
         lineProfitSnapshots.map((line) => ({
@@ -2863,17 +3640,15 @@ export class InvoicesService {
           hasResolvedCost: line.hasResolvedCost,
         })),
       );
-      await Promise.all(
-        lineProfitSnapshots.map((line) =>
-          tx.invoiceItem.update({
-            where: { id: line.id },
-            data: {
-              costUnitPrice: line.costUnitPrice,
-              costTotal: line.costTotal,
-              profitAmount: line.profitAmount,
-            },
-          }),
-        ),
+      const nextPaymentTerms = this.mergeInvoiceWorkflowMetadata(
+        quotation.paymentTerms,
+        {
+          convertedFromDocumentType: sourceDocumentType,
+          convertedFromDocumentNumber: quotation.number,
+          inventoryPostedByDocumentType: shouldReuseDeliveredStock
+            ? 'DN'
+            : null,
+        },
       );
 
       // 1. Update Invoice status and number
@@ -2893,6 +3668,7 @@ export class InvoicesService {
           number: newNumber,
           documentType: 'INV',
           financialYear: fyDb,
+          paymentTerms: nextPaymentTerms,
           costTotal: round(profitSnapshot.costTotal),
           profitAmount: round(profitSnapshot.profitAmount),
           profitMarginPercent: round(profitSnapshot.profitMarginPercent),
@@ -2903,7 +3679,11 @@ export class InvoicesService {
         },
       });
 
-      if (this.isLayerBasedCostingMethod(inventoryCostContext.method)) {
+      if (
+        !shouldReuseDeliveredStock &&
+        inventoryCostContext &&
+        this.isLayerBasedCostingMethod(inventoryCostContext.method)
+      ) {
         const layerConsumptions = lineProfitSnapshots.flatMap((line) =>
           Array.isArray(line.layerConsumptions) ? line.layerConsumptions : [],
         );
@@ -2930,37 +3710,40 @@ export class InvoicesService {
       }
 
       // 2. Deduct Stock
-      await this.deductStockForRequirements(tx, tenantId, stockRequirements, {
-        allowNegative: stockValidationResult.useOverride,
-      });
-      await this.branchInventoryService.applyRequirementMovement(tx, {
-        tenantId,
-        branchId,
-        requirements: stockRequirements,
-        direction: 'OUT',
-        txnType: InventoryTxnType.SALE,
-        referenceType: 'INVOICE',
-        referenceId: invoice.id,
-        allowNegative: stockValidationResult.useOverride,
-        metadata: {
-          invoiceNumber: invoice.number,
-          convertedFromQuotation: quotation.number,
-        } as Prisma.InputJsonValue,
-      });
-
-      if (
-        stockValidationResult.useOverride &&
-        stockValidationResult.overrideReason
-      ) {
-        await this.logNegativeStockOverride(tx, {
-          tenantId,
-          actor,
-          invoiceId: invoice.id,
-          invoiceNumber: invoice.number,
-          reason: stockValidationResult.overrideReason,
-          shortages: stockValidationResult.shortages,
-          source: 'QUOTATION_CONVERT',
+      if (!shouldReuseDeliveredStock) {
+        await this.deductStockForRequirements(tx, tenantId, stockRequirements, {
+          allowNegative: stockValidationResult.useOverride,
         });
+        await this.branchInventoryService.applyRequirementMovement(tx, {
+          tenantId,
+          branchId,
+          requirements: stockRequirements,
+          direction: 'OUT',
+          txnType: InventoryTxnType.SALE,
+          referenceType: 'INVOICE',
+          referenceId: invoice.id,
+          allowNegative: stockValidationResult.useOverride,
+          metadata: {
+            invoiceNumber: invoice.number,
+            convertedFromQuotation: quotation.number,
+            convertedFromDocumentType: sourceDocumentType,
+          } as Prisma.InputJsonValue,
+        });
+
+        if (
+          stockValidationResult.useOverride &&
+          stockValidationResult.overrideReason
+        ) {
+          await this.logNegativeStockOverride(tx, {
+            tenantId,
+            actor,
+            invoiceId: invoice.id,
+            invoiceNumber: invoice.number,
+            reason: stockValidationResult.overrideReason,
+            shortages: stockValidationResult.shortages,
+            source: 'QUOTATION_CONVERT',
+          });
+        }
       }
 
       // 3. Record in Ledger
@@ -2973,7 +3756,7 @@ export class InvoicesService {
           refType: 'INVOICE',
           refId: invoice.id,
           amount: grandTotal,
-          description: `Converted from Quotation ${quotation.number}`,
+          description: `Converted from ${sourceDocumentLabel} ${quotation.number}`,
         });
 
         // Handle Credit Consumption for Quotations
@@ -3010,11 +3793,11 @@ export class InvoicesService {
           // Create a Payment record for the Credit Usage
           await tx.payment.create({
             data: {
+              tenantId,
               invoiceId: invoice.id,
               amount: creditsUsed,
               method: 'CREDIT_BALANCE',
-              reference:
-                'Applied from customer credit balance during conversion',
+              reference: `Applied from customer credit balance during ${sourceDocumentLabel.toLowerCase()} conversion`,
               paidAt: new Date(),
             },
           });
@@ -3031,6 +3814,7 @@ export class InvoicesService {
           // Create a Payment record for the Cash/Other payment
           await tx.payment.create({
             data: {
+              tenantId,
               invoiceId: invoice.id,
               amount: cashPaid,
               method: paymentData.paymentMode || 'Cash',
@@ -3078,7 +3862,7 @@ export class InvoicesService {
         }
       } catch (accountingError) {
         console.error(
-          '[QuotationConvert] Accounting posting failed:',
+          '[SalesDocumentConvert] Accounting posting failed:',
           accountingError?.message || accountingError,
         );
       }
@@ -3168,6 +3952,7 @@ export class InvoicesService {
 
       const payment = await tx.payment.create({
         data: {
+          tenantId,
           invoiceId: invoice.id,
           amount: paymentAmount,
           method: paymentMode,
@@ -3248,6 +4033,8 @@ export class InvoicesService {
         paymentStatus: true,
         irn: true,
         ackNo: true,
+        ewayBillNo: true,
+        paymentTerms: true,
       },
     });
 
@@ -3262,7 +4049,8 @@ export class InvoicesService {
       'CANCELLED',
       'CREDIT_NOTE',
     ];
-    const hasIrn = Boolean(invoice.irn || invoice.ackNo);
+    const hasIrn = this.hasActiveInvoiceIrn(invoice);
+    const hasActiveEwayBill = this.hasActiveInvoiceEwayBill(invoice);
 
     const gstr1ColumnExistsRows = await this.prisma.$queryRaw<
       Array<{ exists: boolean }>
@@ -3299,6 +4087,7 @@ export class InvoicesService {
     const canDirectCancel =
       !nonCancelableStatuses.includes(status) &&
       !hasIrn &&
+      !hasActiveEwayBill &&
       !directCancelBlockedByGstr1;
 
     let directCancelBlockReason: string | null = null;
@@ -3306,6 +4095,9 @@ export class InvoicesService {
       directCancelBlockReason = `Invoice is in ${status} status`;
     } else if (hasIrn) {
       directCancelBlockReason = 'E-invoice/IRN already generated';
+    } else if (hasActiveEwayBill) {
+      directCancelBlockReason =
+        'Active e-way bill exists. Cancel it on the portal and clear/update the reference first.';
     } else if (directCancelBlockedByGstr1) {
       directCancelBlockReason = 'Invoice already included in GSTR-1';
     }
@@ -3318,6 +4110,7 @@ export class InvoicesService {
       amountPaid: Number(invoice.amountPaid || 0),
       balanceDue: Number(invoice.balanceDue || 0),
       grandTotal: Number(invoice.grandTotal || 0),
+      ewayBillNo: invoice.ewayBillNo || null,
       gstr1ColumnExists,
       gstr1Filed,
       gstr1Status:
@@ -3500,13 +4293,48 @@ export class InvoicesService {
     const normalizedInvoiceNote = this.normalizeInvoiceNote(
       data.invoiceNote ?? data.deliveryNote ?? existingInvoice.deliveryNote,
     );
-    const normalizedInvoiceAttachments = this.normalizeInvoiceAttachments(
-      data.invoiceAttachments,
+    const existingStoredAttachments = this.parseStoredInvoiceAttachments(
+      existingInvoice.paymentTerms,
     );
+    const inputInvoiceAttachments =
+      data.invoiceAttachments !== undefined
+        ? this.normalizeInvoiceAttachments(data.invoiceAttachments)
+        : existingStoredAttachments;
+    const inputPoReferences =
+      data.poReferences !== undefined
+        ? data.poReferences
+        : this.parseStoredInvoicePoReferences(
+            existingInvoice.paymentTerms,
+            existingInvoice.poNumber,
+            existingStoredAttachments,
+          );
+    const normalizedPoReferences = this.resolveInvoicePoReferences(
+      inputPoReferences,
+      data.poNumber ?? existingInvoice.poNumber,
+      inputInvoiceAttachments,
+    );
+    const normalizedInvoiceAttachments =
+      normalizedPoReferences.length > 0
+        ? this.flattenInvoicePoReferenceAttachments(normalizedPoReferences)
+        : inputInvoiceAttachments;
     const serializedAttachmentPayload = this.serializeInvoiceAttachmentPayload(
       data.paymentTerms ?? existingInvoice.paymentTerms,
       normalizedInvoiceAttachments,
+      normalizedPoReferences,
     );
+    const workflowMeta = this.parseInvoiceWorkflowMetadata(
+      existingInvoice.paymentTerms,
+    );
+    const primaryPoNumber =
+      normalizedPoReferences[0]?.poNumber ||
+      String(data.poNumber || existingInvoice.poNumber || '').trim() ||
+      null;
+
+    if (workflowMeta.convertedFromDocumentType === 'DN') {
+      throw new BadRequestException(
+        'Invoices converted from delivery challans cannot be edited directly. Update the delivery challan flow or use debit/credit note adjustments instead.',
+      );
+    }
 
     // 3. Customer Handling
     let customerId = data.customerId || existingInvoice.customerId;
@@ -3899,7 +4727,7 @@ export class InvoicesService {
           balanceDue: round(adjustedBalanceDue),
           status,
           paymentStatus,
-          poNumber: data.poNumber,
+          poNumber: primaryPoNumber,
           deliveryNote: normalizedInvoiceNote,
           vehicleNumber: data.vehicleNumber,
           transportMode: data.transportMode,
@@ -3972,15 +4800,39 @@ export class InvoicesService {
         );
       }
 
-      if (invoice.irn || invoice.ackNo) {
+      if (this.hasActiveInvoiceIrn(invoice)) {
         throw new BadRequestException(
           'Invoice cancellation is allowed only before e-invoice/IRN generation',
         );
       }
 
-      if (invoice.status === 'QUOTATION' || invoice.status === 'DRAFT') {
+      if (this.hasActiveInvoiceEwayBill(invoice)) {
         throw new BadRequestException(
-          `Use ${invoice.status.toLowerCase()} delete/discard instead of cancellation`,
+          'Cancel the active e-way bill on the portal and clear/update it before cancelling this document.',
+        );
+      }
+
+      const workflowMeta = this.parseInvoiceWorkflowMetadata(
+        invoice.paymentTerms,
+      );
+      const documentType = String(invoice.documentType || 'INV')
+        .trim()
+        .toUpperCase();
+      const isOpenDeliveryChallan =
+        documentType === 'DN' &&
+        String(invoice.status || '').toUpperCase() === 'QUOTATION';
+
+      if (invoice.status === 'QUOTATION' || invoice.status === 'DRAFT') {
+        if (!isOpenDeliveryChallan) {
+          throw new BadRequestException(
+            `Use ${invoice.status.toLowerCase()} delete/discard instead of cancellation`,
+          );
+        }
+      }
+
+      if (workflowMeta.convertedFromDocumentType === 'DN') {
+        throw new BadRequestException(
+          'Invoices converted from delivery challans cannot be cancelled directly because stock was already issued at challan time. Use credit note / return flow instead.',
         );
       }
 
@@ -3990,6 +4842,62 @@ export class InvoicesService {
           quantity: line.quantity,
         })),
       );
+
+      if (isOpenDeliveryChallan) {
+        const inventoryPostedByDocumentType =
+          workflowMeta.inventoryPostedByDocumentType || documentType;
+
+        for (const lineItem of invoice.items) {
+          if (!lineItem.itemId) continue;
+          const quantity = round(Number(lineItem.quantity) || 0);
+          if (quantity <= 0) continue;
+          await tx.item.updateMany({
+            where: { id: lineItem.itemId, tenantId },
+            data: {
+              stock: { increment: quantity },
+            },
+          });
+        }
+
+        if (invoice.branchId) {
+          await this.branchInventoryService.applyRequirementMovement(tx, {
+            tenantId,
+            branchId: invoice.branchId,
+            requirements: stockRequirements,
+            direction: 'IN',
+            txnType: InventoryTxnType.INVOICE_CANCELLATION,
+            referenceType: 'DELIVERY_CHALLAN',
+            referenceId: invoice.id,
+            metadata: {
+              challanNumber: invoice.number,
+              inventoryPostedByDocumentType,
+              reason: 'Delivery challan cancelled',
+            } as Prisma.InputJsonValue,
+          });
+        }
+
+        const updatedDeliveryChallan = await tx.invoice.update({
+          where: { id: invoice.id },
+          data: {
+            status: 'CANCELLED',
+            paymentStatus: 'CANCELLED',
+            balanceDue: 0,
+            cancelledAt: new Date(),
+            cancelReason:
+              data?.reason !== undefined
+                ? String(data.reason || '').trim() || null
+                : null,
+            cancelledById: actor?.id || null,
+          },
+          include: {
+            customer: true,
+            items: true,
+            payments: true,
+          },
+        });
+
+        return updatedDeliveryChallan;
+      }
 
       for (const lineItem of invoice.items) {
         if (!lineItem.itemId) continue;
@@ -4452,19 +5360,46 @@ export class InvoicesService {
     return this.branchInventoryService.listStockTransfers(tenantId, query);
   }
 
-  async findAll(tenantId: string) {
+  async findAll(tenantId: string, search?: string) {
+    const where: any = { tenantId };
+    if (search) {
+      where.OR = [
+        { number: { contains: search, mode: 'insensitive' } },
+        { customer: { name: { contains: search, mode: 'insensitive' } } },
+      ];
+    }
     return this.prisma.invoice.findMany({
-      where: { tenantId },
+      where,
       include: { customer: true, items: true, payments: true },
       orderBy: { createdAt: 'desc' },
     });
   }
 
   async findOne(tenantId: string, id: string) {
-    return this.prisma.invoice.findFirst({
+    const invoice = await this.prisma.invoice.findFirst({
       where: { id, tenantId },
       include: { customer: true, items: true, payments: true },
     });
+    if (!invoice) return null;
+
+    const invoiceAttachments = this.parseStoredInvoiceAttachments(
+      invoice.paymentTerms,
+    );
+    const poReferences = this.parseStoredInvoicePoReferences(
+      invoice.paymentTerms,
+      invoice.poNumber,
+      invoiceAttachments,
+    );
+    const compliance = this.parseInvoiceComplianceMetadata(
+      invoice.paymentTerms,
+    );
+
+    return {
+      ...invoice,
+      invoiceAttachments,
+      poReferences,
+      compliance,
+    };
   }
 
   async shareInvoice(

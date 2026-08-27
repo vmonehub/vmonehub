@@ -104,7 +104,7 @@ export const SystemStateProvider: React.FC<{ children: React.ReactNode }> = ({ c
         <SystemStateContext.Provider value={contextValue}>
             {state === 'OFFLINE' && (
                 <div className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-md flex items-center justify-center p-4">
-                    <div className="max-w-md w-full bg-white dark:bg-slate-900 rounded-2xl shadow-2xl overflow-hidden">
+                    <div className="max-w-md w-full bg-background dark:bg-slate-900 rounded-2xl shadow-2xl overflow-hidden">
                         <NetworkState title={networkConfig.title} message={networkConfig.message} />
                     </div>
                 </div>

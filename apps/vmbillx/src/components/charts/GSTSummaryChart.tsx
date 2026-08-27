@@ -69,7 +69,7 @@ export const GSTSummaryChart: React.FC<GSTSummaryChartProps> = ({
     return (
         <GlassCard className={`h-full min-h-[320px] p-4 flex flex-col overflow-hidden backdrop-blur-0 ${cardClassName}`}>
             <div className="flex justify-between items-center mb-2">
-                <h3 className="text-sm font-bold" style={{ color: 'var(--text-primary)' }}>{title}</h3>
+                <h3 className="text-[15px] font-semibold leading-5 text-gray-900">{title}</h3>
                 <div className="flex gap-3 text-[10px]">
                     <div className="flex items-center gap-1">
                         <div className="w-2 h-2 rounded-full bg-[var(--color-info)]"></div>

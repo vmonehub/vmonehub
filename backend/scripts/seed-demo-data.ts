@@ -534,6 +534,7 @@ async function seedInvoices(
     if (amountPaid > 0) {
       await prisma.payment.create({
         data: {
+          tenantId,
           invoiceId: created.id,
           amount: amountPaid,
           method: 'Cash',

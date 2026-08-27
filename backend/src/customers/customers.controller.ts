@@ -33,6 +33,16 @@ export class CustomersController {
     return this.customersService.create(body, tenantId);
   }
 
+  @Feature('contacts_basic')
+  @Post('check-duplicates')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
+  checkDuplicates(@Body() body: any, @Request() req: any) {
+    const tenantId = req.user.tenantId;
+    if (!tenantId) throw new Error('User not associated with a tenant');
+    return this.customersService.checkDuplicates(body, tenantId);
+  }
+
   @Feature('contacts_bulk_import')
   @Post('bulk')
   @UseGuards(RolesGuard)
@@ -51,7 +61,7 @@ export class CustomersController {
 
   @Feature('contacts_basic')
   @Get()
-  findAll(@Request() req: any) {
+  findAll(@Request() req: any, @Query('search') search?: string) {
     console.log('GET /customers HIT. User:', req.user); // DEBUG
     try {
       const tenantId = req.user.tenantId;
@@ -59,7 +69,7 @@ export class CustomersController {
         console.log('No tenantId found in user');
         return [];
       }
-      return this.customersService.findAll(tenantId);
+      return this.customersService.findAll(tenantId, search);
     } catch (error) {
       console.error('Error in findAll:', error);
       throw error;

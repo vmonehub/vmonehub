@@ -46,6 +46,7 @@ export class ProjectService {
       MANAGER: 3,
       MEMBER: 2,
       VIEWER: 1,
+      GUEST: 0,
     };
 
     if (!left) return right;

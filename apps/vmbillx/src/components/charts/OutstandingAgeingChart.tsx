@@ -7,6 +7,7 @@ interface OutstandingAgeingChartProps {
     data: any[];
     cardClassName?: string;
     title?: string;
+    embedded?: boolean;
 }
 
 interface OutstandingTooltipProps {
@@ -49,6 +50,7 @@ export const OutstandingAgeingChart: React.FC<OutstandingAgeingChartProps> = ({
     data,
     cardClassName = '',
     title = 'Outstanding Ageing',
+    embedded = false,
 }) => {
     const hasData = Array.isArray(data) && data.some((item) => Number(item?.value || 0) > 0);
     const barColors = [
@@ -58,9 +60,11 @@ export const OutstandingAgeingChart: React.FC<OutstandingAgeingChartProps> = ({
         'var(--color-danger)',
     ];
 
-    return (
-        <GlassCard className={`h-full min-h-[320px] p-6 flex flex-col backdrop-blur-0 ${cardClassName}`}>
-            <h3 className="mb-4 text-2xl font-medium leading-8" style={{ color: 'var(--text-primary)' }}>{title}</h3>
+    const chartContent = (
+        <>
+            {title ? (
+                <h3 className="mb-3 text-[15px] font-semibold leading-5 text-gray-900">{title}</h3>
+            ) : null}
             <div className="flex-1 w-full h-full min-h-0">
                 {!hasData ? (
                     <div className="h-full flex items-center justify-center text-sm font-medium text-[var(--text-muted)]">
@@ -86,16 +90,24 @@ export const OutstandingAgeingChart: React.FC<OutstandingAgeingChartProps> = ({
                             />
                             <Tooltip cursor={false} content={<OutstandingTooltip />} />
                             <Bar dataKey="value" radius={[0, 6, 6, 0]} barSize={20}>
-                                {
-                                    data.map((_, index) => (
-                                        <Cell key={`cell-${index}`} fill={barColors[index % 4]} />
-                                    ))
-                                }
+                                {data.map((_, index) => (
+                                    <Cell key={`cell-${index}`} fill={barColors[index % 4]} />
+                                ))}
                             </Bar>
                         </BarChart>
                     </ResponsiveContainer>
                 )}
             </div>
+        </>
+    );
+
+    if (embedded) {
+        return <div className={`flex h-full min-h-0 flex-col ${cardClassName}`}>{chartContent}</div>;
+    }
+
+    return (
+        <GlassCard className={`h-full min-h-[320px] p-6 flex flex-col backdrop-blur-0 ${cardClassName}`}>
+            {chartContent}
         </GlassCard>
     );
 };

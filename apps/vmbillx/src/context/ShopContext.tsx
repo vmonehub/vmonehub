@@ -14,11 +14,21 @@ import {
 import { hasActiveSession } from '@/lib/auth/session';
 import { getTokenFromStorage, parseAuthToken } from '@/lib/auth/token';
 
+export interface ComplianceSettings {
+    einvoiceMode: 'DISABLED' | 'MANUAL' | 'API';
+    ewayMode: 'DISABLED' | 'MANUAL' | 'API';
+    provider: 'NIC' | 'GSP' | 'CUSTOM';
+    autoGenerateEwayWithIrn: boolean;
+    printComplianceBlock: boolean;
+}
+
 interface ShopDetails {
     name: string;
     phone: string;
     email: string;
     profileImageUrl?: string;
+    brandColor?: string;
+    customDomain?: string;
     address: string;
     city: string;
     pincode?: string;
@@ -57,7 +67,10 @@ interface ShopDetails {
     };
     paymentProfile?: PaymentProfile;
     showPaymentDays?: boolean;
+    billingMode?: 'wizard' | 'onepage';
     jurisdictionCity?: string;
+    compliance?: ComplianceSettings;
+    onboardingStatus?: 'PENDING' | 'COMPLETED';
 }
 
 export interface CustomCharge {
@@ -79,6 +92,8 @@ const DEFAULT_SHOP: ShopDetails = {
     phone: "",
     email: "",
     profileImageUrl: "",
+    brandColor: "",
+    customDomain: "",
     address: "",
     city: "",
     pincode: "",
@@ -117,7 +132,44 @@ const DEFAULT_SHOP: ShopDetails = {
     paymentProfile: normalizePaymentProfile(null, ''),
     showPaymentDays: false,
     jurisdictionCity: '',
+    compliance: {
+        einvoiceMode: 'MANUAL',
+        ewayMode: 'MANUAL',
+        provider: 'NIC',
+        autoGenerateEwayWithIrn: false,
+        printComplianceBlock: true,
+    },
 };
+
+function normalizeComplianceMode(value: unknown): ComplianceSettings['einvoiceMode'] {
+    const normalized = String(value || '').trim().toUpperCase();
+    if (normalized === 'DISABLED' || normalized === 'MANUAL' || normalized === 'API') {
+        return normalized;
+    }
+    return 'MANUAL';
+}
+
+function normalizeComplianceProvider(value: unknown): ComplianceSettings['provider'] {
+    const normalized = String(value || '').trim().toUpperCase();
+    if (normalized === 'NIC' || normalized === 'GSP' || normalized === 'CUSTOM') {
+        return normalized;
+    }
+    return 'NIC';
+}
+
+function normalizeComplianceSettings(value: unknown): ComplianceSettings {
+    const raw = value && typeof value === 'object' ? value as Record<string, unknown> : {};
+    return {
+        einvoiceMode: normalizeComplianceMode(raw.einvoiceMode),
+        ewayMode: normalizeComplianceMode(raw.ewayMode),
+        provider: normalizeComplianceProvider(raw.provider),
+        autoGenerateEwayWithIrn: Boolean(raw.autoGenerateEwayWithIrn),
+        printComplianceBlock:
+            raw.printComplianceBlock === undefined
+                ? true
+                : Boolean(raw.printComplianceBlock),
+    };
+}
 
 function normalizeInventoryCostingMethod(value: unknown): 'MOVING_AVERAGE' | 'STANDARD_COST' | 'FIFO' | 'FEFO' | 'BATCH_LOT' {
     const normalized = String(value || '')
@@ -285,6 +337,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
                     if (parsed.defaultUnit) {
                         parsed.defaultUnit = normalizeUnit(parsed.defaultUnit);
                     }
+                    parsed.compliance = normalizeComplianceSettings(parsed.compliance);
                     setShopDetails(parsed);
                 } catch (e) { }
             }
@@ -372,19 +425,25 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
                         resolvedPaymentProfile.bankDetails,
                     );
 
+                    const parsedToken = parseAuthToken(token);
+                    const phoneFromToken = String(parsedToken?.phone || '').trim();
+                    const emailFromToken = String(parsedToken?.username || '').trim();
+
                     const merged = {
                         ...DEFAULT_SHOP,
                         name: data.name || "",
                         phone: isTenantUser
                             ? (branchContactOverrides?.phone || "")
-                            : (branchContactOverrides?.phone || data.phone || ""),
+                            : (branchContactOverrides?.phone || data.phone || phoneFromToken || ""),
                         email: isTenantUser
                             ? (branchContactOverrides?.email || "")
-                            : (branchContactOverrides?.email || data.email || ""),
+                            : (branchContactOverrides?.email || data.email || emailFromToken || ""),
                         profileImageUrl: data.profileImageUrl || "",
+                        brandColor: data.brandColor || "",
+                        customDomain: data.customDomain || "",
                         address: isTenantUser
                             ? (branchContactOverrides?.address || "")
-                            : (branchContactOverrides?.address || data.street || ""),
+                            : (branchContactOverrides?.address || data.address || data.street || ""),
                         city: data.city || "",
                         pincode: data.pincode || "",
                         state: data.state || "",
@@ -437,6 +496,10 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
                         trialEndDate: data.trialEndDate,
                         showPaymentDays: Boolean(data.businessConfig?.showPaymentDays),
                         jurisdictionCity: String(data.businessConfig?.jurisdictionCity || '').trim(),
+                        compliance: normalizeComplianceSettings(
+                            data.businessConfig?.compliance,
+                        ),
+                        onboardingStatus: data.businessConfig?.onboardingStatus || 'COMPLETED',
                     };
                     setShopDetails(merged);
                     localStorage.setItem(shopStorageKey(tenantId), JSON.stringify(merged));
@@ -522,6 +585,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         const normalizedMerged = {
             ...merged,
             profileImageUrl: String(merged.profileImageUrl || '').trim(),
+            brandColor: String(merged.brandColor || '').trim(),
+            customDomain: String(merged.customDomain || '').trim(),
             gstRates: normalizedGstRates,
             defaultGstRate: normalizedDefaultGstRate,
             defaultGstRateSecondary: normalizedDefaultGstRateSecondary,
@@ -537,6 +602,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
             branchTaxModeOverride,
             taxMode: effectiveTaxMode,
             paymentProfile: normalizedPaymentProfile,
+            compliance: normalizeComplianceSettings(merged.compliance),
             bankDetails: {
                 bankAccountName: normalizedPaymentProfile.bankDetails.bankAccountName,
                 ...normalizedLegacyBankDetails,
@@ -563,6 +629,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
                         phone: normalizedMerged.phone,
                         email: normalizedMerged.email,
                         profileImageUrl: normalizedMerged.profileImageUrl || null,
+                        brandColor: normalizedMerged.brandColor || null,
+                        customDomain: normalizedMerged.customDomain || null,
                         street: normalizedMerged.address,
                         city: normalizedMerged.city,
                         pincode: normalizedMerged.pincode,
@@ -614,6 +682,9 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
                             })),
                             showPaymentDays: Boolean(normalizedMerged.showPaymentDays),
                             jurisdictionCity: String(normalizedMerged.jurisdictionCity || '').trim() || undefined,
+                            compliance: normalizeComplianceSettings(
+                                normalizedMerged.compliance,
+                            ),
                         }
                     })
                 });
@@ -658,6 +729,21 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
             }
         }
     };
+
+    // Inject Dynamic Brand Color to CSS Variables
+    useEffect(() => {
+        if (typeof window !== 'undefined') {
+            if (shopDetails.brandColor) {
+                document.documentElement.style.setProperty('--primary', shopDetails.brandColor);
+                document.documentElement.style.setProperty('--accent', shopDetails.brandColor);
+                document.documentElement.style.setProperty('--dashboard-accent', shopDetails.brandColor);
+            } else {
+                document.documentElement.style.removeProperty('--primary');
+                document.documentElement.style.removeProperty('--accent');
+                document.documentElement.style.removeProperty('--dashboard-accent');
+            }
+        }
+    }, [shopDetails.brandColor]);
 
     return (
         <ShopContext.Provider value={{ shopDetails, updateShopDetails, fetchShopDetails }}>

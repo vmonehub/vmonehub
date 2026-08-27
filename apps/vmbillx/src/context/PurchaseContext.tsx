@@ -211,9 +211,13 @@ export const PurchaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }, [hasCapability, loadingCapabilities]);
 
     useEffect(() => {
-        fetchPurchases();
-        fetchAdvancedInsights();
-    }, [fetchPurchases, fetchAdvancedInsights]);
+        if (!loadingCapabilities && hasCapability('purchases_basic') && !isTrialExpired) {
+            fetchPurchases();
+            if (hasCapability('purchases_advanced')) {
+                fetchAdvancedInsights();
+            }
+        }
+    }, [loadingCapabilities, hasCapability, isTrialExpired]);
 
     // Helper: Decode JWT to get tenantId
     const getTenantId = () => {

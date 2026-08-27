@@ -8,6 +8,7 @@ import {
   Param,
   Body,
   Req,
+  Query,
   UseGuards,
   UploadedFile,
   UseInterceptors,
@@ -64,10 +65,10 @@ export class PurchasesController {
 
   @Get()
   @Feature('purchases_basic')
-  findAll(@Req() req) {
+  findAll(@Req() req, @Query('search') search?: string) {
     // Extract tenantId from the authenticated user
     const tenantId = req.user.tenantId;
-    return this.purchasesService.findAll(tenantId);
+    return this.purchasesService.findAll(tenantId, search);
   }
 
   @Get('advanced/insights')

@@ -1,0 +1,20 @@
+---
+# Production patch: scale backend to 3 replicas and tighten resource limits
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vmonehub-backend
+  namespace: vmonehub
+spec:
+  replicas: 3
+  template:
+    spec:
+      containers:
+        - name: backend
+          resources:
+            requests:
+              cpu: 500m
+              memory: 768Mi
+            limits:
+              cpu: 2000m
+              memory: 2Gi

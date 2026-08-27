@@ -64,7 +64,7 @@ const sourceBadgeClass = (source: string) => {
     if (key === 'ADJUSTMENT') {
         return 'bg-blue-100 text-blue-700';
     }
-    return 'bg-slate-100 text-slate-700';
+    return 'bg-slate-100 text-foreground';
 };
 
 export default function InventoryFlowTab() {
@@ -83,7 +83,7 @@ export default function InventoryFlowTab() {
     const limit = 50;
 
     const fetchItems = async () => {
-        const token = localStorage.getItem('token');
+        const token = localStorage.getItem('token') || localStorage.getItem('vmbillx_token');
         if (!token) return;
         try {
             setItemsLoading(true);
@@ -103,7 +103,7 @@ export default function InventoryFlowTab() {
     };
 
     const fetchHistory = async (filters: FlowFilters, nextPage: number) => {
-        const token = localStorage.getItem('token');
+        const token = localStorage.getItem('token') || localStorage.getItem('vmbillx_token');
         if (!token) return;
 
         const params = new URLSearchParams();
@@ -174,52 +174,52 @@ export default function InventoryFlowTab() {
         <div className="space-y-5">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 <GlassCard className="p-4">
-                    <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">Inward Qty</div>
-                    <div className="mt-1 text-xl font-bold text-emerald-600">
+                    <div className="text-caption uppercase tracking-wider text-muted">Inward Qty</div>
+                    <div className="mt-1 text-xl font-bold text-success">
                         {formatQty(summary?.totalIn || 0)}
                     </div>
                 </GlassCard>
                 <GlassCard className="p-4">
-                    <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">Outward Qty</div>
+                    <div className="text-caption uppercase tracking-wider text-muted">Outward Qty</div>
                     <div className="mt-1 text-xl font-bold text-rose-600">
                         {formatQty(summary?.totalOut || 0)}
                     </div>
                 </GlassCard>
                 <GlassCard className="p-4">
-                    <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">Net Movement</div>
-                    <div className={`mt-1 text-xl font-bold ${netMovement >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
+                    <div className="text-caption uppercase tracking-wider text-muted">Net Movement</div>
+                    <div className={`mt-1 text-xl font-bold ${netMovement >= 0 ? 'text-success' : 'text-rose-600'}`}>
                         {netMovement >= 0 ? '+' : ''}{formatQty(netMovement)}
                     </div>
                 </GlassCard>
                 <GlassCard className="p-4">
-                    <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">Records</div>
-                    <div className="mt-1 text-xl font-bold text-[var(--text-primary)]">
+                    <div className="text-caption uppercase tracking-wider text-muted">Records</div>
+                    <div className="mt-1 text-xl font-bold text-foreground">
                         {totalRecords}
                     </div>
                     {selectedItem && (
-                        <div className="text-[10px] text-[var(--text-muted)] mt-1">
+                        <div className="text-caption text-muted mt-1">
                             Current Stock: {formatQty(selectedItem.currentStock)} {selectedItem.unit || ''}
                         </div>
                     )}
                 </GlassCard>
             </div>
 
-            <div className="bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl p-3 space-y-3">
+            <div className="bg-background border border-border rounded-xl p-3 space-y-3">
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-12 gap-3">
                     <div className="relative md:col-span-2 xl:col-span-3">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" size={16} />
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" size={16} />
                         <input
                             value={draftFilters.search}
                             onChange={(e) => setDraftFilters((prev) => ({ ...prev, search: e.target.value }))}
                             placeholder="Search item, ref no, note..."
-                            className="w-full pl-10 pr-3 py-2 rounded-lg bg-[var(--bg-secondary)] text-sm border border-[var(--card-border)] text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-[var(--primary)]"
+                            className="w-full pl-10 pr-3 py-2 rounded-lg bg-surface text-sm border border-border text-foreground outline-none focus:ring-2 focus:ring-primary"
                         />
                     </div>
 
                     <select
                         value={draftFilters.itemId}
                         onChange={(e) => setDraftFilters((prev) => ({ ...prev, itemId: e.target.value }))}
-                        className="md:col-span-1 xl:col-span-3 px-3 py-2 rounded-lg bg-[var(--bg-secondary)] border border-[var(--card-border)] text-sm text-[var(--text-primary)]"
+                        className="md:col-span-1 xl:col-span-3 px-3 py-2 rounded-lg bg-surface border border-border text-sm text-foreground"
                         disabled={itemsLoading}
                     >
                         <option value="">All Materials</option>
@@ -233,7 +233,7 @@ export default function InventoryFlowTab() {
                     <select
                         value={draftFilters.source}
                         onChange={(e) => setDraftFilters((prev) => ({ ...prev, source: e.target.value }))}
-                        className="md:col-span-1 xl:col-span-2 px-3 py-2 rounded-lg bg-[var(--bg-secondary)] border border-[var(--card-border)] text-sm text-[var(--text-primary)]"
+                        className="md:col-span-1 xl:col-span-2 px-3 py-2 rounded-lg bg-surface border border-border text-sm text-foreground"
                     >
                         <option value="ALL">All Sources</option>
                         <option value="PURCHASE">Purchase</option>
@@ -248,13 +248,13 @@ export default function InventoryFlowTab() {
                         type="date"
                         value={draftFilters.startDate}
                         onChange={(e) => setDraftFilters((prev) => ({ ...prev, startDate: e.target.value }))}
-                        className="md:col-span-1 xl:col-span-2 px-3 py-2 rounded-lg bg-[var(--bg-secondary)] border border-[var(--card-border)] text-sm text-[var(--text-primary)]"
+                        className="md:col-span-1 xl:col-span-2 px-3 py-2 rounded-lg bg-surface border border-border text-sm text-foreground"
                     />
                     <input
                         type="date"
                         value={draftFilters.endDate}
                         onChange={(e) => setDraftFilters((prev) => ({ ...prev, endDate: e.target.value }))}
-                        className="md:col-span-1 xl:col-span-2 px-3 py-2 rounded-lg bg-[var(--bg-secondary)] border border-[var(--card-border)] text-sm text-[var(--text-primary)]"
+                        className="md:col-span-1 xl:col-span-2 px-3 py-2 rounded-lg bg-surface border border-border text-sm text-foreground"
                     />
                 </div>
                 <div className="flex flex-wrap items-center justify-end gap-2">
@@ -267,7 +267,7 @@ export default function InventoryFlowTab() {
 
             {loading ? (
                 <div className="flex items-center justify-center p-20">
-                    <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-[var(--primary)]" />
+                    <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-primary" />
                 </div>
             ) : rows.length === 0 ? (
                 <EmptyState
@@ -283,22 +283,22 @@ export default function InventoryFlowTab() {
                             {
                                 header: 'Date',
                                 render: (row: any) => (
-                                    <span className="text-xs text-[var(--text-secondary)]">{formatDate(row.date)}</span>
+                                    <span className="text-xs text-muted">{formatDate(row.date)}</span>
                                 ),
                             },
                             {
                                 header: 'Material',
                                 render: (row: any) => (
                                     <div className="text-xs">
-                                        <div className="font-bold text-[var(--text-primary)]">{row.itemName || '-'}</div>
-                                        <div className="text-[var(--text-muted)] font-mono">{row.itemSku || '-'}</div>
+                                        <div className="font-bold text-foreground">{row.itemName || '-'}</div>
+                                        <div className="text-muted font-mono">{row.itemSku || '-'}</div>
                                     </div>
                                 ),
                             },
                             {
                                 header: 'Source',
                                 render: (row: any) => (
-                                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${sourceBadgeClass(row.source)}`}>
+                                    <span className={`px-2 py-0.5 rounded text-caption font-bold uppercase ${sourceBadgeClass(row.source)}`}>
                                         {sourceLabel(row.source)}
                                     </span>
                                 ),
@@ -309,8 +309,8 @@ export default function InventoryFlowTab() {
                                     <div className="flex items-center gap-1 text-xs font-bold">
                                         {row.direction === 'IN' ? (
                                             <>
-                                                <ArrowDownCircle size={14} className="text-emerald-600" />
-                                                <span className="text-emerald-600">In</span>
+                                                <ArrowDownCircle size={14} className="text-success" />
+                                                <span className="text-success">In</span>
                                             </>
                                         ) : row.direction === 'OUT' ? (
                                             <>
@@ -318,7 +318,7 @@ export default function InventoryFlowTab() {
                                                 <span className="text-rose-600">Out</span>
                                             </>
                                         ) : (
-                                            <span className="text-blue-600">Set</span>
+                                            <span className="text-primary">Set</span>
                                         )}
                                     </div>
                                 ),
@@ -329,9 +329,9 @@ export default function InventoryFlowTab() {
                                 render: (row: any) => (
                                     <div className="text-right text-xs font-semibold">
                                         {row.direction === 'SET' ? (
-                                            <span className="text-blue-600">Set to {formatQty(row.setQuantity || 0)}</span>
+                                            <span className="text-primary">Set to {formatQty(row.setQuantity || 0)}</span>
                                         ) : (
-                                            <span className={row.direction === 'IN' ? 'text-emerald-600' : 'text-rose-600'}>
+                                            <span className={row.direction === 'IN' ? 'text-success' : 'text-rose-600'}>
                                                 {row.direction === 'IN' ? '+' : '-'}{formatQty(row.quantity || 0)} {row.itemUnit || ''}
                                             </span>
                                         )}
@@ -349,28 +349,28 @@ export default function InventoryFlowTab() {
                                 header: 'Amount',
                                 className: 'text-right',
                                 render: (row: any) => (
-                                    <span className="text-xs font-semibold text-[var(--text-primary)]">{row.amount ? formatMoney(row.amount) : '-'}</span>
+                                    <span className="text-xs font-semibold text-foreground">{row.amount ? formatMoney(row.amount) : '-'}</span>
                                 ),
                             },
                             {
                                 header: 'Reference',
                                 render: (row: any) => (
                                     <div className="text-xs">
-                                        <div className="font-mono font-bold text-[var(--text-primary)]">{row.referenceNo || '-'}</div>
-                                        <div className="text-[var(--text-muted)]">{row.status || '-'}</div>
+                                        <div className="font-mono font-bold text-foreground">{row.referenceNo || '-'}</div>
+                                        <div className="text-muted">{row.status || '-'}</div>
                                     </div>
                                 ),
                             },
                             {
                                 header: 'Party',
                                 render: (row: any) => (
-                                    <span className="text-xs text-[var(--text-secondary)]">{row.partyName || '-'}</span>
+                                    <span className="text-xs text-muted">{row.partyName || '-'}</span>
                                 ),
                             },
                             {
                                 header: 'Note',
                                 render: (row: any) => (
-                                    <span className="text-xs text-[var(--text-secondary)] max-w-[240px] inline-block truncate" title={row.note || '-'}>
+                                    <span className="text-xs text-muted max-w-[240px] inline-block truncate" title={row.note || '-'}>
                                         {row.note || '-'}
                                     </span>
                                 ),
@@ -381,7 +381,7 @@ export default function InventoryFlowTab() {
             )}
 
             <div className="flex items-center justify-between">
-                <div className="text-xs text-[var(--text-muted)]">
+                <div className="text-xs text-muted">
                     Page {page} of {totalPages}
                 </div>
                 <div className="flex items-center gap-2">

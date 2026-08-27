@@ -1286,39 +1286,39 @@ export function OnepagePurchaseForm({
             {/* Header info row */}
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "12px", marginBottom: "16px" }}>
               <div>
-                <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.1em", display: "block", marginBottom: "6px" }}>Invoice No</label>
+                <label className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] block mb-1.5">Invoice No</label>
                 <input
                   type="text"
                   value={editableDraft.invoiceNumber || ""}
                   onChange={e => setEditableDraft(prev => prev ? { ...prev, invoiceNumber: e.target.value } : prev)}
-                  className="w-full h-[42px] rounded-lg border border-[var(--card-border)] bg-white px-3 font-mono font-bold uppercase outline-none focus:border-[var(--primary)] text-sm"
+                  className="w-full h-[42px] rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] px-3 font-mono font-bold uppercase outline-none focus:ring-4 focus:ring-[var(--primary)]/10 focus:border-[var(--primary)] text-sm shadow-sm transition-all"
                 />
               </div>
               <div>
-                <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.1em", display: "block", marginBottom: "6px" }}>Invoice Date</label>
+                <label className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] block mb-1.5">Invoice Date</label>
                 <input
                   type="date"
                   value={editableDraft.invoiceDate || ""}
                   onChange={e => setEditableDraft(prev => prev ? { ...prev, invoiceDate: e.target.value } : prev)}
-                  className="w-full h-[42px] rounded-lg border border-[var(--card-border)] bg-white px-3 font-bold outline-none focus:border-[var(--primary)] text-sm"
+                  className="w-full h-[42px] rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] px-3 font-bold outline-none focus:ring-4 focus:ring-[var(--primary)]/10 focus:border-[var(--primary)] text-sm shadow-sm transition-all"
                 />
               </div>
               <div>
-                <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.1em", display: "block", marginBottom: "6px" }}>Due Date</label>
+                <label className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] block mb-1.5">Due Date</label>
                 <input
                   type="date"
                   value={editableDraft.dueDate || ""}
                   onChange={e => setEditableDraft(prev => prev ? { ...prev, dueDate: e.target.value } : prev)}
-                  className="w-full h-[42px] rounded-lg border border-[var(--card-border)] bg-white px-3 font-bold outline-none focus:border-[var(--primary)] text-sm"
+                  className="w-full h-[42px] rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] px-3 font-bold outline-none focus:ring-4 focus:ring-[var(--primary)]/10 focus:border-[var(--primary)] text-sm shadow-sm transition-all"
                 />
               </div>
               <div>
-                <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.1em", display: "block", marginBottom: "6px" }}>Total Amount</label>
+                <label className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] block mb-1.5">Total Amount</label>
                 <input
                   type="number"
                   value={editableDraft.totalAmount || 0}
                   readOnly
-                  className="w-full h-[42px] rounded-lg border border-[var(--card-border)] bg-[var(--bg-secondary)] px-3 font-black text-right outline-none text-sm"
+                  className="w-full h-[42px] rounded-xl border border-[var(--card-border)] bg-[var(--bg-secondary)] px-3 font-black text-right outline-none text-sm shadow-sm"
                 />
               </div>
             </div>
@@ -1326,31 +1326,31 @@ export function OnepagePurchaseForm({
             {/* Supplier row */}
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr auto", gap: "12px", alignItems: "flex-end", marginBottom: "16px", padding: "12px", background: "var(--bg-secondary)", borderRadius: "10px" }}>
               <div>
-                <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.1em", display: "block", marginBottom: "6px" }}>Supplier Name</label>
+                <label className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] block mb-1.5">Supplier Name</label>
                 <input
                   type="text"
                   value={editableDraft.vendorName || ""}
                   onChange={e => setEditableDraft(prev => prev ? { ...prev, vendorName: e.target.value } : prev)}
-                  className="w-full h-[42px] rounded-lg border border-[var(--card-border)] bg-white px-3 font-bold outline-none focus:border-[var(--primary)] text-sm"
+                  className="w-full h-[42px] rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] px-3 font-bold outline-none focus:ring-4 focus:ring-[var(--primary)]/10 focus:border-[var(--primary)] text-sm shadow-sm transition-all"
                 />
                 {editableDraft.vendorName && !suppliers.find((s: any) => s.name?.toLowerCase() === editableDraft.vendorName?.toLowerCase()) && (
                   <p style={{ fontSize: "11px", color: "#f59e0b", marginTop: "4px", fontWeight: 600 }}>⚠ Supplier not found in your list</p>
                 )}
               </div>
               <div>
-                <label style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.1em", display: "block", marginBottom: "6px" }}>Supplier GSTIN</label>
+                <label className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] block mb-1.5">Supplier GSTIN</label>
                 <input
                   type="text"
                   value={editableDraft.supplierGstin || ""}
                   onChange={e => setEditableDraft(prev => prev ? { ...prev, supplierGstin: e.target.value.toUpperCase() } : prev)}
-                  className="w-full h-[42px] rounded-lg border border-[var(--card-border)] bg-white px-3 font-mono font-bold uppercase tracking-wider outline-none focus:border-[var(--primary)] text-sm"
+                  className="w-full h-[42px] rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] px-3 font-mono font-bold uppercase tracking-wider outline-none focus:ring-4 focus:ring-[var(--primary)]/10 focus:border-[var(--primary)] text-sm shadow-sm transition-all"
                 />
               </div>
               <div>
                 {editableDraft.vendorName && !suppliers.find((s: any) => s.name?.toLowerCase() === editableDraft.vendorName?.toLowerCase()) && (
                   <button
                     onClick={addDraftSupplierAsNew}
-                    style={{ padding: "7px 14px", background: "#f59e0b", color: "white", border: "none", borderRadius: "6px", fontSize: "12px", fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap" }}
+                    className="h-[42px] px-4 bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs rounded-xl shadow-sm transition-colors whitespace-nowrap"
                   >
                     + Add as New Supplier
                   </button>
@@ -1359,12 +1359,12 @@ export function OnepagePurchaseForm({
             </div>
 
             {/* Line items section */}
-            <h3 style={{ fontSize: "14px", fontWeight: 800, marginBottom: "16px", color: "var(--text-primary)", textTransform: "uppercase", letterSpacing: "0.05em" }}>Line Items (all fields editable)</h3>
+            <h3 className="text-xs font-black uppercase tracking-[0.12em] text-[var(--text-primary)] mb-3">Line Items (all fields editable)</h3>
             
             <div className="flex flex-col border border-[var(--card-border)] rounded-xl overflow-hidden bg-white">
               {/* Header */}
               <div 
-                className="grid gap-4 bg-[var(--bg-secondary)] px-4 py-3 border-b border-[var(--card-border)] text-[9px] font-black uppercase tracking-widest text-[var(--text-muted)]"
+                className="grid gap-4 bg-[var(--bg-secondary)] px-4 py-3 border-b border-[var(--card-border)] text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]"
                 style={{ gridTemplateColumns: "1.5fr 1.5fr 0.8fr 1fr 1fr 0.8fr 1fr" }}
               >
                 <span>extracted Description</span>
@@ -1389,14 +1389,14 @@ export function OnepagePurchaseForm({
                       type="text" 
                       value={item.description || ""} 
                       onChange={e => updateDraftLineItem(idx, "description", e.target.value)}
-                      className="w-full h-[42px] px-3 rounded-lg border border-[var(--card-border)] bg-gray-50/30 text-sm font-bold outline-none focus:bg-white focus:border-[var(--primary)] transition-all" 
+                      className="w-full h-8 px-2.5 rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] text-[12.5px] font-medium outline-none focus:ring-4 focus:ring-[var(--primary)]/10 focus:border-[var(--primary)] transition-all" 
                     />
 
                     {/* Inventory Match Area */}
                     <div className="flex items-center gap-2">
                       <div className="flex-1">
                         {!item.isNewItem ? (
-                          <div className="rounded-lg overflow-hidden border border-[var(--card-border)]">
+                          <div className="rounded-lg overflow-hidden border border-[var(--card-border)] h-8">
                             <Combobox
                               options={inventoryItems.map((p) => ({
                                 value: String(p.id),
@@ -1409,7 +1409,7 @@ export function OnepagePurchaseForm({
                             />
                           </div>
                         ) : (
-                          <div className="h-[42px] flex items-center px-4 bg-orange-50 border border-orange-100 rounded-lg text-orange-600 font-bold text-[9px] uppercase tracking-widest whitespace-nowrap">
+                          <div className="h-8 flex items-center px-3 bg-amber-50 border border-amber-100 rounded-lg text-amber-700 font-bold text-[10px] uppercase tracking-[0.12em] whitespace-nowrap">
                             New Item
                           </div>
                         )}
@@ -1432,21 +1432,21 @@ export function OnepagePurchaseForm({
                       type="text" 
                       value={item.hsnCode || ""} 
                       onChange={e => updateDraftLineItem(idx, "hsnCode", e.target.value)}
-                      className="w-full h-[42px] text-center font-mono font-bold text-sm rounded-lg border border-[var(--card-border)] bg-gray-50/50 outline-none focus:bg-white" 
+                      className="w-full h-8 px-2.5 text-center font-mono text-[12.5px] rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] outline-none focus:ring-4 focus:ring-[var(--primary)]/10 focus:border-[var(--primary)]" 
                     />
 
                     {/* Qty/UQC */}
-                    <div className="flex items-center gap-1 h-[42px]">
+                    <div className="flex items-center gap-1 h-8">
                       <input 
                         type="number" 
                         value={item.quantity ?? ""} 
                         onChange={e => updateDraftLineItem(idx, "quantity", parseFloat(e.target.value) || 0)}
-                        className="w-1/2 h-full text-right font-black text-sm rounded-lg border border-[var(--card-border)] bg-white px-2 outline-none focus:border-[var(--primary)]" 
+                        className="w-1/2 h-full text-right font-bold text-[12.5px] rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] px-2 outline-none focus:ring-4 focus:ring-[var(--primary)]/10 focus:border-[var(--primary)]" 
                       />
                       <select
                         value={item.unit || shopDetails.defaultUnit || "PCS"}
                         onChange={e => updateDraftLineItem(idx, "unit", e.target.value)}
-                        className="w-1/2 h-full text-center font-bold text-xs rounded-lg border border-[var(--card-border)] bg-gray-50/50 outline-none"
+                        className="w-1/2 h-full text-center font-bold text-[11px] rounded-lg border border-[var(--card-border)] bg-[var(--bg-secondary)] outline-none"
                       >
                         {(shopDetails.activeUnits?.length ? shopDetails.activeUnits : ["PCS", "NOS", "KGS", "GMS", "LTR", "MTR"]).map((u) => (
                           <option key={u} value={u}>{u}</option>
@@ -1455,7 +1455,7 @@ export function OnepagePurchaseForm({
                     </div>
 
                     {/* Rate */}
-                    <div className="relative h-[42px]">
+                    <div className="relative h-8">
                       <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[var(--text-muted)] font-black text-[9px]">₹</span>
                       <input 
                         type="number" 

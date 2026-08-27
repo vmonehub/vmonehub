@@ -1,9 +1,8 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { GlassCard } from '@/components/ui/GlassCard';
-import { Button } from '@/components/ui/Button';
 import { getAuthClaimsFromStorage, getAuthTenantIdFromStorage, getTokenFromStorage } from '@/lib/auth/token';
+import { Mail, MessageSquare, Send, Settings2, Lock, Loader2, CheckCircle2 } from 'lucide-react';
 
 type TenantMessagingConfig = {
     tenantId: string;
@@ -69,12 +68,11 @@ const emptyForm: FormState = {
     clearWhatsappToken: false,
 };
 
-const INPUT_CLASS = 'w-full border rounded-lg px-3 py-2 text-sm outline-none';
-const INPUT_STYLE = {
-    backgroundColor: 'var(--glass-bg)',
-    borderColor: 'var(--glass-border)',
-    color: 'var(--text-primary)',
-} as const;
+const INPUT_CLASS = 'w-full h-9 rounded-md border border-gray-300 bg-white px-3 text-[13px] text-gray-900 placeholder-gray-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/12 disabled:bg-gray-50 disabled:text-gray-500 disabled:cursor-not-allowed transition-all';
+const SELECT_CLASS = 'w-full h-9 rounded-md border border-gray-300 bg-white px-3 text-[13px] text-gray-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/12 disabled:bg-gray-50 disabled:text-gray-500 disabled:cursor-not-allowed transition-all';
+const LABEL_CLASS = 'block mb-1.5 text-[12px] font-medium text-gray-700';
+const SECTION_CARD_CLASS = 'bg-white rounded-lg border border-gray-200 overflow-hidden';
+const SECTION_BODY_CLASS = 'p-6 space-y-6';
 
 export function TenantMessagingConfigManager() {
     const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
@@ -199,7 +197,7 @@ export function TenantMessagingConfigManager() {
                 throw new Error(msg);
             }
 
-            setMessage('Messaging configuration saved successfully.');
+            setMessage('Saved successfully');
             setForm((prev) => ({
                 ...prev,
                 emailApiKey: '',
@@ -208,6 +206,7 @@ export function TenantMessagingConfigManager() {
                 clearWhatsappToken: false,
             }));
             await loadConfig();
+            setTimeout(() => setMessage(''), 3000);
         } catch (err: any) {
             setError(err?.message || 'Failed to save messaging config');
         } finally {
@@ -215,356 +214,202 @@ export function TenantMessagingConfigManager() {
         }
     };
 
-    if (!tenantId) {
-        return (
-            <section>
-                <h2 className="text-sm font-bold uppercase mb-3 ml-1" style={{ color: 'var(--text-muted)' }}>
-                    Invoice Sharing Channels
-                </h2>
-                <GlassCard variant="fresh">
-                    <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                        Tenant context not found. Please login again.
-                    </p>
-                </GlassCard>
-            </section>
-        );
-    }
+    if (!tenantId) return null;
 
     return (
-        <section>
-            <h2 className="text-sm font-bold uppercase mb-3 ml-1" style={{ color: 'var(--text-muted)' }}>
-                Invoice Sharing Channels
-            </h2>
-            <GlassCard variant="fresh">
-                <div className="space-y-5">
-                    <div
-                        className="rounded-lg border px-3 py-2 text-xs"
-                        style={{
-                            borderColor: 'var(--glass-border)',
-                            backgroundColor: 'var(--glass-bg)',
-                            color: 'var(--text-muted)',
-                        }}
-                    >
-                        Configure channel providers once. Use <span className="font-semibold">Save Sharing Config</span> to apply changes.
-                    </div>
+        <div className="space-y-6">
+            {!canManage && (
+                <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] font-medium text-amber-800 flex items-center gap-2">
+                    <Lock size={16} /> Only authorized personnel can modify transmission credentials.
+                </div>
+            )}
 
-                    {!canManage && (
-                        <p className="text-xs text-amber-500">
-                            Only tenant admin (or platform admin/sales) can manage sharing credentials.
-                        </p>
-                    )}
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <div className="rounded-lg border p-3" style={{ borderColor: 'var(--glass-border)' }}>
-                            <p className="text-xs mb-1" style={{ color: 'var(--text-muted)' }}>Email Status</p>
-                            <p className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-                                {form.emailEnabled && form.emailMode !== 'NONE' ? 'Enabled' : 'Disabled'}
-                            </p>
-                            <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
-                                Mode: {form.emailMode}
-                            </p>
-                            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                                API key: {hasEmailApiKey ? 'Saved' : 'Not saved'}
-                            </p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div className="p-4 rounded-lg border border-gray-200 bg-gray-50 flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                        <div className={`w-10 h-10 rounded border flex items-center justify-center ${form.emailEnabled && form.emailMode !== 'NONE' ? 'bg-blue-50 border-blue-200 text-blue-600' : 'bg-white border-gray-200 text-gray-400'}`}>
+                            <Mail size={18} />
                         </div>
-                        <div className="rounded-lg border p-3" style={{ borderColor: 'var(--glass-border)' }}>
-                            <p className="text-xs mb-1" style={{ color: 'var(--text-muted)' }}>WhatsApp Status</p>
-                            <p className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-                                {form.whatsappEnabled && form.whatsappMode !== 'NONE' ? 'Enabled' : 'Disabled'}
-                            </p>
-                            <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
-                                Mode: {form.whatsappMode}
-                            </p>
-                            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                                Token: {hasWhatsappToken ? 'Saved' : 'Not saved'}
-                            </p>
+                        <div>
+                            <p className="text-[13px] font-semibold text-gray-900">Email Status</p>
+                            <p className="text-[12px] text-gray-500 mt-0.5">Mode: {form.emailMode}</p>
                         </div>
                     </div>
-
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                        <div className="rounded-lg border p-4 space-y-3" style={{ borderColor: 'var(--glass-border)' }}>
-                            <div className="flex items-center justify-between">
-                                <h3 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-                                    Email Channel
-                                </h3>
-                                <label className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-                                    <input
-                                        type="checkbox"
-                                        className="mr-2"
-                                        checked={form.emailEnabled}
-                                        disabled={!canManage}
-                                        onChange={(e) => setForm((prev) => ({ ...prev, emailEnabled: e.target.checked }))}
-                                    />
-                                    Enabled
-                                </label>
-                            </div>
-
-                            <div>
-                                <label className="text-xs font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
-                                    Provider Mode
-                                </label>
-                                <select
-                                    value={form.emailMode}
-                                    disabled={!canManage}
-                                    onChange={(e) => setForm((prev) => ({ ...prev, emailMode: e.target.value as FormState['emailMode'] }))}
-                                    className={INPUT_CLASS}
-                                    style={INPUT_STYLE}
-                                >
-                                    <option value="NONE">Disabled</option>
-                                    <option value="RESEND">Resend API</option>
-                                    <option value="WEBHOOK">Webhook</option>
-                                </select>
-                            </div>
-
-                            {form.emailMode !== 'NONE' && (
-                                <>
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                                        <div>
-                                            <label className="text-xs font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
-                                                From Name
-                                            </label>
-                                            <input
-                                                value={form.emailFromName}
-                                                disabled={!canManage}
-                                                onChange={(e) => setForm((prev) => ({ ...prev, emailFromName: e.target.value }))}
-                                                placeholder="VM Billing"
-                                                className={INPUT_CLASS}
-                                                style={INPUT_STYLE}
-                                            />
-                                        </div>
-                                        <div>
-                                            <label className="text-xs font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
-                                                From Email
-                                            </label>
-                                            <input
-                                                value={form.emailFromAddress}
-                                                disabled={!canManage}
-                                                onChange={(e) => setForm((prev) => ({ ...prev, emailFromAddress: e.target.value }))}
-                                                placeholder="billing@company.com"
-                                                className={INPUT_CLASS}
-                                                style={INPUT_STYLE}
-                                            />
-                                        </div>
-                                    </div>
-
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                                        <div>
-                                            <label className="text-xs font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
-                                                Reply-To
-                                            </label>
-                                            <input
-                                                value={form.emailReplyTo}
-                                                disabled={!canManage}
-                                                onChange={(e) => setForm((prev) => ({ ...prev, emailReplyTo: e.target.value }))}
-                                                placeholder="support@company.com"
-                                                className={INPUT_CLASS}
-                                                style={INPUT_STYLE}
-                                            />
-                                        </div>
-                                        <div>
-                                            <label className="text-xs font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
-                                                Subject Prefix
-                                            </label>
-                                            <input
-                                                value={form.emailSubjectPrefix}
-                                                disabled={!canManage}
-                                                onChange={(e) => setForm((prev) => ({ ...prev, emailSubjectPrefix: e.target.value }))}
-                                                placeholder="[VM Billing]"
-                                                className={INPUT_CLASS}
-                                                style={INPUT_STYLE}
-                                            />
-                                        </div>
-                                    </div>
-                                </>
-                            )}
-
-                            {form.emailMode === 'WEBHOOK' && (
-                                <div>
-                                    <label className="text-xs font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
-                                        Webhook URL
-                                    </label>
-                                    <input
-                                        value={form.emailWebhookUrl}
-                                        disabled={!canManage}
-                                        onChange={(e) => setForm((prev) => ({ ...prev, emailWebhookUrl: e.target.value }))}
-                                        placeholder="https://your-domain.com/email-hook"
-                                        className={INPUT_CLASS}
-                                        style={INPUT_STYLE}
-                                    />
-                                </div>
-                            )}
-
-                            {form.emailMode === 'RESEND' && (
-                                <>
-                                    <div>
-                                        <label className="text-xs font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
-                                            Resend API Key
-                                        </label>
-                                        <input
-                                            type="password"
-                                            value={form.emailApiKey}
-                                            disabled={!canManage}
-                                            onChange={(e) => setForm((prev) => ({ ...prev, emailApiKey: e.target.value }))}
-                                            placeholder={hasEmailApiKey ? 'API key exists. Enter only to rotate.' : 'Enter Resend API key'}
-                                            className={INPUT_CLASS}
-                                            style={INPUT_STYLE}
-                                        />
-                                    </div>
-                                    <label className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-                                        <input
-                                            type="checkbox"
-                                            className="mr-2"
-                                            checked={form.clearEmailApiKey}
-                                            disabled={!canManage}
-                                            onChange={(e) => setForm((prev) => ({ ...prev, clearEmailApiKey: e.target.checked }))}
-                                        />
-                                        Remove saved email API key
-                                    </label>
-                                </>
-                            )}
-                        </div>
-
-                        <div className="rounded-lg border p-4 space-y-3" style={{ borderColor: 'var(--glass-border)' }}>
-                            <div className="flex items-center justify-between">
-                                <h3 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-                                    WhatsApp Channel
-                                </h3>
-                                <label className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-                                    <input
-                                        type="checkbox"
-                                        className="mr-2"
-                                        checked={form.whatsappEnabled}
-                                        disabled={!canManage}
-                                        onChange={(e) => setForm((prev) => ({ ...prev, whatsappEnabled: e.target.checked }))}
-                                    />
-                                    Enabled
-                                </label>
-                            </div>
-
-                            <div>
-                                <label className="text-xs font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
-                                    Provider Mode
-                                </label>
-                                <select
-                                    value={form.whatsappMode}
-                                    disabled={!canManage}
-                                    onChange={(e) => setForm((prev) => ({ ...prev, whatsappMode: e.target.value as FormState['whatsappMode'] }))}
-                                    className={INPUT_CLASS}
-                                    style={INPUT_STYLE}
-                                >
-                                    <option value="NONE">Disabled</option>
-                                    <option value="META">WhatsApp Cloud API</option>
-                                    <option value="WEBHOOK">Webhook</option>
-                                </select>
-                            </div>
-
-                            {form.whatsappMode === 'META' && (
-                                <>
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                                        <div>
-                                            <label className="text-xs font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
-                                                Business Phone
-                                            </label>
-                                            <input
-                                                value={form.whatsappBusinessPhone}
-                                                disabled={!canManage}
-                                                onChange={(e) => setForm((prev) => ({ ...prev, whatsappBusinessPhone: e.target.value.replace(/\D/g, '') }))}
-                                                placeholder="Digits only"
-                                                className={INPUT_CLASS}
-                                                style={INPUT_STYLE}
-                                            />
-                                        </div>
-                                        <div>
-                                            <label className="text-xs font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
-                                                Phone Number ID
-                                            </label>
-                                            <input
-                                                value={form.whatsappPhoneNumberId}
-                                                disabled={!canManage}
-                                                onChange={(e) => setForm((prev) => ({ ...prev, whatsappPhoneNumberId: e.target.value }))}
-                                                placeholder="Meta phone number ID"
-                                                className={INPUT_CLASS}
-                                                style={INPUT_STYLE}
-                                            />
-                                        </div>
-                                    </div>
-
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                                        <div>
-                                            <label className="text-xs font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
-                                                Default Country Code
-                                            </label>
-                                            <input
-                                                value={form.whatsappDefaultCountryCode}
-                                                disabled={!canManage}
-                                                onChange={(e) => setForm((prev) => ({ ...prev, whatsappDefaultCountryCode: e.target.value.replace(/\D/g, '') }))}
-                                                placeholder="91"
-                                                className={INPUT_CLASS}
-                                                style={INPUT_STYLE}
-                                            />
-                                        </div>
-                                        <div>
-                                            <label className="text-xs font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
-                                                WhatsApp Token
-                                            </label>
-                                            <input
-                                                type="password"
-                                                value={form.whatsappToken}
-                                                disabled={!canManage}
-                                                onChange={(e) => setForm((prev) => ({ ...prev, whatsappToken: e.target.value }))}
-                                                placeholder={hasWhatsappToken ? 'Token exists. Enter only to rotate.' : 'Enter WhatsApp API token'}
-                                                className={INPUT_CLASS}
-                                                style={INPUT_STYLE}
-                                            />
-                                        </div>
-                                    </div>
-
-                                    <label className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-                                        <input
-                                            type="checkbox"
-                                            className="mr-2"
-                                            checked={form.clearWhatsappToken}
-                                            disabled={!canManage}
-                                            onChange={(e) => setForm((prev) => ({ ...prev, clearWhatsappToken: e.target.checked }))}
-                                        />
-                                        Remove saved WhatsApp token
-                                    </label>
-                                </>
-                            )}
-
-                            {form.whatsappMode === 'WEBHOOK' && (
-                                <div>
-                                    <label className="text-xs font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
-                                        Webhook URL
-                                    </label>
-                                    <input
-                                        value={form.whatsappWebhookUrl}
-                                        disabled={!canManage}
-                                        onChange={(e) => setForm((prev) => ({ ...prev, whatsappWebhookUrl: e.target.value }))}
-                                        placeholder="https://your-domain.com/whatsapp-hook"
-                                        className={INPUT_CLASS}
-                                        style={INPUT_STYLE}
-                                    />
-                                </div>
-                            )}
-                        </div>
-                    </div>
-
-                    <div className="flex flex-col sm:flex-row items-center justify-end gap-3 mt-4">
-                        {(error || message) && (
-                            <div className={`mr-auto rounded-lg border px-3 py-2 text-sm ${error ? 'border-red-500/30 bg-red-500/10 text-red-500' : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-600'} animate-fade-in flex items-center gap-2`}>
-                                {!error && <span>✓</span>} {error || message}
-                            </div>
-                        )}
-                        <Button variant="ghost" onClick={loadConfig} disabled={loading || saving}>
-                            Refresh
-                        </Button>
-                        <Button variant="fresh" onClick={handleSave} disabled={!canManage || loading || saving}>
-                            {saving ? 'Saving...' : 'Save Sharing Config'}
-                        </Button>
+                    <div className={`px-2.5 py-1 rounded text-[11px] font-medium ${form.emailEnabled && form.emailMode !== 'NONE' ? 'bg-blue-100 text-blue-700' : 'bg-gray-200 text-gray-600'}`}>
+                        {form.emailEnabled && form.emailMode !== 'NONE' ? 'ACTIVE' : 'DISABLED'}
                     </div>
                 </div>
-            </GlassCard>
-        </section>
+
+                <div className="p-4 rounded-lg border border-gray-200 bg-gray-50 flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                        <div className={`w-10 h-10 rounded border flex items-center justify-center ${form.whatsappEnabled && form.whatsappMode !== 'NONE' ? 'bg-emerald-50 border-emerald-200 text-emerald-600' : 'bg-white border-gray-200 text-gray-400'}`}>
+                            <MessageSquare size={18} />
+                        </div>
+                        <div>
+                            <p className="text-[13px] font-semibold text-gray-900">WhatsApp Status</p>
+                            <p className="text-[12px] text-gray-500 mt-0.5">Mode: {form.whatsappMode}</p>
+                        </div>
+                    </div>
+                    <div className={`px-2.5 py-1 rounded text-[11px] font-medium ${form.whatsappEnabled && form.whatsappMode !== 'NONE' ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-200 text-gray-600'}`}>
+                        {form.whatsappEnabled && form.whatsappMode !== 'NONE' ? 'ACTIVE' : 'DISABLED'}
+                    </div>
+                </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                {/* Email Channel */}
+                <div className={SECTION_CARD_CLASS}>
+                    <div className="px-6 py-4 border-b border-gray-100 bg-white flex items-center justify-between">
+                        <h3 className="text-[14px] font-semibold text-gray-900 flex items-center gap-2">
+                            <Send size={16} className="text-blue-500" /> Email Protocol
+                        </h3>
+                        <label className="relative inline-flex items-center cursor-pointer">
+                            <input type="checkbox" className="sr-only peer" checked={form.emailEnabled} disabled={!canManage} onChange={(e) => setForm((prev) => ({ ...prev, emailEnabled: e.target.checked }))} />
+                            <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-600"></div>
+                        </label>
+                    </div>
+
+                    <div className={SECTION_BODY_CLASS}>
+                        <div>
+                            <label className={LABEL_CLASS}>Provider Identification</label>
+                            <select value={form.emailMode} disabled={!canManage} onChange={(e) => setForm((prev) => ({ ...prev, emailMode: e.target.value as FormState['emailMode'] }))} className={SELECT_CLASS}>
+                                <option value="NONE">Transmission Disabled</option>
+                                <option value="RESEND">Resend API Pipeline</option>
+                                <option value="WEBHOOK">Custom Webhook Logic</option>
+                            </select>
+                        </div>
+
+                        {form.emailMode !== 'NONE' && (
+                            <div className="grid grid-cols-1 gap-4 pt-2">
+                                <div>
+                                    <label className={LABEL_CLASS}>Display Name</label>
+                                    <input value={form.emailFromName} disabled={!canManage} onChange={(e) => setForm((prev) => ({ ...prev, emailFromName: e.target.value }))} className={INPUT_CLASS} placeholder="Business Name" />
+                                </div>
+                                <div>
+                                    <label className={LABEL_CLASS}>Sender Vector</label>
+                                    <input value={form.emailFromAddress} disabled={!canManage} onChange={(e) => setForm((prev) => ({ ...prev, emailFromAddress: e.target.value }))} className={INPUT_CLASS} placeholder="billing@domain.com" />
+                                </div>
+                                <div>
+                                    <label className={LABEL_CLASS}>Reply-To Tunnel</label>
+                                    <input value={form.emailReplyTo} disabled={!canManage} onChange={(e) => setForm((prev) => ({ ...prev, emailReplyTo: e.target.value }))} className={INPUT_CLASS} placeholder="support@domain.com" />
+                                </div>
+                                <div>
+                                    <label className={LABEL_CLASS}>Subject Pattern</label>
+                                    <input value={form.emailSubjectPrefix} disabled={!canManage} onChange={(e) => setForm((prev) => ({ ...prev, emailSubjectPrefix: e.target.value }))} className={INPUT_CLASS} placeholder="[Prefix]" />
+                                </div>
+                            </div>
+                        )}
+
+                        {form.emailMode === 'WEBHOOK' && (
+                            <div className="pt-2">
+                                <label className={LABEL_CLASS}>Interrogation Endpoint</label>
+                                <input value={form.emailWebhookUrl} disabled={!canManage} onChange={(e) => setForm((prev) => ({ ...prev, emailWebhookUrl: e.target.value }))} className={INPUT_CLASS} placeholder="https://endpoint-url" />
+                            </div>
+                        )}
+
+                        {form.emailMode === 'RESEND' && (
+                            <div className="space-y-4 pt-2">
+                                <div>
+                                    <label className={LABEL_CLASS}>Resend Infrastructure Key</label>
+                                    <div className="relative">
+                                        <input type="password" value={form.emailApiKey} disabled={!canManage} onChange={(e) => setForm((prev) => ({ ...prev, emailApiKey: e.target.value }))} className={INPUT_CLASS} placeholder={hasEmailApiKey ? '••••••••••••••••' : 'Enter API Key'} />
+                                        {hasEmailApiKey && <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-emerald-600 uppercase">Synchronized</span>}
+                                    </div>
+                                </div>
+                                <div className="p-3 rounded bg-red-50 border border-red-100 flex items-center justify-between">
+                                    <div>
+                                        <p className="text-[12px] font-semibold text-red-900">Purge Credentials</p>
+                                        <p className="text-[11px] text-red-700 mt-0.5">Disconnect Resend vector</p>
+                                    </div>
+                                    <input type="checkbox" checked={form.clearEmailApiKey} disabled={!canManage} onChange={(e) => setForm((prev) => ({ ...prev, clearEmailApiKey: e.target.checked }))} className="w-4 h-4 rounded border-gray-300 text-red-600 focus:ring-red-600" />
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                </div>
+
+                {/* WhatsApp Channel */}
+                <div className={SECTION_CARD_CLASS}>
+                    <div className="px-6 py-4 border-b border-gray-100 bg-white flex items-center justify-between">
+                        <h3 className="text-[14px] font-semibold text-gray-900 flex items-center gap-2">
+                            <Settings2 size={16} className="text-emerald-500" /> WhatsApp Protocol
+                        </h3>
+                        <label className="relative inline-flex items-center cursor-pointer">
+                            <input type="checkbox" className="sr-only peer" checked={form.whatsappEnabled} disabled={!canManage} onChange={(e) => setForm((prev) => ({ ...prev, whatsappEnabled: e.target.checked }))} />
+                            <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-600"></div>
+                        </label>
+                    </div>
+
+                    <div className={SECTION_BODY_CLASS}>
+                        <div>
+                            <label className={LABEL_CLASS}>Transmission Mode</label>
+                            <select value={form.whatsappMode} disabled={!canManage} onChange={(e) => setForm((prev) => ({ ...prev, whatsappMode: e.target.value as FormState['whatsappMode'] }))} className={SELECT_CLASS}>
+                                <option value="NONE">Transmission Disabled</option>
+                                <option value="META">WhatsApp Official Cloud</option>
+                                <option value="WEBHOOK">Custom Webhook Protocol</option>
+                            </select>
+                        </div>
+
+                        {form.whatsappMode === 'META' && (
+                            <div className="space-y-4 pt-2">
+                                <div className="grid grid-cols-1 gap-4">
+                                    <div>
+                                        <label className={LABEL_CLASS}>Business Identifier</label>
+                                        <input value={form.whatsappBusinessPhone} disabled={!canManage} onChange={(e) => setForm((prev) => ({ ...prev, whatsappBusinessPhone: e.target.value.replace(/\D/g, '') }))} className={INPUT_CLASS} placeholder="Phone Number" />
+                                    </div>
+                                    <div>
+                                        <label className={LABEL_CLASS}>Instance ID</label>
+                                        <input value={form.whatsappPhoneNumberId} disabled={!canManage} onChange={(e) => setForm((prev) => ({ ...prev, whatsappPhoneNumberId: e.target.value }))} className={INPUT_CLASS} placeholder="Meta Phone ID" />
+                                    </div>
+                                    <div>
+                                        <label className={LABEL_CLASS}>Geo Prefix</label>
+                                        <input value={form.whatsappDefaultCountryCode} disabled={!canManage} onChange={(e) => setForm((prev) => ({ ...prev, whatsappDefaultCountryCode: e.target.value.replace(/\D/g, '') }))} className={INPUT_CLASS} placeholder="91" />
+                                    </div>
+                                    <div>
+                                        <label className={LABEL_CLASS}>Cipher Key (Token)</label>
+                                        <div className="relative">
+                                            <input type="password" value={form.whatsappToken} disabled={!canManage} onChange={(e) => setForm((prev) => ({ ...prev, whatsappToken: e.target.value }))} className={INPUT_CLASS} placeholder={hasWhatsappToken ? '••••••••••••••••' : 'Enter Token'} />
+                                            {hasWhatsappToken && <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-emerald-600 uppercase">Authorized</span>}
+                                        </div>
+                                    </div>
+                                </div>
+                                <div className="p-3 rounded bg-red-50 border border-red-100 flex items-center justify-between">
+                                    <div>
+                                        <p className="text-[12px] font-semibold text-red-900">Invalidate Token</p>
+                                        <p className="text-[11px] text-red-700 mt-0.5">Purge Meta session</p>
+                                    </div>
+                                    <input type="checkbox" checked={form.clearWhatsappToken} disabled={!canManage} onChange={(e) => setForm((prev) => ({ ...prev, clearWhatsappToken: e.target.checked }))} className="w-4 h-4 rounded border-gray-300 text-red-600 focus:ring-red-600" />
+                                </div>
+                            </div>
+                        )}
+
+                        {form.whatsappMode === 'WEBHOOK' && (
+                            <div className="pt-2">
+                                <label className={LABEL_CLASS}>Integration Endpoint</label>
+                                <input value={form.whatsappWebhookUrl} disabled={!canManage} onChange={(e) => setForm((prev) => ({ ...prev, whatsappWebhookUrl: e.target.value }))} className={INPUT_CLASS} placeholder="https://endpoint-url" />
+                            </div>
+                        )}
+                    </div>
+                </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-center justify-between pt-4 border-t border-gray-100 gap-4">
+                <div>
+                    {error ? (
+                        <p className="text-[13px] font-medium text-red-600 flex items-center gap-2">{error}</p>
+                    ) : message ? (
+                        <p className="text-[13px] font-medium text-green-600 flex items-center gap-2"><CheckCircle2 className="w-4 h-4" /> {message}</p>
+                    ) : null}
+                </div>
+                <div className="flex items-center gap-3 w-full sm:w-auto">
+                    <button onClick={loadConfig} disabled={loading || saving} className="flex-1 sm:flex-none h-9 px-4 bg-white border border-gray-300 text-gray-700 text-[13px] font-medium rounded-md hover:bg-gray-50 disabled:opacity-50">
+                        Discard
+                    </button>
+                    <button onClick={handleSave} disabled={!canManage || loading || saving} className="flex-1 sm:flex-none h-9 px-6 bg-blue-600 text-white text-[13px] font-medium rounded-md hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2">
+                        {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : null} {saving ? 'Saving...' : 'Save Changes'}
+                    </button>
+                </div>
+            </div>
+        </div>
     );
 }

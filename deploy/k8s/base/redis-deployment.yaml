@@ -1,0 +1,59 @@
+---
+# redis-deployment.yaml
+# Redis — shared by BullMQ queues, JWT cache, and FeatureFlags
+# Architecture Phase 4 — Ecosystem & Scale
+#
+# NOTE: For production, use a managed Redis service (ElastiCache, Upstash, etc.)
+# This manifest is suitable for staging/internal clusters only.
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis
+  namespace: vmonehub
+  labels:
+    app: redis
+    app.kubernetes.io/component: cache
+    app.kubernetes.io/part-of: vmonehub
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: redis
+  template:
+    metadata:
+      labels:
+        app: redis
+    spec:
+      containers:
+        - name: redis
+          image: redis:7-alpine
+          args: ["--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+          ports:
+            - containerPort: 6379
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 200m
+              memory: 256Mi
+          volumeMounts:
+            - name: redis-data
+              mountPath: /data
+      volumes:
+        - name: redis-data
+          emptyDir: {}          # Replace with PersistentVolumeClaim for durable queues
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis-service
+  namespace: vmonehub
+spec:
+  selector:
+    app: redis
+  ports:
+    - port: 6379
+      targetPort: 6379
+  type: ClusterIP

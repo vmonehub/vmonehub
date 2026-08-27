@@ -113,14 +113,10 @@ export function SupplierProvider({ children }: { children: ReactNode }) {
     }, [hasCapability, isTrialExpired, loadingCapabilities, showServerError]);
 
     useEffect(() => {
-        // Initial fetch
-        fetchSuppliers();
-
-        // Optional: Re-fetch on potential token changes if needed
-        // Since we don't have a formal auth context that exposes the token, 
-        // we rely on children components calling refresh if they suspect a change,
-        // or the initial mount of the portal layout which happens after login.
-    }, [fetchSuppliers]);
+        if (!loadingCapabilities && hasCapability('contacts_basic') && !isTrialExpired) {
+            fetchSuppliers();
+        }
+    }, [loadingCapabilities, hasCapability, isTrialExpired]);
 
     const addSupplier = async (data: any) => {
         if (!hasCapability('contacts_basic')) {

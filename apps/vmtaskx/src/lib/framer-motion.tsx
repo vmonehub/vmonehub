@@ -24,6 +24,7 @@ type BaseMotionProps = {
   transition?: MotionTransition;
   drag?: boolean | 'x' | 'y';
   observeRef?: React.Ref<any>;
+  onAnimationComplete?: () => void;
 };
 
 type GenericMotionProps<T extends keyof React.JSX.IntrinsicElements> =
@@ -89,6 +90,7 @@ function createMotionComponent<T extends keyof React.JSX.IntrinsicElements>(
       style,
       drag,
       observeRef,
+      onAnimationComplete,
       onMouseEnter,
       onMouseLeave,
       onMouseDown,
@@ -126,6 +128,17 @@ function createMotionComponent<T extends keyof React.JSX.IntrinsicElements>(
       whileHover,
       whileTap,
     ]);
+
+    React.useEffect(() => {
+      if (onAnimationComplete) {
+        const duration = typeof transition?.duration === 'number' ? transition.duration : 0.45;
+        const delay = typeof transition?.delay === 'number' ? transition.delay : 0;
+        const timer = setTimeout(() => {
+          onAnimationComplete();
+        }, (duration + delay) * 1000 + 50); // Small buffer
+        return () => clearTimeout(timer);
+      }
+    }, [onAnimationComplete, transition?.duration, transition?.delay]);
 
     return React.createElement(
       tag,

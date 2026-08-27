@@ -149,7 +149,7 @@ export default function PurchaseDebitNoteDetailsPage({ params }: { params: Promi
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[var(--primary)]"></div>
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
       </div>
     );
   }
@@ -184,16 +184,16 @@ export default function PurchaseDebitNoteDetailsPage({ params }: { params: Promi
       <div className="flex items-center gap-4">
         <button
           onClick={() => router.push('/portal/purchases/debit-notes')}
-          className="p-2 hover:bg-[var(--bg-secondary)] rounded-full transition-colors"
+          className="p-2 hover:bg-surface rounded-full transition-colors"
         >
-          <ArrowLeft size={20} className="text-[var(--text-secondary)]" />
+          <ArrowLeft size={20} className="text-muted" />
         </button>
         <div>
           <h1 className="text-2xl font-bold flex items-center gap-3">
-            <span className="text-[var(--text-primary)]">{note.noteNumber}</span>
+            <span className="text-foreground">{note.noteNumber}</span>
             <span
-              className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest ${isSettled
-                ? 'bg-emerald-500/10 text-emerald-600'
+              className={`px-3 py-1 rounded-full text-caption font-black uppercase tracking-widest ${isSettled
+                ? 'bg-emerald-500/10 text-success'
                 : isCancelled
                   ? 'bg-rose-500/10 text-rose-600'
                   : 'bg-amber-500/10 text-amber-600'
@@ -202,7 +202,7 @@ export default function PurchaseDebitNoteDetailsPage({ params }: { params: Promi
               {note.status}
             </span>
           </h1>
-          <p className="text-sm text-[var(--text-secondary)] mt-1">
+          <p className="text-sm text-muted mt-1">
             Issued on {formatDate(note.date)} • Related Purchase: {note?.purchase?.invoiceNo || '-'}
           </p>
         </div>
@@ -222,22 +222,22 @@ export default function PurchaseDebitNoteDetailsPage({ params }: { params: Promi
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <div className="md:col-span-2 space-y-6">
           <GlassCard className="p-6">
-            <h3 className="text-sm font-bold text-[var(--text-primary)] uppercase tracking-wider mb-4 border-b border-[var(--card-border)] pb-2">
+            <h3 className="text-sm font-bold text-foreground uppercase tracking-wider mb-4 border-b border-border pb-2">
               Reason & Details
             </h3>
-            <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
+            <p className="text-sm text-muted leading-relaxed">
               {note.reason || 'No description provided.'}
             </p>
           </GlassCard>
 
           <GlassCard className="p-6">
-            <h3 className="text-sm font-bold text-[var(--text-primary)] uppercase tracking-wider mb-4 border-b border-[var(--card-border)] pb-2">
+            <h3 className="text-sm font-bold text-foreground uppercase tracking-wider mb-4 border-b border-border pb-2">
               Items Returned / Adjusted
             </h3>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="text-left text-[10px] uppercase text-[var(--text-muted)]">
+                  <tr className="text-left text-caption uppercase text-muted">
                     <th className="pb-3 font-semibold">Description</th>
                     <th className="pb-3 font-semibold text-right">Qty</th>
                     <th className="pb-3 font-semibold text-right">Rate</th>
@@ -248,26 +248,26 @@ export default function PurchaseDebitNoteDetailsPage({ params }: { params: Promi
                 <tbody className="divide-y divide-[var(--card-border)]">
                   {(note.items || []).map((item: any) => (
                     <tr key={item.id}>
-                      <td className="py-3 text-[var(--text-primary)]">
+                      <td className="py-3 text-foreground">
                         {item.description || item.productName || 'Line Item'}
                       </td>
-                      <td className="py-3 text-[var(--text-secondary)] text-right">
+                      <td className="py-3 text-muted text-right">
                         {item.qty}
                       </td>
-                      <td className="py-3 text-[var(--text-secondary)] text-right">
+                      <td className="py-3 text-muted text-right">
                         {formatMoney(item.rate)}
                       </td>
-                      <td className="py-3 text-[var(--text-secondary)] text-right">
+                      <td className="py-3 text-muted text-right">
                         {item.gstRate}%
                       </td>
-                      <td className="py-3 text-[var(--text-primary)] font-medium text-right">
+                      <td className="py-3 text-foreground font-medium text-right">
                         {formatMoney(item.amount)}
                       </td>
                     </tr>
                   ))}
                   {(!note.items || note.items.length === 0) && (
                     <tr>
-                      <td colSpan={5} className="py-8 text-center text-[var(--text-muted)]">
+                      <td colSpan={5} className="py-8 text-center text-muted">
                         No items found
                       </td>
                     </tr>
@@ -276,34 +276,34 @@ export default function PurchaseDebitNoteDetailsPage({ params }: { params: Promi
               </table>
             </div>
 
-            <div className="mt-6 border-t border-[var(--card-border)] pt-4 space-y-2">
+            <div className="mt-6 border-t border-border pt-4 space-y-2">
               <div className="flex justify-between text-sm">
-                <span className="text-[var(--text-secondary)]">Subtotal</span>
-                <span className="font-medium text-[var(--text-primary)]">
+                <span className="text-muted">Subtotal</span>
+                <span className="font-medium text-foreground">
                   {formatMoney(note.subtotal)}
                 </span>
               </div>
               <div className="flex justify-between text-sm">
-                <span className="text-[var(--text-secondary)]">Total GST</span>
-                <span className="font-medium text-[var(--text-primary)]">
+                <span className="text-muted">Total GST</span>
+                <span className="font-medium text-foreground">
                   {formatMoney(note.gstAmount)}
                 </span>
               </div>
-              <div className="flex justify-between text-base font-bold pt-2 border-t border-[var(--card-border)]">
-                <span className="text-[var(--text-primary)]">Total Debit Value</span>
-                <span className="text-[var(--primary)]">{formatMoney(note.totalAmount)}</span>
+              <div className="flex justify-between text-base font-bold pt-2 border-t border-border">
+                <span className="text-foreground">Total Debit Value</span>
+                <span className="text-primary">{formatMoney(note.totalAmount)}</span>
               </div>
             </div>
           </GlassCard>
 
           {isSettled && (
-            <GlassCard className="p-6 bg-emerald-50/50 dark:bg-emerald-900/10 border-emerald-500/20">
+            <GlassCard className="p-6 bg-success/10/50 dark:bg-emerald-900/10 border-emerald-500/20">
               <h3 className="text-sm font-bold text-emerald-800 dark:text-emerald-400 uppercase tracking-wider mb-4 flex items-center gap-2">
                 <CheckCircle2 size={16} /> Settlement Information
               </h3>
               <div className="grid grid-cols-2 gap-4 text-sm">
                 <div>
-                  <p className="text-[10px] uppercase text-emerald-600/70 font-bold mb-1">
+                  <p className="text-caption uppercase text-success/70 font-bold mb-1">
                     Settlement Type
                   </p>
                   <p className="font-medium text-emerald-900 dark:text-emerald-300">
@@ -311,7 +311,7 @@ export default function PurchaseDebitNoteDetailsPage({ params }: { params: Promi
                   </p>
                 </div>
                 <div>
-                  <p className="text-[10px] uppercase text-emerald-600/70 font-bold mb-1">
+                  <p className="text-caption uppercase text-success/70 font-bold mb-1">
                     Settled On
                   </p>
                   <p className="font-medium text-emerald-900 dark:text-emerald-300">
@@ -321,7 +321,7 @@ export default function PurchaseDebitNoteDetailsPage({ params }: { params: Promi
 
                 {note.adjustments && note.adjustments.length > 0 && (
                   <div className="col-span-2 mt-2 pt-4 border-t border-emerald-200 dark:border-emerald-800/50">
-                    <p className="text-[10px] uppercase text-emerald-600/70 font-bold mb-2">
+                    <p className="text-caption uppercase text-success/70 font-bold mb-2">
                       Purchase Adjustments
                     </p>
                     {note.adjustments.map((adj: any) => (
@@ -338,7 +338,7 @@ export default function PurchaseDebitNoteDetailsPage({ params }: { params: Promi
 
                 {note.refunds && note.refunds.length > 0 && (
                   <div className="col-span-2 mt-2 pt-4 border-t border-emerald-200 dark:border-emerald-800/50">
-                    <p className="text-[10px] uppercase text-emerald-600/70 font-bold mb-2">
+                    <p className="text-caption uppercase text-success/70 font-bold mb-2">
                       Added Back to Dues (Refund Records)
                     </p>
                     {note.refunds.map((ref: any) => (
@@ -364,47 +364,47 @@ export default function PurchaseDebitNoteDetailsPage({ params }: { params: Promi
 
         <div className="space-y-6">
           <GlassCard className="p-6">
-            <h3 className="text-sm font-bold text-[var(--text-primary)] uppercase tracking-wider mb-4 border-b border-[var(--card-border)] pb-2">
+            <h3 className="text-sm font-bold text-foreground uppercase tracking-wider mb-4 border-b border-border pb-2">
               Supplier Info
             </h3>
             {note?.supplier ? (
               <div className="space-y-3 text-sm">
                 <div>
-                  <p className="text-[10px] uppercase text-[var(--text-muted)] font-bold mb-0.5">
+                  <p className="text-caption uppercase text-muted font-bold mb-0.5">
                     Name
                   </p>
-                  <p className="font-medium text-[var(--text-primary)]">
+                  <p className="font-medium text-foreground">
                     {note.supplier.name}
                   </p>
                 </div>
                 {note.supplier.email && (
                   <div>
-                    <p className="text-[10px] uppercase text-[var(--text-muted)] font-bold mb-0.5">
+                    <p className="text-caption uppercase text-muted font-bold mb-0.5">
                       Email
                     </p>
-                    <p className="text-[var(--text-secondary)]">{note.supplier.email}</p>
+                    <p className="text-muted">{note.supplier.email}</p>
                   </div>
                 )}
                 {note.supplier.phone && (
                   <div>
-                    <p className="text-[10px] uppercase text-[var(--text-muted)] font-bold mb-0.5">
+                    <p className="text-caption uppercase text-muted font-bold mb-0.5">
                       Phone
                     </p>
-                    <p className="text-[var(--text-secondary)]">{note.supplier.phone}</p>
+                    <p className="text-muted">{note.supplier.phone}</p>
                   </div>
                 )}
               </div>
             ) : (
-              <p className="text-sm text-[var(--text-muted)]">No supplier linked.</p>
+              <p className="text-sm text-muted">No supplier linked.</p>
             )}
           </GlassCard>
 
           {note?.supplierCredit && (
-            <GlassCard className="p-6 bg-blue-50/50 dark:bg-blue-900/10 border-blue-500/20">
+            <GlassCard className="p-6 bg-primary/10/50 dark:bg-blue-900/10 border-blue-500/20">
               <h3 className="text-sm font-bold text-blue-800 dark:text-blue-400 uppercase tracking-wider mb-2">
                 Supplier Credit Balance
               </h3>
-              <p className="text-2xl font-black text-blue-600 dark:text-blue-400">
+              <p className="text-2xl font-black text-primary dark:text-blue-400">
                 {formatMoney(note.supplierCredit.balanceAmount)}
               </p>
             </GlassCard>
@@ -418,33 +418,33 @@ export default function PurchaseDebitNoteDetailsPage({ params }: { params: Promi
           onClose={() => setSettlementOpen(false)}
         >
           <div className="p-6 md:p-7">
-            <h3 className="text-lg font-bold text-[var(--text-primary)] flex justify-between items-center mb-6">
+            <h3 className="text-lg font-bold text-foreground flex justify-between items-center mb-6">
               Settle Purchase Debit Note {note.noteNumber}
               <button
                 onClick={() => setSettlementOpen(false)}
-                className="text-[var(--text-muted)] hover:text-red-500 transition-colors bg-[var(--bg-secondary)] p-1 rounded-full border border-[var(--card-border)] shadow-sm"
+                className="text-muted hover:text-danger transition-colors bg-surface p-1 rounded-full border border-border shadow-sm"
               >
                 <XCircle size={18} />
               </button>
             </h3>
             <div className="p-6 space-y-6">
-              <div className="p-4 rounded-xl bg-[var(--bg-secondary)] border border-[var(--card-border)]">
-                <div className="text-sm text-[var(--text-secondary)] mb-1">Total Debit Note Amount</div>
-                <div className="text-2xl font-black text-[var(--text-primary)]">
+              <div className="p-4 rounded-xl bg-surface border border-border">
+                <div className="text-sm text-muted mb-1">Total Debit Note Amount</div>
+                <div className="text-2xl font-black text-foreground">
                   {formatMoney(note.totalAmount)}
                 </div>
               </div>
 
               <div className="space-y-4">
                 <div>
-                  <label className="block text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider mb-2">
+                  <label className="block text-xs font-bold text-muted uppercase tracking-wider mb-2">
                     Settlement Action
                   </label>
                   <div className="relative">
                     <select
                       value={settlementType}
                       onChange={(e: any) => setSettlementType(e.target.value)}
-                      className="w-full appearance-none bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl py-3 pl-4 pr-10 text-sm font-medium text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-[var(--primary)]"
+                      className="w-full appearance-none bg-background border border-border rounded-xl py-3 pl-4 pr-10 text-sm font-medium text-foreground outline-none focus:ring-2 focus:ring-primary"
                     >
                       <option value="REDUCE_PAYABLE">
                         Reduce Outstanding Payable (Supplier Credit)
@@ -460,7 +460,7 @@ export default function PurchaseDebitNoteDetailsPage({ params }: { params: Promi
                       </option>
                     </select>
                     <ChevronDown
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted"
                       size={18}
                     />
                   </div>
@@ -470,26 +470,26 @@ export default function PurchaseDebitNoteDetailsPage({ params }: { params: Promi
                   <div className="p-4 rounded-xl border border-amber-500/20 bg-amber-500/5 space-y-4">
                     <h4 className="text-xs font-bold text-amber-700 uppercase">Refund Information</h4>
                     <div>
-                      <label className="block text-xs text-[var(--text-secondary)] mb-1">
+                      <label className="block text-xs text-muted mb-1">
                         Amount Added Back
                       </label>
                       <input
                         type="number"
                         value={refundAmount}
                         onChange={(e) => setRefundAmount(e.target.value ? Number(e.target.value) : '')}
-                        className="w-full bg-[var(--bg-secondary)] border border-[var(--card-border)] rounded-lg py-2 px-3 text-sm focus:ring-1 focus:ring-[var(--primary)] outline-none"
+                        className="w-full bg-surface border border-border rounded-lg py-2 px-3 text-sm focus:ring-1 focus:ring-primary outline-none"
                         placeholder="e.g. 500.00"
                       />
                     </div>
                     <div className="grid grid-cols-2 gap-3">
                       <div>
-                        <label className="block text-xs text-[var(--text-secondary)] mb-1">
+                        <label className="block text-xs text-muted mb-1">
                           Mode
                         </label>
                         <select
                           value={refundMode}
                           onChange={(e) => setRefundMode(e.target.value)}
-                          className="w-full bg-[var(--bg-secondary)] border border-[var(--card-border)] rounded-lg py-2 px-3 text-sm focus:ring-1 focus:ring-[var(--primary)] outline-none"
+                          className="w-full bg-surface border border-border rounded-lg py-2 px-3 text-sm focus:ring-1 focus:ring-primary outline-none"
                         >
                           <option value="BANK_TRANSFER">Bank Transfer</option>
                           <option value="UPI">UPI</option>
@@ -498,33 +498,33 @@ export default function PurchaseDebitNoteDetailsPage({ params }: { params: Promi
                         </select>
                       </div>
                       <div>
-                        <label className="block text-xs text-[var(--text-secondary)] mb-1">
+                        <label className="block text-xs text-muted mb-1">
                           Date
                         </label>
                         <input
                           type="date"
                           value={refundDate}
                           onChange={(e) => setRefundDate(e.target.value)}
-                          className="w-full bg-[var(--bg-secondary)] border border-[var(--card-border)] rounded-lg py-2 px-3 text-sm focus:ring-1 focus:ring-[var(--primary)] outline-none"
+                          className="w-full bg-surface border border-border rounded-lg py-2 px-3 text-sm focus:ring-1 focus:ring-primary outline-none"
                         />
                       </div>
                     </div>
                     <div>
-                      <label className="block text-xs text-[var(--text-secondary)] mb-1">
+                      <label className="block text-xs text-muted mb-1">
                         Reference Number (Optional)
                       </label>
                       <input
                         type="text"
                         value={refundRef}
                         onChange={(e) => setRefundRef(e.target.value)}
-                        className="w-full bg-[var(--bg-secondary)] border border-[var(--card-border)] rounded-lg py-2 px-3 text-sm focus:ring-1 focus:ring-[var(--primary)] outline-none"
+                        className="w-full bg-surface border border-border rounded-lg py-2 px-3 text-sm focus:ring-1 focus:ring-primary outline-none"
                         placeholder="UTI / Cheque No."
                       />
                     </div>
                   </div>
                 )}
 
-                <div className="bg-[var(--bg-secondary)] p-4 rounded-xl border border-[var(--card-border)] text-sm text-[var(--text-secondary)]">
+                <div className="bg-surface p-4 rounded-xl border border-border text-sm text-muted">
                   {settlementType === 'REDUCE_PAYABLE' && (
                     <p>
                       This will reduce the pending balance of the selected purchase invoice. Any excess
@@ -552,7 +552,7 @@ export default function PurchaseDebitNoteDetailsPage({ params }: { params: Promi
                 </div>
               </div>
 
-              <div className="flex justify-end gap-3 pt-4 border-t border-[var(--card-border)] mt-4">
+              <div className="flex justify-end gap-3 pt-4 border-t border-border mt-4">
                 <Button variant="ghost" onClick={() => setSettlementOpen(false)}>
                   Cancel
                 </Button>

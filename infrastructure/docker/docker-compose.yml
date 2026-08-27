@@ -262,6 +262,9 @@ services:
       - traefik.http.routers.erp-app-api.entrypoints=web
       - traefik.http.routers.erp-app-api.priority=100
       - traefik.http.routers.erp-app-api.middlewares=erp-api-strip
+      - traefik.http.routers.erp-app-uploads.rule=(Host(`billx.${DOMAIN_BASE:-localtest.me}`) || Host(`vmbillx.${DOMAIN_BASE:-localtest.me}`) || Host(`taskx.${DOMAIN_BASE:-localtest.me}`) || Host(`vmtaskx.${DOMAIN_BASE:-localtest.me}`) || Host(`admin.${DOMAIN_BASE:-localtest.me}`) || Host(`sales.${DOMAIN_BASE:-localtest.me}`)) && PathPrefix(`/uploads`)
+      - traefik.http.routers.erp-app-uploads.entrypoints=web
+      - traefik.http.routers.erp-app-uploads.priority=100
       - traefik.http.middlewares.erp-api-strip.stripprefix.prefixes=/api
       - traefik.http.services.erp.loadbalancer.server.port=4000
     restart: unless-stopped

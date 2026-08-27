@@ -51,8 +51,25 @@ export class ReportsController {
     @Request() req,
     @Query('startDate') startDate?: string,
     @Query('endDate') endDate?: string,
+    @Query('includeDraftDocuments') includeDraftDocuments?: string,
   ) {
     return this.reportsService.getSalesSummary(
+      req.user.tenantId,
+      startDate,
+      endDate,
+      includeDraftDocuments === '1' ||
+        includeDraftDocuments === 'true',
+    );
+  }
+
+  @Get('sales-register')
+  @Feature('reports_basic')
+  getSalesRegister(
+    @Request() req,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+  ) {
+    return this.reportsService.getSalesRegisterSummary(
       req.user.tenantId,
       startDate,
       endDate,
@@ -145,23 +162,16 @@ export class ReportsController {
     return this.reportsService.getOutstandingCategory(req.user.tenantId);
   }
 
+  @Get('payables-aging')
+  @Feature('reports_advanced')
+  getPayablesAging(@Request() req) {
+    return this.reportsService.getPayablesAging(req.user.tenantId);
+  }
+
   @Get('invoice-view/:id')
   @Feature('reports_basic')
   getInvoice(@Param('id') id: string, @Request() req) {
     return this.reportsService.getInvoiceDetail(req.user.tenantId, id);
   }
 
-  @Get('quotations')
-  @Feature('reports_advanced')
-  getQuotations(
-    @Request() req,
-    @Query('startDate') startDate?: string,
-    @Query('endDate') endDate?: string,
-  ) {
-    return this.reportsService.getQuotationsSummary(
-      req.user.tenantId,
-      startDate,
-      endDate,
-    );
-  }
 }

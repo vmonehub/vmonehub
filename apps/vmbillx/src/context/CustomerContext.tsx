@@ -122,8 +122,10 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
     }, [hasCapability, isTrialExpired, loadingCapabilities, showServerError]);
 
     useEffect(() => {
-        fetchCustomers();
-    }, [fetchCustomers]);
+        if (!loadingCapabilities && hasCapability('contacts_basic') && !isTrialExpired) {
+            fetchCustomers();
+        }
+    }, [loadingCapabilities, hasCapability, isTrialExpired]);
 
     const addCustomer = async (newCustomer: Omit<Customer, 'id'>) => {
         if (!hasCapability('contacts_basic')) {

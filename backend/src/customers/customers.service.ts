@@ -109,7 +109,7 @@ export class CustomersService {
   private async getExistingLookup(tenantId: string) {
     const customers = await this.prisma.customer.findMany({
       where: { tenantId },
-      select: { id: true, name: true, phone: true, createdAt: true },
+      select: { id: true, name: true, phone: true, gstin: true, createdAt: true },
     });
 
     // Sort by createdAt desc to pick most recent
@@ -119,6 +119,7 @@ export class CustomersService {
 
     const nameMap = new Map<string, any>();
     const phoneMap = new Map<string, any>();
+    const gstinMap = new Map<string, any>();
 
     for (const c of sorted) {
       const nName = this.normalizeName(c.name);
@@ -126,19 +127,24 @@ export class CustomersService {
 
       const nPhone = this.normalizePhone(c.phone);
       if (nPhone && !phoneMap.has(nPhone)) phoneMap.set(nPhone, c);
+
+      const nGstin = String(c.gstin || '').trim().toUpperCase();
+      if (nGstin && !gstinMap.has(nGstin)) gstinMap.set(nGstin, c);
     }
 
-    return { nameMap, phoneMap };
+    return { nameMap, phoneMap, gstinMap };
   }
 
   private findInLookup(
-    lookup: { nameMap: Map<string, any>; phoneMap: Map<string, any> },
-    data: { name?: string; phone?: string },
+    lookup: { nameMap: Map<string, any>; phoneMap: Map<string, any>; gstinMap: Map<string, any> },
+    data: { name?: string; phone?: string; gstin?: string },
   ) {
+    const nGstin = String(data.gstin || '').trim().toUpperCase();
+    if (nGstin && lookup.gstinMap.has(nGstin)) return lookup.gstinMap.get(nGstin);
+
     const nPhone = this.normalizePhone(data.phone);
     if (nPhone && lookup.phoneMap.has(nPhone)) {
       const match = lookup.phoneMap.get(nPhone);
-      // Double check name if it's a phone match to avoid wrong associations
       if (data.name) {
         if (this.normalizeName(match.name) === this.normalizeName(data.name))
           return match;
@@ -151,6 +157,34 @@ export class CustomersService {
     if (nName && lookup.nameMap.has(nName)) return lookup.nameMap.get(nName);
 
     return null;
+  }
+
+  async checkDuplicates(data: any, tenantId: string) {
+    const lookup = await this.getExistingLookup(tenantId);
+    const existing = this.findInLookup(lookup, {
+      name: data?.name,
+      phone: data?.phone,
+      gstin: data?.gstin,
+    });
+
+    if (existing) {
+      return {
+        isDuplicate: true,
+        existingCustomer: {
+          id: existing.id,
+          name: existing.name,
+          phone: existing.phone,
+          gstin: existing.gstin,
+        },
+        matchBy: String(data?.gstin || '').trim().toUpperCase() && lookup.gstinMap.has(String(data.gstin).trim().toUpperCase())
+          ? 'gstin'
+          : this.normalizePhone(data?.phone) && lookup.phoneMap.has(this.normalizePhone(data.phone))
+          ? 'phone'
+          : 'name',
+      };
+    }
+
+    return { isDuplicate: false };
   }
 
   async create(data: any, tenantId: string) {
@@ -224,10 +258,18 @@ export class CustomersService {
     };
   }
 
-  async findAll(tenantId: string) {
+  async findAll(tenantId: string, search?: string) {
+    const where: any = { tenantId };
+    if (search) {
+      where.OR = [
+        { name: { contains: search, mode: 'insensitive' } },
+        { phone: { contains: search, mode: 'insensitive' } },
+        { gstin: { contains: search, mode: 'insensitive' } },
+      ];
+    }
     const [customers, ledgerSums] = await Promise.all([
       this.prisma.customer.findMany({
-        where: { tenantId },
+        where,
         orderBy: { createdAt: 'desc' },
         include: {
           invoices: {

@@ -1,6 +1,6 @@
 import React from 'react';
 
-type PremiumTone = 'neutral' | 'teal' | 'emerald' | 'gradient';
+type PremiumTone = 'neutral' | 'teal' | 'emerald' | 'gradient' | 'danger';
 
 interface PremiumPanelProps extends React.HTMLAttributes<HTMLDivElement> {
     tone?: PremiumTone;
@@ -9,12 +9,11 @@ interface PremiumPanelProps extends React.HTMLAttributes<HTMLDivElement> {
 }
 
 const toneClassMap: Record<PremiumTone, string> = {
-    neutral: 'border-[var(--dashboard-border)] bg-[var(--dashboard-surface)]',
-    teal: 'border-[var(--dashboard-border)] bg-[var(--dashboard-surface)] border-l-[3px] border-l-[var(--dashboard-teal)]',
-    emerald:
-        'border-[var(--dashboard-border)] bg-[var(--dashboard-surface)] border-l-[3px] border-l-[var(--dashboard-emerald)]',
-    gradient:
-        'border-[var(--dashboard-border)] bg-[var(--dashboard-surface)] border-l-[3px] border-l-[var(--dashboard-accent)]',
+    neutral: 'border-gray-200 bg-white',
+    teal: 'border-teal-200 bg-white',
+    emerald: 'border-emerald-200 bg-white',
+    danger: 'border-rose-200 bg-white',
+    gradient: 'border-indigo-200 bg-white',
 };
 
 export function PremiumPanel({
@@ -27,11 +26,9 @@ export function PremiumPanel({
     return (
         <div
             className={[
-                'relative overflow-hidden rounded-[18px] border [box-shadow:var(--dashboard-card-shadow)]',
+                'relative overflow-hidden rounded-lg border shadow-sm',
                 toneClassMap[tone],
-                interactive
-                    ? 'transition-all duration-150 hover:-translate-y-[1px] hover:[box-shadow:var(--dashboard-card-shadow-hover)]'
-                    : '',
+                interactive ? 'transition-all duration-150 hover:-translate-y-[1px] hover:shadow-md' : '',
                 className,
             ].join(' ')}
             {...props}

@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { useShop } from '@/context/ShopContext';
+import { useShop, type ComplianceSettings } from '@/context/ShopContext';
 import { FileText, CheckCircle } from 'lucide-react';
 import { UpiQrBlock } from './UpiQrBlock';
 import {
@@ -30,6 +30,19 @@ type InvoiceLine = {
 
 type PaperSize = 'thermal' | 'a4' | 'a5';
 
+type InvoiceAttachmentView = {
+    name?: string;
+    size?: number;
+    type?: string;
+    lastModified?: number;
+    url?: string;
+};
+
+type PoReferenceView = {
+    poNumber?: string;
+    attachments?: InvoiceAttachmentView[];
+};
+
 type InvoiceView = {
     id?: string;
     number?: string;
@@ -53,23 +66,32 @@ type InvoiceView = {
     amountPaid?: number | string;
     balanceDue?: number | string;
     paymentMode?: string | null;
+    ackNo?: string | null;
+    irn?: string | null;
+    ewayBillNo?: string | null;
+    poNumber?: string | null;
+    poReferences?: PoReferenceView[] | null;
     placeOfSupply?: string | null;
     placeOfDelivery?: string | null;
     deliveryNote?: string | null;
     paymentTerms?: string | null;
-    invoiceAttachments?: Array<{
-        name?: string;
-        size?: number;
-        type?: string;
-        lastModified?: number;
-        url?: string;
-    }> | null;
+    invoiceAttachments?: InvoiceAttachmentView[] | null;
     paymentDays?: number | null;
     dueDate?: string | Date | null;
     invoiceNote?: string | null;
     billDiscountAmount?: number | string;
     roundOffAmount?: number | string;
     itemDiscountAmount?: number | string;
+    compliance?: {
+        mode?: string | null;
+        provider?: string | null;
+        irnStatus?: string | null;
+        ackDate?: string | null;
+        ewayStatus?: string | null;
+        ewayBillDate?: string | null;
+        ewayBillValidUpto?: string | null;
+        notes?: string | null;
+    } | null;
 };
 
 type InvoiceShopDetails = {
@@ -100,6 +122,7 @@ type InvoiceShopDetails = {
         ifscCode?: string;
         branchName?: string;
     };
+    compliance?: ComplianceSettings;
 };
 
 interface OriginalInvoiceDocumentProps {
@@ -121,31 +144,170 @@ const formatInr = (value: unknown) =>
     })}`;
 const QR_INVOICE_MAX_AMOUNT = 100000;
 
+const normalizeInvoiceAttachment = (value: unknown): InvoiceAttachmentView | null => {
+    if (!value || typeof value !== 'object') return null;
+    const row = value as Record<string, unknown>;
+    const name = String(row.name || '').trim();
+    if (!name) return null;
+    const size = Number(row.size || 0);
+    return {
+        name,
+        size: Number.isFinite(size) && size >= 0 ? size : 0,
+        type: String(row.type || '').trim() || undefined,
+        lastModified: Number.isFinite(Number(row.lastModified))
+            ? Number(row.lastModified)
+            : undefined,
+        url: String(row.url || '').trim() || undefined,
+    };
+};
+
 const parseInvoiceAttachments = (value: unknown) => {
-    if (Array.isArray(value)) return value;
+    if (Array.isArray(value)) {
+        return value
+            .map((row) => normalizeInvoiceAttachment(row))
+            .filter((row): row is InvoiceAttachmentView => Boolean(row));
+    }
     if (typeof value !== 'string' || !value.trim()) return [];
     try {
         const parsed = JSON.parse(value);
-        if (Array.isArray(parsed)) return parsed;
+        if (Array.isArray(parsed)) {
+            return parsed
+                .map((row) => normalizeInvoiceAttachment(row))
+                .filter((row): row is InvoiceAttachmentView => Boolean(row));
+        }
         if (
             parsed &&
             typeof parsed === 'object' &&
             Array.isArray((parsed as any).invoiceAttachments)
         ) {
-            return (parsed as any).invoiceAttachments;
+            return (parsed as any).invoiceAttachments
+                .map((row: unknown) => normalizeInvoiceAttachment(row))
+                .filter((row: InvoiceAttachmentView | null): row is InvoiceAttachmentView => Boolean(row));
         }
     } catch {
-        return [];
+        // Fallback to empty; legacy plain-text payment terms do not carry attachments.
     }
     return [];
 };
 
+const parsePoReferences = (
+    explicitPoReferences: unknown,
+    paymentTerms: unknown,
+    fallbackPoNumber: unknown,
+    fallbackAttachments: InvoiceAttachmentView[],
+) => {
+    const normalizeReferences = (value: unknown) => {
+        if (!Array.isArray(value)) return [];
+        return value
+            .map((raw) => {
+                if (!raw || typeof raw !== 'object') return null;
+                const row = raw as Record<string, unknown>;
+                const poNumber = String(row.poNumber || '').trim();
+                if (!poNumber) return null;
+                const attachments = Array.isArray(row.attachments)
+                    ? row.attachments
+                        .map((attachment) => normalizeInvoiceAttachment(attachment))
+                        .filter((attachment): attachment is InvoiceAttachmentView => Boolean(attachment))
+                    : [];
+                return {
+                    poNumber,
+                    attachments,
+                } as PoReferenceView;
+            })
+            .filter((row): row is PoReferenceView => Boolean(row));
+    };
+
+    const explicit = normalizeReferences(explicitPoReferences);
+    if (explicit.length > 0) return explicit;
+
+    const rawPaymentTerms = String(paymentTerms || '').trim();
+    if (rawPaymentTerms) {
+        try {
+            const parsed = JSON.parse(rawPaymentTerms);
+            if (
+                parsed &&
+                typeof parsed === 'object' &&
+                Array.isArray((parsed as any).poReferences)
+            ) {
+                const serialized = normalizeReferences((parsed as any).poReferences);
+                if (serialized.length > 0) return serialized;
+            }
+        } catch {
+            // Legacy plain-text payment terms do not carry PO references.
+        }
+    }
+
+    const poNumber = String(fallbackPoNumber || '').trim();
+    if (!poNumber) return [];
+    return [
+        {
+            poNumber,
+            attachments: fallbackAttachments,
+        },
+    ];
+};
+
+const parseInvoiceCompliance = (invoice: InvoiceView) => {
+    const fallback = {
+        mode: null as string | null,
+        provider: null as string | null,
+        irnStatus: null as string | null,
+        ackDate: null as string | null,
+        ewayStatus: null as string | null,
+        ewayBillDate: null as string | null,
+        ewayBillValidUpto: null as string | null,
+        notes: null as string | null,
+    };
+    if (invoice?.compliance && typeof invoice.compliance === 'object') {
+        return {
+            ...fallback,
+            ...invoice.compliance,
+        };
+    }
+    const raw = String(invoice?.paymentTerms || '').trim();
+    if (!raw) return fallback;
+    try {
+        const parsed = JSON.parse(raw);
+        const compliance =
+            parsed &&
+            typeof parsed === 'object' &&
+                parsed.compliance &&
+                typeof parsed.compliance === 'object' &&
+                !Array.isArray(parsed.compliance)
+                ? parsed.compliance
+                : null;
+        if (!compliance) return fallback;
+        return {
+            ...fallback,
+            ...compliance,
+        };
+    } catch {
+        return fallback;
+    }
+};
+
+const formatComplianceDateTime = (value: unknown) => {
+    const raw = String(value || '').trim();
+    if (!raw) return null;
+    const parsed = new Date(raw);
+    if (Number.isNaN(parsed.getTime())) return raw;
+    return parsed.toLocaleString('en-IN', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+    });
+};
+
 const resolveDocumentLabel = (invoice: InvoiceView, isGstMode: boolean) => {
-    if (String(invoice?.status || '').toUpperCase() === 'QUOTATION') return 'QUOTATION';
     const type = String(invoice?.documentType || 'INV').toUpperCase();
     if (type === 'PROFORMA') return 'PROFORMA';
     if (type === 'DN') return 'DELIVERY CHALLAN';
     if (type === 'CN') return 'CREDIT NOTE';
+    if (type === 'QUO' || String(invoice?.status || '').toUpperCase() === 'QUOTATION') {
+        return 'QUOTATION';
+    }
     return isGstMode ? 'INVOICE' : 'RECEIPT';
 };
 
@@ -315,6 +477,106 @@ export function OriginalInvoiceDocument({
     const invoiceAttachments = Array.isArray(invoice?.invoiceAttachments)
         ? invoice.invoiceAttachments
         : parseInvoiceAttachments(invoice?.paymentTerms);
+    const poReferences = parsePoReferences(
+        invoice?.poReferences,
+        invoice?.paymentTerms,
+        invoice?.poNumber,
+        invoiceAttachments,
+    );
+    const standaloneAttachments = poReferences.length > 0 ? [] : invoiceAttachments;
+    const complianceMeta = parseInvoiceCompliance(invoice);
+    const hasActiveIrn =
+        Boolean(invoice?.irn || invoice?.ackNo)
+        && String(complianceMeta.irnStatus || '').toUpperCase() !== 'CANCELLED';
+    const hasActiveEwayBill =
+        Boolean(invoice?.ewayBillNo)
+        && String(complianceMeta.ewayStatus || '').toUpperCase() !== 'CANCELLED';
+    const shouldPrintComplianceBlock =
+        Boolean(effectiveShopDetails.compliance?.printComplianceBlock ?? true)
+        && (
+            hasActiveIrn
+            || hasActiveEwayBill
+            || String(complianceMeta.irnStatus || '').toUpperCase() === 'CANCELLED'
+            || String(complianceMeta.ewayStatus || '').toUpperCase() === 'CANCELLED'
+            || Boolean(complianceMeta.notes)
+        );
+    const complianceProvider = String(complianceMeta.provider || 'NIC').trim();
+    const formattedAckDate = formatComplianceDateTime(complianceMeta.ackDate);
+    const formattedEwayDate = formatComplianceDateTime(complianceMeta.ewayBillDate);
+    const formattedEwayValidUpto = formatComplianceDateTime(
+        complianceMeta.ewayBillValidUpto,
+    );
+
+    const renderComplianceBlock = (compact = false) => {
+        if (!shouldPrintComplianceBlock) return null;
+
+        return (
+            <div
+                className={`rounded-xl border ${compact ? 'mt-3 p-3 text-[9px]' : 'mt-6 p-4 text-xs'} border-sky-200 bg-sky-50 text-slate-700`}
+            >
+                <div className={`flex ${compact ? 'flex-col gap-1' : 'items-start justify-between gap-4'} mb-2`}>
+                    <div>
+                        <p className="font-black uppercase tracking-[0.18em] text-sky-700">
+                            Compliance
+                        </p>
+                        <p className="text-[10px] font-medium text-slate-500">
+                            {complianceMeta.mode ? `${String(complianceMeta.mode).toUpperCase()} MODE` : 'MANUAL TRACKING'}{complianceProvider ? ` • ${complianceProvider}` : ''}
+                        </p>
+                    </div>
+                    {(hasActiveIrn || hasActiveEwayBill) && (
+                        <div className="flex flex-wrap gap-1">
+                            {hasActiveIrn && (
+                                <span className="rounded-full border border-sky-200 bg-white px-2 py-0.5 text-[10px] font-bold text-sky-700">
+                                    IRN ACTIVE
+                                </span>
+                            )}
+                            {hasActiveEwayBill && (
+                                <span className="rounded-full border border-amber-200 bg-white px-2 py-0.5 text-[10px] font-bold text-amber-700">
+                                    EWB ACTIVE
+                                </span>
+                            )}
+                        </div>
+                    )}
+                </div>
+                <div className={`grid ${compact ? 'grid-cols-1 gap-1.5' : 'grid-cols-1 md:grid-cols-2 gap-2'} leading-relaxed`}>
+                    {invoice?.irn && (
+                        <p><span className="font-semibold">IRN:</span> {invoice.irn}</p>
+                    )}
+                    {invoice?.ackNo && (
+                        <p><span className="font-semibold">Ack No:</span> {invoice.ackNo}</p>
+                    )}
+                    {formattedAckDate && (
+                        <p><span className="font-semibold">Ack Date:</span> {formattedAckDate}</p>
+                    )}
+                    {invoice?.ewayBillNo && (
+                        <p><span className="font-semibold">E-Way Bill:</span> {invoice.ewayBillNo}</p>
+                    )}
+                    {formattedEwayDate && (
+                        <p><span className="font-semibold">EWB Date:</span> {formattedEwayDate}</p>
+                    )}
+                    {formattedEwayValidUpto && (
+                        <p><span className="font-semibold">EWB Valid Upto:</span> {formattedEwayValidUpto}</p>
+                    )}
+                    {String(complianceMeta.irnStatus || '').toUpperCase() === 'CANCELLED' && (
+                        <p><span className="font-semibold">IRN Status:</span> Cancelled on portal</p>
+                    )}
+                    {String(complianceMeta.ewayStatus || '').toUpperCase() === 'CANCELLED' && (
+                        <p><span className="font-semibold">EWB Status:</span> Cancelled on portal</p>
+                    )}
+                </div>
+                {complianceMeta.notes && (
+                    <p className={`${compact ? 'mt-2' : 'mt-3'} italic text-slate-600`}>
+                        {complianceMeta.notes}
+                    </p>
+                )}
+                {hasActiveIrn && !compact && (
+                    <div className="mt-3 rounded-lg border border-dashed border-sky-300 bg-white/70 px-3 py-2 text-[11px] text-slate-500">
+                        Signed QR / JSON remains on the external portal in phase 1. This document stores the manual portal references only.
+                    </div>
+                )}
+            </div>
+        );
+    };
 
     if (isThermalPrint) {
         return (
@@ -499,7 +761,7 @@ export function OriginalInvoiceDocument({
                     )}
                 </div>
 
-                {(invoiceNote || invoiceAttachments.length > 0) && (
+                {(invoiceNote || poReferences.length > 0 || standaloneAttachments.length > 0) && (
                     <div className="mt-3 border-t border-dashed border-slate-300 pt-3 text-[9px] text-slate-600">
                         {invoiceNote && (
                             <div className="italic">
@@ -507,11 +769,47 @@ export function OriginalInvoiceDocument({
                                 {invoiceNote}
                             </div>
                         )}
-                        {invoiceAttachments.length > 0 && (
+                        {poReferences.length > 0 && (
                             <div className={invoiceNote ? 'mt-2' : ''}>
-                                <p className="font-bold text-slate-700 uppercase tracking-tighter mb-1">Attachments ({invoiceAttachments.length})</p>
+                                <p className="font-bold text-slate-700 uppercase tracking-tighter mb-1">PO References ({poReferences.length})</p>
+                                <ul className="space-y-1">
+                                    {poReferences.map((reference, index) => (
+                                        <li key={`${String(reference?.poNumber || 'po')}-${index}`}>
+                                            <p className="font-semibold truncate">{String(reference?.poNumber || `PO ${index + 1}`)}</p>
+                                            {Array.isArray(reference?.attachments) && reference.attachments.length > 0 && (
+                                                <ul className="mt-0.5 ml-2 space-y-0.5">
+                                                    {reference.attachments.map((file, attachmentIndex) => (
+                                                        <li
+                                                            key={`${String(file?.name || 'attachment')}-${attachmentIndex}`}
+                                                            className="truncate"
+                                                            title={String(file?.name || '')}
+                                                        >
+                                                            {String(file?.url || '').trim() ? (
+                                                                <a
+                                                                    href={String(file.url)}
+                                                                    target="_blank"
+                                                                    rel="noreferrer"
+                                                                    className="text-emerald-700 underline"
+                                                                >
+                                                                    {String(file?.name || `Attachment ${attachmentIndex + 1}`)}
+                                                                </a>
+                                                            ) : (
+                                                                String(file?.name || `Attachment ${attachmentIndex + 1}`)
+                                                            )}
+                                                        </li>
+                                                    ))}
+                                                </ul>
+                                            )}
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        )}
+                        {standaloneAttachments.length > 0 && (
+                            <div className={invoiceNote ? 'mt-2' : ''}>
+                                <p className="font-bold text-slate-700 uppercase tracking-tighter mb-1">Attachments ({standaloneAttachments.length})</p>
                                 <ul className="space-y-0.5">
-                                    {invoiceAttachments.map((file: any, index: number) => (
+                                    {standaloneAttachments.map((file: any, index: number) => (
                                         <li key={`${String(file?.name || 'attachment')}-${index}`} className="truncate" title={String(file?.name || '')}>
                                             {String(file?.url || '').trim() ? (
                                                 <a
@@ -532,6 +830,8 @@ export function OriginalInvoiceDocument({
                         )}
                     </div>
                 )}
+
+                {renderComplianceBlock(true)}
 
                 <div className="mt-6 pt-6 border-t border-slate-100 flex flex-col items-center">
                     <div className="w-32 border-b border-slate-300 mb-1"></div>
@@ -729,6 +1029,10 @@ export function OriginalInvoiceDocument({
                 </table>
             </div>
 
+            <div className="px-10 print:px-6">
+                {renderComplianceBlock(false)}
+            </div>
+
             {/* Premium Header Layout */}
             <div className="px-10 py-8 print:px-6 print:py-4 border-b border-[var(--card-border)] bg-gradient-to-br from-[var(--bg-secondary)]/50 to-transparent relative overflow-hidden">
                 <div className="flex justify-between items-end">
@@ -840,7 +1144,7 @@ export function OriginalInvoiceDocument({
                             </div>
                         )}
 
-                        {(invoiceNote || invoiceAttachments.length > 0) && (
+                        {(invoiceNote || poReferences.length > 0 || standaloneAttachments.length > 0) && (
                             <div className="p-4 print:p-2 rounded-2xl bg-[var(--bg-secondary)]/40 border border-[var(--card-border)] print:border-none print:bg-transparent print:p-0">
                                 {invoiceNote && (
                                     <div>
@@ -848,13 +1152,55 @@ export function OriginalInvoiceDocument({
                                         <p className="text-xs text-[var(--text-secondary)] whitespace-pre-wrap leading-relaxed">{invoiceNote}</p>
                                     </div>
                                 )}
-                                {invoiceAttachments.length > 0 && (
+                                {poReferences.length > 0 && (
                                     <div className={invoiceNote ? 'mt-3' : ''}>
                                         <p className="text-[10px] font-black text-[var(--text-muted)] uppercase tracking-[0.2em] mb-1">
-                                            Attachments ({invoiceAttachments.length})
+                                            PO References ({poReferences.length})
+                                        </p>
+                                        <div className="space-y-2">
+                                            {poReferences.map((reference, index) => (
+                                                <div key={`${String(reference?.poNumber || 'po')}-${index}`} className="rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)]/80 px-3 py-2">
+                                                    <p className="text-xs font-black text-[var(--text-primary)]">
+                                                        {String(reference?.poNumber || `PO ${index + 1}`)}
+                                                    </p>
+                                                    {Array.isArray(reference?.attachments) && reference.attachments.length > 0 ? (
+                                                        <ul className="mt-1 space-y-1">
+                                                            {reference.attachments.map((file: any, attachmentIndex: number) => (
+                                                                <li
+                                                                    key={`${String(file?.name || 'attachment')}-${attachmentIndex}`}
+                                                                    className="text-xs text-[var(--text-secondary)] truncate"
+                                                                    title={String(file?.name || '')}
+                                                                >
+                                                                    {String(file?.url || '').trim() ? (
+                                                                        <a
+                                                                            href={String(file.url)}
+                                                                            target="_blank"
+                                                                            rel="noreferrer"
+                                                                            className="text-[var(--primary)] underline"
+                                                                        >
+                                                                            {String(file?.name || `Attachment ${attachmentIndex + 1}`)}
+                                                                        </a>
+                                                                    ) : (
+                                                                        String(file?.name || `Attachment ${attachmentIndex + 1}`)
+                                                                    )}
+                                                                </li>
+                                                            ))}
+                                                        </ul>
+                                                    ) : (
+                                                        <p className="mt-1 text-[11px] text-[var(--text-muted)]">No attachment</p>
+                                                    )}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+                                {standaloneAttachments.length > 0 && (
+                                    <div className={invoiceNote ? 'mt-3' : ''}>
+                                        <p className="text-[10px] font-black text-[var(--text-muted)] uppercase tracking-[0.2em] mb-1">
+                                            Attachments ({standaloneAttachments.length})
                                         </p>
                                         <ul className="space-y-1">
-                                            {invoiceAttachments.map((file: any, index: number) => (
+                                            {standaloneAttachments.map((file: any, index: number) => (
                                                 <li
                                                     key={`${String(file?.name || 'attachment')}-${index}`}
                                                     className="text-xs text-[var(--text-secondary)] truncate"

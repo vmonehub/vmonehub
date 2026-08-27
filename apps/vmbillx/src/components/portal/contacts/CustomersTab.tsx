@@ -8,9 +8,12 @@ import CustomerLedgerModal from '@/components/portal/CustomerLedgerModal';
 import { GlassTable } from '@/components/ui/GlassTable';
 import { EmptyState } from '@/components/system-states/EmptyState';
 import { ErrorState } from '@/components/system-states/ErrorState';
-import { Download, Upload, Plus, Trash2, FileText, Search, Pencil } from 'lucide-react';
+import { Download, Upload, Plus, Trash2, FileText, Search, Pencil, ChevronLeft, ChevronRight, Users, ShieldCheck, Zap, Globe } from 'lucide-react';
 import { appConfirm } from '@/lib/appDialog';
 import { useTaxMode } from '@/hooks/useTaxMode';
+
+const PREMIUM_INPUT_CLASS = "w-full h-[42px] px-3 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl text-sm font-medium outline-none focus:ring-4 focus:ring-[var(--primary)]/10 focus:border-[var(--primary)] transition-all shadow-sm";
+const LABEL_CLASS = "text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] block mb-1.5";
 
 export default function CustomersTab({ canBulkImport = true }: { canBulkImport?: boolean }) {
     const { isGstMode } = useTaxMode();
@@ -23,6 +26,8 @@ export default function CustomersTab({ canBulkImport = true }: { canBulkImport?:
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
     const [isImporting, setIsImporting] = useState(false);
     const [activeLedgerCustomer, setActiveLedgerCustomer] = useState<any>(null);
+    const [currentPage, setCurrentPage] = useState(1);
+    const [pageSize, setPageSize] = useState(20);
     const importExportMenuRef = useRef<HTMLDivElement>(null);
 
     // Form State
@@ -48,6 +53,18 @@ export default function CustomersTab({ canBulkImport = true }: { canBulkImport?:
         ifscCode: ''
     });
     const [formData, setFormData] = useState(getInitialFormData());
+
+    const searchParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+    const initialId = searchParams?.get('id');
+
+    useEffect(() => {
+        if (initialId && customers.length > 0) {
+            const customer = customers.find(c => c.id === initialId);
+            if (customer) {
+                setActiveLedgerCustomer(customer);
+            }
+        }
+    }, [initialId, customers]);
 
     const handleBulkDelete = async () => {
         if (selectedIds.length === 0) return;
@@ -566,6 +583,15 @@ export default function CustomersTab({ canBulkImport = true }: { canBulkImport?:
         return (c.gstin || '').toLowerCase().includes(search.toLowerCase());
     });
 
+    const totalPages = Math.ceil(filtered.length / pageSize);
+    const startIndex = (currentPage - 1) * pageSize;
+    const endIndex = startIndex + pageSize;
+    const paginatedCustomers = filtered.slice(startIndex, endIndex);
+
+    useEffect(() => {
+        setCurrentPage(1);
+    }, [search]);
+
     if (error && !loading && customers.length === 0) {
         return (
             <div className="flex items-center justify-center h-full">
@@ -576,102 +602,104 @@ export default function CustomersTab({ canBulkImport = true }: { canBulkImport?:
 
     if (loading && customers.length === 0) {
         return (
-            <div className="flex items-center justify-center h-full p-20">
-                <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-emerald-600"></div>
+            <div className="flex flex-col items-center justify-center h-64 gap-4">
+                <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-slate-900"></div>
+                <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] text-muted">Loading contacts...</p>
             </div>
         );
     }
 
     return (
-        <div className="flex flex-col h-full">
+        <div className="flex flex-col h-full space-y-6">
             {/* Actions Bar */}
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between mb-6 bg-[var(--card-bg)] p-3 rounded-xl border border-[var(--card-border)] gap-4">
+            <div className="mb-6 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
                 <div className="relative flex-1 sm:max-w-md">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" size={18} />
+                    <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted" size={16} />
                     <input
                         type="text"
-                        placeholder="Search customers..."
+                        placeholder="Search contact..."
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
-                        className="w-full pl-12 pr-4 py-2 bg-[var(--bg-secondary)] border-none rounded-lg text-sm focus:ring-2 focus:ring-[var(--primary)] outline-none"
+                        className="w-full h-[42px] pl-10 pr-3 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl text-sm font-medium outline-none focus:ring-4 focus:ring-[var(--primary)]/10 focus:border-[var(--primary)] transition-all shadow-sm placeholder:text-slate-400"
                     />
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3 sm:ml-4 w-full sm:w-auto">
                     {selectedIds.length > 0 && (
-                        <div className="flex items-center gap-3 animate-fade-in px-4 py-2 bg-emerald-500/10 rounded-lg border border-emerald-500/30">
-                            <span className="text-sm font-bold text-emerald-400">{selectedIds.length} selected</span>
-                            <div className="h-4 w-px bg-emerald-200 mx-1" />
-                            <Button variant="primary" size="sm" onClick={handleBulkExport} leftIcon={<Upload size={14} />}>Export Selected</Button>
-                            <Button variant="danger" size="sm" onClick={handleBulkDelete} leftIcon={<Trash2 size={14} />}>Delete Selected</Button>
+                        <div className="flex items-center gap-3 animate-fade-in px-4 py-2 bg-indigo-50 rounded-xl border border-indigo-100">
+                            <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] text-indigo-600">{selectedIds.length} selected</span>
+                            <div className="h-4 w-px bg-indigo-200 mx-1" />
+                            <Button variant="ghost" size="sm" onClick={handleBulkExport} className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] h-8" leftIcon={<Upload size={12} />}>Export</Button>
+                            <Button variant="ghost" size="sm" onClick={handleBulkDelete} className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] h-8 text-rose-600 hover:text-rose-700" leftIcon={<Trash2 size={12} />}>Purge</Button>
                         </div>
                     )}
 
-                    <div className="flex gap-3" ref={importExportMenuRef}>
-                        {canBulkImport && (
+                    {selectedIds.length === 0 && (
+                        <div className="flex gap-3" ref={importExportMenuRef}>
+                            {canBulkImport && (
+                                <div className="relative">
+                                    <Button
+                                        variant="ghost"
+                                        onClick={() => {
+                                            if (isImporting) return;
+                                            setShowImportMenu(prev => !prev);
+                                            setShowExportMenu(false);
+                                        }}
+                                        className="h-[42px] px-4 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] text-[var(--text-primary)] hover:bg-[var(--bg-secondary)] shadow-sm text-xs font-bold"
+                                        leftIcon={<Download size={14} />}
+                                        disabled={isImporting}
+                                    >
+                                        {isImporting ? 'IMPORTING...' : 'IMPORT'}
+                                    </Button>
+                                    {showImportMenu && (
+                                        <div className="absolute top-full right-0 mt-2 w-48 bg-background rounded-lg shadow-xl border border-border p-2 z-20">
+                                             <label className={`block w-full text-left px-3 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] text-slate-600 hover:bg-surface transition-all rounded-xl ${isImporting ? 'opacity-50 pointer-events-none' : 'cursor-pointer'}`}>
+                                                Excel/CSV Cluster
+                                                <input type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={handleFileUpload} disabled={isImporting} />
+                                            </label>
+                                            <label className={`block w-full text-left px-3 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] text-slate-600 hover:bg-surface transition-all rounded-xl ${isImporting ? 'opacity-50 pointer-events-none' : 'cursor-pointer'}`}>
+                                                Tally XML Protocol
+                                                <input type="file" accept=".xml" className="hidden" onChange={handleFileUpload} disabled={isImporting} />
+                                            </label>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+
                             <div className="relative">
                                 <Button
                                     variant="ghost"
                                     onClick={() => {
-                                        if (isImporting) return;
-                                        setShowImportMenu(prev => !prev);
-                                        setShowExportMenu(false);
+                                        setShowExportMenu(prev => !prev);
+                                        setShowImportMenu(false);
                                     }}
-                                    className="bg-[var(--card-bg)] border border-[var(--card-border)] text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)]"
-                                    leftIcon={<Download size={16} />}
-                                    disabled={isImporting}
+                                    className="h-[42px] px-4 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] text-[var(--text-primary)] hover:bg-[var(--bg-secondary)] shadow-sm text-xs font-bold"
+                                    leftIcon={<Upload size={14} />}
                                 >
-                                    {isImporting ? 'Importing...' : 'Import'}
+                                    EXPORT
                                 </Button>
-                                {showImportMenu && (
-                                    <div className="absolute top-full right-0 mt-2 w-48 bg-[var(--card-bg)] rounded-lg shadow-xl border border-[var(--card-border)] p-2 z-20">
-                                        <label className={`block w-full text-left px-3 py-2 text-sm text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] rounded ${isImporting ? 'opacity-50 pointer-events-none' : 'cursor-pointer'}`}>
-                                            Import Excel/CSV
-                                            <input type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={handleFileUpload} disabled={isImporting} />
-                                        </label>
-                                        <label className={`block w-full text-left px-3 py-2 text-sm text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] rounded ${isImporting ? 'opacity-50 pointer-events-none' : 'cursor-pointer'}`}>
-                                            Import Tally XML
-                                            <input type="file" accept=".xml" className="hidden" onChange={handleFileUpload} disabled={isImporting} />
-                                        </label>
+                                {showExportMenu && (
+                                    <div className="absolute top-full right-0 mt-2 w-48 bg-background rounded-lg shadow-xl border border-border p-2 z-20">
+                                        <button onClick={() => handleExport()} className="block w-full text-left px-3 py-2 text-sm text-muted hover:bg-surface rounded">
+                                            Export to CSV
+                                        </button>
+                                        <button onClick={handleExportTally} className="block w-full text-left px-3 py-2 text-sm text-muted hover:bg-surface rounded">
+                                            Export Tally XML
+                                        </button>
                                     </div>
                                 )}
                             </div>
-                        )}
-
-                        <div className="relative">
-                            <Button
-                                variant="ghost"
-                                onClick={() => {
-                                    setShowExportMenu(prev => !prev);
-                                    setShowImportMenu(false);
-                                }}
-                                className="bg-[var(--card-bg)] border border-[var(--card-border)] text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)]"
-                                leftIcon={<Upload size={16} />}
-                            >
-                                Export
-                            </Button>
-                            {showExportMenu && (
-                                <div className="absolute top-full right-0 mt-2 w-48 bg-[var(--card-bg)] rounded-lg shadow-xl border border-[var(--card-border)] p-2 z-20">
-                                    <button onClick={() => handleExport()} className="block w-full text-left px-3 py-2 text-sm text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] rounded">
-                                        Export to CSV
-                                    </button>
-                                    <button onClick={handleExportTally} className="block w-full text-left px-3 py-2 text-sm text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] rounded">
-                                        Export Tally XML
-                                    </button>
-                                </div>
-                            )}
                         </div>
-                    </div>
+                    )}
 
-                    <Button variant="cosmos" onClick={openAddModal} leftIcon={<Plus size={16} />}>
+                    <Button variant="cosmos" onClick={openAddModal} className="h-[42px] px-5 rounded-xl text-xs font-bold shadow-sm bg-[var(--primary)] text-white" leftIcon={<Plus size={14} />}>
                         Add Customer
                     </Button>
                 </div>
             </div>
 
-            {/* Content & Table */}
-            <div className="flex-1 overflow-hidden flex flex-col">
-                <GlassCard className="flex-1 overflow-hidden flex flex-col border-[var(--card-border)] shadow-sm">
+            <div className="flex-1 flex flex-col overflow-hidden">
+                <GlassCard className="flex-1 flex flex-col overflow-hidden rounded-[32px] border-border bg-background/40 shadow-xl shadow-black/5 p-4">
                     <div className="flex-1 overflow-auto flex flex-col">
                         {filtered.length === 0 ? (
                             <div className="flex-1 flex items-center justify-center p-10">
@@ -687,7 +715,7 @@ export default function CustomersTab({ canBulkImport = true }: { canBulkImport?:
                             </div>
                         ) : (
                             <GlassTable
-                                data={filtered}
+                                data={paginatedCustomers}
                                 columns={[
                                     {
                                         header: (
@@ -698,7 +726,7 @@ export default function CustomersTab({ canBulkImport = true }: { canBulkImport?:
                                                     if (e.target.checked) setSelectedIds(filtered.map(c => c.id));
                                                     else setSelectedIds([]);
                                                 }}
-                                                className="rounded border-[var(--card-border)] text-[var(--primary)] focus:ring-[var(--primary)]"
+                                                className="w-4 h-4 rounded border-border-hover text-foreground focus:ring-slate-900"
                                             />
                                         ),
                                         render: (row) => (
@@ -709,92 +737,100 @@ export default function CustomersTab({ canBulkImport = true }: { canBulkImport?:
                                                     if (e.target.checked) setSelectedIds([...selectedIds, row.id]);
                                                     else setSelectedIds(selectedIds.filter(id => id !== row.id));
                                                 }}
-                                                className="rounded border-[var(--card-border)] text-[var(--primary)] focus:ring-[var(--primary)]"
+                                                className="w-4 h-4 rounded border-border-hover text-foreground focus:ring-slate-900"
                                             />
                                         ),
                                         className: "w-10"
                                     },
                                     {
-                                        header: 'Name',
+                                        header: <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Entity / Metadata</span>,
                                         accessorKey: 'name',
                                         render: (row) => (
-                                            <div>
-                                                <div className="font-bold text-[var(--text-primary)]">{row.name}</div>
-                                                <div className="text-xs text-[var(--text-secondary)]">
-                                                    {isGstMode
-                                                        ? (row.customerCode ? `${row.customerCode} • ` : '') + (row.gstin || 'Unregistered')
-                                                        : (row.customerCode || row.phone || 'Walk-in')}
-                                                </div>
-                                                <div className="mt-1 flex flex-wrap gap-1">
-                                                    {Number(row.creditLimit || 0) > 0 &&
-                                                        Number(row.totalOutstanding || 0) > Number(row.creditLimit || 0) && (
-                                                            <span className="inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold bg-rose-100 text-rose-700">
-                                                                Over credit limit by {formatInr(Number(row.totalOutstanding || 0) - Number(row.creditLimit || 0))}
-                                                            </span>
-                                                        )}
-                                                    {(() => {
-                                                        const dueBadge = getDueBadge(row.nextDueDate);
-                                                        if (!dueBadge) return null;
-                                                        return (
-                                                            <span className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${dueBadge.className}`}>
-                                                                {dueBadge.text}
-                                                            </span>
-                                                        );
-                                                    })()}
+                                            <div className="flex items-center gap-4">
+
+                                                <div className="min-w-0">
+                                                    <div className="font-black text-foreground text-sm uppercase tracking-tight truncate">{row.name}</div>
+                                                    <div className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-[0.12em] mt-0.5 truncate">
+                                                        {isGstMode
+                                                            ? (row.customerCode ? `${row.customerCode} • ` : '') + (row.gstin || 'UNREGISTERED')
+                                                            : (row.customerCode || row.phone || 'WALK-IN')}
+                                                    </div>
+                                                    <div className="mt-1 flex flex-wrap gap-1">
+                                                        {Number(row.creditLimit || 0) > 0 &&
+                                                            Number(row.totalOutstanding || 0) > Number(row.creditLimit || 0) && (
+                                                                <span className="inline-flex rounded-full px-2 py-0.5 text-[8px] font-black uppercase tracking-widest bg-rose-50 text-rose-600 border border-rose-100">
+                                                                    OVER LIMIT: {formatInr(Number(row.totalOutstanding || 0) - Number(row.creditLimit || 0))}
+                                                                </span>
+                                                            )}
+                                                        {(() => {
+                                                            const dueBadge = getDueBadge(row.nextDueDate);
+                                                            if (!dueBadge) return null;
+                                                            return (
+                                                                <span className={`inline-flex rounded-full px-2 py-0.5 text-[8px] font-black uppercase tracking-widest border ${dueBadge.className.replace('100', '100').replace('700', '700')} bg-amber-50 text-amber-700 border-amber-100`}>
+                                                                    {dueBadge.text.toUpperCase()}
+                                                                </span>
+                                                            );
+                                                        })()}
+                                                    </div>
                                                 </div>
                                             </div>
                                         )
                                     },
-                                    { header: 'Phone', accessorKey: 'phone' },
-                                    { header: 'Credit Limit', render: (row) => `INR ${Number(row.creditLimit || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` },
-                                    { header: 'Payment Days', render: (row) => row.paymentDays ?? '-' },
+                                    { 
+                                        header: <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Contact</span>, 
+                                        render: (row) => (
+                                            <div className="space-y-1">
+                                                <div className="text-xs font-bold text-foreground uppercase tracking-widest">{row.phone || 'N/A'}</div>
+                                                <div className="text-[11px] text-[var(--text-muted)]">{row.email || ''}</div>
+                                            </div>
+                                        )
+                                    },
+                                    { 
+                                        header: <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Fiscal Limits</span>, 
+                                        render: (row) => (
+                                            <div className="space-y-1">
+                                                <div className="text-xs font-black text-foreground uppercase tracking-widest">{formatInr(Number(row.creditLimit || 0))}</div>
+                                                <div className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-[0.12em] mt-0.5">NET {row.paymentDays ?? 0} DAYS</div>
+                                            </div>
+                                        )
+                                    },
                                     {
-                                        header: 'Default Bill Discount',
+                                        header: <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Discount Vector</span>,
                                         render: (row) => {
                                             const type = String(row.defaultBillDiscountType || 'NONE').toUpperCase();
                                             const value = Number(row.defaultBillDiscountValue || 0);
-                                            if (!value || type === 'NONE') return '-';
-                                            return type === 'PERCENT'
-                                                ? `${value.toFixed(2)}%`
-                                                : `INR ${value.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                                            if (!value || type === 'NONE') return <span className="text-[11px] font-bold text-slate-300">NONE</span>;
+                                            return (
+                                                <div className="text-xs font-black text-foreground uppercase tracking-widest">
+                                                    {type === 'PERCENT'
+                                                        ? `${value.toFixed(2)}%`
+                                                        : formatInr(value)}
+                                                </div>
+                                            );
                                         }
                                     },
-                                    { header: 'Email', accessorKey: 'email', className: "hidden md:table-cell" },
                                     {
-                                        header: 'Bank Details',
-                                        className: "hidden xl:table-cell",
-                                        render: (row) => (
-                                            <div className="text-xs">
-                                                <div className="font-semibold">{row.bankName || '-'}</div>
-                                                <div className="text-[var(--text-muted)]">{row.accountNumber || '-'}</div>
-                                                <div className="text-[var(--text-muted)]">{row.ifscCode || ''}</div>
-                                            </div>
-                                        )
-                                    },
-                                    { header: 'Billing Address', accessorKey: 'billing', className: "hidden lg:table-cell truncate max-w-xs" },
-                                    { header: 'Delivery Address', accessorKey: 'delivery', className: "hidden lg:table-cell truncate max-w-xs" },
-                                    {
-                                        header: 'Actions',
+                                        header: <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Operations</span>,
                                         render: (row) => (
                                             <div className="flex items-center gap-2">
-                                                <button onClick={() => setActiveLedgerCustomer(row)} className="p-1.5 hover:bg-[var(--bg-secondary)] rounded text-blue-500" title="View Ledger">
+                                                <button onClick={() => setActiveLedgerCustomer(row)} className="p-2 hover:bg-surface rounded-xl text-muted hover:text-foreground transition-all" title="View Ledger">
                                                     <FileText size={16} />
                                                 </button>
-                                                <button onClick={() => openEditModal(row)} className="p-1.5 hover:bg-[var(--bg-secondary)] rounded text-amber-600" title="Edit Customer">
+                                                <button onClick={() => openEditModal(row)} className="p-2 hover:bg-surface rounded-xl text-muted hover:text-foreground transition-all" title="Edit Customer">
                                                     <Pencil size={16} />
                                                 </button>
                                                 <button
                                                     onClick={async () => {
-                                                        const confirmed = await appConfirm('Delete customer?', {
-                                                            title: 'Delete Customer',
-                                                            confirmLabel: 'Delete',
+                                                        const confirmed = await appConfirm('Delete customer identity?', {
+                                                            title: 'Purge Customer',
+                                                            confirmLabel: 'Discard',
                                                             intent: 'danger',
                                                         });
                                                         if (confirmed) {
                                                             await deleteCustomer(row.id);
                                                         }
                                                     }}
-                                                    className="p-1.5 hover:bg-red-50 rounded text-red-500"
+                                                    className="p-2 hover:bg-rose-50 rounded-xl text-muted hover:text-rose-600 transition-all"
                                                 >
                                                     <Trash2 size={16} />
                                                 </button>
@@ -808,6 +844,68 @@ export default function CustomersTab({ canBulkImport = true }: { canBulkImport?:
                 </GlassCard>
             </div>
 
+            {filtered.length > 0 && (
+                <div className="flex items-center justify-between p-4 bg-slate-100/50 border border-slate-100 rounded-[24px] mt-4 shadow-inner">
+                    <div className="flex items-center gap-4">
+                        <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] text-muted">
+                             IDENTIFIED {startIndex + 1}-{Math.min(endIndex, filtered.length)} of {filtered.length} selected
+                        </span>
+                        <select
+                            value={pageSize}
+                            onChange={(e) => {
+                                setPageSize(Number(e.target.value));
+                                setCurrentPage(1);
+                            }}
+                            className="bg-background border border-border text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] px-3 py-1.5 rounded-xl outline-none focus:ring-4 focus:ring-slate-50 focus:border-slate-900 transition-all"
+                        >
+                            <option value={10}>10 VECTORS</option>
+                            <option value={20}>20 VECTORS</option>
+                            <option value={50}>50 VECTORS</option>
+                            <option value={100}>100 VECTORS</option>
+                        </select>
+                    </div>
+                    <div className="flex items-center gap-2">
+                        <button
+                            onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                            disabled={currentPage === 1}
+                            className="w-10 h-10 flex items-center justify-center rounded-xl border border-border bg-background text-muted hover:text-foreground hover:border-slate-900 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
+                        >
+                            <ChevronLeft size={16} />
+                        </button>
+                        <div className="flex items-center gap-1.5">
+                            {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
+                                let pageNum;
+                                if (totalPages <= 5) pageNum = i + 1;
+                                else if (currentPage <= 3) pageNum = i + 1;
+                                else if (currentPage >= totalPages - 2) pageNum = totalPages - 4 + i;
+                                else pageNum = currentPage - 2 + i;
+                                
+                                return (
+                                    <button
+                                        key={pageNum}
+                                        onClick={() => setCurrentPage(pageNum)}
+                                        className={`w-10 h-10 rounded-xl text-[11px] font-black transition-all ${
+                                            currentPage === pageNum
+                                                ? 'bg-slate-900 text-white shadow-lg shadow-slate-900/20'
+                                                : 'bg-background border border-border text-muted hover:border-slate-900 hover:text-foreground'
+                                        }`}
+                                    >
+                                        {pageNum}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                        <button
+                            onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                            disabled={currentPage === totalPages}
+                            className="w-10 h-10 flex items-center justify-center rounded-xl border border-border bg-background text-muted hover:text-foreground hover:border-slate-900 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
+                        >
+                            <ChevronRight size={16} />
+                        </button>
+                    </div>
+                </div>
+            )}
+
             {/* Ledger Modal */}
             {activeLedgerCustomer && (
                 <CustomerLedgerModal
@@ -817,221 +915,252 @@ export default function CustomersTab({ canBulkImport = true }: { canBulkImport?:
             )}
 
             {showModal && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-fade-in">
-                    <div className="bg-[var(--card-bg)] rounded-xl shadow-2xl w-full max-w-lg overflow-hidden text-[var(--text-primary)] border border-[var(--card-border)]">
-                        <div className="px-6 py-4 border-b border-[var(--card-border)] flex justify-between items-center bg-[var(--bg-secondary)]">
-                            <h2 className="font-bold text-lg">{editingCustomerId ? 'Edit Customer' : 'Add New Customer'}</h2>
-                            <button onClick={resetModal} className="text-[var(--text-muted)] hover:text-red-500">✕</button>
-                        </div>
-                        <div className="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 backdrop-blur-md p-4 animate-fade-in">
+                    <div className="bg-background rounded-[32px] shadow-2xl w-full max-w-2xl overflow-hidden border border-border">
+                        <div className="px-8 py-6 border-b border-slate-50 flex justify-between items-center bg-surface/50">
                             <div>
-                                <label className="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1">Customer Name *</label>
-                                <input
-                                    autoFocus
-                                    className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 outline-none focus:border-emerald-500 text-[var(--text-primary)]"
-                                    value={formData.name}
-                                    onChange={e => setFormData({ ...formData, name: e.target.value })}
-                                />
+                                <h2 className="font-black text-lg uppercase tracking-tight text-foreground">{editingCustomerId ? 'Modify Identity' : 'New Identity'}</h2>
+                                <p className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-[0.12em] mt-0.5">Configure global contact protocol</p>
                             </div>
-                            <div className="grid grid-cols-2 gap-4">
-                                <div>
-                                    <label className="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1">Customer Code</label>
+                            <button onClick={resetModal} className="w-10 h-10 rounded-full hover:bg-rose-50 hover:text-rose-600 text-muted transition-all flex items-center justify-center">✕</button>
+                        </div>
+                        <div className="p-8 space-y-8 max-h-[75vh] overflow-y-auto scroll-wrapper">
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                <div className="space-y-2">
+                                    <label className={LABEL_CLASS}>Entity Name *</label>
                                     <input
-                                        className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 outline-none focus:border-emerald-500 text-[var(--text-primary)]"
+                                        autoFocus
+                                        className={PREMIUM_INPUT_CLASS}
+                                        value={formData.name}
+                                        onChange={e => setFormData({ ...formData, name: e.target.value })}
+                                        placeholder="Legal Name"
+                                    />
+                                </div>
+                                <div className="space-y-2">
+                                    <label className={LABEL_CLASS}>Entity ID / Code</label>
+                                    <input
+                                        className={PREMIUM_INPUT_CLASS}
                                         value={formData.customerCode}
                                         onChange={e => setFormData({ ...formData, customerCode: e.target.value })}
+                                        placeholder="Internal Reference"
                                     />
                                 </div>
-                                <div>
-                                    <label className="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1">Phone</label>
+                            </div>
+
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                <div className="space-y-2">
+                                    <label className={LABEL_CLASS}>Transmission Phone</label>
                                     <input
-                                        className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 outline-none focus:border-emerald-500 text-[var(--text-primary)]"
+                                        className={PREMIUM_INPUT_CLASS}
                                         value={formData.phone}
                                         onChange={e => setFormData({ ...formData, phone: e.target.value.replace(/\D/g, '').slice(0, 10) })}
+                                        placeholder="10-Digit Master"
                                     />
                                 </div>
-                                <div>
-                                    <label className="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1">Email</label>
+                                <div className="space-y-2">
+                                    <label className={LABEL_CLASS}>Communication Email</label>
                                     <input
-                                        className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 outline-none focus:border-emerald-500 text-[var(--text-primary)]"
+                                        className={PREMIUM_INPUT_CLASS}
                                         value={formData.email}
                                         onChange={e => setFormData({ ...formData, email: e.target.value })}
+                                        placeholder="ops@entity.com"
                                     />
                                 </div>
                             </div>
-                            <div>
-                                <label className="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1">Status</label>
-                                <select
-                                    className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 outline-none focus:border-emerald-500 text-[var(--text-primary)]"
-                                    value={formData.isActive ? 'active' : 'inactive'}
-                                    onChange={e => setFormData({ ...formData, isActive: e.target.value === 'active' })}
-                                >
-                                    <option value="active">Active</option>
-                                    <option value="inactive">Inactive</option>
-                                </select>
-                            </div>
-                            <div className="grid grid-cols-2 gap-4">
-                                <div>
-                                    <label className="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1">PAN <span className="text-[var(--text-muted)] font-normal normal-case">(Optional)</span></label>
-                                    <input
-                                        className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 outline-none focus:border-emerald-500 uppercase text-[var(--text-primary)]"
-                                        value={formData.pan}
-                                        placeholder="ABCDE1234F"
-                                        maxLength={10}
-                                        onChange={e => setFormData({ ...formData, pan: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10) })}
-                                    />
-                                </div>
-                                {isGstMode && (
-                                    <div>
-                                        <label className="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1">
-                                            GSTIN <span className="text-[var(--text-muted)] font-normal normal-case">(Optional)</span>
-                                        </label>
-                                        <input
-                                            className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 outline-none focus:border-emerald-500 uppercase text-[var(--text-primary)]"
-                                            value={formData.gstin}
-                                            onChange={e => setFormData({ ...formData, gstin: e.target.value.toUpperCase().slice(0, 15) })}
-                                        />
-                                    </div>
-                                )}
-                            </div>
-                            <div className="grid grid-cols-2 gap-4">
-                                <div>
-                                    <label className="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1">Contact Person</label>
-                                    <input
-                                        className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 outline-none focus:border-emerald-500 text-[var(--text-primary)]"
-                                        value={formData.contactPerson}
-                                        onChange={e => setFormData({ ...formData, contactPerson: e.target.value })}
-                                        placeholder="Name of contact person"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1">Bank Name</label>
-                                    <input
-                                        className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 outline-none focus:border-emerald-500 text-[var(--text-primary)]"
-                                        value={formData.bankName}
-                                        onChange={e => setFormData({ ...formData, bankName: e.target.value })}
-                                        placeholder="e.g. HDFC Bank"
-                                    />
-                                </div>
-                            </div>
-                            <div className="grid grid-cols-2 gap-4">
-                                <div>
-                                    <label className="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1">Account Number</label>
-                                    <input
-                                        className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 outline-none focus:border-emerald-500 text-[var(--text-primary)]"
-                                        value={formData.accountNumber}
-                                        onChange={e => setFormData({ ...formData, accountNumber: e.target.value })}
-                                        placeholder="Bank account number"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1">IFSC Code</label>
-                                    <input
-                                        className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 outline-none focus:border-emerald-500 uppercase text-[var(--text-primary)]"
-                                        value={formData.ifscCode}
-                                        onChange={e => setFormData({ ...formData, ifscCode: e.target.value.toUpperCase() })}
-                                        placeholder="IFSC code"
-                                    />
-                                </div>
-                            </div>
-                            {isGstMode && (
-                                <div className="grid grid-cols-2 gap-4">
-                                    <div>
-                                        <label className="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1">State Code</label>
-                                        <input
-                                            className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 outline-none focus:border-emerald-500 text-[var(--text-primary)]"
-                                            value={formData.stateCode}
-                                            onChange={e => setFormData({ ...formData, stateCode: e.target.value })}
-                                        />
-                                    </div>
-                                    <div>
-                                        <label className="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1">State Name</label>
-                                        <input
-                                            className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 outline-none focus:border-emerald-500 text-[var(--text-primary)]"
-                                            value={formData.stateName}
-                                            onChange={e => setFormData({ ...formData, stateName: e.target.value })}
-                                        />
-                                    </div>
-                                </div>
-                            )}
-                            <div className="grid grid-cols-2 gap-4">
-                                <div>
-                                    <label className="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1">Credit Limit</label>
-                                    <input
-                                        type="number"
-                                        min="0"
-                                        step="0.01"
-                                        className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 outline-none focus:border-emerald-500 text-[var(--text-primary)]"
-                                        value={formData.creditLimit}
-                                        onChange={e => setFormData({ ...formData, creditLimit: e.target.value })}
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1">Payment Due in Days</label>
-                                    <input
-                                        type="number"
-                                        min="0"
-                                        step="1"
-                                        className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 outline-none focus:border-emerald-500 text-[var(--text-primary)]"
-                                        value={formData.paymentDays}
-                                        onChange={e => setFormData({ ...formData, paymentDays: e.target.value })}
-                                    />
-                                </div>
-                            </div>
-                            <div className="grid grid-cols-2 gap-4">
-                                <div>
-                                    <label className="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1">Default Bill Discount Type</label>
+
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                <div className="space-y-2">
+                                    <label className={LABEL_CLASS}>Persistence Status</label>
                                     <select
-                                        className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 outline-none focus:border-emerald-500 text-[var(--text-primary)]"
-                                        value={formData.defaultBillDiscountType}
-                                        onChange={e => setFormData({ ...formData, defaultBillDiscountType: e.target.value as 'NONE' | 'PERCENT' | 'AMOUNT' })}
+                                        className={PREMIUM_INPUT_CLASS}
+                                        value={formData.isActive ? 'active' : 'inactive'}
+                                        onChange={e => setFormData({ ...formData, isActive: e.target.value === 'active' })}
                                     >
-                                        <option value="NONE">None</option>
-                                        <option value="PERCENT">Percentage</option>
-                                        <option value="AMOUNT">Amount</option>
+                                        <option value="active">Operational Active</option>
+                                        <option value="inactive">Protocol Disabled</option>
                                     </select>
                                 </div>
-                                <div>
-                                    <label className="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1">Default Bill Discount Value</label>
-                                    <div className="relative">
-                                        {formData.defaultBillDiscountType === 'AMOUNT' && (
-                                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-[var(--text-muted)]">₹</span>
-                                        )}
-                                        {formData.defaultBillDiscountType === 'PERCENT' && (
-                                            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-[var(--text-muted)]">%</span>
-                                        )}
+                                <div className="space-y-2">
+                                    <label className={LABEL_CLASS}>Contact Authority</label>
+                                    <input
+                                        className={PREMIUM_INPUT_CLASS}
+                                        value={formData.contactPerson}
+                                        onChange={e => setFormData({ ...formData, contactPerson: e.target.value })}
+                                        placeholder="Decision Maker Name"
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="p-6 rounded-[24px] border border-border-hover/40 bg-slate-100/40 space-y-6 shadow-inner">
+                                <h3 className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] text-foreground border-b border-border/60 pb-3 flex items-center gap-2">
+                                    <Globe size={14} className="text-indigo-500" /> Geography & Logistics
+                                </h3>
+                                <div className="grid grid-cols-1 gap-6">
+                                    <div className="space-y-2">
+                                        <label className={LABEL_CLASS}>Billing Hub Address *</label>
+                                        <textarea
+                                            className={`${PREMIUM_INPUT_CLASS} h-24 py-4 resize-none`}
+                                            value={formData.billing}
+                                            onChange={e => setFormData({ ...formData, billing: e.target.value })}
+                                            placeholder="Detailed office / warehouse headquarters"
+                                        />
+                                    </div>
+                                    <div className="space-y-2">
+                                        <label className={LABEL_CLASS}>Delivery Vector Address</label>
+                                        <textarea
+                                            className={`${PREMIUM_INPUT_CLASS} h-24 py-4 resize-none`}
+                                            value={formData.delivery}
+                                            onChange={e => setFormData({ ...formData, delivery: e.target.value })}
+                                            placeholder="Leave empty if identical to billing"
+                                        />
+                                    </div>
+                                </div>
+                                <div className="grid grid-cols-2 gap-6">
+                                    <div className="space-y-2">
+                                        <label className={LABEL_CLASS}>Jurisdiction State</label>
                                         <input
-                                            type="number"
-                                            min="0"
-                                            step="0.01"
-                                            disabled={formData.defaultBillDiscountType === 'NONE'}
-                                            className={`w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded py-2 outline-none focus:border-emerald-500 text-[var(--text-primary)] ${formData.defaultBillDiscountType === 'AMOUNT' ? 'pl-7 pr-3' : 'px-3'} ${formData.defaultBillDiscountType === 'PERCENT' ? 'pr-7' : ''} disabled:opacity-60`}
-                                            value={formData.defaultBillDiscountValue}
-                                            onChange={e => setFormData({ ...formData, defaultBillDiscountValue: e.target.value })}
+                                            className={PREMIUM_INPUT_CLASS}
+                                            value={formData.stateName}
+                                            onChange={e => setFormData({ ...formData, stateName: e.target.value })}
+                                            placeholder="e.g. Tamil Nadu"
+                                        />
+                                    </div>
+                                    <div className="space-y-2">
+                                        <label className={LABEL_CLASS}>State Protocol Code</label>
+                                        <input
+                                            className={PREMIUM_INPUT_CLASS}
+                                            value={formData.stateCode}
+                                            onChange={e => setFormData({ ...formData, stateCode: e.target.value })}
+                                            placeholder="e.g. 33"
                                         />
                                     </div>
                                 </div>
                             </div>
-                            <div>
-                                <label className="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1">Billing Address *</label>
-                                <textarea
-                                    className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 outline-none focus:border-emerald-500 h-16 text-[var(--text-primary)]"
-                                    value={formData.billing}
-                                    onChange={e => setFormData({ ...formData, billing: e.target.value })}
-                                />
+
+                            <div className="p-6 rounded-[24px] border border-border-hover/40 bg-slate-100/40 space-y-6 shadow-inner">
+                                <h3 className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] text-foreground border-b border-border/60 pb-3 flex items-center gap-2">
+                                    <ShieldCheck size={14} className="text-emerald-500" /> Fiscal Intelligence
+                                </h3>
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                    <div className="space-y-2">
+                                        <label className={LABEL_CLASS}>GSTIN Identification</label>
+                                        <input
+                                            className={`${PREMIUM_INPUT_CLASS} font-mono`}
+                                            value={formData.gstin}
+                                            onChange={e => setFormData({ ...formData, gstin: e.target.value.toUpperCase().slice(0, 15) })}
+                                            placeholder="15 ALPHANUMERIC"
+                                        />
+                                    </div>
+                                    <div className="space-y-2">
+                                        <label className={LABEL_CLASS}>PAN Identification</label>
+                                        <input
+                                            className={`${PREMIUM_INPUT_CLASS} font-mono`}
+                                            value={formData.pan}
+                                            onChange={e => setFormData({ ...formData, pan: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10) })}
+                                            placeholder="ABCDE1234F"
+                                        />
+                                    </div>
+                                </div>
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                    <div className="space-y-2">
+                                        <label className={LABEL_CLASS}>Credit Load Limit</label>
+                                        <input
+                                            type="number"
+                                            className={PREMIUM_INPUT_CLASS}
+                                            value={formData.creditLimit}
+                                            onChange={e => setFormData({ ...formData, creditLimit: e.target.value })}
+                                            placeholder="0.00"
+                                        />
+                                    </div>
+                                    <div className="space-y-2">
+                                        <label className={LABEL_CLASS}>Maturity Days (NET)</label>
+                                        <input
+                                            type="number"
+                                            className={PREMIUM_INPUT_CLASS}
+                                            value={formData.paymentDays}
+                                            onChange={e => setFormData({ ...formData, paymentDays: e.target.value })}
+                                            placeholder="0"
+                                        />
+                                    </div>
+                                </div>
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                    <div className="space-y-2">
+                                        <label className={LABEL_CLASS}>Auto-Discount Strategy</label>
+                                        <select
+                                            className={PREMIUM_INPUT_CLASS}
+                                            value={formData.defaultBillDiscountType}
+                                            onChange={e => setFormData({ ...formData, defaultBillDiscountType: e.target.value as 'NONE' | 'PERCENT' | 'AMOUNT' })}
+                                        >
+                                            <option value="NONE">Protocol Disabled</option>
+                                            <option value="PERCENT">Percentage Value</option>
+                                            <option value="AMOUNT">Fixed Amount Vector</option>
+                                        </select>
+                                    </div>
+                                    <div className="space-y-2">
+                                        <label className={LABEL_CLASS}>Discount Quota</label>
+                                        <div className="relative">
+                                            <input
+                                                type="number"
+                                                disabled={formData.defaultBillDiscountType === 'NONE'}
+                                                className={`${PREMIUM_INPUT_CLASS} ${formData.defaultBillDiscountType === 'AMOUNT' ? 'pl-10' : ''} ${formData.defaultBillDiscountType === 'PERCENT' ? 'pr-10' : ''} disabled:opacity-30`}
+                                                value={formData.defaultBillDiscountValue}
+                                                onChange={e => setFormData({ ...formData, defaultBillDiscountValue: e.target.value })}
+                                                placeholder="0.00"
+                                            />
+                                            {formData.defaultBillDiscountType === 'AMOUNT' && (
+                                                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-xs font-black text-foreground pointer-events-none z-10">₹</span>
+                                            )}
+                                            {formData.defaultBillDiscountType === 'PERCENT' && (
+                                                <span className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-black text-foreground pointer-events-none z-10">%</span>
+                                            )}
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
-                            <div>
-                                <label className="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1">Delivery Address (Optional)</label>
-                                <textarea
-                                    className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 outline-none focus:border-emerald-500 h-16 text-[var(--text-primary)]"
-                                    value={formData.delivery}
-                                    onChange={e => setFormData({ ...formData, delivery: e.target.value })}
-                                />
+
+                            <div className="p-6 rounded-[24px] border border-border-hover/40 bg-slate-100/40 space-y-6 shadow-inner">
+                                <h3 className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] text-foreground border-b border-border/60 pb-3 flex items-center gap-2">
+                                    <Zap size={14} className="text-blue-500" /> Settlement Protocols
+                                </h3>
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                    <div className="space-y-2">
+                                        <label className={LABEL_CLASS}>Banking Institution</label>
+                                        <input
+                                            className={PREMIUM_INPUT_CLASS}
+                                            value={formData.bankName}
+                                            onChange={e => setFormData({ ...formData, bankName: e.target.value })}
+                                            placeholder="Institutional Name"
+                                        />
+                                    </div>
+                                    <div className="space-y-2">
+                                        <label className={LABEL_CLASS}>IFSC Identification</label>
+                                        <input
+                                            className={`${PREMIUM_INPUT_CLASS} font-mono`}
+                                            value={formData.ifscCode}
+                                            onChange={e => setFormData({ ...formData, ifscCode: e.target.value.toUpperCase() })}
+                                            placeholder="BANK0001234"
+                                        />
+                                    </div>
+                                    <div className="md:col-span-2 space-y-2">
+                                        <label className={LABEL_CLASS}>Account Number (Persistence)</label>
+                                        <input
+                                            className={PREMIUM_INPUT_CLASS}
+                                            value={formData.accountNumber}
+                                            onChange={e => setFormData({ ...formData, accountNumber: e.target.value })}
+                                            placeholder="Standard Bank Account Resolution"
+                                        />
+                                    </div>
+                                </div>
                             </div>
                         </div>
-                        <div className="px-6 py-4 bg-[var(--bg-secondary)] border-t border-[var(--card-border)] flex justify-end gap-3">
-                            <button onClick={resetModal} className="px-4 py-2 text-sm font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)] rounded">Cancel</button>
-                            <Button variant="primary" onClick={handleSave}>{editingCustomerId ? 'Update Customer' : 'Save Customer'}</Button>
+
+                        <div className="p-8 border-t border-slate-50 flex items-center justify-end gap-3 bg-surface/30">
+                            <Button variant="ghost" onClick={resetModal} className="px-5 rounded-xl border border-[var(--card-border)] h-9 text-[var(--text-primary)] hover:bg-[var(--bg-secondary)]">
+                                Discard
+                            </Button>
+                            <Button onClick={handleSave} className="px-6 h-9 bg-[var(--primary)] text-white rounded-xl text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] hover:shadow-2xl hover:shadow-slate-900/20 transition-all">
+                                {editingCustomerId ? 'Synchronize Identity' : 'Commit Identity'}
+                            </Button>
                         </div>
                     </div>
                 </div>

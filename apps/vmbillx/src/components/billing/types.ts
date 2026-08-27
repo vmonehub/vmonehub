@@ -65,7 +65,11 @@ export interface Customer {
 }
 
 export type PaymentMethod = 'Bank Transfer' | 'UPI/QR' | 'Cash' | 'Card' | 'Due' | 'Partial';
-export type BillingType = 'Invoice' | 'Quotation';
+export type BillingType =
+    | 'Invoice'
+    | 'Quotation'
+    | 'Proforma Invoice'
+    | 'Delivery Challan';
 export type TransportMode = 'Road' | 'Rail' | 'Air' | 'Ship';
 
 export interface TransportDetails {
@@ -105,6 +109,11 @@ export interface InvoiceAttachment {
     type?: string;
     lastModified?: number;
     url?: string;
+}
+
+export interface PoReference {
+    poNumber: string;
+    attachments: InvoiceAttachment[];
 }
 
 export interface BillingState {

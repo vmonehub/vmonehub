@@ -1,0 +1,61 @@
+# api-gateway.yaml
+# Traefik IngressRoute defining the API Gateway layer
+# Architecture Phase 3 — Platform Kernel
+
+apiVersion: traefik.containo.us/v1alpha1
+kind: IngressRoute
+metadata:
+  name: vmonehub-api-gateway
+  namespace: vmonehub
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    # 1. Identity Service (Auth) Route
+    - match: Host(`api.vmonehub.com`) && PathPrefix(`/v1/auth`)
+      kind: Rule
+      services:
+        - name: identity-service
+          port: 3000
+      middlewares:
+        - name: rate-limit-auth
+
+    # 2. Public API Route (Uses API Keys)
+    - match: Host(`api.vmonehub.com`) && PathPrefix(`/v1/public`)
+      kind: Rule
+      services:
+        - name: public-api-service
+          port: 3000
+      middlewares:
+        - name: rate-limit-api
+
+    # 3. Internal / App APIs Route (Uses JWT)
+    - match: Host(`api.vmonehub.com`) && PathPrefix(`/v1/`)
+      kind: Rule
+      services:
+        - name: core-monolith
+          port: 3000
+      middlewares:
+        - name: rate-limit-standard
+  tls:
+    secretName: vmonehub-tls-cert
+---
+apiVersion: traefik.containo.us/v1alpha1
+kind: Middleware
+metadata:
+  name: rate-limit-auth
+  namespace: vmonehub
+spec:
+  rateLimit:
+    average: 10
+    burst: 20
+---
+apiVersion: traefik.containo.us/v1alpha1
+kind: Middleware
+metadata:
+  name: rate-limit-api
+  namespace: vmonehub
+spec:
+  rateLimit:
+    average: 100
+    burst: 200

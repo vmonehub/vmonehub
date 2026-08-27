@@ -15,6 +15,10 @@
 - Waitlist persistence keys:
   - `vmonehub-root.env` -> `WAITLIST_API_URL`, `WAITLIST_API_KEY`
   - `erp.env` -> `WAITLIST_API_KEY`
+- ERP file uploads:
+  - `env/services/erp.env` controls `FILE_STORAGE_DRIVER` and the `AWS_*` storage variables.
+  - Use `FILE_STORAGE_DRIVER=local` for local workspaces so `/uploads/*` is served by ERP.
+  - Use `NODE_ENV=production` with `FILE_STORAGE_DRIVER=s3` for production so invoice and PO attachments go to S3.
 
 Create runtime env files from templates:
 

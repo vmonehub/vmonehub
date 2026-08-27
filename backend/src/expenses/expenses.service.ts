@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 
 @Injectable()
@@ -13,6 +14,93 @@ export class ExpensesService {
     return String(value || '')
       .trim()
       .replace(/\s+/g, ' ');
+  }
+
+  private toPositiveInt(value: any, fallback: number, max = 100) {
+    const parsed = Number.parseInt(String(value ?? ''), 10);
+    if (!Number.isFinite(parsed) || parsed < 1) return fallback;
+    return Math.min(parsed, max);
+  }
+
+  private isTruthy(value: any) {
+    return ['1', 'true', 'yes'].includes(String(value ?? '').toLowerCase());
+  }
+
+  private buildWhere(tenantId: string, filters: any = {}): Prisma.ExpenseWhereInput {
+    const category = this.normalizeCategory(filters?.category);
+    const search = String(filters?.search || '').trim();
+    const paymentMode = String(filters?.paymentMode || '').trim();
+    const type = String(filters?.type || '').trim();
+    const supplierId = String(filters?.supplierId || '').trim();
+    const startDate = String(filters?.startDate || '').trim();
+    const endDate = String(filters?.endDate || '').trim();
+
+    const where: Prisma.ExpenseWhereInput = {
+      tenantId,
+      ...(type && { type: type as any }),
+      ...(supplierId && { supplierId }),
+      ...(category && { category }),
+      ...(paymentMode && { paymentMode }),
+    };
+
+    const date: Prisma.DateTimeFilter = {};
+    if (startDate) {
+      const parsedStart = new Date(startDate);
+      if (!Number.isNaN(parsedStart.getTime())) {
+        date.gte = parsedStart;
+      }
+    }
+    if (endDate) {
+      const parsedEnd = new Date(endDate);
+      if (!Number.isNaN(parsedEnd.getTime())) {
+        parsedEnd.setHours(23, 59, 59, 999);
+        date.lte = parsedEnd;
+      }
+    }
+    if (date.gte || date.lte) {
+      where.date = date;
+    }
+
+    if (search) {
+      where.OR = [
+        {
+          category: {
+            contains: search,
+            mode: 'insensitive',
+          },
+        },
+        {
+          description: {
+            contains: search,
+            mode: 'insensitive',
+          },
+        },
+        {
+          referenceNo: {
+            contains: search,
+            mode: 'insensitive',
+          },
+        },
+        {
+          paymentMode: {
+            contains: search,
+            mode: 'insensitive',
+          },
+        },
+        {
+          supplier: {
+            is: {
+              name: {
+                contains: search,
+                mode: 'insensitive',
+              },
+            },
+          },
+        },
+      ];
+    }
+
+    return where;
   }
 
   private async ensureTenantExpenseMaster(
@@ -73,31 +161,127 @@ export class ExpensesService {
   }
 
   async findAll(tenantId: string, filters: any = {}) {
-    const { type, supplierId, startDate, endDate, category } = filters;
+    const where = this.buildWhere(tenantId, filters);
+    const orderBy: Prisma.ExpenseOrderByWithRelationInput[] = [
+      { date: 'desc' },
+      { id: 'desc' },
+    ];
 
-    return this.prisma.expense.findMany({
-      where: {
-        tenantId,
-        ...(type && { type }),
-        ...(supplierId && { supplierId }),
-        ...(category && { category }),
-        ...(startDate &&
-          endDate && {
-            date: {
-              gte: new Date(startDate),
-              lte: (() => {
-                const d = new Date(endDate);
-                d.setHours(23, 59, 59, 999);
-                return d;
-              })(),
-            },
-          }),
-      },
+    if (!this.isTruthy(filters?.paginated)) {
+      return this.prisma.expense.findMany({
+        where,
+        include: {
+          supplier: true,
+        },
+        orderBy,
+      });
+    }
+
+    const page = this.toPositiveInt(filters?.page, 1, 10_000);
+    const limit = this.toPositiveInt(filters?.limit, 12, 100);
+
+    const [total, totals, categoryRows, paymentModeRows, typeRows] =
+      await Promise.all([
+        this.prisma.expense.count({ where }),
+        this.prisma.expense.aggregate({
+          where,
+          _sum: {
+            amount: true,
+            gstAmount: true,
+          },
+        }),
+        this.prisma.expense.groupBy({
+          by: ['category'],
+          where,
+          _sum: {
+            amount: true,
+            gstAmount: true,
+          },
+        }),
+        this.prisma.expense.groupBy({
+          by: ['paymentMode'],
+          where,
+          _sum: {
+            amount: true,
+            gstAmount: true,
+          },
+          _count: {
+            _all: true,
+          },
+        }),
+        this.prisma.expense.groupBy({
+          by: ['type'],
+          where,
+          _count: {
+            _all: true,
+          },
+        }),
+      ]);
+
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const safePage = Math.min(page, totalPages);
+    const items = await this.prisma.expense.findMany({
+      where,
       include: {
         supplier: true,
       },
-      orderBy: { date: 'desc' },
+      orderBy,
+      skip: (safePage - 1) * limit,
+      take: limit,
     });
+
+    const paymentModeBreakup = paymentModeRows
+      .map((row) => ({
+        paymentMode: row.paymentMode || 'Unspecified',
+        total: Number(row._sum.amount || 0) + Number(row._sum.gstAmount || 0),
+        count: Number(row._count?._all || 0),
+      }))
+      .sort((a, b) => b.total - a.total);
+
+    const topCategory = categoryRows
+      .map((row) => ({
+        category: row.category,
+        total: Number(row._sum.amount || 0) + Number(row._sum.gstAmount || 0),
+      }))
+      .sort((a, b) => b.total - a.total)[0] || null;
+
+    const typeCountMap = new Map(
+      typeRows.map((row) => [row.type, Number(row._count?._all || 0)]),
+    );
+
+    const baseAmount = Number(totals._sum.amount || 0);
+    const gstAmount = Number(totals._sum.gstAmount || 0);
+
+    return {
+      items,
+      pagination: {
+        page: safePage,
+        limit,
+        total,
+        totalPages,
+      },
+      summary: {
+        totalRecords: total,
+        baseAmount,
+        gstAmount,
+        grossAmount: baseAmount + gstAmount,
+        categoriesTracked: categoryRows.length,
+        paymentModesTracked: paymentModeBreakup.length,
+        paymentModeBreakup,
+        topCategory,
+        generalExpenseCount: typeCountMap.get('GENERAL') || 0,
+        supplierExpenseCount: typeCountMap.get('SUPPLIER') || 0,
+      },
+      appliedFilters: {
+        type: String(filters?.type || '').trim() || null,
+        supplierId: String(filters?.supplierId || '').trim() || null,
+        category: this.normalizeCategory(filters?.category) || null,
+        paymentMode: String(filters?.paymentMode || '').trim() || null,
+        search: String(filters?.search || '').trim() || null,
+        startDate: String(filters?.startDate || '').trim() || null,
+        endDate: String(filters?.endDate || '').trim() || null,
+      },
+    };
   }
 
   async findOne(id: string, tenantId: string) {
