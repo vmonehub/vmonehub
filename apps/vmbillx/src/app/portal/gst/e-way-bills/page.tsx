@@ -1,8 +1,9 @@
 'use client';
 import React, { useState, useEffect } from 'react';
-import { Truck, MapPin, Search, ChevronRight, CheckCircle2, Download, AlertTriangle, PlayCircle, Loader2 } from 'lucide-react';
-import { PremiumPanel, PremiumKpiCard } from '@/components/dashboard/premium';
+import { Truck, MapPin, Search, ChevronRight, CheckCircle2, Download, AlertTriangle, PlayCircle, Loader2, RefreshCw } from 'lucide-react';
+import { Button } from '@/components/ui/Button';
 import { getTokenFromStorage } from '@/lib/auth/token';
+import { EmptyState } from '@/components/system-states/EmptyState';
 
 export default function EWayBillsPage() {
     const [selectedInvoice, setSelectedInvoice] = useState<any>(null);
@@ -10,18 +11,25 @@ export default function EWayBillsPage() {
     const [pendingInvoices, setPendingInvoices] = useState<any[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [isActioning, setIsActioning] = useState(false);
+    const [transporterGstin, setTransporterGstin] = useState('');
+    const [transporterName, setTransporterName] = useState('');
+    const [distance, setDistance] = useState('');
+    const [vehicleNo, setVehicleNo] = useState('');
 
     const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
 
     const fetchSummary = async () => {
         try {
             const token = getTokenFromStorage();
+            if (!token) return;
             const res = await fetch(`${API_URL}/gst/summary`, {
                 headers: { 'Authorization': `Bearer ${token}` }
             });
             if (res.ok) {
                 const data = await res.json();
-                setSummary(data.eWayBill);
+                if (data?.eWayBill) {
+                    setSummary(data.eWayBill);
+                }
             }
         } catch (error) {
             console.error('Error fetching EWB summary:', error);
@@ -32,15 +40,22 @@ export default function EWayBillsPage() {
         setIsLoading(true);
         try {
             const token = getTokenFromStorage();
+            if (!token) {
+                setIsLoading(false);
+                return;
+            }
             const res = await fetch(`${API_URL}/gst/invoices?type=E_WAY_BILL&status=pending`, {
                 headers: { 'Authorization': `Bearer ${token}` }
             });
             if (res.ok) {
                 const data = await res.json();
-                setPendingInvoices(data);
+                setPendingInvoices(Array.isArray(data) ? data : []);
+            } else {
+                setPendingInvoices([]);
             }
         } catch (error) {
             console.error('Error fetching pending EWBs:', error);
+            setPendingInvoices([]);
         } finally {
             setIsLoading(false);
         }
@@ -60,160 +75,235 @@ export default function EWayBillsPage() {
             const token = getTokenFromStorage();
             const res = await fetch(`${API_URL}/gst/invoices/${selectedInvoice.id}/generate-ewaybill`, {
                 method: 'POST',
-                headers: { 'Authorization': `Bearer ${token}` }
+                headers: { 
+                    'Authorization': `Bearer ${token}`,
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    transporterGstin,
+                    transporterName,
+                    distance: Number(distance) || 50,
+                    vehicleNo
+                })
             });
             if (res.ok) {
                 setSelectedInvoice(null);
+                setTransporterGstin('');
+                setTransporterName('');
+                setDistance('');
+                setVehicleNo('');
                 fetchSummary();
                 fetchPending();
+                alert('E-Way Bill generated and synced successfully.');
+            } else {
+                const err = await res.json().catch(() => ({}));
+                alert(err.message || 'Failed to generate E-Way bill');
             }
-        } catch (error) {
+        } catch (error: any) {
             console.error('Error generating EWB:', error);
+            alert(`Compliance Error: ${error.message || 'Failed'}`);
         } finally {
             setIsActioning(false);
         }
     };
 
     return (
-        <div className="flex flex-col h-full animate-fade-in relative z-10 w-full overflow-hidden pb-12 bg-surface">
-            <header className="sticky top-0 z-40 bg-background/80 backdrop-blur-md border-b border-border px-8 py-5 flex items-center justify-between">
+        <div className="mx-auto w-full max-w-[1400px] px-4 sm:px-6 py-6 pb-12">
+            {/* 1. Header */}
+            <header className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                 <div>
-                    <h1 className="text-lg font-bold text-[var(--text-primary)] tracking-tight">E-Way Bills Management</h1>
-                    <div className="flex items-center gap-2 mt-0.5">
-                        <span className="text-caption font-bold text-primary uppercase tracking-wider bg-primary/10 px-2 py-0.5 rounded-xl">Compliance</span>
-                        <div className="h-1 w-1 rounded-full bg-emerald-500 animate-pulse" />
-                        <span className="text-caption font-black text-success uppercase tracking-widest">Active Transit Monitor</span>
+                    <div className="flex items-center gap-2">
+                        <h1 className="text-[20px] font-semibold leading-6 text-gray-900">E-Way Bills Management</h1>
+                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/60">
+                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                            Transit Monitor
+                        </span>
                     </div>
+                    <p className="mt-1 text-[13px] text-gray-500">
+                        Generate and manage statutory electronic transit documents for consignments exceeding ₹50,000.
+                    </p>
                 </div>
-                <div className="flex items-center gap-3">
-                    <div className="relative group">
-                        <Search size={14} className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--text-muted)] group-focus-within:text-primary transition-colors" />
-                        <input 
-                            type="text" 
-                            placeholder="Find Invoice or EWB..." 
-                            className="bg-background border border-border text-xs font-bold rounded-xl pl-10 pr-4 py-2.5 focus:outline-none focus:ring-4 focus:ring-primary/5 focus:border-primary transition-all w-[240px]"
-                        />
-                    </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-9 rounded-md px-3 text-[12px] border-gray-200 bg-white text-gray-700 hover:bg-gray-50 shadow-sm"
+                        leftIcon={<RefreshCw size={13} className={isLoading ? 'animate-spin' : ''} />}
+                        onClick={() => { fetchSummary(); fetchPending(); }}
+                    >
+                        Refresh Transit
+                    </Button>
                 </div>
             </header>
 
-            <div className="flex-1 overflow-auto p-4 md:p-5 lg:p-5 flex flex-col lg:flex-row gap-5">
-                
-                {/* Left Panel: High Value Invoices (Part-A) */}
-                <div className="w-full lg:w-1/2 xl:w-5/12 flex flex-col gap-5">
-                    <div className="grid grid-cols-2 gap-5">
-                        <div className="bg-background rounded-xl p-5 border border-border shadow-xl shadow-black/[0.02]">
-                            <PremiumKpiCard
-                                label="Action Required"
-                                value={summary.pending.toString()}
-                                meta="Invoices > ₹50,000"
-                                tone="gradient"
-                                icon={<AlertTriangle size={24} className="text-indigo-500" />}
-                            />
-                        </div>
-                        <div className="bg-background rounded-xl p-5 border border-border shadow-xl shadow-black/[0.02]">
-                            <PremiumKpiCard
-                                label="Active Transit"
-                                value={summary.active.toString()}
-                                meta="Generated E-Way Bills"
-                                tone="teal"
-                                icon={<Truck size={24} className="text-emerald-500" />}
-                            />
-                        </div>
-                    </div>
-                    <div className="bg-background rounded-xl border border-border flex-1 flex flex-col overflow-hidden shadow-xl shadow-black/[0.02] relative min-h-[400px]">
-                        {isLoading && (
-                            <div className="absolute inset-0 bg-background/50 backdrop-blur-sm flex items-center justify-center z-20">
-                                <Loader2 className="animate-spin text-primary" size={32} />
+            {/* 2. KPI Cards */}
+            <div className="mb-6 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
+                    <span className="text-[12px] font-medium text-gray-500">Action Required</span>
+                    <span className="text-[20px] font-semibold text-blue-700 font-sans tabular-nums">
+                        {summary.pending}
+                    </span>
+                    <span className="text-[11px] text-gray-400">High-value consignments awaiting Part-B vehicle details</span>
+                </div>
+                <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
+                    <span className="text-[12px] font-medium text-gray-500">Active Transit Bills</span>
+                    <span className="text-[20px] font-semibold text-emerald-600 font-sans tabular-nums">
+                        {summary.active}
+                    </span>
+                    <span className="text-[11px] text-gray-400">Valid electronic transit bills in circulation</span>
+                </div>
+            </div>
+
+            {/* 3. Operational Two-Column Workspace */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                {/* Left Column: Pending Invoices */}
+                <div className="lg:col-span-5 space-y-3">
+                    <div className="rounded-lg border border-gray-200 bg-white shadow-sm overflow-hidden">
+                        <div className="px-4 py-3 border-b border-gray-200 bg-gray-50/50 flex justify-between items-center">
+                            <div>
+                                <h3 className="font-semibold text-[13px] text-gray-900">Pending Consignments</h3>
+                                <p className="text-[11px] text-gray-500">Select an invoice to attach vehicle & transporter details.</p>
                             </div>
-                        )}
-                        <div className="p-5 border-b border-border bg-surface/50">
-                            <h3 className="text-sm font-bold text-[var(--text-primary)] uppercase">Pending Generation</h3>
-                            <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-[var(--text-muted)])] mt-1">Select an invoice to attach Part-B details.</p>
+                            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700">
+                                {pendingInvoices.length} pending
+                            </span>
                         </div>
-                        <div className="overflow-y-auto flex-1 p-4 space-y-3">
-                            {pendingInvoices.length === 0 && !isLoading ? (
-                                <div className="p-20 text-center text-[var(--text-muted)] font-bold text-sm italic tracking-tight opacity-50">No high-value invoices pending E-Way bill.</div>
-                            ) : pendingInvoices.map(inv => (
-                                <div 
-                                    key={inv.id}
-                                    onClick={() => setSelectedInvoice(inv)}
-                                    className={`p-5 rounded-xl border cursor-pointer transition-all ${selectedInvoice?.id === inv.id ? 'bg-primary border-primary shadow-2xl shadow-[var(--primary)]/20 text-white' : 'bg-background border-border hover:border-primary text-[var(--text-primary)] hover:-translate-y-0.5'}`}
-                                >
-                                    <div className="flex justify-between items-start">
-                                        <div>
-                                            <h4 className={`font-black text-sm tracking-tight ${selectedInvoice?.id === inv.id ? 'text-white' : 'text-[var(--text-primary)]'}`}>{inv.customer?.name}</h4>
-                                            <p className={`text-[10px] font-bold uppercase tracking-[0.12em] mt-1 opacity-60`}>{inv.number}</p>
-                                        </div>
-                                        <span className={`font-black text-sm font-mono ${selectedInvoice?.id === inv.id ? 'text-white' : 'text-primary'}`}>₹{Number(inv.grandTotal).toLocaleString('en-IN')}</span>
-                                    </div>
-                                    <div className="flex items-center gap-2 mt-4 text-caption font-bold uppercase tracking-tight opacity-70">
-                                        <MapPin size={12} /> {inv.placeOfDelivery || inv.customer?.state || 'Unknown'} • {inv.customer?.pincode || 'No PIN'}
-                                    </div>
+
+                        <div className="divide-y divide-gray-100 max-h-[500px] overflow-y-auto">
+                            {isLoading ? (
+                                <div className="p-12 text-center text-[12px] text-gray-400">
+                                    <Loader2 size={24} className="animate-spin text-blue-600 mx-auto mb-2" />
+                                    Loading consignments...
                                 </div>
-                            ))}
+                            ) : pendingInvoices.length === 0 ? (
+                                <div className="p-8 text-center text-gray-400 text-[12px]">
+                                    No pending consignments requiring an E-Way bill.
+                                </div>
+                            ) : (
+                                pendingInvoices.map(inv => {
+                                    const isSelected = selectedInvoice?.id === inv.id;
+                                    return (
+                                        <div
+                                            key={inv.id}
+                                            onClick={() => setSelectedInvoice(inv)}
+                                            className={`p-3.5 cursor-pointer transition-colors hover:bg-gray-50/80 ${
+                                                isSelected ? 'bg-blue-50/60 border-l-4 border-l-blue-600' : ''
+                                            }`}
+                                        >
+                                            <div className="flex justify-between items-start">
+                                                <div>
+                                                    <h4 className="font-medium text-[13px] text-gray-900">{inv.customer?.name || 'Customer'}</h4>
+                                                    <span className="font-mono text-[11px] text-gray-500">{inv.number}</span>
+                                                </div>
+                                                <span className="font-semibold text-[13px] text-emerald-600 tabular-nums">
+                                                    ₹{Number(inv.grandTotal || 0).toLocaleString('en-IN')}
+                                                </span>
+                                            </div>
+                                            <div className="flex items-center gap-1.5 mt-2 text-[11px] text-gray-500">
+                                                <MapPin size={12} className="text-gray-400 shrink-0" />
+                                                <span className="truncate">{inv.placeOfDelivery || inv.customer?.state || 'Local State'} • PIN: {inv.customer?.pincode || 'N/A'}</span>
+                                            </div>
+                                        </div>
+                                    );
+                                })
+                            )}
                         </div>
                     </div>
                 </div>
 
-                {/* Right Panel: Part-B Form */}
-                <div className="w-full lg:w-1/2 xl:w-7/12">
+                {/* Right Column: Part-B Form */}
+                <div className="lg:col-span-7">
                     {selectedInvoice ? (
-                        <div className="bg-background rounded-xl h-full flex flex-col p-10 shadow-2xl border border-border">
-                            <div className="flex items-center justify-between mb-8 pb-6 border-b border-border">
+                        <div className="rounded-lg border border-gray-200 bg-white p-5 shadow-sm space-y-5 text-[12px]">
+                            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
                                 <div>
-                                    <h2 className="text-2xl font-black text-[var(--text-primary)] tracking-tight">Generate E-Way Bill</h2>
-                                    <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] mt-1">Invoice <span className="text-primary">{selectedInvoice.number}</span></p>
+                                    <h3 className="text-[14px] font-semibold text-gray-900">Attach Part-B Logistics Details</h3>
+                                    <p className="text-[11px] text-gray-500">Invoice: <span className="font-mono font-medium text-gray-800">{selectedInvoice.number}</span> • ₹{Number(selectedInvoice.grandTotal || 0).toLocaleString('en-IN')}</p>
                                 </div>
-                                <div className="h-16 w-16 bg-primary/10 rounded-xl flex items-center justify-center text-primary shadow-inner">
-                                    <Truck size={32} />
+                                <div className="p-2 bg-blue-50 text-blue-600 rounded-lg">
+                                    <Truck size={20} />
                                 </div>
                             </div>
 
-                            <form className="space-y-8 flex-1" onSubmit={handleGenerateEwb}>
-                                <div className="grid grid-cols-2 gap-5">
-                                    <div className="col-span-2">
-                                        <label className="block text-caption font-black text-[var(--text-muted)] uppercase tracking-widest mb-3">Transporter ID (GSTIN)</label>
-                                        <input type="text" className="w-full bg-surface border border-border rounded-xl px-5 py-3.5 text-sm font-black font-mono uppercase focus:bg-background focus:ring-4 focus:ring-primary/5 focus:border-primary transition-all outline-none" placeholder="Enter 15-digit GSTIN" />
+                            <form className="space-y-4" onSubmit={handleGenerateEwb}>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div className="sm:col-span-2">
+                                        <label className="block text-[11px] font-medium text-gray-500 mb-1">Transporter GSTIN ID</label>
+                                        <input
+                                            type="text"
+                                            value={transporterGstin}
+                                            onChange={(e) => setTransporterGstin(e.target.value.toUpperCase())}
+                                            className="w-full px-3 h-8 text-[12px] font-mono border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500"
+                                            placeholder="15-digit GSTIN (e.g. 29ABCDE1234F1Z5)"
+                                        />
                                     </div>
-                                    <div className="col-span-2 sm:col-span-1">
-                                        <label className="block text-caption font-black text-[var(--text-muted)] uppercase tracking-widest mb-3">Transporter Name</label>
-                                        <input type="text" className="w-full bg-surface border border-border rounded-xl px-5 py-3.5 text-sm font-black focus:bg-background focus:ring-4 focus:ring-primary/5 focus:border-primary transition-all outline-none" placeholder="e.g. VRL Logistics" />
+                                    <div>
+                                        <label className="block text-[11px] font-medium text-gray-500 mb-1">Transporter Name</label>
+                                        <input
+                                            type="text"
+                                            value={transporterName}
+                                            onChange={(e) => setTransporterName(e.target.value)}
+                                            className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500"
+                                            placeholder="e.g. VRL Logistics"
+                                        />
                                     </div>
-                                    <div className="col-span-2 sm:col-span-1">
-                                        <label className="block text-caption font-black text-[var(--text-muted)] uppercase tracking-widest mb-3">Distance (Kms)</label>
-                                        <input type="number" className="w-full bg-surface border border-border rounded-xl px-5 py-3.5 text-sm font-black focus:bg-background focus:ring-4 focus:ring-primary/5 focus:border-primary transition-all outline-none" placeholder="Auto-calculated" />
+                                    <div>
+                                        <label className="block text-[11px] font-medium text-gray-500 mb-1">Transit Distance (Kms)</label>
+                                        <input
+                                            type="number"
+                                            value={distance}
+                                            onChange={(e) => setDistance(e.target.value)}
+                                            className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500"
+                                            placeholder="e.g. 120"
+                                        />
                                     </div>
-                                    <div className="col-span-2">
-                                        <label className="block text-caption font-black text-[var(--text-muted)] uppercase tracking-widest mb-3">Vehicle Number</label>
-                                        <input type="text" className="w-full bg-surface border border-border rounded-xl px-5 py-3.5 text-sm font-black font-mono uppercase focus:bg-background focus:ring-4 focus:ring-primary/5 focus:border-primary transition-all outline-none" placeholder="e.g. MH 12 AB 1234" />
+                                    <div className="sm:col-span-2">
+                                        <label className="block text-[11px] font-medium text-gray-500 mb-1">Vehicle Registration Number *</label>
+                                        <input
+                                            type="text"
+                                            required
+                                            value={vehicleNo}
+                                            onChange={(e) => setVehicleNo(e.target.value.toUpperCase())}
+                                            className="w-full px-3 h-8 text-[12px] font-mono border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500"
+                                            placeholder="e.g. TN 01 AB 1234 / MH 12 CD 5678"
+                                        />
                                     </div>
+                                </div>
+
+                                <div className="flex items-center justify-end gap-2 pt-3 border-t border-gray-100">
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        className="h-8 text-[12px]"
+                                        onClick={() => setSelectedInvoice(null)}
+                                    >
+                                        Cancel
+                                    </Button>
+                                    <Button
+                                        type="submit"
+                                        variant="fresh"
+                                        size="sm"
+                                        disabled={isActioning}
+                                        className="h-8 !bg-blue-600 text-white hover:!bg-blue-700 text-[12px]"
+                                        leftIcon={isActioning ? <Loader2 size={13} className="animate-spin" /> : <PlayCircle size={13} />}
+                                    >
+                                        {isActioning ? 'Generating...' : 'Generate E-Way Bill'}
+                                    </Button>
                                 </div>
                             </form>
-
-                            <div className="pt-8 border-t border-border flex justify-end gap-5 mt-8">
-                                <button className="px-8 py-3.5 rounded-xl font-black text-caption uppercase tracking-widest text-[var(--text-muted)] hover:bg-surface transition-all" onClick={() => setSelectedInvoice(null)}>Discard Selection</button>
-                                <button 
-                                    onClick={handleGenerateEwb}
-                                    disabled={isActioning}
-                                    className="px-8 py-3.5 bg-primary text-white gap-3 rounded-xl font-black text-caption uppercase tracking-widest shadow-xl shadow-[var(--primary)]/20 hover:scale-[1.02] active:scale-95 transition-all flex items-center disabled:opacity-50"
-                                >
-                                    {isActioning ? <Loader2 size={16} className="animate-spin" /> : <PlayCircle size={16} />} 
-                                    Generate E-Way Bill
-                                </button>
-                            </div>
                         </div>
                     ) : (
-                        <div className="h-full border-[3px] border-dashed border-border rounded-xl flex flex-col items-center justify-center text-[var(--text-muted)] bg-surface/50 p-5">
-                            <div className="h-24 w-24 bg-background rounded-xl flex items-center justify-center shadow-2xl mb-8 group-hover:scale-110 transition-transform">
-                                <Truck size={40} className="opacity-20" />
-                            </div>
-                            <h3 className="text-lg font-bold text-[var(--text-primary)] tracking-tight">No Selection Active</h3>
-                            <p className="text-caption font-bold uppercase tracking-widest text-center mt-3 max-w-xs leading-relaxed">Select a pending high-value invoice from the left to attach Part-B details and initiate transit.</p>
+                        <div className="rounded-lg border border-dashed border-gray-200 bg-gray-50/50 p-12 text-center space-y-2">
+                            <Truck size={32} className="text-gray-300 mx-auto" />
+                            <h4 className="font-semibold text-gray-800 text-[13px]">No Consignment Selected</h4>
+                            <p className="text-[11px] text-gray-400 max-w-xs mx-auto">
+                                Click on any pending consignment from the left list to attach Part-B transporter and vehicle details.
+                            </p>
                         </div>
                     )}
                 </div>
-
             </div>
         </div>
     );

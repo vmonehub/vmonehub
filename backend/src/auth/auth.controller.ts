@@ -10,6 +10,7 @@ import {
   UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
+import { Throttle, SkipThrottle } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
 import { UserRole } from '@prisma/client';
 import { JwtAuthGuard } from './jwt-auth.guard';
@@ -22,6 +23,7 @@ export class AuthController {
     private settingsService: SettingsService,
   ) {}
 
+  @SkipThrottle()
   @Get('onboarding-flags')
   async onboardingFlags() {
     const [allowTenantSignup, allowSalesOnboarding] = await Promise.all([
@@ -35,6 +37,8 @@ export class AuthController {
     };
   }
 
+  // Login: 10 attempts per minute per IP — protects against credential stuffing.
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   @Post('login')
   async login(@Body() req: any) {
     const user = await this.authService.validateUser(req.email, req.password, {
@@ -72,6 +76,8 @@ export class AuthController {
     return this.authService.getSession(req.user?.id);
   }
 
+  // Register: 5 per minute per IP — prevents automated tenant account creation.
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Post('register')
   async register(@Body() body: any) {
     const role = body.role || UserRole.TENANT_USER;
@@ -125,6 +131,8 @@ export class AuthController {
     );
   }
 
+  // Forgot-password: 5 per minute — prevents email bombing.
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Post('forgot-password')
   async forgotPassword(
     @Body()
@@ -143,6 +151,8 @@ export class AuthController {
     });
   }
 
+  // Reset-password: 5 per minute — prevents token brute-force.
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Post('reset-password')
   async resetPassword(@Body() body: { token: string; newPassword: string }) {
     if (!body.token || !body.newPassword) {

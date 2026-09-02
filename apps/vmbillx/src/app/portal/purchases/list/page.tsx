@@ -2,10 +2,9 @@
 import { usePurchases } from '@/context/PurchaseContext';
 import type { PurchaseInvoice } from '@/context/PurchaseContext';
 import { Button } from '@/components/ui/Button';
-import { GlassTable } from '@/components/ui/GlassTable';
 import { PortalModal } from '@/components/ui/PortalModal';
 import { EmptyState } from '@/components/system-states/EmptyState';
-import { Plus, Search, Filter, Calendar, Download, MoreVertical, Eye, FileText, Wallet, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Plus, Search, Filter, Calendar, Upload, MoreVertical, Eye, FileText, Wallet, ChevronDown, ChevronLeft, ChevronRight, X, CheckCircle2, AlertCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -30,7 +29,6 @@ export default function PurchaseDashboard() {
     const [filter, setFilter] = useState<'ALL' | 'DRAFT' | 'UNPAID' | 'PARTIAL' | 'PAID' | 'OVERDUE'>('ALL');
     const [dateRange, setDateRange] = useState({ from: '', to: '' });
     const [showFilterPanel, setShowFilterPanel] = useState(false);
-    const [showDatePanel, setShowDatePanel] = useState(false);
     const [extraFilters, setExtraFilters] = useState({
         overdueOnly: false,
         withBalanceOnly: false,
@@ -50,8 +48,8 @@ export default function PurchaseDashboard() {
     const [showDebitNoteModal, setShowDebitNoteModal] = useState(false);
     const [debitNotePurchase, setDebitNotePurchase] = useState<PurchaseInvoice | null>(null);
     const [currentPage, setCurrentPage] = useState(1);
-    const [pageSize, setPageSize] = useState(20);
-    const statusFilters: Array<'ALL' | 'DRAFT' | 'UNPAID' | 'PARTIAL' | 'PAID'> = ['ALL', 'DRAFT', 'UNPAID', 'PARTIAL', 'PAID'];
+    const [pageSize, setPageSize] = useState(25);
+    const statusFilters: Array<'ALL' | 'DRAFT' | 'UNPAID' | 'PARTIAL' | 'PAID' | 'OVERDUE'> = ['ALL', 'DRAFT', 'UNPAID', 'PARTIAL', 'PAID', 'OVERDUE'];
 
     useEffect(() => {
         if (!openActionMenuId && !showBulkActionsMenu) return;
@@ -74,7 +72,8 @@ export default function PurchaseDashboard() {
     }, [openActionMenuId, showBulkActionsMenu]);
 
     const formatCurrency = (val: number) =>
-        `₹ ${val.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        `₹${Number(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const startDate = dateRange.from ? new Date(`${dateRange.from}T00:00:00`) : null;
@@ -100,34 +99,35 @@ export default function PurchaseDashboard() {
             supplierName.includes(searchTerm) ||
             invoiceNo.includes(searchTerm);
 
-        const matchesStatus =
-            filter === 'ALL'
-                ? true
-                : filter === 'OVERDUE'
-                    ? isOverdue(purchase)
-                    : purchase.status === filter;
+        let matchesStatus = true;
+        if (filter === 'OVERDUE') {
+            matchesStatus = isOverdue(purchase);
+        } else if (filter !== 'ALL') {
+            matchesStatus = purchase.status === filter;
+        }
 
-        const purchaseDate = new Date(purchase.date);
-        const matchesDateRange =
-            (!startDate || purchaseDate >= startDate) &&
-            (!endDate || purchaseDate <= endDate);
+        const billDate = new Date(purchase.date);
+        const matchesStartDate = !startDate || billDate >= startDate;
+        const matchesEndDate = !endDate || billDate <= endDate;
 
         const outstanding = Number(purchase.totalAmount || 0) - Number(purchase.paidAmount || 0);
-        const matchesOverdueOnly = !extraFilters.overdueOnly || isOverdue(purchase);
-        const matchesWithBalanceOnly = !extraFilters.withBalanceOnly || outstanding > 0;
-        const matchesMinAmount = !hasMinAmount || Number(purchase.totalAmount || 0) >= minAmount;
-        const matchesMaxAmount = !hasMaxAmount || Number(purchase.totalAmount || 0) <= maxAmount;
+        const matchesOverdue = !extraFilters.overdueOnly || isOverdue(purchase);
+        const matchesBalanceOnly = !extraFilters.withBalanceOnly || outstanding > 0;
+        const total = Number(purchase.totalAmount || 0);
+        const matchesMinAmount = !hasMinAmount || total >= minAmount;
+        const matchesMaxAmount = !hasMaxAmount || total <= maxAmount;
 
         return (
             matchesSearch &&
             matchesStatus &&
-            matchesDateRange &&
-            matchesOverdueOnly &&
-            matchesWithBalanceOnly &&
+            matchesStartDate &&
+            matchesEndDate &&
+            matchesOverdue &&
+            matchesBalanceOnly &&
             matchesMinAmount &&
             matchesMaxAmount
         );
-    }).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+    });
 
     const totalPages = Math.ceil(filtered.length / pageSize);
     const startIndex = (currentPage - 1) * pageSize;
@@ -138,47 +138,22 @@ export default function PurchaseDashboard() {
         setCurrentPage(1);
     }, [search, filter, dateRange, extraFilters]);
 
-    useEffect(() => {
-        setSelectedIds((prev) => {
-            const next = prev.filter((id) => filtered.some((purchase) => purchase.id === id));
-            if (next.length === prev.length && next.every((id, idx) => id === prev[idx])) {
-                return prev;
-            }
-            return next;
-        });
-    }, [filtered]);
-
-    useEffect(() => {
-        if (selectedIds.length === 0 && showBulkActionsMenu) {
-            setShowBulkActionsMenu(false);
-        }
-    }, [selectedIds, showBulkActionsMenu]);
-
-    useEffect(() => {
-        if (!actionFeedback) return;
-        const timer = window.setTimeout(() => setActionFeedback(null), 2600);
-        return () => window.clearTimeout(timer);
-    }, [actionFeedback]);
-
-    const escapeCsv = (value: unknown) => {
-        const str = String(value ?? '');
-        return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
-    };
-
     const showFeedback = (message: string, type: FeedbackType = 'info') => {
         setActionFeedback({ message, type });
+        setTimeout(() => setActionFeedback(null), 3000);
     };
 
-    const handleDownloadPurchases = (dataset = filtered, fileName = 'purchase_ledger.csv') => {
+    const handleDownloadPurchases = (dataset = filtered, fileName = 'purchases.csv') => {
         if (dataset.length === 0) {
-            showFeedback('No rows available to download.', 'info');
+            showFeedback('No purchase bills to download.', 'error');
             return false;
         }
+
         const headers = [
             'Invoice No',
-            'Supplier',
+            'Supplier Name',
             'Supplier GSTIN',
-            'Date',
+            'Bill Date',
             'Due Date',
             'Status',
             'Total Amount',
@@ -186,17 +161,28 @@ export default function PurchaseDashboard() {
             'Balance Due',
             'Tax Amount',
         ];
+
+        const escapeCsv = (str: string) => {
+            if (!str) return '';
+            const val = String(str);
+            if (val.includes(',') || val.includes('"') || val.includes('\n')) {
+                return `"${val.replace(/"/g, '""')}"`;
+            }
+            return val;
+        };
+
         const rows = dataset.map((purchase) => {
             const totalAmount = Number(purchase.totalAmount || 0);
             const paidAmount = Number(purchase.paidAmount || 0);
             const balance = totalAmount - paidAmount;
+
             return [
                 escapeCsv(purchase.invoiceNo),
                 escapeCsv(purchase.supplierName),
-                escapeCsv(purchase.supplierGstin || ''),
-                new Date(purchase.date).toLocaleDateString('en-IN'),
-                new Date(purchase.dueDate).toLocaleDateString('en-IN'),
-                escapeCsv(purchase.status),
+                escapeCsv(purchase.supplierGstin || 'Unregistered'),
+                new Date(purchase.date).toLocaleDateString(),
+                new Date(purchase.dueDate).toLocaleDateString(),
+                purchase.status,
                 totalAmount.toFixed(2),
                 paidAmount.toFixed(2),
                 balance.toFixed(2),
@@ -230,57 +216,8 @@ export default function PurchaseDashboard() {
 
     const allFilteredSelected =
         filtered.length > 0 && filtered.every((purchase) => selectedIds.includes(purchase.id));
-    const hasActiveExtraFilters =
-        extraFilters.overdueOnly ||
-        extraFilters.withBalanceOnly ||
-        extraFilters.minAmount.trim() !== '' ||
-        extraFilters.maxAmount.trim() !== '';
-    const hasActiveDateRange = dateRange.from !== '' || dateRange.to !== '';
     const selectedPurchases = purchases.filter((purchase) => selectedIds.includes(purchase.id));
     const selectedOutstandingPurchases = selectedPurchases.filter((purchase) => purchase.status !== 'PAID');
-    const bulkConfirmConfig =
-        bulkConfirmAction === 'MARK_PAID'
-            ? {
-                title: 'Confirm Mark as Paid',
-                description: `Mark ${selectedOutstandingPurchases.length} selected bill(s) as paid?`,
-                confirmLabel: 'Mark as Paid',
-            }
-            : bulkConfirmAction === 'DELETE'
-                ? {
-                    title: 'Confirm Delete',
-                    description: `Delete ${selectedPurchases.length} selected bill(s)? This cannot be undone.`,
-                    confirmLabel: 'Delete Bills',
-                }
-                : null;
-
-    const handleBulkDownload = () => {
-        if (selectedIds.length === 0) {
-            showFeedback('Select at least one bill to use bulk actions.', 'error');
-            return;
-        }
-        const didDownload = handleDownloadPurchases(selectedPurchases, 'selected_purchase_bills.csv');
-        if (didDownload) {
-            setShowBulkActionsMenu(false);
-        }
-    };
-
-    const handleBulkMarkPaid = () => {
-        if (selectedOutstandingPurchases.length === 0) {
-            showFeedback('All selected bills are already paid.', 'info');
-            return;
-        }
-        setShowBulkActionsMenu(false);
-        setBulkConfirmAction('MARK_PAID');
-    };
-
-    const handleBulkDelete = () => {
-        if (selectedPurchases.length === 0) {
-            showFeedback('Select at least one bill to delete.', 'error');
-            return;
-        }
-        setShowBulkActionsMenu(false);
-        setBulkConfirmAction('DELETE');
-    };
 
     const executeBulkConfirmAction = async () => {
         if (!bulkConfirmAction) return;
@@ -308,13 +245,7 @@ export default function PurchaseDashboard() {
                 if (successCount > 0) {
                     setSelectedIds((prev) => prev.filter((id) => !successfulIds.includes(id)));
                 }
-                if (successCount === 0) {
-                    showFeedback('Unable to update selected bills.', 'error');
-                } else if (successCount < selectedOutstandingPurchases.length) {
-                    showFeedback(`Marked ${successCount} of ${selectedOutstandingPurchases.length} bill(s) as paid.`, 'info');
-                } else {
-                    showFeedback(`Marked ${successCount} bill(s) as paid.`, 'success');
-                }
+                showFeedback(`Marked ${successCount} bill(s) as paid.`, 'success');
                 setShowBulkActionsMenu(false);
                 setBulkConfirmAction(null);
             } finally {
@@ -339,13 +270,7 @@ export default function PurchaseDashboard() {
             if (successCount > 0) {
                 setSelectedIds((prev) => prev.filter((id) => !successfulIds.includes(id)));
             }
-            if (successCount === 0) {
-                showFeedback('Unable to delete selected bills.', 'error');
-            } else if (successCount < selectedPurchases.length) {
-                showFeedback(`Deleted ${successCount} of ${selectedPurchases.length} bill(s).`, 'info');
-            } else {
-                showFeedback(`Deleted ${successCount} bill(s).`, 'success');
-            }
+            showFeedback(`Deleted ${successCount} bill(s).`, 'success');
             setShowBulkActionsMenu(false);
             setBulkConfirmAction(null);
         } finally {
@@ -379,169 +304,157 @@ export default function PurchaseDashboard() {
         );
     }
 
+    const totalItc = purchases.reduce((sum, p) => sum + (Number(p.taxAmount) || 0), 0);
+
     return (
-        <div className="flex flex-col gap-6">
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+        <div className="mx-auto w-full max-w-[1400px] px-4 sm:px-6 py-6 pb-16 space-y-6">
+            {/* 1. Header */}
+            <header className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                 <div>
-                    <h1 className="text-base font-black text-foreground">Purchase Ledger</h1>
-                    <p className="text-sm text-muted">Tracking all procurement & supplier liabilities</p>
-                </div>
-                {!isCAAccount && (
-                    <Link href="/portal/purchases/new">
-                        <Button variant="cosmos" leftIcon={<Plus size={18} />}>Add New Bill</Button>
-                    </Link>
-                )}
-            </div>
-
-            {/* KPI Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <div className="p-6 flex flex-col gap-2 relative overflow-auto bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl shadow-sm">
-                    <div className="flex justify-between items-center">
-                        <span className="text-xs font-bold text-muted uppercase tracking-wider">Total Accounts Payable</span>
-                        <div
-                            className="w-10 h-10 rounded-xl flex items-center justify-center"
-                            style={{ backgroundColor: 'var(--dashboard-accent-soft)', color: 'var(--primary)' }}
-                        >
-                            <Wallet size={20} />
-                        </div>
-                    </div>
-                    <div className="text-2xl font-black text-foreground">
-                        {formatCurrency(stats.totalPayable)}
-                    </div>
-                    <div className="text-[11px] font-bold text-[var(--primary)] flex items-center gap-1">
-                        <span>↑ 12%</span>
-                        <span className="text-muted font-normal">from last month</span>
-                    </div>
+                    <h1 className="text-[20px] font-semibold leading-6 text-gray-900">Purchase Bills &amp; Invoices</h1>
+                    <p className="mt-1 text-[13px] text-gray-500">
+                        Record vendor procurement bills, track accounts payable liabilities, and reconcile Input Tax Credit (ITC).
+                    </p>
                 </div>
 
-                <div className="p-6 flex flex-col gap-2 border-red-500/20 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl shadow-sm">
-                    <div className="flex justify-between items-center">
-                        <span className="text-xs font-bold text-danger uppercase tracking-wider">Overdue Amount</span>
-                        <div className="w-10 h-10 rounded-xl bg-red-500/10 flex items-center justify-center text-danger">
-                            <Calendar size={20} />
-                        </div>
-                    </div>
-                    <div className="text-2xl font-black text-danger">
-                        {formatCurrency(stats.overdueAmount)}
-                    </div>
-                    <div className="text-[11px] font-bold text-rose-500">
-                        ⚠️ High Risk: requires immediate action
-                    </div>
+                <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => router.push('/portal/purchases/ledger')}
+                        className="h-8 text-[12px] border-gray-200 bg-white text-gray-700 hover:bg-gray-50 shadow-sm"
+                        leftIcon={<Wallet size={13} />}
+                    >
+                        Vendor Ledger
+                    </Button>
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleDownloadPurchases(filtered)}
+                        className="h-8 text-[12px] border-gray-200 bg-white text-gray-700 hover:bg-gray-50 shadow-sm"
+                        leftIcon={<Upload size={13} />}
+                    >
+                        Export CSV
+                    </Button>
+                    {!isCAAccount && (
+                        <Link href="/portal/purchases/new">
+                            <Button 
+                                variant="fresh"
+                                size="sm"
+                                className="h-8 text-[12px] !bg-blue-600 hover:!bg-blue-700 text-white shadow-sm"
+                                leftIcon={<Plus size={13} />}
+                            >
+                                Record Purchase Bill
+                            </Button>
+                        </Link>
+                    )}
                 </div>
+            </header>
 
-                <div className="p-6 flex flex-col gap-2 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl shadow-sm">
-                    <div className="flex justify-between items-center">
-                        <span className="text-xs font-bold text-amber-500 uppercase tracking-wider">Bills Due This Week</span>
-                        <div className="w-10 h-10 rounded-xl bg-amber-500/10 flex items-center justify-center text-amber-500">
-                            <FileText size={20} />
-                        </div>
-                    </div>
-                    <div className="text-2xl font-black text-foreground">
-                        {stats.billsDueThisWeek} Bills
-                    </div>
-                    <div className="text-[11px] font-bold text-amber-500">
-                        Upcoming next 7 calendar days
-                    </div>
-                </div>
-            </div>
-
-            {canUsePurchasesAdvanced && (
-                <div className="p-5 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl shadow-sm">
-                    <div className="flex items-center justify-between mb-3">
-                        <h3 className="text-sm font-bold text-foreground uppercase tracking-wider">Advanced Purchases Insights</h3>
-                        <span className="text-xs font-semibold px-2 py-1 rounded bg-emerald-500/10 text-success">Enabled</span>
-                    </div>
-                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                        <div className="rounded-lg border border-border p-4">
-                            <p className="text-xs text-muted">Total Purchase Value</p>
-                            <p className="text-2xl font-black text-foreground mt-1">
-                                {formatCurrency(advancedInsights?.summary?.totalPurchaseValue || 0)}
-                            </p>
-                        </div>
-                        <div className="rounded-lg border border-border p-4">
-                            <p className="text-xs text-muted">Top Supplier (6 months)</p>
-                            <p className="text-sm font-bold text-foreground mt-1">
-                                {advancedInsights?.topSuppliers?.[0]?.supplierName || 'No data'}
-                            </p>
-                            <p className="text-xs text-muted mt-1">
-                                {formatCurrency(advancedInsights?.topSuppliers?.[0]?.totalAmount || 0)}
-                            </p>
-                        </div>
-                        <div className="rounded-lg border border-border p-4">
-                            <p className="text-xs text-muted">Recent Trend (6 months)</p>
-                            <p className="text-sm font-bold text-foreground mt-1">
-                                {advancedInsights?.monthlyTrend?.length
-                                    ? `${advancedInsights.monthlyTrend.length} month points`
-                                    : 'No trend data'}
-                            </p>
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {/* Filter Bar */}
-            <div className="bg-[var(--card-bg)] p-3 rounded-xl border border-[var(--card-border)] flex flex-wrap items-center justify-between gap-4 shadow-sm w-full">
-                <div className="flex flex-wrap p-1 bg-[var(--bg-secondary)] rounded-lg border border-[var(--card-border)] w-full sm:w-auto">
-                    {statusFilters.map((f) => (
+            {/* 2. Status Segmented Pill Tabs */}
+            <div className="flex items-center gap-1 overflow-x-auto rounded-lg border border-gray-200 bg-gray-100 p-1 shadow-sm w-fit">
+                {statusFilters.map((f) => {
+                    const isActive = filter === f;
+                    const label = f === 'ALL' ? 'All Bills' : f.charAt(0) + f.slice(1).toLowerCase();
+                    return (
                         <button
                             key={f}
                             onClick={() => setFilter(f)}
-                            className={`px-2.5 py-1.5 rounded-md text-[10px] font-black uppercase tracking-[0.12em] transition-all whitespace-nowrap ${filter === f ? 'bg-[var(--primary)] text-white shadow-sm' : 'text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)]'}`}
+                            className={`whitespace-nowrap rounded-md px-3.5 py-1.5 text-[12px] font-medium transition-all ${
+                                isActive
+                                    ? 'bg-white text-blue-700 shadow-sm border border-gray-200/80 font-semibold'
+                                    : 'text-gray-600 hover:text-gray-900 hover:bg-white/50'
+                            }`}
                         >
-                            {f === 'ALL' ? 'All Bills' : f.charAt(0) + f.slice(1).toLowerCase()}
+                            {label}
                         </button>
-                    ))}
-                </div>
+                    );
+                })}
+            </div>
 
-                <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
-                    <div className="relative flex-1 sm:flex-none">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" size={16} />
+            {/* 3. KPI Cards */}
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
+                    <span className="text-[12px] font-medium text-gray-500">Total Accounts Payable</span>
+                    <span className="text-[20px] font-semibold text-gray-900 font-sans tabular-nums">
+                        {formatCurrency(stats.totalPayable)}
+                    </span>
+                    <span className="text-[11px] text-gray-400">Total outstanding vendor liability</span>
+                </div>
+                <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
+                    <span className="text-[12px] font-medium text-gray-500">Overdue Payables</span>
+                    <span className={`text-[20px] font-semibold font-sans tabular-nums ${stats.overdueAmount > 0 ? 'text-rose-600' : 'text-gray-900'}`}>
+                        {formatCurrency(stats.overdueAmount)}
+                    </span>
+                    <span className="text-[11px] text-rose-600/80 font-medium">Exceeded supplier credit terms</span>
+                </div>
+                <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
+                    <span className="text-[12px] font-medium text-gray-500">Due in Next 7 Days</span>
+                    <span className="text-[20px] font-semibold text-amber-600 font-sans tabular-nums">
+                        {stats.billsDueThisWeek} Bills
+                    </span>
+                    <span className="text-[11px] text-gray-400">Upcoming maturity schedules</span>
+                </div>
+                <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
+                    <span className="text-[12px] font-medium text-gray-500">Total ITC Claimable</span>
+                    <span className="text-[20px] font-semibold text-emerald-600 font-sans tabular-nums">
+                        {formatCurrency(totalItc)}
+                    </span>
+                    <span className="text-[11px] text-gray-400">Eligible GST Input Tax Credit</span>
+                </div>
+            </div>
+
+            {/* 4. Action & Filter Toolbar */}
+            <div className="rounded-lg border border-gray-200 bg-white p-3 shadow-sm flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[280px]">
+                    <div className="relative flex-1 min-w-[220px] max-w-sm">
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={14} />
                         <input
                             type="text"
-                            placeholder="Search supplier or invoice #"
+                            placeholder="Search supplier or invoice #..."
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
-                            className="pl-10 pr-3 h-[42px] bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl text-sm font-medium outline-none focus:ring-4 focus:ring-[var(--primary)]/10 focus:border-[var(--primary)] text-[var(--text-primary)] w-64 shadow-sm transition-all"
+                            className="w-full pl-9 pr-3 h-8 bg-gray-50/50 border border-gray-200 rounded-md text-[12px] text-gray-900 placeholder:text-gray-400 focus:bg-white focus:border-blue-500 outline-none transition-colors"
                         />
                     </div>
+
+                    <div className="flex items-center gap-1">
+                        <input
+                            type="date"
+                            value={dateRange.from}
+                            onChange={(e) => setDateRange(prev => ({ ...prev, from: e.target.value }))}
+                            className="w-[130px] h-8 px-2 text-[12px] bg-white border border-gray-200 rounded-md text-gray-900 outline-none focus:border-blue-500"
+                        />
+                        <span className="text-gray-400 text-xs">-</span>
+                        <input
+                            type="date"
+                            value={dateRange.to}
+                            onChange={(e) => setDateRange(prev => ({ ...prev, to: e.target.value }))}
+                            className="w-[130px] h-8 px-2 text-[12px] bg-white border border-gray-200 rounded-md text-gray-900 outline-none focus:border-blue-500"
+                        />
+                    </div>
+
                     <Button
-                        variant="ghost"
-                        className={`border border-[var(--card-border)] text-[var(--text-primary)] h-[42px] px-4 rounded-xl text-xs font-bold shadow-sm ${hasActiveExtraFilters || showFilterPanel ? 'bg-[var(--primary)]/10' : 'bg-[var(--card-bg)] hover:bg-[var(--bg-secondary)]'}`}
-                        leftIcon={<Filter size={16} />}
-                        onClick={() => {
-                            setShowFilterPanel((prev) => !prev);
-                            setShowDatePanel(false);
-                        }}
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setShowFilterPanel(prev => !prev)}
+                        className={`h-8 text-[12px] border-gray-200 ${showFilterPanel ? 'bg-blue-50 text-blue-700 border-blue-300' : 'bg-white'}`}
+                        leftIcon={<Filter size={13} />}
                     >
-                        Filters
+                        More Filters
                     </Button>
-                    <Button
-                        variant="ghost"
-                        className={`border border-[var(--card-border)] text-[var(--text-primary)] h-[42px] px-4 rounded-xl text-xs font-bold shadow-sm ${hasActiveDateRange || showDatePanel ? 'bg-[var(--primary)]/10' : 'bg-[var(--card-bg)] hover:bg-[var(--bg-secondary)]'}`}
-                        leftIcon={<Calendar size={16} />}
-                        onClick={() => {
-                            setShowDatePanel((prev) => !prev);
-                            setShowFilterPanel(false);
-                        }}
-                    >
-                        Date Range
-                    </Button>
-                    <Button
-                        variant="ghost"
-                        className="p-2"
-                        onClick={() => handleDownloadPurchases(filtered)}
-                        title="Download CSV"
-                    >
-                        <Download size={18} />
-                    </Button>
-                    {!isCAAccount && (
+                </div>
+
+                <div className="flex items-center gap-2">
+                    {selectedIds.length > 0 && !isCAAccount && (
                         <div className="relative">
                             <Button
-                                variant="cosmos"
-                                className="h-[42px] px-5 rounded-xl shadow-sm bg-[var(--primary)] text-white text-xs font-bold"
+                                variant="fresh"
+                                size="sm"
+                                className="h-8 text-[12px] !bg-blue-600 hover:!bg-blue-700 text-white shadow-sm"
                                 onClick={() => setShowBulkActionsMenu((prev) => !prev)}
-                                disabled={selectedIds.length === 0 || bulkActionLoading !== null || bulkConfirmAction !== null}
-                                rightIcon={<ChevronDown size={16} />}
+                                disabled={bulkActionLoading !== null || bulkConfirmAction !== null}
+                                rightIcon={<ChevronDown size={14} />}
                                 data-bulk-actions-trigger="true"
                             >
                                 {bulkActionLoading ? 'Processing...' : `Bulk Actions (${selectedIds.length})`}
@@ -549,34 +462,41 @@ export default function PurchaseDashboard() {
                             {showBulkActionsMenu && (
                                 <div
                                     data-bulk-actions-menu="true"
-                                    className="absolute right-0 top-full mt-2 min-w-[240px] rounded-lg border border-border bg-background shadow-xl z-30 p-1"
+                                    className="absolute right-0 top-full mt-1.5 w-48 bg-white rounded-lg shadow-lg border border-gray-200 p-1 z-50 text-[12px]"
                                 >
                                     <button
                                         type="button"
-                                        className="w-full text-left px-3 py-2 text-sm text-foreground hover:bg-surface rounded"
-                                        onClick={handleBulkDownload}
+                                        className="w-full text-left px-3 py-2 text-gray-700 hover:bg-gray-50 rounded font-medium"
+                                        onClick={() => {
+                                            handleDownloadPurchases(selectedPurchases, 'selected_bills.csv');
+                                            setShowBulkActionsMenu(false);
+                                        }}
                                     >
-                                        Download selected ({selectedIds.length})
+                                        Export selected ({selectedIds.length})
                                     </button>
                                     <button
                                         type="button"
-                                        className="w-full text-left px-3 py-2 text-sm text-success hover:bg-success/10 rounded disabled:opacity-50"
-                                        onClick={handleBulkMarkPaid}
-                                        disabled={bulkActionLoading !== null || selectedOutstandingPurchases.length === 0}
+                                        className="w-full text-left px-3 py-2 text-emerald-700 hover:bg-emerald-50 rounded font-medium"
+                                        onClick={() => {
+                                            setShowBulkActionsMenu(false);
+                                            setBulkConfirmAction('MARK_PAID');
+                                        }}
                                     >
                                         Mark as paid ({selectedOutstandingPurchases.length})
                                     </button>
                                     <button
                                         type="button"
-                                        className="w-full text-left px-3 py-2 text-sm text-danger hover:bg-red-500/10 rounded disabled:opacity-50"
-                                        onClick={handleBulkDelete}
-                                        disabled={bulkActionLoading !== null}
+                                        className="w-full text-left px-3 py-2 text-rose-600 hover:bg-rose-50 rounded font-medium"
+                                        onClick={() => {
+                                            setShowBulkActionsMenu(false);
+                                            setBulkConfirmAction('DELETE');
+                                        }}
                                     >
                                         Delete selected ({selectedIds.length})
                                     </button>
                                     <button
                                         type="button"
-                                        className="w-full text-left px-3 py-2 text-sm text-muted hover:bg-surface rounded"
+                                        className="w-full text-left px-3 py-2 text-gray-500 hover:bg-gray-50 rounded"
                                         onClick={() => {
                                             setSelectedIds([]);
                                             setShowBulkActionsMenu(false);
@@ -591,564 +511,422 @@ export default function PurchaseDashboard() {
                 </div>
             </div>
 
-            {selectedIds.length > 0 && (
-                <div className="text-xs text-muted flex items-center justify-between px-1">
-                    <span>{selectedIds.length} bill(s) selected</span>
-                    <button
-                        type="button"
-                        className="text-primary hover:underline"
-                        onClick={() => setSelectedIds([])}
+            {/* Extra Filters Dropdown */}
+            {showFilterPanel && (
+                <div className="p-3.5 bg-gray-50/80 rounded-lg border border-gray-200 flex flex-wrap items-center gap-4 text-[12px]">
+                    <label className="flex items-center gap-2 text-gray-700 cursor-pointer">
+                        <input
+                            type="checkbox"
+                            checked={extraFilters.overdueOnly}
+                            onChange={(e) => setExtraFilters((prev) => ({ ...prev, overdueOnly: e.target.checked }))}
+                            className="w-3.5 h-3.5 accent-blue-600 rounded"
+                        />
+                        Overdue bills only
+                    </label>
+                    <label className="flex items-center gap-2 text-gray-700 cursor-pointer">
+                        <input
+                            type="checkbox"
+                            checked={extraFilters.withBalanceOnly}
+                            onChange={(e) => setExtraFilters((prev) => ({ ...prev, withBalanceOnly: e.target.checked }))}
+                            className="w-3.5 h-3.5 accent-blue-600 rounded"
+                        />
+                        Pending balance only
+                    </label>
+                    <div className="flex items-center gap-1.5">
+                        <span className="text-gray-500">Amount:</span>
+                        <input
+                            type="number"
+                            min="0"
+                            placeholder="Min ₹"
+                            value={extraFilters.minAmount}
+                            onChange={(e) => setExtraFilters((prev) => ({ ...prev, minAmount: e.target.value }))}
+                            className="w-24 h-7 px-2 text-[11px] bg-white border border-gray-200 rounded outline-none"
+                        />
+                        <span>-</span>
+                        <input
+                            type="number"
+                            min="0"
+                            placeholder="Max ₹"
+                            value={extraFilters.maxAmount}
+                            onChange={(e) => setExtraFilters((prev) => ({ ...prev, maxAmount: e.target.value }))}
+                            className="w-24 h-7 px-2 text-[11px] bg-white border border-gray-200 rounded outline-none"
+                        />
+                    </div>
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setExtraFilters({ overdueOnly: false, withBalanceOnly: false, minAmount: '', maxAmount: '' })}
+                        className="h-7 text-[11px] text-gray-500 hover:text-gray-900 ml-auto"
                     >
-                        Clear selection
-                    </button>
+                        Reset Filters
+                    </Button>
                 </div>
             )}
 
             {actionFeedback && (
-                <div className="fixed top-20 right-4 z-[60]">
-                    <div className={`rounded-lg border px-4 py-3 text-sm shadow-xl ${actionFeedback.type === 'success'
-                        ? 'bg-success/10 text-emerald-700 border-emerald-200'
-                        : actionFeedback.type === 'error'
-                            ? 'bg-danger/10 text-red-700 border-red-200'
-                            : 'bg-[var(--dashboard-accent-soft)] text-foreground border-[var(--dashboard-accent-border)]'
-                        }`}>
+                <div className="fixed top-20 right-4 z-50">
+                    <div className={`rounded-lg px-4 py-2.5 text-[12px] font-medium shadow-lg ${
+                        actionFeedback.type === 'success' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200'
+                    }`}>
                         {actionFeedback.message}
                     </div>
                 </div>
             )}
 
-            {showFilterPanel && (
-                <div className="p-4 border border-border bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl shadow-sm">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                        <label className="flex items-center gap-2 text-sm text-muted">
-                            <input
-                                type="checkbox"
-                                checked={extraFilters.overdueOnly}
-                                onChange={(e) => setExtraFilters((prev) => ({ ...prev, overdueOnly: e.target.checked }))}
-                                className="rounded"
-                            />
-                            Overdue only
-                        </label>
-                        <label className="flex items-center gap-2 text-sm text-muted">
-                            <input
-                                type="checkbox"
-                                checked={extraFilters.withBalanceOnly}
-                                onChange={(e) => setExtraFilters((prev) => ({ ...prev, withBalanceOnly: e.target.checked }))}
-                                className="rounded"
-                            />
-                            With balance only
-                        </label>
-                        <input
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            value={extraFilters.minAmount}
-                            onChange={(e) => setExtraFilters((prev) => ({ ...prev, minAmount: e.target.value }))}
-                            placeholder="Min amount"
-                            className="px-3 py-2 bg-surface border border-border rounded-lg text-sm outline-none focus:ring-4 focus:ring-[var(--primary)]/10 focus:border-[var(--primary)]"
-                        />
-                        <input
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            value={extraFilters.maxAmount}
-                            onChange={(e) => setExtraFilters((prev) => ({ ...prev, maxAmount: e.target.value }))}
-                            placeholder="Max amount"
-                            className="px-3 py-2 bg-surface border border-border rounded-lg text-sm outline-none focus:ring-4 focus:ring-[var(--primary)]/10 focus:border-[var(--primary)]"
-                        />
-                    </div>
-                    <div className="mt-3 flex justify-end">
-                        <Button
-                            variant="ghost"
-                            onClick={() =>
-                                setExtraFilters({
-                                    overdueOnly: false,
-                                    withBalanceOnly: false,
-                                    minAmount: '',
-                                    maxAmount: '',
-                                })
-                            }
-                        >
-                            Clear Filters
-                        </Button>
-                    </div>
-                </div>
-            )}
-
-            {showDatePanel && (
-                <div className="p-4 border border-border bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl shadow-sm">
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                        <select
-                            defaultValue="CUSTOM"
-                            className="px-3 py-2 bg-surface border border-border rounded-lg text-sm outline-none focus:ring-4 focus:ring-[var(--primary)]/10 focus:border-[var(--primary)] text-foreground"
-                            onChange={(e) => {
-                                const val = e.target.value;
-                                let from = '';
-                                let to = '';
-                                const today = new Date();
-                                const format = (d: Date) => {
-                                    const offset = d.getTimezoneOffset() * 60000;
-                                    return new Date(d.getTime() - offset).toISOString().split('T')[0];
-                                };
-
-                                if (val === 'TODAY') {
-                                    from = format(today);
-                                    to = format(today);
-                                } else if (val === 'ONE_WEEK') {
-                                    const last7 = new Date(today);
-                                    last7.setDate(today.getDate() - 7);
-                                    from = format(last7);
-                                    to = format(today);
-                                } else if (val === 'LAST_WEEK') {
-                                    const lastWeekStart = new Date(today);
-                                    lastWeekStart.setDate(today.getDate() - today.getDay() - 7);
-                                    const lastWeekEnd = new Date(lastWeekStart);
-                                    lastWeekEnd.setDate(lastWeekStart.getDate() + 6);
-                                    from = format(lastWeekStart);
-                                    to = format(lastWeekEnd);
-                                }
-
-                                setDateRange({ from, to });
-                            }}
-                        >
-                            <option value="CUSTOM">Date Filter</option>
-                            <option value="TODAY">Today</option>
-                            <option value="ONE_WEEK">Last 7 Days</option>
-                            <option value="LAST_WEEK">Last Week</option>
-                            <option value="CUSTOM">Custom Dates</option>
-                        </select>
-                        <input
-                            type="date"
-                            value={dateRange.from || ''}
-                            onChange={(e) => setDateRange((prev) => ({ ...prev, from: e.target.value }))}
-                            className="px-3 py-2 bg-surface border border-border rounded-lg text-sm outline-none focus:ring-4 focus:ring-[var(--primary)]/10 focus:border-[var(--primary)] text-foreground"
-                        />
-                        <input
-                            type="date"
-                            value={dateRange.to || ''}
-                            onChange={(e) => setDateRange((prev) => ({ ...prev, to: e.target.value }))}
-                            className="px-3 py-2 bg-surface border border-border rounded-lg text-sm outline-none focus:ring-4 focus:ring-[var(--primary)]/10 focus:border-[var(--primary)] text-foreground"
-                        />
-                    </div>
-                    <div className="mt-3 flex justify-end">
-                        <Button variant="ghost" onClick={() => setDateRange({ from: '', to: '' })}>
-                            Clear Date Range
-                        </Button>
-                    </div>
-                </div>
-            )}
-
-            {/* Table */}
-            <div className="border-border overflow-visible bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl shadow-sm">
-                {loading ? (
-                    <div className="h-64 flex items-center justify-center">
-                        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
-                    </div>
-                ) : filtered.length === 0 ? (
-                    <div className="p-20">
+            {/* 5. High-Density ERP Table */}
+            <div className="rounded-lg border border-gray-200 bg-white shadow-sm overflow-hidden">
+                {filtered.length === 0 ? (
+                    <div className="p-12">
                         <EmptyState
                             title="No Purchase Invoices Found"
-                            message="Record your incoming bills from suppliers."
-                            action={<Link href="/portal/purchases/new"><Button variant="cosmos" leftIcon={<Plus size={18} />}>Record First Bill</Button></Link>}
+                            message="Record your incoming procurement bills from suppliers."
+                            action={!isCAAccount ? <Link href="/portal/purchases/new"><Button variant="fresh" className="!bg-blue-600 hover:!bg-blue-700 text-white" leftIcon={<Plus size={14} />}>+ Record First Bill</Button></Link> : undefined}
                         />
                     </div>
                 ) : (
-                    <GlassTable
-                        data={paginatedData}
-                        columns={[
-                            {
-                                header: (
-                                    <input
-                                        type="checkbox"
-                                        className="rounded"
-                                        checked={allFilteredSelected}
-                                        onChange={toggleSelectAll}
-                                        aria-label="Select all visible purchase bills"
-                                    />
-                                ),
-                                render: (row) => (
-                                    <input
-                                        type="checkbox"
-                                        className="rounded"
-                                        checked={selectedIds.includes(row.id)}
-                                        onChange={(e) => {
-                                            if (e.target.checked) {
-                                                setSelectedIds((prev) => Array.from(new Set([...prev, row.id])));
-                                                return;
-                                            }
-                                            setSelectedIds((prev) => prev.filter((id) => id !== row.id));
-                                        }}
-                                        aria-label={`Select purchase bill ${row.invoiceNo}`}
-                                    />
-                                ),
-                                className: "w-10"
-                            },
-                            {
-                                header: 'Supplier Name + GSTIN',
-                                render: (row) => (
-                                    <div className="flex flex-col">
-                                        <div>
-                                            <div className="font-bold text-sm text-foreground">{row.supplierName}</div>
-                                            <div className="text-[11px] font-mono text-primary">{row.supplierGstin || 'Unregistered'}</div>
-                                        </div>
-                                    </div>
-                                )
-                            },
-                            {
-                                header: 'Invoice ID',
-                                accessorKey: 'invoiceNo',
-                                render: (row) => <span className="font-mono text-xs">{row.invoiceNo}</span>
-                            },
-                            {
-                                header: 'Date',
-                                render: (row) => (
-                                    <div>
-                                        <div className="text-sm">{new Date(row.date).toLocaleDateString()}</div>
-                                        <div className={`text-[11px] ${new Date(row.dueDate) < new Date() ? 'text-danger' : 'text-amber-500'}`}>
-                                            Due {new Date(row.dueDate).toLocaleDateString()}
-                                        </div>
-                                    </div>
-                                )
-                            },
-                            {
-                                header: 'Total (Incl. GST)',
-                                render: (row) => (
-                                    <div>
-                                        <div className="font-black text-sm">{formatCurrency(row.totalAmount)}</div>
-                                        <div className="text-[11px] font-bold text-[var(--primary)]">ITC: {formatCurrency(row.taxAmount)}</div>
-                                    </div>
-                                )
-                            },
-                            {
-                                header: 'Status',
-                                render: (row) => (
-                                    <span className={`px-2 py-1 rounded-md text-[10px] font-bold uppercase tracking-[0.12em] ${row.status === 'PAID' ? 'bg-emerald-500/10 text-success' :
-                                        row.status === 'PARTIAL' ? 'bg-amber-500/10 text-amber-600' :
-                                        row.status === 'DRAFT' ? 'bg-slate-500/10 text-muted' :
-                                            'bg-red-500/10 text-danger'
-                                        }`}>
-                                        {row.status}
-                                    </span>
-                                )
-                            },
-                            {
-                                header: 'Paid',
-                                render: (row) => (
-                                    <div className="text-sm font-semibold text-success">
-                                        {formatCurrency(row.paidAmount)}
-                                    </div>
-                                )
-                            },
-                            {
-                                header: 'Balance',
-                                render: (row) => (
-                                    <div className="text-sm font-semibold text-danger">
-                                        {formatCurrency(row.totalAmount - row.paidAmount)}
-                                    </div>
-                                )
-                            },
-                            {
-                                header: 'Actions',
-                                render: (row) => (
-                                    <div className="flex items-center gap-2 relative">
-                                        <button
-                                            type="button"
-                                            onClick={() => setSelectedPurchase(row)}
-                                            className="p-1.5 rounded transition-colors hover:bg-[var(--dashboard-accent-soft)]"
-                                            style={{ color: 'var(--primary)' }}
-                                            title="View Bill Details"
-                                        >
-                                            <Eye size={16} />
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => router.push(`/portal/purchases/ledger?supplierId=${encodeURIComponent(row.supplierId)}`)}
-                                            className="p-1.5 rounded transition-colors hover:bg-[var(--dashboard-accent-soft)]"
-                                            style={{ color: 'var(--primary)' }}
-                                            title="Go to Supplier Ledger"
-                                        >
-                                            <Wallet size={16} />
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => setOpenActionMenuId(prev => prev === row.id ? null : row.id)}
-                                            data-purchase-action-trigger="true"
-                                            className="p-1.5 hover:bg-surface rounded text-muted"
-                                            title="More Actions"
-                                        >
-                                            <MoreVertical size={16} />
-                                        </button>
-                                        {openActionMenuId === row.id && (
-                                            <div
-                                                data-purchase-action-menu="true"
-                                                className="absolute top-full right-0 mt-1 min-w-[150px] rounded-lg border border-border bg-background shadow-xl z-20 p-1"
-                                            >
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        setOpenActionMenuId(null);
-                                                        setSelectedPurchase(row);
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse">
+                            <thead>
+                                <tr className="bg-gray-50/80 border-b border-gray-200 text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+                                    <th className="px-3 py-2.5 w-8 text-center">
+                                        <input
+                                            type="checkbox"
+                                            checked={allFilteredSelected}
+                                            onChange={toggleSelectAll}
+                                            className="w-3.5 h-3.5 accent-blue-600 rounded cursor-pointer"
+                                        />
+                                    </th>
+                                    <th className="px-3 py-2.5">Supplier &amp; GSTIN</th>
+                                    <th className="px-3 py-2.5">Invoice #</th>
+                                    <th className="px-3 py-2.5">Bill Date / Due</th>
+                                    <th className="px-3 py-2.5 text-right">Total (Incl. Tax)</th>
+                                    <th className="px-3 py-2.5 text-right">ITC (GST)</th>
+                                    <th className="px-3 py-2.5 text-center">Status</th>
+                                    <th className="px-3 py-2.5 text-right">Paid</th>
+                                    <th className="px-3 py-2.5 text-right">Balance Due</th>
+                                    <th className="px-3 py-2.5 text-right">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-gray-100 text-[12px] text-gray-700">
+                                {paginatedData.map((row) => {
+                                    const isSelected = selectedIds.includes(row.id);
+                                    const balance = Number(row.totalAmount || 0) - Number(row.paidAmount || 0);
+                                    const isBillOverdue = isOverdue(row);
+                                    const statusBadgeClass =
+                                        row.status === 'PAID'
+                                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                            : row.status === 'PARTIAL'
+                                                ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                                                : row.status === 'DRAFT'
+                                                    ? 'bg-gray-100 text-gray-600'
+                                                    : 'bg-rose-50 text-rose-700 border border-rose-200';
+
+                                    return (
+                                        <tr key={row.id} className={`h-10 hover:bg-gray-50/80 transition-colors ${isSelected ? 'bg-blue-50/40' : ''}`}>
+                                            <td className="px-3 py-2 text-center">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={isSelected}
+                                                    onChange={(e) => {
+                                                        if (e.target.checked) setSelectedIds([...selectedIds, row.id]);
+                                                        else setSelectedIds(selectedIds.filter(id => id !== row.id));
                                                     }}
-                                                    className="w-full text-left px-3 py-2 text-xs text-muted hover:bg-surface rounded"
-                                                >
-                                                    View Details
-                                                </button>
-                                                {!isCAAccount && (
-                                                    <>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => {
-                                                                setOpenActionMenuId(null);
-                                                                router.push(`/portal/purchases/edit/${row.id}`);
-                                                            }}
-                                                            className="w-full text-left px-3 py-2 text-xs text-foreground hover:bg-surface rounded font-medium"
+                                                    className="w-3.5 h-3.5 accent-blue-600 rounded cursor-pointer"
+                                                />
+                                            </td>
+                                            <td className="px-3 py-2 max-w-[200px]">
+                                                <div className="font-medium text-gray-900 truncate">{row.supplierName}</div>
+                                                <div className="text-[10px] font-mono text-gray-400 truncate mt-0.5">
+                                                    {row.supplierGstin || 'Unregistered'}
+                                                </div>
+                                            </td>
+                                            <td className="px-3 py-2 font-mono font-medium text-gray-900">
+                                                {row.invoiceNo}
+                                            </td>
+                                            <td className="px-3 py-2 text-[11px]">
+                                                <div className="text-gray-900">{new Date(row.date).toLocaleDateString()}</div>
+                                                <div className={`text-[10px] ${isBillOverdue ? 'text-rose-600 font-semibold' : 'text-gray-400'}`}>
+                                                    Due {new Date(row.dueDate).toLocaleDateString()}
+                                                </div>
+                                            </td>
+                                            <td className="px-3 py-2 text-right font-medium text-gray-900 tabular-nums">
+                                                {formatCurrency(row.totalAmount)}
+                                            </td>
+                                            <td className="px-3 py-2 text-right text-[11px] font-medium text-blue-700 tabular-nums">
+                                                {formatCurrency(row.taxAmount)}
+                                            </td>
+                                            <td className="px-3 py-2 text-center">
+                                                <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${statusBadgeClass}`}>
+                                                    {row.status}
+                                                </span>
+                                            </td>
+                                            <td className="px-3 py-2 text-right font-medium text-emerald-700 tabular-nums">
+                                                {formatCurrency(row.paidAmount)}
+                                            </td>
+                                            <td className="px-3 py-2 text-right font-semibold tabular-nums">
+                                                <span className={balance > 0 ? 'text-rose-600' : 'text-gray-600'}>
+                                                    {formatCurrency(balance)}
+                                                </span>
+                                            </td>
+                                            <td className="px-3 py-2 text-right">
+                                                <div className="flex items-center justify-end gap-1 relative">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setSelectedPurchase(row)}
+                                                        className="p-1 hover:bg-gray-100 rounded text-gray-500 hover:text-blue-600 transition-colors"
+                                                        title="View Bill Details"
+                                                    >
+                                                        <Eye size={14} />
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => router.push(`/portal/purchases/ledger?supplierId=${encodeURIComponent(row.supplierId)}`)}
+                                                        className="p-1 hover:bg-gray-100 rounded text-gray-500 hover:text-blue-600 transition-colors"
+                                                        title="Vendor Ledger"
+                                                    >
+                                                        <Wallet size={14} />
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setOpenActionMenuId(prev => prev === row.id ? null : row.id)}
+                                                        data-purchase-action-trigger="true"
+                                                        className="p-1 hover:bg-gray-100 rounded text-gray-400 hover:text-gray-700 transition-colors"
+                                                        title="More Actions"
+                                                    >
+                                                        <MoreVertical size={14} />
+                                                    </button>
+                                                    {openActionMenuId === row.id && (
+                                                        <div
+                                                            data-purchase-action-menu="true"
+                                                            className="absolute top-full right-0 mt-1 min-w-[160px] bg-white rounded-lg shadow-lg border border-gray-200 p-1 z-50 text-[12px] text-left"
                                                         >
-                                                            Edit Invoice
-                                                        </button>
-                                                        {row.status === 'DRAFT' ? (
                                                             <button
                                                                 type="button"
                                                                 onClick={() => {
                                                                     setOpenActionMenuId(null);
-                                                                    router.push(`/portal/purchases/edit/${row.id}?post=true`);
+                                                                    setSelectedPurchase(row);
                                                                 }}
-                                                                className="w-full text-left px-3 py-2 text-xs text-primary hover:bg-primary/10 rounded font-bold"
+                                                                className="w-full text-left px-3 py-1.5 text-gray-700 hover:bg-gray-50 rounded"
                                                             >
-                                                                Post Invoice
+                                                                View Details
                                                             </button>
-                                                        ) : (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => {
-                                                                    setOpenActionMenuId(null);
-                                                                    setPaymentModalData({ id: row.id, balance: row.totalAmount - row.paidAmount });
-                                                                }}
-                                                                className="w-full text-left px-3 py-2 text-xs text-success hover:bg-success/10 rounded font-medium"
-                                                            >
-                                                                Record Payment
-                                                            </button>
-                                                        )}
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => {
-                                                                setOpenActionMenuId(null);
-                                                                setRowDeleteTarget({ id: row.id, invoiceNo: row.invoiceNo });
-                                                            }}
-                                                            className="w-full text-left px-3 py-2 text-xs text-danger hover:bg-red-500/10 rounded"
-                                                        >
-                                                            Delete Invoice
-                                                        </button>
-                                                        {row.status !== 'DRAFT' && (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => {
-                                                                    setOpenActionMenuId(null);
-                                                                    setDebitNotePurchase(row);
-                                                                    setShowDebitNoteModal(true);
-                                                                }}
-                                                                className="w-full text-left px-3 py-2 text-xs text-orange-600 hover:bg-orange-50 rounded"
-                                                            >
-                                                                Issue Debit Note (Return)
-                                                            </button>
-                                                        )}
-                                                    </>
-                                                )}
-                                            </div>
-                                        )}
-                                    </div>
-                                )
-                            }
-                        ]}
-                    />
+                                                            {!isCAAccount && (
+                                                                <>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => {
+                                                                            setOpenActionMenuId(null);
+                                                                            router.push(`/portal/purchases/edit/${row.id}`);
+                                                                        }}
+                                                                        className="w-full text-left px-3 py-1.5 text-gray-700 hover:bg-gray-50 rounded"
+                                                                    >
+                                                                        Edit Bill
+                                                                    </button>
+                                                                    {row.status === 'DRAFT' ? (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => {
+                                                                                setOpenActionMenuId(null);
+                                                                                router.push(`/portal/purchases/edit/${row.id}?post=true`);
+                                                                            }}
+                                                                            className="w-full text-left px-3 py-1.5 text-blue-600 hover:bg-blue-50 rounded font-medium"
+                                                                        >
+                                                                            Post Bill
+                                                                        </button>
+                                                                    ) : (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => {
+                                                                                setOpenActionMenuId(null);
+                                                                                setPaymentModalData({ id: row.id, balance: row.totalAmount - row.paidAmount });
+                                                                            }}
+                                                                            className="w-full text-left px-3 py-1.5 text-emerald-700 hover:bg-emerald-50 rounded font-medium"
+                                                                        >
+                                                                            Record Payment
+                                                                        </button>
+                                                                    )}
+                                                                    {row.status !== 'DRAFT' && (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => {
+                                                                                setOpenActionMenuId(null);
+                                                                                setDebitNotePurchase(row);
+                                                                                setShowDebitNoteModal(true);
+                                                                            }}
+                                                                            className="w-full text-left px-3 py-1.5 text-amber-700 hover:bg-amber-50 rounded"
+                                                                        >
+                                                                            Issue Debit Note
+                                                                        </button>
+                                                                    )}
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => {
+                                                                            setOpenActionMenuId(null);
+                                                                            setRowDeleteTarget({ id: row.id, invoiceNo: row.invoiceNo });
+                                                                        }}
+                                                                        className="w-full text-left px-3 py-1.5 text-rose-600 hover:bg-rose-50 rounded"
+                                                                    >
+                                                                        Delete Bill
+                                                                    </button>
+                                                                </>
+                                                            )}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+
+                {/* 6. Pagination */}
+                {filtered.length > 0 && (
+                    <div className="flex items-center justify-between px-4 py-3 bg-white border-t border-gray-200 text-[12px] text-gray-500">
+                        <div className="flex items-center gap-3">
+                            <span>
+                                Showing {startIndex + 1}-{Math.min(endIndex, filtered.length)} of {filtered.length} bills
+                            </span>
+                            <select
+                                value={pageSize}
+                                onChange={(e) => {
+                                    setPageSize(Number(e.target.value));
+                                    setCurrentPage(1);
+                                }}
+                                className="h-7 px-2 text-[11px] rounded border border-gray-200 bg-white text-gray-700 focus:outline-none"
+                            >
+                                <option value={25}>25 per page</option>
+                                <option value={50}>50 per page</option>
+                                <option value={100}>100 per page</option>
+                            </select>
+                        </div>
+
+                        <div className="flex items-center gap-1">
+                            <button
+                                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                                disabled={currentPage === 1}
+                                className="h-7 w-7 flex items-center justify-center rounded border border-gray-200 hover:bg-gray-50 disabled:opacity-40 text-gray-600"
+                            >
+                                <ChevronLeft size={14} />
+                            </button>
+                            <span className="px-2 font-medium text-gray-700">
+                                Page {currentPage} of {Math.max(1, totalPages)}
+                            </span>
+                            <button
+                                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                                disabled={currentPage === totalPages || totalPages === 0}
+                                className="h-7 w-7 flex items-center justify-center rounded border border-gray-200 hover:bg-gray-50 disabled:opacity-40 text-gray-600"
+                            >
+                                <ChevronRight size={14} />
+                            </button>
+                        </div>
+                    </div>
                 )}
             </div>
 
-            {filtered.length > 0 && (
-                <div className="flex items-center justify-between px-4 py-3 bg-background border border-border rounded-xl">
-                    <div className="flex items-center gap-4">
-                        <span className="text-sm text-muted">
-                            Showing {startIndex + 1}-{Math.min(endIndex, filtered.length)} of {filtered.length} invoices
-                        </span>
-                        <select
-                            value={pageSize}
-                            onChange={(e) => {
-                                setPageSize(Number(e.target.value));
-                                setCurrentPage(1);
-                            }}
-                            className="bg-surface border border-border text-sm px-3 py-1.5 rounded-lg outline-none focus:ring-4 focus:ring-[var(--primary)]/10 focus:border-[var(--primary)] text-foreground"
-                        >
-                            <option value={10}>10 per page</option>
-                            <option value={20}>20 per page</option>
-                            <option value={50}>50 per page</option>
-                            <option value={100}>100 per page</option>
-                        </select>
-                    </div>
-                    <div className="flex items-center gap-2">
-                        <button
-                            onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                            disabled={currentPage === 1}
-                            className="p-2 rounded-lg border border-border hover:bg-surface disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-                        >
-                            <ChevronLeft size={16} />
-                        </button>
-                        <div className="flex items-center gap-1">
-                            {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
-                                let pageNum;
-                                if (totalPages <= 5) {
-                                    pageNum = i + 1;
-                                } else if (currentPage <= 3) {
-                                    pageNum = i + 1;
-                                } else if (currentPage >= totalPages - 2) {
-                                    pageNum = totalPages - 4 + i;
-                                } else {
-                                    pageNum = currentPage - 2 + i;
-                                }
-                                return (
-                                    <button
-                                        key={pageNum}
-                                        onClick={() => setCurrentPage(pageNum)}
-                                        className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
-                                            currentPage === pageNum
-                                                ? 'bg-primary text-white'
-                                                : 'border border-border hover:bg-surface'
-                                        }`}
-                                    >
-                                        {pageNum}
-                                    </button>
-                                );
-                            })}
-                        </div>
-                        <button
-                            onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                            disabled={currentPage === totalPages}
-                            className="p-2 rounded-lg border border-border hover:bg-surface disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-                        >
-                            <ChevronRight size={16} />
-                        </button>
-                    </div>
-                </div>
-            )}
-
+            {/* 7. Confirm Modals */}
             <PortalModal isOpen={!!bulkConfirmAction} onClose={() => (bulkActionLoading ? null : setBulkConfirmAction(null))}>
-                <div className="p-6 md:p-7">
-                    <h3 className="text-lg font-bold text-foreground">
-                        {bulkConfirmConfig?.title || 'Confirm Action'}
+                <div className="p-5 space-y-3 text-[12px]">
+                    <h3 className="font-semibold text-[15px] text-gray-900">
+                        {bulkConfirmAction === 'MARK_PAID' ? 'Mark Selected as Paid' : 'Delete Selected Bills'}
                     </h3>
-                    <p className="text-sm text-muted mt-2">
-                        {bulkConfirmConfig?.description || 'Please confirm to continue.'}
+                    <p className="text-gray-600">
+                        {bulkConfirmAction === 'MARK_PAID'
+                            ? `Mark ${selectedOutstandingPurchases.length} selected bill(s) as fully paid?`
+                            : `Permanently delete ${selectedPurchases.length} selected bill(s)? This cannot be undone.`}
                     </p>
-                    <div className="mt-6 flex justify-end gap-2">
-                        <Button
-                            variant="ghost"
-                            onClick={() => setBulkConfirmAction(null)}
-                            disabled={bulkActionLoading !== null}
-                        >
+                    <div className="flex justify-end gap-2 pt-2">
+                        <Button variant="outline" size="sm" onClick={() => setBulkConfirmAction(null)} disabled={bulkActionLoading !== null} className="h-8 text-[12px]">
                             Cancel
                         </Button>
                         <Button
-                            variant={bulkConfirmAction === 'DELETE' ? 'danger' : 'cosmos'}
+                            variant="fresh"
+                            size="sm"
+                            className={`h-8 text-[12px] text-white ${bulkConfirmAction === 'DELETE' ? '!bg-rose-600 hover:!bg-rose-700' : '!bg-blue-600 hover:!bg-blue-700'}`}
                             onClick={executeBulkConfirmAction}
                             disabled={bulkActionLoading !== null}
-                            loading={bulkActionLoading !== null}
                         >
-                            {bulkConfirmConfig?.confirmLabel || 'Confirm'}
+                            {bulkConfirmAction === 'DELETE' ? 'Delete Bills' : 'Mark Paid'}
                         </Button>
                     </div>
                 </div>
             </PortalModal>
 
             <PortalModal isOpen={!!rowDeleteTarget} onClose={() => (rowDeleteLoading ? null : setRowDeleteTarget(null))}>
-                <div className="p-6 md:p-7">
-                    <h3 className="text-lg font-bold text-foreground">
-                        Confirm Delete Invoice
-                    </h3>
-                    <p className="text-sm text-muted mt-2">
-                        Delete invoice <span className="font-semibold text-foreground">{rowDeleteTarget?.invoiceNo}</span>? This cannot be undone.
+                <div className="p-5 space-y-3 text-[12px]">
+                    <h3 className="font-semibold text-[15px] text-gray-900">Delete Purchase Bill</h3>
+                    <p className="text-gray-600">
+                        Delete invoice <strong className="text-gray-900">{rowDeleteTarget?.invoiceNo}</strong>? This action cannot be reversed.
                     </p>
-                    <div className="mt-6 flex justify-end gap-2">
-                        <Button
-                            variant="ghost"
-                            onClick={() => setRowDeleteTarget(null)}
-                            disabled={rowDeleteLoading}
-                        >
+                    <div className="flex justify-end gap-2 pt-2">
+                        <Button variant="outline" size="sm" onClick={() => setRowDeleteTarget(null)} disabled={rowDeleteLoading} className="h-8 text-[12px]">
                             Cancel
                         </Button>
                         <Button
-                            variant="danger"
+                            variant="fresh"
+                            size="sm"
+                            className="h-8 text-[12px] text-white !bg-rose-600 hover:!bg-rose-700"
                             onClick={executeRowDelete}
                             disabled={rowDeleteLoading}
-                            loading={rowDeleteLoading}
                         >
-                            Delete Invoice
+                            Delete Bill
                         </Button>
                     </div>
                 </div>
             </PortalModal>
 
+            {/* 8. Details Modal */}
             {selectedPurchase && (
-                <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-                    <div className="w-full max-w-3xl bg-background border border-border rounded-xl shadow-2xl overflow-auto">
-                        <div className="px-6 py-4 border-b border-border bg-surface flex items-center justify-between">
+                <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+                    <div className="w-full max-w-3xl bg-white border border-gray-200 rounded-xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
+                        <div className="px-5 py-3.5 border-b border-gray-200 bg-gray-50/50 flex items-center justify-between">
                             <div>
-                                <h2 className="font-bold text-lg text-foreground">Purchase Invoice Details</h2>
-                                <p className="text-xs text-muted font-mono">{selectedPurchase.invoiceNo}</p>
+                                <h3 className="font-semibold text-[14px] text-gray-900">Purchase Bill Details</h3>
+                                <p className="text-[11px] text-gray-500 font-mono">{selectedPurchase.invoiceNo}</p>
                             </div>
-                            <button
-                                onClick={() => setSelectedPurchase(null)}
-                                className="text-muted hover:text-danger"
-                            >
-                                ✕
+                            <button onClick={() => setSelectedPurchase(null)} className="text-gray-400 hover:text-gray-600">
+                                <X size={18} />
                             </button>
                         </div>
-                        <div className="p-6 space-y-4 max-h-[70vh] overflow-auto">
-                            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
+                        <div className="p-5 space-y-4 text-[12px] overflow-y-auto">
+                            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 bg-gray-50 p-3 rounded-lg border border-gray-200">
                                 <div>
-                                    <p className="text-[11px] uppercase font-bold text-muted">Supplier</p>
-                                    <p className="text-foreground font-semibold">{selectedPurchase.supplierName}</p>
+                                    <p className="text-[10px] uppercase font-semibold text-gray-400">Supplier</p>
+                                    <p className="text-gray-900 font-medium">{selectedPurchase.supplierName}</p>
                                 </div>
                                 <div>
-                                    <p className="text-[11px] uppercase font-bold text-muted">Supplier GSTIN</p>
-                                    <p className="text-foreground font-mono text-xs">{selectedPurchase.supplierGstin || 'Unregistered'}</p>
+                                    <p className="text-[10px] uppercase font-semibold text-gray-400">Supplier GSTIN</p>
+                                    <p className="text-gray-900 font-mono">{selectedPurchase.supplierGstin || 'Unregistered'}</p>
                                 </div>
                                 <div>
-                                    <p className="text-[11px] uppercase font-bold text-muted">Date</p>
-                                    <p className="text-foreground">{new Date(selectedPurchase.date).toLocaleDateString()}</p>
+                                    <p className="text-[10px] uppercase font-semibold text-gray-400">Bill Date</p>
+                                    <p className="text-gray-900">{new Date(selectedPurchase.date).toLocaleDateString()}</p>
                                 </div>
                                 <div>
-                                    <p className="text-[11px] uppercase font-bold text-muted">Due Date</p>
-                                    <p className="text-foreground">{new Date(selectedPurchase.dueDate).toLocaleDateString()}</p>
-                                </div>
-                                <div>
-                                    <p className="text-[11px] uppercase font-bold text-muted">Status</p>
-                                    <p className="text-foreground font-semibold">{selectedPurchase.status}</p>
-                                </div>
-                                <div>
-                                    <p className="text-[11px] uppercase font-bold text-muted">Paid Amount</p>
-                                    <p className="text-emerald-500 font-semibold">{formatCurrency(selectedPurchase.paidAmount)}</p>
-                                </div>
-                                <div>
-                                    <p className="text-[11px] uppercase font-bold text-muted">Balance Due</p>
-                                    <p className="text-danger font-semibold">{formatCurrency(selectedPurchase.totalAmount - selectedPurchase.paidAmount)}</p>
+                                    <p className="text-[10px] uppercase font-semibold text-gray-400">Due Date</p>
+                                    <p className="text-gray-900">{new Date(selectedPurchase.dueDate).toLocaleDateString()}</p>
                                 </div>
                             </div>
 
-                            <div className="rounded-xl border border-border overflow-auto">
-                                <table className="w-full text-sm">
-                                    <thead className="bg-surface">
+                            <div className="rounded-lg border border-gray-200 overflow-hidden">
+                                <table className="w-full text-left">
+                                    <thead className="bg-gray-50 text-[10px] font-semibold uppercase text-gray-500">
                                         <tr>
-                                            <th className="text-left px-4 py-2 text-[11px] uppercase text-muted">Item</th>
-                                            <th className="text-right px-4 py-2 text-[11px] uppercase text-muted">Qty</th>
-                                            <th className="text-right px-4 py-2 text-[11px] uppercase text-muted">Rate</th>
-                                            <th className="text-right px-4 py-2 text-[11px] uppercase text-muted">Total</th>
+                                            <th className="px-3 py-2">Item</th>
+                                            <th className="text-right px-3 py-2">Qty</th>
+                                            <th className="text-right px-3 py-2">Rate</th>
+                                            <th className="text-right px-3 py-2">Total</th>
                                         </tr>
                                     </thead>
-                                    <tbody>
+                                    <tbody className="divide-y divide-gray-100">
                                         {selectedPurchase.items.map((item, idx) => (
-                                            <tr key={`${item.itemId}-${idx}`} className="border-t border-border">
-                                                <td className="px-4 py-2 text-foreground">{item.name}</td>
-                                                <td className="px-4 py-2 text-right text-muted">{item.qty}</td>
-                                                <td className="px-4 py-2 text-right text-muted">{formatCurrency(item.unitPrice)}</td>
-                                                <td className="px-4 py-2 text-right text-foreground font-semibold">{formatCurrency(item.total)}</td>
+                                            <tr key={`${item.itemId}-${idx}`} className="h-9">
+                                                <td className="px-3 py-1.5 text-gray-900 font-medium">{item.name}</td>
+                                                <td className="px-3 py-1.5 text-right text-gray-600">{item.qty}</td>
+                                                <td className="px-3 py-1.5 text-right text-gray-600">{formatCurrency(item.unitPrice)}</td>
+                                                <td className="px-3 py-1.5 text-right text-gray-900 font-semibold">{formatCurrency(item.total)}</td>
                                             </tr>
                                         ))}
                                     </tbody>
@@ -1156,73 +934,10 @@ export default function PurchaseDashboard() {
                             </div>
                         </div>
 
-                        {selectedPurchase.payments && selectedPurchase.payments.length > 0 && (
-                            <div className="mt-4">
-                                <h4 className="text-xs font-bold text-muted uppercase mb-2">Payment History</h4>
-                                <div className="rounded-xl border border-border overflow-auto">
-                                    <table className="w-full text-sm">
-                                        <thead className="bg-surface">
-                                            <tr>
-                                                <th className="text-left px-4 py-2 text-[11px] uppercase text-muted">Date</th>
-                                                <th className="text-left px-4 py-2 text-[11px] uppercase text-muted">Mode</th>
-                                                <th className="text-left px-4 py-2 text-[11px] uppercase text-muted">Ref</th>
-                                                <th className="text-right px-4 py-2 text-[11px] uppercase text-muted">Amount</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {selectedPurchase.payments.map((pay) => (
-                                                <tr key={pay.id} className="border-t border-border">
-                                                    <td className="px-4 py-2 text-foreground">
-                                                        {new Date(pay.date).toLocaleDateString()}
-                                                    </td>
-                                                    <td className="px-4 py-2 text-foreground">{pay.mode}</td>
-                                                    <td className="px-4 py-2 text-muted font-mono text-xs">{pay.reference || '-'}</td>
-                                                    <td className="px-4 py-2 text-right text-success font-semibold">{formatCurrency(pay.amount)}</td>
-                                                </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
-                                </div>
-                            </div>
-                        )}
-
-                        <div className="px-6 py-4 border-t border-border bg-surface flex justify-end gap-2">
-                            <Button
-                                variant="outline"
-                                onClick={() => {
-                                    router.push(`/portal/purchases/edit/${selectedPurchase.id}`);
-                                    setSelectedPurchase(null);
-                                }}
-                            >
-                                Edit Invoice
+                        <div className="px-5 py-3 border-t border-gray-200 bg-gray-50/50 flex justify-end gap-2">
+                            <Button variant="outline" size="sm" onClick={() => setSelectedPurchase(null)} className="h-8 text-[12px]">
+                                Close
                             </Button>
-                            {selectedPurchase.status === 'DRAFT' ? (
-                                <Button
-                                    variant="cosmos"
-                                    onClick={() => {
-                                        router.push(`/portal/purchases/edit/${selectedPurchase.id}?post=true`);
-                                        setSelectedPurchase(null);
-                                    }}
-                                >
-                                    Post Invoice
-                                </Button>
-                            ) : (
-                                selectedPurchase.status !== "PAID" && (
-                                    <Button
-                                        variant="cosmos"
-                                        onClick={() => {
-                                            setPaymentModalData({
-                                                id: selectedPurchase.id,
-                                                balance: selectedPurchase.totalAmount - selectedPurchase.paidAmount,
-                                            });
-                                            setSelectedPurchase(null);
-                                        }}
-                                    >
-                                        Record Payment
-                                    </Button>
-                                )
-                            )}
-                            <Button variant="ghost" onClick={() => setSelectedPurchase(null)}>Close</Button>
                         </div>
                     </div>
                 </div>

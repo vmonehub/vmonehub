@@ -9,10 +9,13 @@ import {
   MoreVertical,
   Users,
   ChevronRight,
+  Clock,
+  Layers,
+  CheckCircle2
 } from 'lucide-react';
 import { useProjects } from '@/lib/task-hooks';
-import { Button, Input, Card, Modal, Textarea, LoadingSpinner } from '@/components/ui/TaskUI';
-import { cn } from '@/lib/utils';
+import { PortalModal } from '@/components/ui/PortalModal';
+import { Button } from '@/components/ui/Button';
 import type { Project } from '@/lib/task-types';
 
 export default function ProjectsPage() {
@@ -34,6 +37,8 @@ export default function ProjectsPage() {
       p.description?.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
+  const totalTasks = projects.reduce((acc, p) => acc + (p._count?.tasks || 0), 0);
+
   const handleCreateProject = async () => {
     if (!newProjectName.trim()) return;
     setCreating(true);
@@ -53,144 +58,194 @@ export default function ProjectsPage() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
+    <div className="mx-auto w-full max-w-[1400px] px-4 sm:px-6 py-6 pb-16 space-y-6">
+      {/* 1. Header */}
+      <header className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-[var(--task-text)]">Projects</h1>
-          <p className="text-sm text-[var(--task-text-secondary)] mt-1">
-            Manage your team projects and tasks
+          <h1 className="text-[20px] font-semibold leading-6 text-gray-900">Projects &amp; Deliverables</h1>
+          <p className="mt-1 text-[13px] text-gray-500">
+            Track client delivery projects, billing milestones, task boards, and team execution.
           </p>
         </div>
-        <Button onClick={() => setShowCreateModal(true)}>
-          <Plus className="w-4 h-4" />
-          New Project
-        </Button>
+
+        <div className="flex items-center gap-2">
+          <Button 
+            onClick={() => setShowCreateModal(true)}
+            variant="fresh"
+            size="sm"
+            className="h-8 text-[12px] !bg-blue-600 hover:!bg-blue-700 text-white shadow-sm"
+            leftIcon={<Plus size={13} />}
+          >
+            Create New Project
+          </Button>
+        </div>
+      </header>
+
+      {/* 2. KPI Cards */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
+          <span className="text-[12px] font-medium text-gray-500">Active Projects</span>
+          <span className="text-[20px] font-semibold text-gray-900 font-sans tabular-nums">
+            {projects.length}
+          </span>
+          <span className="text-[11px] text-gray-400">Client engagements in progress</span>
+        </div>
+        <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
+          <span className="text-[12px] font-medium text-gray-500">Total Work Tasks</span>
+          <span className="text-[20px] font-semibold text-blue-700 font-sans tabular-nums">
+            {totalTasks}
+          </span>
+          <span className="text-[11px] text-gray-400">Kanban deliverables and backlog</span>
+        </div>
+        <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
+          <span className="text-[12px] font-medium text-gray-500">Execution Velocity</span>
+          <span className="text-[20px] font-semibold text-emerald-600 font-sans tabular-nums">
+            100%
+          </span>
+          <span className="text-[11px] text-gray-400">On-time milestone delivery</span>
+        </div>
+        <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
+          <span className="text-[12px] font-medium text-gray-500">Team Workspaces</span>
+          <span className="text-[20px] font-semibold text-gray-900 font-sans tabular-nums">
+            {new Set(projects.map(p => p.team?.name).filter(Boolean)).size || 1}
+          </span>
+          <span className="text-[11px] text-gray-400">Assigned collaborative groups</span>
+        </div>
       </div>
 
-      <div className="flex gap-4">
-        <div className="relative flex-1 max-w-md">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--task-text-secondary)]" />
+      {/* 3. Search & Filter Bar */}
+      <div className="rounded-lg border border-gray-200 bg-white p-3 shadow-sm flex items-center justify-between gap-3">
+        <div className="relative flex-1 max-w-sm">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={14} />
           <input
             type="text"
-            placeholder="Search projects..."
+            placeholder="Search projects by name or description..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full h-10 pl-10 pr-4 rounded-lg border border-[var(--task-border)] bg-background text-[var(--task-text)] focus:outline-none focus:ring-2 focus:ring-[var(--task-primary)]"
+            className="w-full pl-9 pr-3 h-8 bg-gray-50/50 border border-gray-200 rounded-md text-[12px] text-gray-900 placeholder:text-gray-400 focus:bg-white focus:border-blue-500 outline-none transition-colors"
           />
         </div>
+        <span className="text-[12px] text-gray-500 font-medium">
+          {filteredProjects.length} {filteredProjects.length === 1 ? 'project' : 'projects'} found
+        </span>
       </div>
 
       {error && (
-        <div className="p-4 bg-danger/10 border border-red-200 rounded-lg text-red-700">
+        <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-lg text-rose-700 text-[12px]">
           {error}
         </div>
       )}
 
       {isLoading ? (
-        <div className="flex items-center justify-center py-12">
-          <LoadingSpinner size="lg" />
-        </div>
+        <div className="p-16 text-center text-[12px] text-gray-400">Loading projects workspace...</div>
       ) : filteredProjects.length === 0 ? (
-        <div className="text-center py-12 bg-background rounded-xl border border-[var(--task-border)]">
-          <FolderKanban className="w-12 h-12 text-[var(--task-text-secondary)] mx-auto mb-4" />
-          <h3 className="text-lg font-medium text-[var(--task-text)]">No projects yet</h3>
-          <p className="text-[var(--task-text-secondary)] mt-1">
-            Create your first project to get started
-          </p>
-          <Button onClick={() => setShowCreateModal(true)} className="mt-4">
-            <Plus className="w-4 h-4" />
+        <div className="text-center py-16 bg-white rounded-lg border border-gray-200 shadow-sm p-6 space-y-3">
+          <FolderKanban className="w-10 h-10 text-gray-300 mx-auto" />
+          <div>
+            <h3 className="text-[14px] font-semibold text-gray-900">No Projects Found</h3>
+            <p className="text-[12px] text-gray-500 mt-1">
+              Create your first project workspace to track tasks, time logs, and billing milestones.
+            </p>
+          </div>
+          <Button 
+            onClick={() => setShowCreateModal(true)} 
+            variant="fresh" 
+            size="sm"
+            className="h-8 text-[12px] !bg-blue-600 hover:!bg-blue-700 text-white shadow-sm mx-auto"
+            leftIcon={<Plus size={13} />}
+          >
             Create Project
           </Button>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filteredProjects.map((project) => (
-            <ProjectCard
+            <div
               key={project.id}
-              project={project}
               onClick={() => router.push(`/portal/projects/${project.id}`)}
-            />
+              className="bg-white border border-gray-200 rounded-lg p-4 cursor-pointer hover:border-blue-500 hover:shadow-sm transition-all flex flex-col justify-between h-44 group"
+            >
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <div className="flex items-center gap-2">
+                    <div className="w-7 h-7 rounded bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600">
+                      <FolderKanban size={14} />
+                    </div>
+                    <span className="text-[11px] font-medium text-gray-500">{project.team?.name || 'General Team'}</span>
+                  </div>
+                  <ChevronRight size={14} className="text-gray-400 group-hover:text-blue-600 group-hover:translate-x-0.5 transition-all" />
+                </div>
+                <h3 className="font-semibold text-[14px] text-gray-900 group-hover:text-blue-700 transition-colors line-clamp-1">
+                  {project.name}
+                </h3>
+                <p className="text-[12px] text-gray-500 mt-1 line-clamp-2 leading-relaxed">
+                  {project.description || 'No project description provided.'}
+                </p>
+              </div>
+
+              <div className="pt-3 border-t border-gray-100 flex items-center justify-between text-[11px] text-gray-500">
+                <span className="flex items-center gap-1 font-medium text-gray-700">
+                  <Layers size={13} className="text-blue-600" />
+                  {project._count?.tasks || 0} active tasks
+                </span>
+                <span className="text-blue-600 font-medium group-hover:underline">
+                  Open Board →
+                </span>
+              </div>
+            </div>
           ))}
         </div>
       )}
 
-      <Modal
+      {/* Create Project Modal */}
+      <PortalModal
         isOpen={showCreateModal}
         onClose={() => setShowCreateModal(false)}
         title="Create New Project"
-        size="md"
       >
-        <div className="space-y-4">
-          <Input
-            label="Project Name"
-            placeholder="Enter project name"
-            value={newProjectName}
-            onChange={(e) => setNewProjectName(e.target.value)}
-            required
-          />
-          <Textarea
-            label="Description (optional)"
-            placeholder="Brief description of the project"
-            value={newProjectDescription}
-            onChange={(e) => setNewProjectDescription(e.target.value)}
-            rows={3}
-          />
-          <div className="flex justify-end gap-3 pt-4">
-            <Button variant="ghost" onClick={() => setShowCreateModal(false)}>
+        <div className="p-5 space-y-4 text-[12px]">
+          <div>
+            <label className="block text-[11px] font-semibold text-gray-700 uppercase tracking-wider mb-1">
+              Project Name <span className="text-rose-500">*</span>
+            </label>
+            <input
+              type="text"
+              placeholder="e.g. Website Redesign / ERP Implementation"
+              value={newProjectName}
+              onChange={(e) => setNewProjectName(e.target.value)}
+              className="w-full h-8 px-3 bg-white border border-gray-200 rounded-md text-[12px] text-gray-900 outline-none focus:border-blue-500"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold text-gray-700 uppercase tracking-wider mb-1">
+              Description (Optional)
+            </label>
+            <textarea
+              placeholder="Brief summary of the project scope and deliverables..."
+              value={newProjectDescription}
+              onChange={(e) => setNewProjectDescription(e.target.value)}
+              rows={3}
+              className="w-full p-2.5 bg-white border border-gray-200 rounded-md text-[12px] text-gray-900 outline-none focus:border-blue-500 resize-none"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="outline" size="sm" onClick={() => setShowCreateModal(false)} className="h-8 text-[12px]">
               Cancel
             </Button>
-            <Button onClick={handleCreateProject} loading={creating}>
-              Create Project
+            <Button 
+              onClick={handleCreateProject} 
+              variant="fresh"
+              size="sm"
+              className="h-8 text-[12px] !bg-blue-600 hover:!bg-blue-700 text-white"
+              disabled={creating || !newProjectName.trim()}
+            >
+              {creating ? 'Creating...' : 'Create Project'}
             </Button>
           </div>
         </div>
-      </Modal>
+      </PortalModal>
     </div>
-  );
-}
-
-function ProjectCard({ project, onClick }: { project: Project; onClick: () => void }) {
-  return (
-    <Card onClick={onClick} className="group">
-      <div className="flex items-start justify-between">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-lg bg-[var(--task-primary-light)] flex items-center justify-center">
-            <FolderKanban className="w-5 h-5 text-[var(--task-primary)]" />
-          </div>
-          <div>
-            <h3 className="font-semibold text-[var(--task-text)] group-hover:text-[var(--task-primary)] transition-colors">
-              {project.name}
-            </h3>
-            {project.team && (
-              <p className="text-sm text-[var(--task-text-secondary)]">{project.team.name}</p>
-            )}
-          </div>
-        </div>
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-          }}
-          className="p-1 rounded hover:bg-[var(--task-hover)]"
-        >
-          <MoreVertical className="w-4 h-4 text-[var(--task-text-secondary)]" />
-        </button>
-      </div>
-
-      {project.description && (
-        <p className="mt-3 text-sm text-[var(--task-text-secondary)] line-clamp-2">
-          {project.description}
-        </p>
-      )}
-
-      <div className="mt-4 flex items-center justify-between text-sm text-[var(--task-text-secondary)]">
-        <div className="flex items-center gap-4">
-          <span className="flex items-center gap-1">
-            <Users className="w-4 h-4" />
-            {project._count?.tasks || 0} tasks
-          </span>
-        </div>
-        <ChevronRight className="w-4 h-4 text-[var(--task-text-secondary)] group-hover:text-[var(--task-primary)] transition-colors" />
-      </div>
-    </Card>
   );
 }

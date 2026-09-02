@@ -5,7 +5,9 @@ import {
   UseGuards,
   Request,
   Param,
+  Res,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { AuthGuard } from '@nestjs/passport';
 import { ReportsService } from './reports.service';
 import { FeatureGuard } from '../common/guards/feature.guard';
@@ -172,6 +174,87 @@ export class ReportsController {
   @Feature('reports_basic')
   getInvoice(@Param('id') id: string, @Request() req) {
     return this.reportsService.getInvoiceDetail(req.user.tenantId, id);
+  }
+
+  @Get('gst-export')
+  @Feature('reports_basic')
+  async exportGstAudit(
+    @Request() req,
+    @Res() res: Response,
+    @Query('month') month?: string,
+    @Query('year') year?: string,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+  ) {
+    const buffer = await this.reportsService.exportGstAuditPackage(
+      req.user.tenantId,
+      {
+        month: month ? parseInt(month, 10) : undefined,
+        year: year ? parseInt(year, 10) : undefined,
+        startDate,
+        endDate,
+      },
+    );
+    const filename =
+      month && year
+        ? `GST_Audit_${month}_${year}.xlsx`
+        : `GST_Audit_${startDate || 'all'}_to_${endDate || 'today'}.xlsx`;
+
+    res.set({
+      'Content-Type':
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'Content-Disposition': `attachment; filename="${filename}"`,
+      'Content-Length': buffer.length.toString(),
+    });
+    res.end(buffer);
+  }
+
+  @Get('receivables-ageing')
+  @Feature('reports_basic')
+  getReceivablesAgeing(@Request() req) {
+    return this.reportsService.getReceivablesAgeingReport(req.user.tenantId);
+  }
+
+  @Get('gstr-1')
+  @Feature('reports_basic')
+  getGstr1(
+    @Request() req,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+  ) {
+    return this.reportsService.getGstr1Report(
+      req.user.tenantId,
+      startDate,
+      endDate,
+    );
+  }
+
+  @Get('gstr-9')
+  @Feature('reports_basic')
+  getGstr9(
+    @Request() req,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+  ) {
+    return this.reportsService.getGstr9Report(
+      req.user.tenantId,
+      startDate,
+      endDate,
+    );
+  }
+
+  @Get('hsn-summary')
+  @Feature('reports_basic')
+  getHsnSummary(
+    @Request() req,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+  ) {
+    return this.reportsService.getHsnSummaryReport(
+      req.user.tenantId,
+      startDate,
+      endDate,
+    );
   }
 
 }

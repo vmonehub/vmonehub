@@ -715,9 +715,16 @@ export class ItemsService {
 
   async create(data: any, tenantId: string): Promise<Item> {
     const defaultGstRate = await this.getTenantDefaultGstRate(tenantId);
+    const stock = data.stock ? Math.max(0, Number(data.stock)) : 0;
+    
+    // Remove extra fields that Prisma doesn't expect
+    const { sellingPrice, purchasePrice, ...cleanData } = data;
+    
     return this.prisma.item.create({
       data: {
-        ...data,
+        ...cleanData,
+        price: data.price !== undefined ? data.price : data.sellingPrice,
+        stock,
         ...this.buildItemDiscountFields(data),
         ...this.buildItemCostFields(data),
         taxRate: this.resolveItemTaxRate(data?.taxRate, defaultGstRate),
@@ -731,19 +738,24 @@ export class ItemsService {
       const defaultGstRate = await this.getTenantDefaultGstRate(tenantId);
       // Prisma createMany is efficient for bulk inserts
       // We map the items to include tenantId
-      const data = items.map((item) => ({
-        ...item,
-        tenantId,
-        // Convert hsnCode to string if it's a number, or null if empty
-        hsnCode: item.hsnCode ? String(item.hsnCode) : null,
-        // Convert sku to string if it's a number
-        sku: item.sku ? String(item.sku) : null,
-        // Ensure defaults if missing
-        taxRate: this.resolveItemTaxRate(item.taxRate, defaultGstRate),
-        stock: item.stock || 0,
-        ...this.buildItemDiscountFields(item),
-        ...this.buildItemCostFields(item),
-      }));
+      const data = items.map((item) => {
+        const { sellingPrice, purchasePrice, ...cleanItem } = item;
+        
+        return {
+          ...cleanItem,
+          price: item.price !== undefined ? item.price : item.sellingPrice,
+          tenantId,
+          // Convert hsnCode to string if it's a number, or null if empty
+          hsnCode: item.hsnCode ? String(item.hsnCode) : null,
+          // Convert sku to string if it's a number
+          sku: item.sku ? String(item.sku) : null,
+          // Ensure defaults if missing
+          taxRate: this.resolveItemTaxRate(item.taxRate, defaultGstRate),
+          stock: item.stock ? Math.max(0, Number(item.stock)) : 0,
+          ...this.buildItemDiscountFields(item),
+          ...this.buildItemCostFields(item),
+        };
+      });
 
       // Use a transaction to create each item and return the results
       const createdItems = await this.prisma.$transaction(

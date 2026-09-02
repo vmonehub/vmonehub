@@ -144,22 +144,27 @@ export class ImportsController {
     return template;
   }
 
-  @Get()
-  async listImportLogs(
-    @Query('entityType') entityTypeRaw: string,
+  @Get('history')
+  async listImportHistory(
+    @Query('entityType') entityTypeRaw?: string,
     @Query('status') status?: string,
     @Query('page', new ParseIntPipe({ optional: true })) page?: number,
     @Query('limit', new ParseIntPipe({ optional: true })) limit?: number,
     @Request() req?: any,
   ) {
-    if (!entityTypeRaw) {
-      throw new BadRequestException(
-        "Query param 'entityType' is required (inventory/customers/suppliers).",
-      );
-    }
+    return this.listImportLogs(entityTypeRaw || 'INVENTORY', status, page, limit, req);
+  }
 
+  @Get()
+  async listImportLogs(
+    @Query('entityType') entityTypeRaw?: string,
+    @Query('status') status?: string,
+    @Query('page', new ParseIntPipe({ optional: true })) page?: number,
+    @Query('limit', new ParseIntPipe({ optional: true })) limit?: number,
+    @Request() req?: any,
+  ) {
     const tenantId = this.extractTenantId(req);
-    const entityType = this.parseEntityType(entityTypeRaw);
+    const entityType = this.parseEntityType(entityTypeRaw || 'INVENTORY');
     await this.ensureFeatureAccess(tenantId, entityType);
 
     return this.importsService.listImportLogs(tenantId, {

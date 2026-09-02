@@ -137,11 +137,26 @@ export class InvoicesService {
   ) {}
 
   private getInvoiceShareSecret() {
-    return (
-      String(process.env.INVOICE_SHARE_SECRET || '').trim() ||
-      String(process.env.JWT_SECRET || '').trim() ||
-      'invoice-share-secret-change-me'
+    const shareSecret = String(process.env.INVOICE_SHARE_SECRET || '').trim();
+    if (shareSecret) return shareSecret;
+
+    const jwtSecret = String(process.env.JWT_SECRET || '').trim();
+    if (jwtSecret) return jwtSecret;
+
+    const isProduction = (process.env.NODE_ENV || '').toLowerCase() === 'production';
+    if (isProduction) {
+      // Hard fail — invoice share links must not be forged in production.
+      throw new Error(
+        'INVOICE_SHARE_SECRET or JWT_SECRET must be configured. Invoice share link signing is not safe without a secret.',
+      );
+    }
+
+    // Development only — log a warning so devs know this needs to be set before prod.
+    console.warn(
+      '[InvoicesService] WARNING: Neither INVOICE_SHARE_SECRET nor JWT_SECRET is configured. ' +
+        'Invoice share links are using a predictable fallback — set these env vars before production.',
     );
+    return 'invoice-share-secret-dev-only-do-not-use-in-production';
   }
 
   private signInvoiceShareToken(payload: InvoiceShareTokenPayload) {
@@ -2149,56 +2164,52 @@ export class InvoicesService {
     if (type === 'DN') docShort = 'DC';
     // CN remains same
 
-    // Find and increment, or create series
-    // We use Prisma's upsert-like logic manually to ensure we catch nextNumber correctly
-    // Attempt to update
-    let series;
-    try {
-      // Optimistic locking not needed if we rely on atomic increment return
-      series = await tx.invoiceSeries.update({
-        where: {
-          tenantId_branchId_documentType_financialYear: {
-            tenantId,
-            branchId,
-            documentType: type,
-            financialYear: fyDb,
-          },
+    // Atomically upsert the series counter.
+    // Using upsert avoids the TOCTOU race condition where two concurrent requests
+    // for a brand-new series both hit the P2025 catch block and both try to create,
+    // causing a unique constraint violation on the second writer.
+    const desiredPrefix = `${branchCode}-${docShort}`;
+    const series = await tx.invoiceSeries.upsert({
+      where: {
+        tenantId_branchId_documentType_financialYear: {
+          tenantId,
+          branchId,
+          documentType: type,
+          financialYear: fyDb,
         },
-        data: { nextNumber: { increment: 1 } },
-      });
-    } catch (e) {
-      // If not found, create new series
-      if (e.code === 'P2025') {
-        series = await tx.invoiceSeries.create({
-          data: {
-            tenantId,
-            branchId,
-            documentType: type,
-            financialYear: fyDb,
-            prefix: `${branchCode}-${docShort}`,
-            nextNumber: 2, // We consume 1, so next is 2
-          },
-        });
-        // Return 1 as current
-        return `${branchCode}-${docShort}-${fyShort}-000001`;
-      }
-      throw e;
-    }
+      },
+      // On first-time creation, nextNumber starts at 2 because we are consuming #1 right now.
+      create: {
+        tenantId,
+        branchId,
+        documentType: type,
+        financialYear: fyDb,
+        prefix: desiredPrefix,
+        nextNumber: 2,
+      },
+      // On subsequent calls, atomically increment and return the new value.
+      update: {
+        nextNumber: { increment: 1 },
+      },
+    });
 
-    // Use (nextNumber - 1) as the current number
+    // After upsert:
+    //   - CREATE path: nextNumber == 2, so current sequence number is 1
+    //   - UPDATE path: nextNumber == N+1, so current sequence number is N
     const currentSeq = series.nextNumber - 1;
     const seqStr = currentSeq.toString().padStart(6, '0');
-    const desiredPrefix = `${branchCode}-${docShort}`;
-    let prefix =
+
+    // Normalise the prefix for document types that may have had a legacy prefix stored.
+    let resolvedPrefix =
       String(series?.prefix || desiredPrefix).trim() || desiredPrefix;
-    if (prefix !== desiredPrefix && ['QUO', 'PROFORMA', 'DN'].includes(type)) {
+    if (resolvedPrefix !== desiredPrefix && ['QUO', 'PROFORMA', 'DN'].includes(type)) {
       await tx.invoiceSeries.update({
         where: { id: series.id },
         data: { prefix: desiredPrefix },
       });
-      prefix = desiredPrefix;
+      resolvedPrefix = desiredPrefix;
     }
-    return `${prefix}-${fyShort}-${seqStr}`;
+    return `${resolvedPrefix}-${fyShort}-${seqStr}`;
   }
 
   async create(
@@ -2229,7 +2240,10 @@ export class InvoicesService {
     };
 
     try {
-      console.log(`[S1] Start creation for tenant: ${tenantId}`);
+      if (!data.items || !Array.isArray(data.items) || data.items.length === 0) {
+        throw new BadRequestException('Invoice must have at least one item');
+      }
+
       // 0. CHECK PERMISSIONS & STATUS
       const tenant = await this.prisma.tenant.findUnique({
         where: { id: tenantId },
@@ -2237,16 +2251,11 @@ export class InvoicesService {
       });
 
       if (!tenant) {
-        console.error(`[S2] Tenant not found: ${tenantId}`);
         throw new Error('Tenant not found');
       }
-      console.log(
-        `[S3] Tenant found: ${tenant.name}, isTrial: ${tenant.isTrial}`,
-      );
 
       // Check 1: Global Block
       if (!tenant.canCreateInvoice) {
-        console.error(`[S4] Creation blocked for tenant: ${tenantId}`);
         throw new Error(
           'Invoice creation blocked: Your account is restricted. Contact support.',
         );
@@ -2255,7 +2264,6 @@ export class InvoicesService {
       // Check 2: Trial Expiry
       if (tenant.isTrial) {
         if (tenant.trialEndDate && new Date() > tenant.trialEndDate) {
-          console.error(`[S5] Trial expired for tenant: ${tenantId}`);
           throw new Error(
             'Trial Period Expired. Please upgrade to a paid plan to continue creating invoices.',
           );
@@ -2264,7 +2272,6 @@ export class InvoicesService {
       // Check 3: Subscription Status (if not trial)
       else {
         if (!tenant.subscription) {
-          console.error(`[S6] No subscription for tenant: ${tenantId}`);
           throw new Error(
             'No active subscription found. Please subscribe to a plan.',
           );
@@ -2274,7 +2281,6 @@ export class InvoicesService {
         if (
           ['EXPIRED', 'CANCELLED', 'PAST_DUE', 'INACTIVE'].includes(subStatus)
         ) {
-          console.error(`[S7] Invalid subscription status: ${subStatus}`);
           throw new Error(
             `Subscription is ${subStatus}. Please renew to create invoices.`,
           );
@@ -2285,38 +2291,39 @@ export class InvoicesService {
           tenantId,
           'invoice',
         );
-        // Count invoices in current billing cycle
-        // For now, let's just count total or for this month/year depending on cycle.
-        // Simplest: Count all invoices if limit is absolute, or cycle-based.
-        // The spec usually implies monthly/yearly limit.
-        // Let's assume the limit is "per cycle" but for MVP we might count total or check logic.
-        // Actually, plan limit usually means "Max invoices per month/year".
-        // I will implement a helper to count usage in current cycle later.
-        // For now, check against Total Invoices created in current cycle.
 
-        // Find start of current cycle
-        const cycleStart =
-          tenant.subscription.updatedAt || tenant.subscription.startDate;
-        // This is naive. Better usage tracking needed.
-        // But let's at least enforce it loosely.
-        // Actually, `FeatureUsageLog` is better for this.
-        // For now, let's skip strict cycle count and just assume logic exists or placeholder.
-        // Wait, I should implement it.
+        // Determine the billing cycle start date.
+        // - Use subscription.startDate as the authoritative cycle anchor.
+        // - If startDate is missing (legacy records), fall back to the current
+        //   calendar month start so the count is at least somewhat bounded.
+        // NOTE: updatedAt is intentionally NOT used — any metadata update to the
+        //       subscription would have reset the count, which is exploitable.
+        const rawStartDate = tenant.subscription.startDate;
+        const cycleStart: Date = rawStartDate
+          ? new Date(rawStartDate)
+          : (() => {
+              const now = new Date();
+              return new Date(now.getFullYear(), now.getMonth(), 1);
+            })();
 
         const invoicesCount = await this.prisma.invoice.count({
           where: {
             tenantId,
+            // Only count billable documents (not quotations/drafts) against the limit.
+            documentType: { notIn: ['QUO', 'PROFORMA'] },
+            status: { not: 'CANCELLED' },
             createdAt: { gte: cycleStart },
           },
         });
 
+        // limit <= 0 means unlimited (subscriptionsService uses 999999 for unlimited plans)
         if (limit > 0 && invoicesCount >= limit) {
-          // 0 or -1 means unlimited? My service creates 999999 for unlimited.
           throw new Error(
-            `Invoice limit reached (${limit}). Upgrade your plan.`,
+            `Invoice limit reached (${limit} per cycle). Upgrade your plan to continue.`,
           );
         }
       }
+
 
       // Determine Branch
       // Priority: data.branchId -> User's Branch -> Main Branch
@@ -2397,10 +2404,6 @@ export class InvoicesService {
       let customerStateCode = this.normalizeStateCode(data.customerStateCode);
       let customerStateName = String(data.customerStateName || '').trim();
 
-      console.log(
-        `[S8] Customer data: ID=${customerId}, Name=${data.customerName}`,
-      );
-
       if (!allowCustomerSelection) {
         customerId = null;
         customerGstin = null;
@@ -2471,9 +2474,7 @@ export class InvoicesService {
             existingCustomer.stateCode,
           );
           customerStateName = String(existingCustomer.stateName || '').trim();
-          console.log(`[S9] Reusing existing customer: ${customerId}`);
         } else {
-          console.log(`[S9] Creating new customer...`);
           // Note: Customer doesn't have BranchId in schema yet.
           const customer = await this.prisma.customer.create({
             data: {
@@ -2491,14 +2492,12 @@ export class InvoicesService {
           });
           customerId = customer.id;
           customerGstin = customer.gstin;
-          console.log(`[S10] New customer created: ${customerId}`);
         }
       } else if (
         customerId &&
         this.isUuid(customerId) &&
         (!customerGstin || customerGstin === 'undefined')
       ) {
-        console.log(`[S11] Fetching existing customer GSTIN...`);
         const customer = await this.prisma.customer.findUnique({
           where: { id: customerId },
           select: {
@@ -2566,14 +2565,7 @@ export class InvoicesService {
           supplierStateCode !== buyerStateCode,
         );
       }
-      console.log(
-        `[S12] Tax Mode: ${taxModeContext.effectiveTaxMode}, Flow: ${isInterState ? 'IGST' : 'CGST/SGST'}`,
-      );
-      if (isGstMode) {
-        console.log(
-          `[S12.1] GST states supplier=${supplierStateCode || 'NA'} buyer=${buyerStateCode || 'NA'}`,
-        );
-      }
+
 
       // 2. Calculate Totals
       let subtotal = 0;
@@ -2586,7 +2578,6 @@ export class InvoicesService {
       const rawInvoiceItemsData: any[] = [];
 
       if (!data.items || !Array.isArray(data.items)) {
-        console.error(`[S13] Invalid items array`);
         throw new Error('Invalid items data: Expected an array.');
       }
 
@@ -2913,10 +2904,6 @@ export class InvoicesService {
       const isPaid = balanceDue < 0.005;
       const adjustedBalanceDue = isPaid ? 0 : balanceDue;
 
-      console.log(
-        `[S16] Totals: Sub=${subtotal}, Discount%=${discountPercent}, Discount=${discountAmount}, Tax=${taxTotal}, RawGrand=${rawGrandTotal}, RoundOff=${roundOffAmount}, EffectiveGrand=${grandTotal}, Paid=${amountPaid} (Cash:${cashPaid}, Credits:${creditsUsed}), Due=${adjustedBalanceDue}`,
-      );
-
       let status = data.status || 'PAID'; // Use passed status
       let paymentStatus = data.status === 'QUOTATION' ? 'QUOTATION' : 'PAID';
       const stockRequirements = this.buildStockRequirementMap(
@@ -2946,7 +2933,6 @@ export class InvoicesService {
       }
 
       // 3. Create Invoice
-      console.log(`[S17] Creating DB record for ${status}...`);
 
       return await this.prisma.$transaction(async (tx) => {
         let stockValidationResult: {
@@ -3088,7 +3074,6 @@ export class InvoicesService {
             customer: true,
           },
         });
-        console.log(`[S18] Invoice record created: ${invoice.id}`);
 
         // Handle Credit Consumption
         if (
@@ -3097,7 +3082,6 @@ export class InvoicesService {
           this.isUuid(customerId) &&
           shouldPostFinancials
         ) {
-          console.log(`[S18.1] Consuming credits: ${creditsUsed}`);
           const credits = await tx.customerCredit.findMany({
             where: { tenantId, customerId, balanceAmount: { gt: 0 } },
             orderBy: { createdAt: 'asc' },
@@ -3161,9 +3145,7 @@ export class InvoicesService {
           customerId &&
           this.isUuid(customerId)
         ) {
-          console.log(
-            `[S18.2] Overpayment detected: ${overpaidAmount}. Creating credit note...`,
-          );
+
           const overpaymentCN = await tx.creditNote.create({
             data: {
               tenantId,
@@ -3275,90 +3257,76 @@ export class InvoicesService {
         }
 
         // 4. Record in Ledger if there is a customer AND NOT a quotation
+        // NOTE: Errors are intentionally NOT caught here — a failure rolls back the
+        // entire transaction so that stock is never deducted without a ledger entry.
         if (customerId && this.isUuid(customerId) && shouldPostFinancials) {
-          console.log(`[S19] Recording ledger entries...`);
-          try {
+          await this.ledgerService.addEntryUsingTransaction(tx, {
+            tenantId,
+            customerId,
+            type: 'DEBIT',
+            refType: 'INVOICE',
+            refId: invoice.id,
+            amount: grandTotal,
+            description: `Invoice ${invoice.number}`,
+          });
+
+          if (cashPaid > 0) {
             await this.ledgerService.addEntryUsingTransaction(tx, {
               tenantId,
               customerId,
-              type: 'DEBIT',
-              refType: 'INVOICE',
+              type: 'CREDIT',
+              refType: 'PAYMENT',
               refId: invoice.id,
-              amount: grandTotal,
-              description: `Invoice ${invoice.number}`,
+              amount: cashPaid,
+              description: `Payment for ${invoice.number} (${data.paymentMode})`,
             });
-
-            if (cashPaid > 0) {
-              await this.ledgerService.addEntryUsingTransaction(tx, {
-                tenantId,
-                customerId,
-                type: 'CREDIT',
-                refType: 'PAYMENT',
-                refId: invoice.id,
-                amount: cashPaid,
-                description: `Payment for ${invoice.number} (${data.paymentMode})`,
-              });
-            }
-
-            if (creditsUsed > 0) {
-              // NO-OP: The DEBIT for the invoice already consumes the credit in the ledger.
-              console.log(
-                `[S19.1] Skipping redundant ledger entry for used credits: ${creditsUsed}`,
-              );
-            }
-            console.log(`[S20] Ledger entries recorded`);
-          } catch (ledgerError) {
-            console.error(
-              `[S21] Ledger recording failed:`,
-              ledgerError.message,
-            );
           }
+          // creditsUsed ledger entry is intentionally skipped — the DEBIT above covers it.
         }
 
+        // NOTE: Accounting errors are intentionally NOT caught — a failure rolls back
+        // the entire transaction so stock and ledger are never committed without journals.
         if (shouldPostFinancials) {
-          try {
-            await this.accountingService.postInvoiceJournal(
+          await this.accountingService.postInvoiceJournal(
+            tenantId,
+            {
+              id: invoice.id,
+              number: invoice.number,
+              date: invoice.date,
+              grandTotal: invoice.grandTotal,
+            },
+            tx,
+          );
+
+          if (amountPaid > 0) {
+            await this.accountingService.postInvoicePaymentJournal(
               tenantId,
               {
-                id: invoice.id,
-                number: invoice.number,
-                date: invoice.date,
-                grandTotal: invoice.grandTotal,
+                invoiceId: invoice.id,
+                invoiceNumber: invoice.number,
+                paymentMode: data.paymentMode || 'Cash',
+                amount: amountPaid,
+                paidAt: invoice.date,
               },
               tx,
             );
-
-            if (amountPaid > 0) {
-              await this.accountingService.postInvoicePaymentJournal(
-                tenantId,
-                {
-                  invoiceId: invoice.id,
-                  invoiceNumber: invoice.number,
-                  paymentMode: data.paymentMode || 'Cash',
-                  amount: amountPaid,
-                  paidAt: invoice.date,
-                },
-                tx,
-              );
-            }
-          } catch (accountingError) {
-            console.error(
-              `[S21A] Accounting posting failed:`,
-              accountingError?.message || accountingError,
-            );
           }
         }
-        console.log(`[S22] SUCCESS: ${invoice.number}`);
         return invoice;
       });
     } catch (error) {
-      console.error(`[CRITICAL ERROR]`, {
-        message: error.message,
-        stack: error.stack,
-        code: error.code,
-        data: JSON.stringify(data, null, 2),
+      // Log structured error context WITHOUT the full request body
+      // to avoid leaking PII into log aggregators.
+      // TODO: Replace console.error with Sentry.captureException(error, { extra: { tenantId, documentType } })
+      // once SENTRY_DSN is configured.
+      console.error(`[INVOICE_CREATE_FAILED]`, {
+        message: error?.message,
+        code: error?.code,
+        tenantId,
+        documentType: data?.documentType,
+        // Intentionally omitting: customer name, amounts, items — use APM trace instead.
       });
-      throw error; // Let NestJS handle the response
+      throw error; // Let NestJS global exception filter handle the response
     }
   }
 
@@ -3761,7 +3729,6 @@ export class InvoicesService {
 
         // Handle Credit Consumption for Quotations
         if (creditsUsed > 0) {
-          console.log(`[QuotationConvert] Consuming credits: ${creditsUsed}`);
           const credits = await tx.customerCredit.findMany({
             where: { tenantId, customerId, balanceAmount: { gt: 0 } },
             orderBy: { createdAt: 'asc' },
@@ -4791,7 +4758,7 @@ export class InvoicesService {
       }
 
       if (invoice.status === 'CANCELLED') {
-        return invoice;
+        throw new BadRequestException('Invoice is already cancelled');
       }
 
       if (invoice.gstr1Filed) {
@@ -4949,11 +4916,27 @@ export class InvoicesService {
         tx,
       );
 
+      // Void all existing payment records so that payment reports accurately
+      // reflect that no money was ultimately collected for this invoice.
+      // We soft-void by appending a CANCELLED flag to the reference field
+      // rather than hard-deleting, to preserve the audit trail.
+      const existingPayments = invoice.payments as Array<{ id: string; reference: string | null }>;
+      for (const payment of existingPayments) {
+        await tx.payment.update({
+          where: { id: payment.id },
+          data: {
+            reference: `[CANCELLED] ${payment.reference || ''}`.trim(),
+          },
+        });
+      }
+
       const updated = await tx.invoice.update({
         where: { id: invoice.id },
         data: {
           status: 'CANCELLED',
           paymentStatus: 'CANCELLED',
+          // Zero out financial fields so reporting queries are consistent.
+          amountPaid: 0,
           balanceDue: 0,
           cancelledAt: new Date(),
           cancelReason:

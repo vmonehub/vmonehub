@@ -214,7 +214,7 @@ export default function PrepareCompliancePage() {
             <h1 className="text-lg font-bold text-[var(--text-primary)] tracking-tight">Finalize Compliance</h1>
             <div className="flex items-center gap-2 mt-0.5">
                 <span className="text-caption font-bold text-primary uppercase tracking-wider bg-primary/10 px-2 py-0.5 rounded-xl">Inv #{invoice?.number}</span>
-                <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-[var(--text-muted)])]">{invoice?.date ? new Date(invoice.date).toLocaleDateString() : ''}</span>
+                <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-gray-500">{invoice?.date ? new Date(invoice.date).toLocaleDateString() : ''}</span>
             </div>
           </div>
         </div>
@@ -267,7 +267,7 @@ export default function PrepareCompliancePage() {
 
                 <div className="p-5 space-y-8 flex-1">
                     <div>
-                        <h3 className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-[var(--text-muted)])] mb-6">NIC Validation Signals</h3>
+                        <h3 className="text-[10px] font-bold uppercase tracking-[0.12em] text-gray-500 mb-6">NIC Validation Signals</h3>
                         <div className="space-y-5">
                             <SignalItem label="Buyer GSTIN Registered" status={validations.buyer ? 'success' : 'error'} message={validations.buyer ? "Valid 15-char format" : "Invalid GSTIN format"} />
                             <SignalItem label="HSN/SAC Codes" status={validations.hsn ? 'success' : 'error'} message={validations.hsn ? "All items compliant" : "Missing/Short HSN codes"} />

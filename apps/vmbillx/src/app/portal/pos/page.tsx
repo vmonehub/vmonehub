@@ -2,9 +2,10 @@
 import React, { useState } from 'react';
 import { 
     Search, Plus, Minus, Trash2, CreditCard, Banknote, 
-    QrCode, ShoppingCart, UserPlus, Tag, Settings, MonitorCheck
+    QrCode, ShoppingCart, UserPlus, Tag, Settings, MonitorCheck, Printer, CheckCircle2
 } from 'lucide-react';
-import { PremiumPanel, PremiumKpiCard } from '@/components/dashboard/premium';
+import { Button } from '@/components/ui/Button';
+import { appNotify } from '@/lib/appDialog';
 
 export default function POSBillingPage() {
     // Mock inventory
@@ -26,9 +27,9 @@ export default function POSBillingPage() {
 
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedCategory, setSelectedCategory] = useState('All');
-    const [isCheckingOut, setIsCheckingOut] = useState(false);
+    const [paymentMode, setPaymentMode] = useState<'CASH' | 'CARD' | 'UPI'>('UPI');
+    const [customerName, setCustomerName] = useState('Walk-in Customer');
 
-    // Categories
     const categories = ['All', 'Laptops', 'Accessories', 'Monitors', 'Audio', 'Power', 'Tablets'];
 
     const filteredInventory = inventory.filter(item => 
@@ -37,7 +38,7 @@ export default function POSBillingPage() {
     );
 
     const subtotal = cart.reduce((sum, item) => sum + (item.price * item.cartQty), 0);
-    const tax = subtotal * 0.18; // 18% GST assumption
+    const tax = subtotal * 0.18; // 18% GST standard
     const total = subtotal + tax;
 
     const addToCart = (product: any) => {
@@ -63,63 +64,75 @@ export default function POSBillingPage() {
         setCart(cart.filter(item => item.id !== id));
     };
 
+    const handleCompleteSale = () => {
+        appNotify(`Sale completed for ₹${total.toLocaleString('en-IN', { minimumFractionDigits: 2 })} via ${paymentMode}`, 'success');
+        setCart([]);
+    };
+
+    const formatInr = (val: number) => `₹${Number(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
     return (
-        <div className="flex flex-col h-screen overflow-hidden bg-background">
-            {/* POS Header */}
-            <div className="flex-none border-b border-[var(--border-color)] bg-surface px-4 py-3 flex items-center justify-between shadow-sm z-20">
+        <div className="flex flex-col h-[calc(100vh-64px)] overflow-hidden bg-gray-50/50">
+            {/* 1. Header Bar */}
+            <div className="flex-none border-b border-gray-200 bg-white px-5 py-3 flex items-center justify-between shadow-xs z-20">
                 <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-teal-500/10 border border-teal-500/20 flex items-center justify-center text-teal-500">
-                        <MonitorCheck size={20} />
+                    <div className="w-8 h-8 rounded-lg bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-600">
+                        <MonitorCheck size={16} />
                     </div>
                     <div>
-                        <h1 className="text-xl font-bold text-foreground tracking-tight leading-none">VM Retail Terminal</h1>
-                        <p className="text-caption text-muted uppercase tracking-wider font-semibold mt-1">Store #104 • Counter 02</p>
+                        <h1 className="text-[16px] font-semibold text-gray-900 leading-tight">POS Retail Terminal</h1>
+                        <p className="text-[11px] text-gray-500 font-medium">Register #01 • {customerName}</p>
                     </div>
                 </div>
 
-                <div className="flex-1 max-w-2xl px-8">
+                <div className="flex-1 max-w-xl px-6">
                     <div className="relative">
-                        <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-muted" />
+                        <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
                         <input 
                             type="text" 
-                            className="w-full bg-surface-alt border border-[var(--border-color)] rounded-full h-11 pl-11 pr-4 text-sm font-medium focus:outline-none focus:border-teal-500/50 focus:ring-2 focus:ring-teal-500/20 transition-all placeholder:text-muted"
-                            placeholder="Scan Barcode or Search by Product Name / SKU [F2]"
+                            className="w-full bg-gray-50 border border-gray-200 rounded-md h-8 pl-9 pr-14 text-[12px] text-gray-900 focus:bg-white focus:outline-none focus:border-blue-500 transition-all placeholder:text-gray-400"
+                            placeholder="Scan barcode or search SKU / Item name..."
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
                             autoFocus
                         />
-                        <div className="absolute right-3 top-1/2 -translate-y-1/2 text-caption font-bold bg-surface border border-[var(--border-color)] px-2 py-1 rounded text-muted">
-                            ALT + S
+                        <div className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-mono font-semibold bg-gray-200/60 px-1.5 py-0.5 rounded text-gray-500">
+                            F2
                         </div>
                     </div>
                 </div>
 
                 <div className="flex items-center gap-2">
-                    <button className="h-10 px-4 rounded-full border border-[var(--border-color)] bg-surface flex items-center gap-2 text-sm font-semibold hover:bg-surface-alt transition-colors">
-                        <UserPlus size={16} /> Assign Customer
-                    </button>
-                    <button className="h-10 w-10 flex items-center justify-center rounded-full bg-surface border border-[var(--border-color)] hover:bg-surface-alt transition-colors text-muted">
-                        <Settings size={18} />
-                    </button>
+                    <Button 
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                            const name = prompt("Enter customer name or phone number:", customerName);
+                            if (name) setCustomerName(name);
+                        }}
+                        className="h-8 text-[12px] border-gray-200 text-gray-700 bg-white shadow-xs"
+                        leftIcon={<UserPlus size={13} />}
+                    >
+                        {customerName === 'Walk-in Customer' ? 'Assign Customer' : customerName}
+                    </Button>
                 </div>
             </div>
 
-            {/* Split Workspace */}
+            {/* 2. Main Workspace Split */}
             <div className="flex-1 flex overflow-hidden">
-                
-                {/* Left Panel: Inventory Grid */}
-                <div className="flex-1 flex flex-col bg-surface-alt/30 border-r border-[var(--border-color)]">
-                    {/* Categories Strip */}
-                    <div className="flex-none p-4 overflow-x-auto hide-scrollbar border-b border-[var(--border-color)]">
-                        <div className="flex gap-2 min-w-max">
+                {/* Left Panel: Product Catalog */}
+                <div className="flex-1 flex flex-col bg-white border-r border-gray-200 overflow-hidden">
+                    {/* Category Filter Pills */}
+                    <div className="flex-none px-4 py-2.5 border-b border-gray-100 overflow-x-auto bg-gray-50/50">
+                        <div className="flex gap-1.5 min-w-max">
                             {categories.map(cat => (
                                 <button 
                                     key={cat}
                                     onClick={() => setSelectedCategory(cat)}
-                                    className={`px-5 py-2 rounded-full text-sm font-semibold transition-all ${
+                                    className={`px-3 py-1 rounded-md text-[12px] font-medium transition-all ${
                                         selectedCategory === cat 
-                                        ? 'bg-teal-500 text-white shadow-md shadow-teal-500/20' 
-                                        : 'bg-surface border border-[var(--border-color)] text-muted hover:border-[var(--text-tertiary)] hover:text-foreground'
+                                        ? 'bg-blue-600 text-white shadow-xs' 
+                                        : 'bg-white border border-gray-200 text-gray-600 hover:text-gray-900 hover:bg-gray-50'
                                     }`}
                                 >
                                     {cat}
@@ -130,26 +143,26 @@ export default function POSBillingPage() {
 
                     {/* Products Grid */}
                     <div className="flex-1 p-4 overflow-y-auto">
-                        <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">
                             {filteredInventory.map(product => (
                                 <div 
                                     key={product.id}
                                     onClick={() => addToCart(product)}
-                                    className="bg-background border border-[var(--border-color)] rounded-[16px] p-4 cursor-pointer hover:border-teal-500/50 hover:shadow-lg hover:shadow-teal-500/10 transition-all hover:-translate-y-1 group flex flex-col h-40 relative overflow-hidden"
+                                    className="bg-white border border-gray-200 rounded-lg p-3 cursor-pointer hover:border-blue-500 hover:shadow-sm transition-all flex flex-col justify-between h-36 relative group"
                                 >
-                                    <div className="absolute top-0 right-0 p-3 opacity-10 group-hover:opacity-30 transition-opacity">
-                                        <Tag size={40} className="text-teal-500" />
+                                    <div>
+                                        <div className="flex items-center justify-between">
+                                            <span className="text-[10px] uppercase font-semibold text-gray-400">{product.category}</span>
+                                            <span className="text-[10px] font-mono text-gray-400 bg-gray-50 px-1.5 py-0.5 rounded border border-gray-100">
+                                                {product.barcode}
+                                            </span>
+                                        </div>
+                                        <h3 className="font-semibold text-[13px] text-gray-900 mt-1 line-clamp-2 leading-snug">{product.name}</h3>
                                     </div>
-
-                                    <div className="flex-1">
-                                        <p className="text-caption uppercase font-bold tracking-wider text-muted">{product.category}</p>
-                                        <h3 className="font-semibold text-sm mt-1 text-foreground line-clamp-2 leading-snug">{product.name}</h3>
-                                        <p className="text-caption text-muted font-mono mt-1 opacity-70">SKU: {product.barcode}</p>
-                                    </div>
-                                    <div className="flex items-end justify-between mt-auto">
-                                        <p className="text-lg font-bold text-teal-600 dark:text-teal-400">₹{product.price.toLocaleString()}</p>
-                                        <span className="text-caption font-semibold bg-surface-alt px-2 py-1 rounded-md text-muted">
-                                            {product.stock} left
+                                    <div className="flex items-end justify-between mt-auto pt-2 border-t border-gray-50">
+                                        <p className="text-[14px] font-bold text-gray-900 font-sans tabular-nums">{formatInr(product.price)}</p>
+                                        <span className="text-[10px] font-medium text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
+                                            {product.stock} in stock
                                         </span>
                                     </div>
                                 </div>
@@ -158,100 +171,135 @@ export default function POSBillingPage() {
                     </div>
                 </div>
 
-                {/* Right Panel: Cart & Checkout */}
-                <div className="w-[420px] flex-none flex flex-col bg-background shadow-[-10px_0_30px_rgba(0,0,0,0.02)] z-10">
-                    
-                    {/* Cart Items List */}
-                    <div className="flex-1 overflow-y-auto p-4 space-y-3">
+                {/* Right Panel: Cart & Fast Checkout */}
+                <div className="w-[380px] xl:w-[420px] flex-none flex flex-col bg-white border-l border-gray-200 shadow-sm z-10">
+                    <div className="p-3 border-b border-gray-200 bg-gray-50/80 flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                            <ShoppingCart size={15} className="text-blue-600" />
+                            <span className="text-[13px] font-semibold text-gray-900">Current Order ({cart.length})</span>
+                        </div>
+                        {cart.length > 0 && (
+                            <button 
+                                onClick={() => setCart([])} 
+                                className="text-[11px] text-rose-600 hover:underline font-medium"
+                            >
+                                Clear All
+                            </button>
+                        )}
+                    </div>
+
+                    {/* Cart Items */}
+                    <div className="flex-1 overflow-y-auto p-3 space-y-2 divide-y divide-gray-100">
                         {cart.length === 0 ? (
-                            <div className="h-full flex flex-col items-center justify-center text-muted opacity-60">
-                                <ShoppingCart size={48} className="mb-4" />
-                                <p className="font-medium">Cart is empty</p>
-                                <p className="text-xs mt-1">Scan a barcode to start billing</p>
+                            <div className="h-full flex flex-col items-center justify-center text-gray-400 py-16">
+                                <ShoppingCart size={36} className="mb-2 opacity-40 text-gray-400" />
+                                <p className="text-[13px] font-medium text-gray-500">Cart is empty</p>
+                                <p className="text-[11px] mt-0.5">Click catalog items or scan barcode to add</p>
                             </div>
                         ) : (
                             cart.map((item) => (
-                                <div key={item.id} className="bg-surface border border-[var(--border-color)] rounded-2xl p-3 flex gap-3 relative group">
+                                <div key={item.id} className="pt-2 first:pt-0 flex items-center justify-between gap-3">
                                     <div className="flex-1 min-w-0">
-                                        <h4 className="text-sm font-semibold text-foreground truncate">{item.name}</h4>
-                                        <div className="flex justify-between items-center mt-2">
-                                            <p className="text-sm font-bold text-teal-600 dark:text-teal-400">₹{item.price.toLocaleString()}</p>
-                                            
-                                            {/* Qty Controls */}
-                                            <div className="flex items-center gap-3 bg-surface-alt rounded-full px-1 py-1 border border-[var(--border-color)]">
-                                                <button onClick={() => updateQty(item.id, -1)} className="w-6 h-6 flex items-center justify-center rounded-full bg-background shadow-sm hover:bg-slate-200 dark:hover:bg-slate-700 text-muted">
-                                                    <Minus size={12} strokeWidth={3} />
-                                                </button>
-                                                <span className="text-xs font-bold w-4 text-center">{item.cartQty}</span>
-                                                <button onClick={() => updateQty(item.id, 1)} className="w-6 h-6 flex items-center justify-center rounded-full bg-background shadow-sm hover:bg-slate-200 dark:hover:bg-slate-700 text-muted">
-                                                    <Plus size={12} strokeWidth={3} />
-                                                </button>
-                                            </div>
+                                        <h4 className="text-[12px] font-medium text-gray-900 truncate">{item.name}</h4>
+                                        <div className="text-[11px] text-gray-400 font-mono mt-0.5">
+                                            {formatInr(item.price)} × {item.cartQty} = <strong className="text-gray-900">{formatInr(item.price * item.cartQty)}</strong>
                                         </div>
                                     </div>
-                                    <button 
-                                        onClick={() => removeFromCart(item.id)}
-                                        className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-red-100 dark:bg-red-900/30 text-danger flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity shadow-sm hover:bg-red-500 hover:text-white"
-                                    >
-                                        <Trash2 size={12} />
-                                    </button>
+
+                                    {/* Qty Controls */}
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                        <div className="flex items-center border border-gray-200 rounded-md bg-gray-50">
+                                            <button 
+                                                onClick={() => updateQty(item.id, -1)} 
+                                                className="w-6 h-6 flex items-center justify-center text-gray-500 hover:text-gray-900"
+                                            >
+                                                <Minus size={11} />
+                                            </button>
+                                            <span className="text-[12px] font-semibold w-5 text-center font-mono">{item.cartQty}</span>
+                                            <button 
+                                                onClick={() => updateQty(item.id, 1)} 
+                                                className="w-6 h-6 flex items-center justify-center text-gray-500 hover:text-gray-900"
+                                            >
+                                                <Plus size={11} />
+                                            </button>
+                                        </div>
+                                        <button 
+                                            onClick={() => removeFromCart(item.id)}
+                                            className="p-1 text-gray-400 hover:text-rose-600 transition-colors"
+                                            title="Remove Item"
+                                        >
+                                            <Trash2 size={13} />
+                                        </button>
+                                    </div>
                                 </div>
                             ))
                         )}
                     </div>
 
-                    {/* Checkout Block */}
-                    <div className="p-5 border-t border-[var(--border-color)] bg-surface rounded-t-3xl shadow-[0_-10px_40px_rgba(0,0,0,0.05)]">
-                        <div className="space-y-2.5 mb-5 opacity-90">
-                            <div className="flex justify-between text-sm font-semibold text-muted">
+                    {/* Bill Breakdown & Pay */}
+                    <div className="p-4 border-t border-gray-200 bg-gray-50/50 space-y-3">
+                        <div className="space-y-1 text-[12px] text-gray-600">
+                            <div className="flex justify-between">
                                 <span>Subtotal</span>
-                                <span>₹{subtotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                                <span className="font-medium text-gray-900 tabular-nums">{formatInr(subtotal)}</span>
                             </div>
-                            <div className="flex justify-between text-sm font-semibold text-muted">
+                            <div className="flex justify-between">
                                 <span>GST (18%)</span>
-                                <span>₹{tax.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                                <span className="font-medium text-gray-900 tabular-nums">{formatInr(tax)}</span>
                             </div>
-                            <div className="flex justify-between text-sm font-semibold text-success dark:text-emerald-400">
-                                <span>Discount</span>
-                                <span>- ₹0.00</span>
+                            <div className="flex justify-between font-semibold text-[14px] text-gray-900 pt-2 border-t border-gray-200">
+                                <span>Net Total Payable</span>
+                                <span className="text-blue-700 tabular-nums">{formatInr(total)}</span>
                             </div>
                         </div>
 
-                        <div className="flex justify-between items-end mb-6 pt-5 border-t border-[var(--border-color)] border-dashed">
-                            <span className="text-sm font-bold text-muted uppercase tracking-wider">Total Amount</span>
-                            <span className="text-4xl font-extrabold tracking-tight text-foreground">₹{total.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                        {/* Payment Selector */}
+                        <div className="grid grid-cols-3 gap-2 pt-1">
+                            <button 
+                                onClick={() => setPaymentMode('CASH')}
+                                className={`flex items-center justify-center gap-1.5 py-2 rounded-md border text-[11px] font-semibold transition-all ${
+                                    paymentMode === 'CASH' 
+                                    ? 'bg-blue-50 border-blue-500 text-blue-700' 
+                                    : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50'
+                                }`}
+                            >
+                                <Banknote size={14} /> Cash
+                            </button>
+                            <button 
+                                onClick={() => setPaymentMode('CARD')}
+                                className={`flex items-center justify-center gap-1.5 py-2 rounded-md border text-[11px] font-semibold transition-all ${
+                                    paymentMode === 'CARD' 
+                                    ? 'bg-blue-50 border-blue-500 text-blue-700' 
+                                    : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50'
+                                }`}
+                            >
+                                <CreditCard size={14} /> Card
+                            </button>
+                            <button 
+                                onClick={() => setPaymentMode('UPI')}
+                                className={`flex items-center justify-center gap-1.5 py-2 rounded-md border text-[11px] font-semibold transition-all ${
+                                    paymentMode === 'UPI' 
+                                    ? 'bg-blue-50 border-blue-500 text-blue-700' 
+                                    : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50'
+                                }`}
+                            >
+                                <QrCode size={14} /> UPI / QR
+                            </button>
                         </div>
 
-                        <div className="grid grid-cols-3 gap-3 mb-4">
-                            <button className="flex flex-col items-center justify-center gap-2 bg-background border-2 border-[var(--border-color)] hover:border-teal-500 hover:bg-teal-500/5 hover:text-teal-600 rounded-[14px] p-3 text-muted font-semibold transition-all">
-                                <Banknote size={24} />
-                                <span className="text-caption uppercase tracking-wider">Cash</span>
-                            </button>
-                            <button className="flex flex-col items-center justify-center gap-2 bg-background border-2 border-[var(--border-color)] hover:border-teal-500 hover:bg-teal-500/5 hover:text-teal-600 rounded-[14px] p-3 text-muted font-semibold transition-all">
-                                <CreditCard size={24} />
-                                <span className="text-caption uppercase tracking-wider">Card</span>
-                            </button>
-                            <button className="flex flex-col items-center justify-center gap-2 bg-background border-2 border-[var(--border-color)] hover:border-teal-500 hover:bg-teal-500/5 hover:text-teal-600 rounded-[14px] p-3 text-muted font-semibold transition-all">
-                                <QrCode size={24} />
-                                <span className="text-caption uppercase tracking-wider">UPI / QR</span>
-                            </button>
-                        </div>
-                        
-                        <button 
-                            className={`w-full py-4 rounded-[16px] text-white font-bold text-lg tracking-wide shadow-xl transition-all ${
-                                cart.length > 0 
-                                ? 'bg-gradient-to-r from-teal-500 to-emerald-500 shadow-teal-500/30 hover:shadow-teal-500/50 hover:scale-[1.02]' 
-                                : 'bg-slate-300 dark:bg-slate-700 cursor-not-allowed shadow-none'
-                            }`}
+                        <Button 
+                            onClick={handleCompleteSale}
+                            variant="fresh"
+                            size="lg"
+                            className="w-full h-10 text-[13px] font-semibold !bg-blue-600 hover:!bg-blue-700 text-white shadow-sm"
                             disabled={cart.length === 0}
+                            leftIcon={<CheckCircle2 size={15} />}
                         >
-                            Complete Sale (₹{total.toLocaleString()})
-                        </button>
+                            Complete Sale ({formatInr(total)})
+                        </Button>
                     </div>
-
                 </div>
             </div>
-
         </div>
     );
 }

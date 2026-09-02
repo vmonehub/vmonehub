@@ -32,7 +32,9 @@ export class CustomersService {
   private normalizeCustomerInput(input: any) {
     const toNullableString = (value: any) => {
       if (value === null || value === undefined) return null;
-      const normalized = String(value).trim();
+      let normalized = String(value).trim();
+      // Basic HTML sanitization to prevent XSS
+      normalized = normalized.replace(/</g, '&lt;').replace(/>/g, '&gt;');
       return normalized.length ? normalized : null;
     };
 
@@ -257,7 +259,15 @@ export class CustomersService {
       customers: results,
     };
   }
-
+  async findOne(id: string, tenantId: string) {
+    const customer = await this.prisma.customer.findFirst({
+      where: { id, tenantId },
+    });
+    if (!customer) {
+      throw new Error(`Customer with ID ${id} not found in this tenant`);
+    }
+    return customer;
+  }
   async findAll(tenantId: string, search?: string) {
     const where: any = { tenantId };
     if (search) {

@@ -1,19 +1,14 @@
 'use client';
-import { GlassCard } from '@/components/ui/GlassCard';
-import { Button } from '@/components/ui/Button';
-import { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import { useCustomers } from '@/context/CustomerContext';
 import CustomerLedgerModal from '@/components/portal/CustomerLedgerModal';
-import { GlassTable } from '@/components/ui/GlassTable';
 import { EmptyState } from '@/components/system-states/EmptyState';
 import { ErrorState } from '@/components/system-states/ErrorState';
-import { Download, Upload, Plus, Trash2, FileText, Search, Pencil, ChevronLeft, ChevronRight, Users, ShieldCheck, Zap, Globe } from 'lucide-react';
+import { Button } from '@/components/ui/Button';
+import { Download, Upload, Plus, Trash2, FileText, Search, Pencil, ChevronLeft, ChevronRight, Users, ShieldAlert, CreditCard, X, CheckCircle } from 'lucide-react';
 import { appConfirm } from '@/lib/appDialog';
 import { useTaxMode } from '@/hooks/useTaxMode';
-
-const PREMIUM_INPUT_CLASS = "w-full h-[42px] px-3 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl text-sm font-medium outline-none focus:ring-4 focus:ring-[var(--primary)]/10 focus:border-[var(--primary)] transition-all shadow-sm";
-const LABEL_CLASS = "text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] block mb-1.5";
 
 export default function CustomersTab({ canBulkImport = true }: { canBulkImport?: boolean }) {
     const { isGstMode } = useTaxMode();
@@ -27,7 +22,7 @@ export default function CustomersTab({ canBulkImport = true }: { canBulkImport?:
     const [isImporting, setIsImporting] = useState(false);
     const [activeLedgerCustomer, setActiveLedgerCustomer] = useState<any>(null);
     const [currentPage, setCurrentPage] = useState(1);
-    const [pageSize, setPageSize] = useState(20);
+    const [pageSize, setPageSize] = useState(25);
     const importExportMenuRef = useRef<HTMLDivElement>(null);
 
     // Form State
@@ -100,24 +95,7 @@ export default function CustomersTab({ canBulkImport = true }: { canBulkImport?:
     };
 
     const handleExport = (dataset = customers) => {
-        const headers = [
-            "Customer Code",
-            "Name",
-            "Phone",
-            "Email",
-            "Billing Address",
-            "Delivery Address",
-            "PAN",
-            ...(isGstMode ? ["GSTIN"] : []),
-            ...(isGstMode ? ["State Code", "State Name"] : []),
-            "Credit Limit",
-            "Payment Due in Days",
-            "Default Bill Discount Type",
-            "Default Bill Discount Value",
-            "Is Active"
-        ];
-
-        // Helper to escape CSV fields
+        const headers = ["Customer Name", "Phone", "Email", "Billing Address", "Delivery Address", "GSTIN", "PAN", "Credit Limit", "Due Days"];
         const escapeCsv = (str: string) => {
             if (!str) return '';
             const val = String(str);
@@ -128,20 +106,15 @@ export default function CustomersTab({ canBulkImport = true }: { canBulkImport?:
         };
 
         const rows = dataset.map(c => [
-            escapeCsv(c.customerCode || ''),
             escapeCsv(c.name),
-            escapeCsv(c.phone),
+            escapeCsv(c.phone || ''),
             escapeCsv(c.email || ''),
             escapeCsv(c.billing || ''),
             escapeCsv(c.delivery || ''),
+            escapeCsv(c.gstin || ''),
             escapeCsv(c.pan || ''),
-            ...(isGstMode ? [escapeCsv(c.gstin || '')] : []),
-            ...(isGstMode ? [escapeCsv(c.stateCode || ''), escapeCsv(c.stateName || '')] : []),
-            escapeCsv(c.creditLimit?.toString() || ''),
-            escapeCsv(c.paymentDays?.toString() || ''),
-            escapeCsv(c.defaultBillDiscountType || 'NONE'),
-            escapeCsv(c.defaultBillDiscountValue?.toString() || '0'),
-            escapeCsv(typeof c.isActive === 'boolean' ? (c.isActive ? 'Yes' : 'No') : 'Yes')
+            c.creditLimit || '0',
+            c.paymentDays || '0'
         ]);
 
         const csvContent = "data:text/csv;charset=utf-8,"
@@ -157,267 +130,135 @@ export default function CustomersTab({ canBulkImport = true }: { canBulkImport?:
     };
 
     const handleExportTally = () => {
-        let xmlContent = `<ENVELOPE>\n <HEADER>\n  <TALLYREQUEST>Import Data</TALLYREQUEST>\n </HEADER>\n <BODY>\n  <IMPORTDATA>\n   <REQUESTDESC>\n    <REPORTNAME>All Masters</REPORTNAME>\n   </REQUESTDESC>\n   <REQUESTDATA>\n    <TALLYMESSAGE xmlns:UDF="TallyUDF">\n`;
+        const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<ENVELOPE>
+    <HEADER>
+        <TALLYREQUEST>Import Data</TALLYREQUEST>
+    </HEADER>
+    <BODY>
+        <IMPORTDATA>
+            <REQUESTDESC>
+                <REPORTNAME>All Masters</REPORTNAME>
+            </REQUESTDESC>
+            <REQUESTDATA>
+                ${customers.map(c => `
+                <TALLYMESSAGE xmlns:UDF="TallyUDF">
+                    <LEDGER NAME="${c.name}" ACTION="Create">
+                        <NAME>${c.name}</NAME>
+                        <PARENT>Sundry Debtors</PARENT>
+                        <OPENINGBALANCE>0</OPENINGBALANCE>
+                        <ISBILLWISEON>Yes</ISBILLWISEON>
+                        <PARTYGSTIN>${c.gstin || ''}</PARTYGSTIN>
+                    </LEDGER>
+                </TALLYMESSAGE>
+                `).join('')}
+            </REQUESTDATA>
+        </IMPORTDATA>
+    </BODY>
+</ENVELOPE>`;
 
-        customers.forEach(c => {
-            xmlContent += `     <LEDGER NAME="${c.name}" RESERVEDNAME="">
-      <NAME>${c.name}</NAME>
-      <PARENT>Sundry Debtors</PARENT>
-      <MAILINGNAME>${c.name}</MAILINGNAME>
-      <ADDRESS>${c.billing || ''}</ADDRESS>
-      <STATENAME>Tamil Nadu</STATENAME>
-      <PINCODE></PINCODE>
-      <INCOMETAXNUMBER>${c.gstin || ''}</INCOMETAXNUMBER>
-      <OPENINGBALANCE>0</OPENINGBALANCE>
-     </LEDGER>\n`;
-        });
-
-        xmlContent += `    </TALLYMESSAGE>\n   </REQUESTDATA>\n  </IMPORTDATA>\n </BODY>\n</ENVELOPE>`;
-
-        const blob = new Blob([xmlContent], { type: 'text/xml' });
-        const url = window.URL.createObjectURL(blob);
+        const blob = new Blob([xml], { type: 'text/xml' });
+        const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = "tally_customer_masters.xml";
+        a.download = `customers_tally_${new Date().toISOString().split('T')[0]}.xml`;
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
-        window.URL.revokeObjectURL(url);
+        URL.revokeObjectURL(url);
     };
 
     const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-        if (isImporting) return;
-        setShowImportMenu(false);
-        setShowExportMenu(false);
         const file = e.target.files?.[0];
         if (!file) return;
+
         setIsImporting(true);
-
         const reader = new FileReader();
-        const isExcel = file.name.endsWith('.xlsx') || file.name.endsWith('.xls');
 
-        reader.onload = async (evt) => {
-            const data = evt.target?.result;
-            let rows: any[] = [];
+        if (file.name.endsWith('.xml')) {
+            reader.onload = async (evt) => {
+                try {
+                    const text = evt.target?.result as string;
+                    const parser = new DOMParser();
+                    const xmlDoc = parser.parseFromString(text, 'text/xml');
+                    const ledgers = xmlDoc.getElementsByTagName('LEDGER');
+                    const parsedCustomers: any[] = [];
 
-            if (file.name.endsWith('.xml')) {
-                // Parse Tally XML for Ledgers
-                const content = data as string;
-                const parser = new DOMParser();
-                const xmlDoc = parser.parseFromString(content, "text/xml");
-                const ledgers = xmlDoc.getElementsByTagName("LEDGER");
-                for (const ledger of Array.from(ledgers)) {
-                    const name = ledger.getAttribute("NAME") || "Unknown";
-                    const address = ledger.getElementsByTagName("ADDRESS")[0]?.textContent || "";
-                    const gstin = ledger.getElementsByTagName("INCOMETAXNUMBER")[0]?.textContent || "";
+                    for (let i = 0; i < ledgers.length; i++) {
+                        const ledger = ledgers[i];
+                        const name = ledger.getAttribute('NAME') || ledger.getElementsByTagName('NAME')[0]?.textContent || '';
+                        const parent = ledger.getElementsByTagName('PARENT')[0]?.textContent || '';
+                        const gstin = ledger.getElementsByTagName('PARTYGSTIN')[0]?.textContent || '';
 
-                    await Promise.resolve(addCustomer({
-                        name: name,
-                        phone: "",
-                        email: "",
-                        billing: address,
-                        delivery: address,
-                        gstin
-                    }));
+                        if (parent.toLowerCase().includes('debtor') || !parent) {
+                            if (name) {
+                                parsedCustomers.push({
+                                    name,
+                                    gstin,
+                                    phone: '',
+                                    email: '',
+                                    billing: '',
+                                    delivery: '',
+                                    isActive: true
+                                });
+                            }
+                        }
+                    }
+
+                    if (parsedCustomers.length > 0) {
+                        await addBulkCustomers(parsedCustomers);
+                        alert(`Successfully imported ${parsedCustomers.length} customers from Tally XML`);
+                    } else {
+                        alert('No valid Sundry Debtors found in XML file.');
+                    }
+                } catch (err) {
+                    console.error(err);
+                    alert('Error parsing XML file. Ensure standard Tally XML format.');
+                } finally {
+                    setIsImporting(false);
+                    setShowImportMenu(false);
                 }
-                alert(`Imported ${ledgers.length} customers from Tally XML`);
-                setIsImporting(false);
-                return;
-            } else if (isExcel) {
-                const workbook = XLSX.read(data, { type: 'binary' });
-                const firstSheetName = workbook.SheetNames[0];
-                const worksheet = workbook.Sheets[firstSheetName];
-                rows = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
-            } else {
-                // Parse CSV
-                rows = parseCSV(data as string);
-            }
-
-            const headers = rows[0]?.map((h: any) => h?.toString().toLowerCase().trim()) || [];
-
-            const getColumnIndex = (possibleNames: string[], exclude: string[] = []) => {
-                return headers.findIndex((h: string | undefined) => {
-                    if (!h) return false;
-                    const matchesPossible = possibleNames.some(p => h.includes(p));
-                    if (!matchesPossible) return false;
-                    const matchesExclude = exclude.some(e => h.includes(e));
-                    return !matchesExclude;
-                });
             };
-
-            const nameIdx = getColumnIndex(['name', 'customer', 'client'], ['code', 'id', 'no', 'num']);
-            const customerCodeIdx = getColumnIndex(['customer code', 'code', 'id', 'ref']);
-            const phoneIdx = getColumnIndex(['phone', 'mobile', 'contact'], ['person', 'name']);
-            const emailIdx = getColumnIndex(['email', 'mail']);
-            const billingAddrIdx = getColumnIndex(['billing address', 'address', 'location', 'street']);
-            const billingAddress1Idx = getColumnIndex(['billing address line 1']);
-            const billingAddress2Idx = getColumnIndex(['billing address line 2']);
-            const billingCityIdx = getColumnIndex(['billing city']);
-            const billingStateIdx = getColumnIndex(['billing state']);
-            const billingPincodeIdx = getColumnIndex(['billing pincode', 'billing pin']);
-
-            const deliveryAddrIdx = getColumnIndex(['delivery address']);
-            const deliveryAddress1Idx = getColumnIndex(['delivery address line 1']);
-            const deliveryAddress2Idx = getColumnIndex(['delivery address line 2']);
-            const deliveryCityIdx = getColumnIndex(['delivery city']);
-            const deliveryStateIdx = getColumnIndex(['delivery state']);
-            const deliveryPincodeIdx = getColumnIndex(['delivery pincode', 'delivery pin']);
-
-            const gstinIdx = getColumnIndex(['gstin', 'gst']);
-            const panIdx = getColumnIndex(['pan']);
-            const stateCodeIdx = getColumnIndex(['state code']);
-            const stateNameIdx = getColumnIndex(['state name']);
-            const creditLimitIdx = getColumnIndex(['credit limit']);
-            const paymentDaysIdx = getColumnIndex(['payment terms', 'payment days', 'due days']);
-            const defaultBillDiscountTypeIdx = getColumnIndex(['default bill discount type', 'bill discount type']);
-            const defaultBillDiscountValueIdx = getColumnIndex(['default bill discount value', 'bill discount value']);
-            const isActiveIdx = getColumnIndex(['is active', 'active']);
-            const contactPersonIdx = getColumnIndex(['contact person', 'person', 'contact name']);
-            const bankNameIdx = getColumnIndex(['bank name']);
-            const accountNumberIdx = getColumnIndex(['account number', 'acc no', 'account no']);
-            const ifscCodeIdx = getColumnIndex(['ifsc', 'ifsc code']);
-
-            const isHeaderMissing = nameIdx === -1;
-            const startIdx = isHeaderMissing ? 0 : 1;
-
-            const customersToImport: any[] = [];
-            let skipped = 0;
-
-            rows.slice(startIdx).forEach((row: any) => {
-                const name = nameIdx !== -1 ? row[nameIdx] : row[0];
-                const customerCode = customerCodeIdx !== -1 ? row[customerCodeIdx] : '';
-                const phone = phoneIdx !== -1 ? row[phoneIdx] : (isHeaderMissing ? row[1] : '');
-                const email = emailIdx !== -1 ? row[emailIdx] : (isHeaderMissing ? row[2] : '');
-                const billingAddress = billingAddrIdx !== -1 ? row[billingAddrIdx] : (isHeaderMissing ? row[3] : '');
-                const gstin = gstinIdx !== -1 ? row[gstinIdx] : (isHeaderMissing ? row[4] : '');
-                const pan = panIdx !== -1 ? row[panIdx] : '';
-                const stateCode = stateCodeIdx !== -1 ? row[stateCodeIdx] : '';
-                const stateName = stateNameIdx !== -1 ? row[stateNameIdx] : '';
-                const creditLimit = creditLimitIdx !== -1 ? row[creditLimitIdx] : '';
-                const paymentDays = paymentDaysIdx !== -1 ? row[paymentDaysIdx] : '';
-                const defaultBillDiscountType = defaultBillDiscountTypeIdx !== -1 ? row[defaultBillDiscountTypeIdx] : 'NONE';
-                const defaultBillDiscountValue = defaultBillDiscountValueIdx !== -1 ? row[defaultBillDiscountValueIdx] : '';
-                const isActive = isActiveIdx !== -1 ? row[isActiveIdx] : 'Yes';
-                const contactPerson = contactPersonIdx !== -1 ? row[contactPersonIdx] : '';
-                const bankName = bankNameIdx !== -1 ? row[bankNameIdx] : '';
-                const accountNumber = accountNumberIdx !== -1 ? row[accountNumberIdx] : '';
-                const ifscCode = ifscCodeIdx !== -1 ? row[ifscCodeIdx] : '';
-
-                const buildAddress = (parts: any[]) =>
-                    parts
-                        .map((part) => (part ?? '').toString().trim())
-                        .filter(Boolean)
-                        .join(', ');
-
-                const normalizedBilling = buildAddress([
-                    billingAddress,
-                    row[billingAddress1Idx],
-                    row[billingAddress2Idx],
-                    row[billingCityIdx],
-                    row[billingStateIdx],
-                    row[billingPincodeIdx]
-                ]);
-                const normalizedDelivery = buildAddress([
-                    row[deliveryAddrIdx],
-                    row[deliveryAddress1Idx],
-                    row[deliveryAddress2Idx],
-                    row[deliveryCityIdx],
-                    row[deliveryStateIdx],
-                    row[deliveryPincodeIdx]
-                ]);
-
-                const cleanName = name ? name.toString().trim() : '';
-                if (cleanName) {
-                    customersToImport.push({
-                        name: cleanName,
-                        customerCode: customerCode ? customerCode.toString() : "",
-                        phone: phone ? phone.toString() : "",
-                        email: email ? email.toString() : "",
-                        billing: normalizedBilling,
-                        delivery: normalizedDelivery || normalizedBilling,
-                        gstin: gstin ? gstin.toString() : "",
-                        pan: pan ? pan.toString() : "",
-                        stateCode: stateCode ? stateCode.toString() : "",
-                        stateName: stateName ? stateName.toString() : "",
-                        creditLimit: creditLimit ? Number(creditLimit) || 0 : undefined,
-                        paymentDays: paymentDays ? Number(paymentDays) || 0 : undefined,
-                        defaultBillDiscountType: String(defaultBillDiscountType || 'NONE').toUpperCase(),
-                        defaultBillDiscountValue: defaultBillDiscountValue ? Number(defaultBillDiscountValue) || 0 : 0,
-                        isActive: !['no', 'false', '0', 'inactive'].includes((isActive || '').toString().trim().toLowerCase()),
-                        contactPerson: contactPerson ? contactPerson.toString().trim() : "",
-                        bankName: bankName ? bankName.toString().trim() : "",
-                        accountNumber: accountNumber ? accountNumber.toString().trim() : "",
-                        ifscCode: ifscCode ? ifscCode.toString().trim().toUpperCase() : ""
-                    });
-                } else if (row.some((cell: any) => cell)) {
-                    skipped++;
-                }
-            });
-
-            if (customersToImport.length > 0) {
-                await Promise.resolve(addBulkCustomers(customersToImport));
-                alert(`Imported ${customersToImport.length} customers${skipped ? `. Skipped ${skipped} rows without names.` : ''}`);
-            } else {
-                alert("No valid customers found in file. Please ensure Name column is present.");
-            }
-            setIsImporting(false);
-        };
-
-        reader.onerror = () => {
-            setIsImporting(false);
-        };
-
-        if (isExcel) {
-            reader.readAsBinaryString(file);
-        } else {
             reader.readAsText(file);
-        }
-    };
+        } else {
+            reader.onload = async (evt) => {
+                try {
+                    const data = new Uint8Array(evt.target?.result as ArrayBuffer);
+                    const workbook = XLSX.read(data, { type: 'array' });
+                    const sheetName = workbook.SheetNames[0];
+                    const worksheet = workbook.Sheets[sheetName];
+                    const json = XLSX.utils.sheet_to_json(worksheet);
 
-    // Helper: Parse CSV with Quote Handling
-    const parseCSV = (text: string) => {
-        const rows = [];
-        let currentRow = [];
-        let currentField = '';
-        let insideQuotes = false;
+                    const parsedCustomers = json.map((row: any) => ({
+                        name: String(row['Customer Name'] || row['Name'] || row['name'] || '').trim(),
+                        customerCode: String(row['Customer Code'] || row['Code'] || row['code'] || '').trim(),
+                        phone: String(row['Phone'] || row['phone'] || row['Mobile'] || '').trim(),
+                        email: String(row['Email'] || row['email'] || '').trim(),
+                        billing: String(row['Billing Address'] || row['Address'] || row['address'] || '').trim(),
+                        delivery: String(row['Delivery Address'] || row['Delivery'] || '').trim(),
+                        gstin: String(row['GSTIN'] || row['gstin'] || '').trim(),
+                        pan: String(row['PAN'] || row['pan'] || '').trim(),
+                        creditLimit: Number(row['Credit Limit'] || row['creditLimit'] || 0) || undefined,
+                        paymentDays: Number(row['Due Days'] || row['paymentDays'] || 0) || undefined,
+                        isActive: true
+                    })).filter(c => c.name);
 
-        for (let i = 0; i < text.length; i++) {
-            const char = text[i];
-            const nextChar = text[i + 1];
-
-            if (char === '"') {
-                if (insideQuotes && nextChar === '"') {
-                    currentField += '"';
-                    i++; // Skip escaped quote
-                } else {
-                    insideQuotes = !insideQuotes;
+                    if (parsedCustomers.length > 0) {
+                        await addBulkCustomers(parsedCustomers);
+                        alert(`Successfully imported ${parsedCustomers.length} customers.`);
+                    } else {
+                        alert('No valid customer records found. Please check file format.');
+                    }
+                } catch (err) {
+                    console.error(err);
+                    alert('Failed to import CSV/Excel file.');
+                } finally {
+                    setIsImporting(false);
+                    setShowImportMenu(false);
                 }
-            } else if (char === ',' && !insideQuotes) {
-                currentRow.push(currentField);
-                currentField = '';
-            } else if ((char === '\n' || char === '\r') && !insideQuotes) {
-                if (currentField || currentRow.length > 0) {
-                    currentRow.push(currentField);
-                    rows.push(currentRow);
-                }
-                currentRow = [];
-                currentField = '';
-                if (char === '\r' && nextChar === '\n') i++; // Handle \r\n
-            } else {
-                currentField += char;
-            }
+            };
+            reader.readAsArrayBuffer(file);
         }
-        if (currentField || currentRow.length > 0) {
-            currentRow.push(currentField);
-            rows.push(currentRow);
-        }
-        return rows;
-    };
-
-    const resetModal = () => {
-        setShowModal(false);
-        setEditingCustomerId(null);
-        setFormData(getInitialFormData());
     };
 
     const openAddModal = () => {
@@ -439,13 +280,11 @@ export default function CustomersTab({ canBulkImport = true }: { canBulkImport?:
             pan: customer.pan || '',
             stateCode: customer.stateCode || '',
             stateName: customer.stateName || '',
-            creditLimit: customer.creditLimit !== null && customer.creditLimit !== undefined ? String(customer.creditLimit) : '',
-            paymentDays: customer.paymentDays !== null && customer.paymentDays !== undefined ? String(customer.paymentDays) : '',
-            defaultBillDiscountType: (customer.defaultBillDiscountType || 'NONE') as 'NONE' | 'PERCENT' | 'AMOUNT',
-            defaultBillDiscountValue: customer.defaultBillDiscountValue !== null && customer.defaultBillDiscountValue !== undefined
-                ? String(customer.defaultBillDiscountValue)
-                : '',
-            isActive: customer.isActive !== false,
+            creditLimit: customer.creditLimit ? String(customer.creditLimit) : '',
+            paymentDays: customer.paymentDays !== undefined ? String(customer.paymentDays) : '',
+            defaultBillDiscountType: customer.defaultBillDiscountType || 'NONE',
+            defaultBillDiscountValue: customer.defaultBillDiscountValue ? String(customer.defaultBillDiscountValue) : '',
+            isActive: customer.isActive ?? true,
             contactPerson: customer.contactPerson || '',
             bankName: customer.bankName || '',
             accountNumber: customer.accountNumber || '',
@@ -454,85 +293,46 @@ export default function CustomersTab({ canBulkImport = true }: { canBulkImport?:
         setShowModal(true);
     };
 
+    const resetModal = () => {
+        setShowModal(false);
+        setEditingCustomerId(null);
+        setFormData(getInitialFormData());
+    };
+
     const handleSave = async () => {
-        const name = formData.name.trim();
-        const customerCode = formData.customerCode.trim();
-        const phone = formData.phone.trim();
-        const email = formData.email.trim();
-        const gstin = formData.gstin.trim().toUpperCase();
-        const pan = formData.pan.trim().toUpperCase();
-        const stateCode = formData.stateCode.trim();
-        const stateName = formData.stateName.trim();
-        const creditLimit = formData.creditLimit.trim();
-        const paymentDays = formData.paymentDays.trim();
-        const defaultBillDiscountType = String(formData.defaultBillDiscountType || 'NONE').toUpperCase() as 'NONE' | 'PERCENT' | 'AMOUNT';
-        const defaultBillDiscountValue = formData.defaultBillDiscountValue.trim();
+        const { name, phone, gstin, pan, customerCode, email, billing, creditLimit, paymentDays, defaultBillDiscountType, defaultBillDiscountValue, stateCode, stateName } = formData;
 
-        if (!name) {
-            alert("Customer Name is required");
+        if (!name.trim()) {
+            alert("Customer Name is mandatory.");
             return;
         }
 
-        const billing = formData.billing.trim();
-        if (!billing) {
-            alert("Billing Address is required");
+        if (phone && !/^\d{10}$/.test(phone.trim())) {
+            alert("Phone number must be exactly 10 digits.");
             return;
         }
 
-        if (phone && !/^\d{10}$/.test(phone)) {
-            alert("Phone number must be exactly 10 digits");
-            return;
+        if (isGstMode && gstin) {
+            const gstinRegex = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
+            if (!gstinRegex.test(gstin.trim())) {
+                alert("Invalid GSTIN structure. Example: 29ABCDE1234F1Z5");
+                return;
+            }
         }
 
-        if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-            alert("Invalid Email Address");
-            return;
-        }
-
-        const gstRegex = /^\d{2}[A-Z]{5}\d{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
-        if (gstin && !gstRegex.test(gstin)) {
-            alert("Invalid GSTIN Format. Example: 22AAAAA0000A1Z5");
-            return;
-        }
-
-        const panRegex = /^[A-Z]{5}\d{4}[A-Z]{1}$/;
-        if (pan && !panRegex.test(pan)) {
+        if (pan && !/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(pan.trim())) {
             alert("Invalid PAN format. Example: ABCDE1234F");
             return;
         }
 
-        if (creditLimit && Number.isNaN(Number(creditLimit))) {
-            alert("Credit Limit must be a valid number");
-            return;
-        }
-
-        if (paymentDays && (!Number.isInteger(Number(paymentDays)) || Number(paymentDays) < 0)) {
-            alert("Payment Due in Days must be a non-negative whole number");
-            return;
-        }
-        if (defaultBillDiscountValue && Number.isNaN(Number(defaultBillDiscountValue))) {
-            alert("Default bill discount must be a valid number");
-            return;
-        }
-        if (Number(defaultBillDiscountValue || 0) < 0) {
-            alert("Default bill discount cannot be negative");
-            return;
-        }
-        if (defaultBillDiscountType === 'PERCENT' && Number(defaultBillDiscountValue || 0) > 100) {
-            alert("Default bill discount percentage cannot exceed 100");
-            return;
-        }
-
-        const formattedName = name.replace(/^\w/, (c) => c.toUpperCase());
-
         const payload = {
-            name: formattedName,
-            customerCode,
-            phone,
-            email,
-            billing,
-            delivery: formData.delivery.trim() || billing,
-            pan,
+            name: name.trim(),
+            customerCode: customerCode.trim(),
+            phone: phone.trim(),
+            email: email.trim(),
+            billing: billing.trim(),
+            delivery: formData.delivery.trim() || billing.trim(),
+            pan: pan.trim().toUpperCase(),
             creditLimit: creditLimit ? Number(creditLimit) : undefined,
             paymentDays: paymentDays ? Number(paymentDays) : undefined,
             defaultBillDiscountType: Number(defaultBillDiscountValue || 0) > 0 ? defaultBillDiscountType : 'NONE',
@@ -543,9 +343,9 @@ export default function CustomersTab({ canBulkImport = true }: { canBulkImport?:
             accountNumber: formData.accountNumber.trim(),
             ifscCode: formData.ifscCode.trim().toUpperCase(),
             ...(isGstMode ? {
-                gstin,
-                stateCode,
-                stateName,
+                gstin: gstin.trim().toUpperCase(),
+                stateCode: stateCode.trim(),
+                stateName: stateName.trim(),
             } : {}),
         };
 
@@ -558,20 +358,11 @@ export default function CustomersTab({ canBulkImport = true }: { canBulkImport?:
         resetModal();
     };
 
-    const formatInr = (value: number) => `INR ${value.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    const formatInr = (value: number) => `₹${Number(value || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-    const getDueBadge = (nextDueDate?: string) => {
-        if (!nextDueDate) return null;
-        const dueDate = new Date(nextDueDate);
-        if (Number.isNaN(dueDate.getTime())) return null;
-        const today = new Date();
-        const startToday = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
-        const startDue = new Date(dueDate.getFullYear(), dueDate.getMonth(), dueDate.getDate()).getTime();
-        const dayDiff = Math.round((startDue - startToday) / (1000 * 60 * 60 * 24));
-        if (dayDiff < 0) return { text: `Overdue by ${Math.abs(dayDiff)} day(s)`, className: 'bg-rose-100 text-rose-700' };
-        if (dayDiff === 0) return { text: 'Due today', className: 'bg-amber-100 text-amber-700' };
-        return { text: `Due in ${dayDiff} day(s)`, className: 'bg-amber-100 text-amber-700' };
-    };
+    const totalReceivables = customers.reduce((sum, c) => sum + (Number(c.totalOutstanding) || 0), 0);
+    const activeCount = customers.filter(c => c.isActive !== false).length;
+    const overLimitCount = customers.filter(c => Number(c.creditLimit) > 0 && Number(c.totalOutstanding) > Number(c.creditLimit)).length;
 
     const filtered = customers.filter(c => {
         const baseMatch =
@@ -594,7 +385,7 @@ export default function CustomersTab({ canBulkImport = true }: { canBulkImport?:
 
     if (error && !loading && customers.length === 0) {
         return (
-            <div className="flex items-center justify-center h-full">
+            <div className="flex items-center justify-center h-full p-12">
                 <ErrorState onRetry={() => { void refreshCustomers(); }} />
             </div>
         );
@@ -602,63 +393,93 @@ export default function CustomersTab({ canBulkImport = true }: { canBulkImport?:
 
     if (loading && customers.length === 0) {
         return (
-            <div className="flex flex-col items-center justify-center h-64 gap-4">
-                <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-slate-900"></div>
-                <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] text-muted">Loading contacts...</p>
+            <div className="flex items-center justify-center p-16 rounded-lg border border-gray-200 bg-white">
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600" />
             </div>
         );
     }
 
     return (
-        <div className="flex flex-col h-full space-y-6">
-            {/* Actions Bar */}
-            <div className="mb-6 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
-                <div className="relative flex-1 sm:max-w-md">
-                    <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted" size={16} />
+        <div className="space-y-4">
+            {/* 1. KPI Cards */}
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
+                    <span className="text-[12px] font-medium text-gray-500">Total Customers</span>
+                    <span className="text-[20px] font-semibold text-gray-900 font-sans tabular-nums">
+                        {customers.length}
+                    </span>
+                    <span className="text-[11px] text-gray-400">{activeCount} active directory profiles</span>
+                </div>
+                <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
+                    <span className="text-[12px] font-medium text-gray-500">Total Receivables</span>
+                    <span className="text-[20px] font-semibold text-blue-700 font-sans tabular-nums">
+                        {formatInr(totalReceivables)}
+                    </span>
+                    <span className="text-[11px] text-gray-400">Total customer balance due</span>
+                </div>
+                <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
+                    <span className="text-[12px] font-medium text-gray-500">Active Accounts</span>
+                    <span className="text-[20px] font-semibold text-emerald-600 font-sans tabular-nums">
+                        {activeCount}
+                    </span>
+                    <span className="text-[11px] text-gray-400">Operational commercial buyers</span>
+                </div>
+                <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
+                    <span className="text-[12px] font-medium text-gray-500">Credit Limit Alerts</span>
+                    <span className={`text-[20px] font-semibold font-sans tabular-nums ${overLimitCount > 0 ? 'text-rose-600' : 'text-gray-900'}`}>
+                        {overLimitCount}
+                    </span>
+                    <span className="text-[11px] text-rose-600/80 font-medium">Exceeding allocated credit limit</span>
+                </div>
+            </div>
+
+            {/* 2. Action Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gray-200 bg-white p-3 shadow-sm">
+                <div className="relative flex-1 min-w-[240px] max-w-md">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={14} />
                     <input
                         type="text"
-                        placeholder="Search contact..."
+                        placeholder="Search by customer name, code, phone, or GSTIN..."
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
-                        className="w-full h-[42px] pl-10 pr-3 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl text-sm font-medium outline-none focus:ring-4 focus:ring-[var(--primary)]/10 focus:border-[var(--primary)] transition-all shadow-sm placeholder:text-slate-400"
+                        className="w-full pl-9 pr-3 h-8 bg-gray-50/50 border border-gray-200 rounded-md text-[12px] text-gray-900 placeholder:text-gray-400 focus:bg-white focus:border-blue-500 outline-none transition-colors"
                     />
                 </div>
 
-                <div className="flex flex-wrap items-center gap-3 sm:ml-4 w-full sm:w-auto">
-                    {selectedIds.length > 0 && (
-                        <div className="flex items-center gap-3 animate-fade-in px-4 py-2 bg-indigo-50 rounded-xl border border-indigo-100">
-                            <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] text-indigo-600">{selectedIds.length} selected</span>
-                            <div className="h-4 w-px bg-indigo-200 mx-1" />
-                            <Button variant="ghost" size="sm" onClick={handleBulkExport} className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] h-8" leftIcon={<Upload size={12} />}>Export</Button>
-                            <Button variant="ghost" size="sm" onClick={handleBulkDelete} className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] h-8 text-rose-600 hover:text-rose-700" leftIcon={<Trash2 size={12} />}>Purge</Button>
+                <div className="flex items-center gap-2">
+                    {selectedIds.length > 0 ? (
+                        <div className="flex items-center gap-2 px-3 py-1 bg-blue-50 rounded-md border border-blue-200/80 text-[12px]">
+                            <span className="font-semibold text-blue-700">{selectedIds.length} selected</span>
+                            <div className="h-3.5 w-px bg-blue-200" />
+                            <Button variant="ghost" size="sm" onClick={handleBulkExport} className="h-6 text-[11px] px-2 text-blue-700 hover:bg-blue-100" leftIcon={<Upload size={12} />}>Export</Button>
+                            <Button variant="ghost" size="sm" onClick={handleBulkDelete} className="h-6 text-[11px] px-2 text-rose-600 hover:bg-rose-100" leftIcon={<Trash2 size={12} />}>Delete</Button>
                         </div>
-                    )}
-
-                    {selectedIds.length === 0 && (
-                        <div className="flex gap-3" ref={importExportMenuRef}>
+                    ) : (
+                        <div className="flex items-center gap-2" ref={importExportMenuRef}>
                             {canBulkImport && (
                                 <div className="relative">
                                     <Button
-                                        variant="ghost"
+                                        variant="outline"
+                                        size="sm"
                                         onClick={() => {
                                             if (isImporting) return;
                                             setShowImportMenu(prev => !prev);
                                             setShowExportMenu(false);
                                         }}
-                                        className="h-[42px] px-4 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] text-[var(--text-primary)] hover:bg-[var(--bg-secondary)] shadow-sm text-xs font-bold"
-                                        leftIcon={<Download size={14} />}
+                                        className="h-8 rounded-md px-3 text-[12px] border-gray-200 bg-white text-gray-700 hover:bg-gray-50 shadow-sm"
+                                        leftIcon={<Download size={13} />}
                                         disabled={isImporting}
                                     >
-                                        {isImporting ? 'IMPORTING...' : 'IMPORT'}
+                                        {isImporting ? 'Importing...' : 'Import'}
                                     </Button>
                                     {showImportMenu && (
-                                        <div className="absolute top-full right-0 mt-2 w-48 bg-background rounded-lg shadow-xl border border-border p-2 z-20">
-                                             <label className={`block w-full text-left px-3 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] text-slate-600 hover:bg-surface transition-all rounded-xl ${isImporting ? 'opacity-50 pointer-events-none' : 'cursor-pointer'}`}>
-                                                Excel/CSV Cluster
+                                        <div className="absolute top-full right-0 mt-1.5 w-44 bg-white rounded-lg shadow-lg border border-gray-200 p-1 z-50 text-[12px]">
+                                            <label className="block w-full text-left px-3 py-2 text-gray-700 hover:bg-gray-50 rounded cursor-pointer font-medium">
+                                                Excel / CSV
                                                 <input type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={handleFileUpload} disabled={isImporting} />
                                             </label>
-                                            <label className={`block w-full text-left px-3 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] text-slate-600 hover:bg-surface transition-all rounded-xl ${isImporting ? 'opacity-50 pointer-events-none' : 'cursor-pointer'}`}>
-                                                Tally XML Protocol
+                                            <label className="block w-full text-left px-3 py-2 text-gray-700 hover:bg-gray-50 rounded cursor-pointer font-medium">
+                                                Tally XML
                                                 <input type="file" accept=".xml" className="hidden" onChange={handleFileUpload} disabled={isImporting} />
                                             </label>
                                         </div>
@@ -668,23 +489,24 @@ export default function CustomersTab({ canBulkImport = true }: { canBulkImport?:
 
                             <div className="relative">
                                 <Button
-                                    variant="ghost"
+                                    variant="outline"
+                                    size="sm"
                                     onClick={() => {
                                         setShowExportMenu(prev => !prev);
                                         setShowImportMenu(false);
                                     }}
-                                    className="h-[42px] px-4 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] text-[var(--text-primary)] hover:bg-[var(--bg-secondary)] shadow-sm text-xs font-bold"
-                                    leftIcon={<Upload size={14} />}
+                                    className="h-8 rounded-md px-3 text-[12px] border-gray-200 bg-white text-gray-700 hover:bg-gray-50 shadow-sm"
+                                    leftIcon={<Upload size={13} />}
                                 >
-                                    EXPORT
+                                    Export CSV
                                 </Button>
                                 {showExportMenu && (
-                                    <div className="absolute top-full right-0 mt-2 w-48 bg-background rounded-lg shadow-xl border border-border p-2 z-20">
-                                        <button onClick={() => handleExport()} className="block w-full text-left px-3 py-2 text-sm text-muted hover:bg-surface rounded">
-                                            Export to CSV
+                                    <div className="absolute top-full right-0 mt-1.5 w-44 bg-white rounded-lg shadow-lg border border-gray-200 p-1 z-50 text-[12px]">
+                                        <button onClick={() => { handleExport(); setShowExportMenu(false); }} className="block w-full text-left px-3 py-2 text-gray-700 hover:bg-gray-50 rounded font-medium">
+                                            CSV / Excel
                                         </button>
-                                        <button onClick={handleExportTally} className="block w-full text-left px-3 py-2 text-sm text-muted hover:bg-surface rounded">
-                                            Export Tally XML
+                                        <button onClick={() => { handleExportTally(); setShowExportMenu(false); }} className="block w-full text-left px-3 py-2 text-gray-700 hover:bg-gray-50 rounded font-medium">
+                                            Tally XML
                                         </button>
                                     </div>
                                 )}
@@ -692,221 +514,212 @@ export default function CustomersTab({ canBulkImport = true }: { canBulkImport?:
                         </div>
                     )}
 
-                    <Button variant="cosmos" onClick={openAddModal} className="h-[42px] px-5 rounded-xl text-xs font-bold shadow-sm bg-[var(--primary)] text-white" leftIcon={<Plus size={14} />}>
+                    <Button
+                        variant="fresh"
+                        size="sm"
+                        onClick={openAddModal}
+                        className="h-8 rounded-md !bg-blue-600 px-3.5 text-[12px] font-medium text-white hover:!bg-blue-700 shadow-sm"
+                        leftIcon={<Plus size={13} />}
+                    >
                         Add Customer
                     </Button>
                 </div>
             </div>
 
-            <div className="flex-1 flex flex-col overflow-hidden">
-                <GlassCard className="flex-1 flex flex-col overflow-hidden rounded-[32px] border-border bg-background/40 shadow-xl shadow-black/5 p-4">
-                    <div className="flex-1 overflow-auto flex flex-col">
-                        {filtered.length === 0 ? (
-                            <div className="flex-1 flex items-center justify-center p-10">
-                                <EmptyState
-                                    title={search ? "No Customers Found" : "No Records Found"}
-                                    message={search ? `No results for "${search}".` : "There are no entries to display."}
-                                    action={!search && (
-                                        <Button variant="cosmos" onClick={openAddModal} leftIcon={<Plus size={16} />}>
-                                            Add First Customer
-                                        </Button>
-                                    )}
-                                />
-                            </div>
-                        ) : (
-                            <GlassTable
-                                data={paginatedCustomers}
-                                columns={[
-                                    {
-                                        header: (
-                                            <input
-                                                type="checkbox"
-                                                checked={filtered.length > 0 && selectedIds.length === filtered.length}
-                                                onChange={(e) => {
-                                                    if (e.target.checked) setSelectedIds(filtered.map(c => c.id));
-                                                    else setSelectedIds([]);
-                                                }}
-                                                className="w-4 h-4 rounded border-border-hover text-foreground focus:ring-slate-900"
-                                            />
-                                        ),
-                                        render: (row) => (
-                                            <input
-                                                type="checkbox"
-                                                checked={selectedIds.includes(row.id)}
-                                                onChange={(e) => {
-                                                    if (e.target.checked) setSelectedIds([...selectedIds, row.id]);
-                                                    else setSelectedIds(selectedIds.filter(id => id !== row.id));
-                                                }}
-                                                className="w-4 h-4 rounded border-border-hover text-foreground focus:ring-slate-900"
-                                            />
-                                        ),
-                                        className: "w-10"
-                                    },
-                                    {
-                                        header: <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Entity / Metadata</span>,
-                                        accessorKey: 'name',
-                                        render: (row) => (
-                                            <div className="flex items-center gap-4">
-
-                                                <div className="min-w-0">
-                                                    <div className="font-black text-foreground text-sm uppercase tracking-tight truncate">{row.name}</div>
-                                                    <div className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-[0.12em] mt-0.5 truncate">
-                                                        {isGstMode
-                                                            ? (row.customerCode ? `${row.customerCode} • ` : '') + (row.gstin || 'UNREGISTERED')
-                                                            : (row.customerCode || row.phone || 'WALK-IN')}
-                                                    </div>
-                                                    <div className="mt-1 flex flex-wrap gap-1">
-                                                        {Number(row.creditLimit || 0) > 0 &&
-                                                            Number(row.totalOutstanding || 0) > Number(row.creditLimit || 0) && (
-                                                                <span className="inline-flex rounded-full px-2 py-0.5 text-[8px] font-black uppercase tracking-widest bg-rose-50 text-rose-600 border border-rose-100">
-                                                                    OVER LIMIT: {formatInr(Number(row.totalOutstanding || 0) - Number(row.creditLimit || 0))}
-                                                                </span>
-                                                            )}
-                                                        {(() => {
-                                                            const dueBadge = getDueBadge(row.nextDueDate);
-                                                            if (!dueBadge) return null;
-                                                            return (
-                                                                <span className={`inline-flex rounded-full px-2 py-0.5 text-[8px] font-black uppercase tracking-widest border ${dueBadge.className.replace('100', '100').replace('700', '700')} bg-amber-50 text-amber-700 border-amber-100`}>
-                                                                    {dueBadge.text.toUpperCase()}
-                                                                </span>
-                                                            );
-                                                        })()}
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        )
-                                    },
-                                    { 
-                                        header: <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Contact</span>, 
-                                        render: (row) => (
-                                            <div className="space-y-1">
-                                                <div className="text-xs font-bold text-foreground uppercase tracking-widest">{row.phone || 'N/A'}</div>
-                                                <div className="text-[11px] text-[var(--text-muted)]">{row.email || ''}</div>
-                                            </div>
-                                        )
-                                    },
-                                    { 
-                                        header: <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Fiscal Limits</span>, 
-                                        render: (row) => (
-                                            <div className="space-y-1">
-                                                <div className="text-xs font-black text-foreground uppercase tracking-widest">{formatInr(Number(row.creditLimit || 0))}</div>
-                                                <div className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-[0.12em] mt-0.5">NET {row.paymentDays ?? 0} DAYS</div>
-                                            </div>
-                                        )
-                                    },
-                                    {
-                                        header: <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Discount Vector</span>,
-                                        render: (row) => {
-                                            const type = String(row.defaultBillDiscountType || 'NONE').toUpperCase();
-                                            const value = Number(row.defaultBillDiscountValue || 0);
-                                            if (!value || type === 'NONE') return <span className="text-[11px] font-bold text-slate-300">NONE</span>;
-                                            return (
-                                                <div className="text-xs font-black text-foreground uppercase tracking-widest">
-                                                    {type === 'PERCENT'
-                                                        ? `${value.toFixed(2)}%`
-                                                        : formatInr(value)}
-                                                </div>
-                                            );
-                                        }
-                                    },
-                                    {
-                                        header: <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Operations</span>,
-                                        render: (row) => (
-                                            <div className="flex items-center gap-2">
-                                                <button onClick={() => setActiveLedgerCustomer(row)} className="p-2 hover:bg-surface rounded-xl text-muted hover:text-foreground transition-all" title="View Ledger">
-                                                    <FileText size={16} />
-                                                </button>
-                                                <button onClick={() => openEditModal(row)} className="p-2 hover:bg-surface rounded-xl text-muted hover:text-foreground transition-all" title="Edit Customer">
-                                                    <Pencil size={16} />
-                                                </button>
-                                                <button
-                                                    onClick={async () => {
-                                                        const confirmed = await appConfirm('Delete customer identity?', {
-                                                            title: 'Purge Customer',
-                                                            confirmLabel: 'Discard',
-                                                            intent: 'danger',
-                                                        });
-                                                        if (confirmed) {
-                                                            await deleteCustomer(row.id);
-                                                        }
-                                                    }}
-                                                    className="p-2 hover:bg-rose-50 rounded-xl text-muted hover:text-rose-600 transition-all"
-                                                >
-                                                    <Trash2 size={16} />
-                                                </button>
-                                            </div>
-                                        )
-                                    }
-                                ]}
-                            />
-                        )}
+            {/* 3. High-Density ERP Table */}
+            <div className="rounded-lg border border-gray-200 bg-white shadow-sm overflow-hidden">
+                {filtered.length === 0 ? (
+                    <div className="p-8">
+                        <EmptyState
+                            title={search ? "No customers found" : "No customers registered"}
+                            message={search ? `No customer profiles matching "${search}".` : "Add your commercial buyers and retail customers to track invoices and balances."}
+                            action={!search ? <Button variant="primary" onClick={openAddModal}>+ Add First Customer</Button> : undefined}
+                        />
                     </div>
-                </GlassCard>
+                ) : (
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse">
+                            <thead>
+                                <tr className="bg-gray-50/80 border-b border-gray-200 text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+                                    <th className="px-3 py-2.5 w-8 text-center">
+                                        <input
+                                            type="checkbox"
+                                            checked={filtered.length > 0 && selectedIds.length === filtered.length}
+                                            onChange={(e) => {
+                                                if (e.target.checked) setSelectedIds(filtered.map(c => c.id));
+                                                else setSelectedIds([]);
+                                            }}
+                                            className="w-3.5 h-3.5 accent-blue-600 rounded cursor-pointer"
+                                        />
+                                    </th>
+                                    <th className="px-3 py-2.5">Customer &amp; Identity</th>
+                                    <th className="px-3 py-2.5">Phone &amp; Email</th>
+                                    <th className="px-3 py-2.5">Credit Terms</th>
+                                    <th className="px-3 py-2.5">Default Discount</th>
+                                    <th className="px-3 py-2.5 text-right">Outstanding Due</th>
+                                    <th className="px-3 py-2.5 text-center">Status</th>
+                                    <th className="px-3 py-2.5 text-right">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-gray-100 text-[12px] text-gray-700">
+                                {paginatedCustomers.map((row) => {
+                                    const isSelected = selectedIds.includes(row.id);
+                                    const discType = String(row.defaultBillDiscountType || 'NONE').toUpperCase();
+                                    const discVal = Number(row.defaultBillDiscountValue || 0);
+                                    const outstanding = Number(row.totalOutstanding || 0);
+                                    const creditLimit = Number(row.creditLimit || 0);
+                                    const isOverLimit = creditLimit > 0 && outstanding > creditLimit;
+
+                                    return (
+                                        <tr key={row.id} className={`h-10 hover:bg-gray-50/80 transition-colors ${isSelected ? 'bg-blue-50/40' : ''}`}>
+                                            <td className="px-3 py-2 text-center">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={isSelected}
+                                                    onChange={(e) => {
+                                                        if (e.target.checked) setSelectedIds([...selectedIds, row.id]);
+                                                        else setSelectedIds(selectedIds.filter(id => id !== row.id));
+                                                    }}
+                                                    className="w-3.5 h-3.5 accent-blue-600 rounded cursor-pointer"
+                                                />
+                                            </td>
+                                            <td className="px-3 py-2 max-w-[220px]">
+                                                <div className="font-medium text-gray-900 truncate">{row.name}</div>
+                                                <div className="text-[10px] text-gray-400 font-mono mt-0.5 truncate">
+                                                    {isGstMode
+                                                        ? (row.customerCode ? `${row.customerCode} • ` : '') + (row.gstin || 'UNREGISTERED')
+                                                        : (row.customerCode || row.phone || 'WALK-IN')}
+                                                </div>
+                                            </td>
+                                            <td className="px-3 py-2 text-[11px] text-gray-600">
+                                                <div>{row.phone || '-'}</div>
+                                                {row.email && <div className="text-gray-400 text-[10px] truncate max-w-[150px]">{row.email}</div>}
+                                            </td>
+                                            <td className="px-3 py-2 text-[11px]">
+                                                {creditLimit > 0 ? (
+                                                    <div>
+                                                        <span className="font-medium text-gray-800">{formatInr(creditLimit)}</span>
+                                                        <span className="text-gray-400 text-[10px] block">NET {row.paymentDays ?? 0}d</span>
+                                                    </div>
+                                                ) : (
+                                                    <span className="text-gray-400">Standard</span>
+                                                )}
+                                            </td>
+                                            <td className="px-3 py-2 text-[11px]">
+                                                {discVal > 0 && discType !== 'NONE' ? (
+                                                    <span className="font-medium text-gray-800">
+                                                        {discType === 'PERCENT' ? `${discVal.toFixed(2)}%` : formatInr(discVal)}
+                                                    </span>
+                                                ) : (
+                                                    <span className="text-gray-400">-</span>
+                                                )}
+                                            </td>
+                                            <td className="px-3 py-2 text-right font-semibold tabular-nums">
+                                                <span className={outstanding > 0 ? 'text-rose-600' : 'text-gray-700'}>
+                                                    {formatInr(outstanding)}
+                                                </span>
+                                                {isOverLimit && (
+                                                    <span className="block text-[9px] font-semibold text-rose-600 uppercase">
+                                                        Over Limit
+                                                    </span>
+                                                )}
+                                            </td>
+                                            <td className="px-3 py-2 text-center">
+                                                <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                                                    row.isActive !== false
+                                                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/60'
+                                                        : 'bg-gray-100 text-gray-500'
+                                                }`}>
+                                                    {row.isActive !== false ? 'Active' : 'Inactive'}
+                                                </span>
+                                            </td>
+                                            <td className="px-3 py-2 text-right">
+                                                <div className="flex items-center justify-end gap-1">
+                                                    <button
+                                                        onClick={() => setActiveLedgerCustomer(row)}
+                                                        className="p-1 hover:bg-gray-100 rounded text-gray-500 hover:text-blue-600 transition-colors"
+                                                        title="Statement &amp; Ledger"
+                                                    >
+                                                        <FileText size={14} />
+                                                    </button>
+                                                    <button
+                                                        onClick={() => openEditModal(row)}
+                                                        className="p-1 hover:bg-gray-100 rounded text-gray-500 hover:text-gray-800 transition-colors"
+                                                        title="Edit Profile"
+                                                    >
+                                                        <Pencil size={14} />
+                                                    </button>
+                                                    <button
+                                                        onClick={async () => {
+                                                            const confirmed = await appConfirm(`Delete customer "${row.name}"?`, {
+                                                                title: 'Delete Customer',
+                                                                confirmLabel: 'Delete',
+                                                                intent: 'danger',
+                                                            });
+                                                            if (confirmed) {
+                                                                await deleteCustomer(row.id);
+                                                            }
+                                                        }}
+                                                        className="p-1 hover:bg-rose-50 rounded text-gray-400 hover:text-rose-600 transition-colors"
+                                                        title="Delete Customer"
+                                                    >
+                                                        <Trash2 size={14} />
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+
+                {/* 4. Pagination */}
+                {filtered.length > 0 && (
+                    <div className="flex items-center justify-between px-4 py-3 bg-white border-t border-gray-200 text-[12px] text-gray-500">
+                        <div className="flex items-center gap-3">
+                            <span>
+                                Showing {startIndex + 1}-{Math.min(endIndex, filtered.length)} of {filtered.length} customers
+                            </span>
+                            <select
+                                value={pageSize}
+                                onChange={(e) => {
+                                    setPageSize(Number(e.target.value));
+                                    setCurrentPage(1);
+                                }}
+                                className="h-7 px-2 text-[11px] rounded border border-gray-200 bg-white text-gray-700 focus:outline-none"
+                            >
+                                <option value={25}>25 per page</option>
+                                <option value={50}>50 per page</option>
+                                <option value={100}>100 per page</option>
+                            </select>
+                        </div>
+
+                        <div className="flex items-center gap-1">
+                            <button
+                                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                                disabled={currentPage === 1}
+                                className="h-7 w-7 flex items-center justify-center rounded border border-gray-200 hover:bg-gray-50 disabled:opacity-40 text-gray-600"
+                            >
+                                <ChevronLeft size={14} />
+                            </button>
+                            <span className="px-2 font-medium text-gray-700">
+                                Page {currentPage} of {Math.max(1, totalPages)}
+                            </span>
+                            <button
+                                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                                disabled={currentPage === totalPages || totalPages === 0}
+                                className="h-7 w-7 flex items-center justify-center rounded border border-gray-200 hover:bg-gray-50 disabled:opacity-40 text-gray-600"
+                            >
+                                <ChevronRight size={14} />
+                            </button>
+                        </div>
+                    </div>
+                )}
             </div>
 
-            {filtered.length > 0 && (
-                <div className="flex items-center justify-between p-4 bg-slate-100/50 border border-slate-100 rounded-[24px] mt-4 shadow-inner">
-                    <div className="flex items-center gap-4">
-                        <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] text-muted">
-                             IDENTIFIED {startIndex + 1}-{Math.min(endIndex, filtered.length)} of {filtered.length} selected
-                        </span>
-                        <select
-                            value={pageSize}
-                            onChange={(e) => {
-                                setPageSize(Number(e.target.value));
-                                setCurrentPage(1);
-                            }}
-                            className="bg-background border border-border text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] px-3 py-1.5 rounded-xl outline-none focus:ring-4 focus:ring-slate-50 focus:border-slate-900 transition-all"
-                        >
-                            <option value={10}>10 VECTORS</option>
-                            <option value={20}>20 VECTORS</option>
-                            <option value={50}>50 VECTORS</option>
-                            <option value={100}>100 VECTORS</option>
-                        </select>
-                    </div>
-                    <div className="flex items-center gap-2">
-                        <button
-                            onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                            disabled={currentPage === 1}
-                            className="w-10 h-10 flex items-center justify-center rounded-xl border border-border bg-background text-muted hover:text-foreground hover:border-slate-900 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-                        >
-                            <ChevronLeft size={16} />
-                        </button>
-                        <div className="flex items-center gap-1.5">
-                            {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
-                                let pageNum;
-                                if (totalPages <= 5) pageNum = i + 1;
-                                else if (currentPage <= 3) pageNum = i + 1;
-                                else if (currentPage >= totalPages - 2) pageNum = totalPages - 4 + i;
-                                else pageNum = currentPage - 2 + i;
-                                
-                                return (
-                                    <button
-                                        key={pageNum}
-                                        onClick={() => setCurrentPage(pageNum)}
-                                        className={`w-10 h-10 rounded-xl text-[11px] font-black transition-all ${
-                                            currentPage === pageNum
-                                                ? 'bg-slate-900 text-white shadow-lg shadow-slate-900/20'
-                                                : 'bg-background border border-border text-muted hover:border-slate-900 hover:text-foreground'
-                                        }`}
-                                    >
-                                        {pageNum}
-                                    </button>
-                                );
-                            })}
-                        </div>
-                        <button
-                            onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                            disabled={currentPage === totalPages}
-                            className="w-10 h-10 flex items-center justify-center rounded-xl border border-border bg-background text-muted hover:text-foreground hover:border-slate-900 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-                        >
-                            <ChevronRight size={16} />
-                        </button>
-                    </div>
-                </div>
-            )}
-
-            {/* Ledger Modal */}
+            {/* 5. Statement & Ledger Modal */}
             {activeLedgerCustomer && (
                 <CustomerLedgerModal
                     customer={activeLedgerCustomer}
@@ -914,252 +727,142 @@ export default function CustomersTab({ canBulkImport = true }: { canBulkImport?:
                 />
             )}
 
+            {/* 6. Customer Add/Edit Modal */}
             {showModal && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 backdrop-blur-md p-4 animate-fade-in">
-                    <div className="bg-background rounded-[32px] shadow-2xl w-full max-w-2xl overflow-hidden border border-border">
-                        <div className="px-8 py-6 border-b border-slate-50 flex justify-between items-center bg-surface/50">
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 animate-fade-in">
+                    <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl overflow-hidden border border-gray-200 flex flex-col max-h-[90vh]">
+                        <div className="px-5 py-3.5 border-b border-gray-200 flex justify-between items-center bg-gray-50/50">
                             <div>
-                                <h2 className="font-black text-lg uppercase tracking-tight text-foreground">{editingCustomerId ? 'Modify Identity' : 'New Identity'}</h2>
-                                <p className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-[0.12em] mt-0.5">Configure global contact protocol</p>
+                                <h3 className="font-semibold text-[14px] text-gray-900">
+                                    {editingCustomerId ? 'Edit Customer Profile' : 'Add New Customer'}
+                                </h3>
+                                <p className="text-[11px] text-gray-500">Configure billing, shipping, GSTIN, and credit terms.</p>
                             </div>
-                            <button onClick={resetModal} className="w-10 h-10 rounded-full hover:bg-rose-50 hover:text-rose-600 text-muted transition-all flex items-center justify-center">✕</button>
+                            <button onClick={resetModal} className="text-gray-400 hover:text-gray-600">
+                                <X size={18} />
+                            </button>
                         </div>
-                        <div className="p-8 space-y-8 max-h-[75vh] overflow-y-auto scroll-wrapper">
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                <div className="space-y-2">
-                                    <label className={LABEL_CLASS}>Entity Name *</label>
+
+                        <div className="p-5 space-y-4 text-[12px] overflow-y-auto">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label className="block text-[11px] font-medium text-gray-500 mb-1">Customer / Business Name *</label>
                                     <input
                                         autoFocus
-                                        className={PREMIUM_INPUT_CLASS}
+                                        className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500"
                                         value={formData.name}
                                         onChange={e => setFormData({ ...formData, name: e.target.value })}
-                                        placeholder="Legal Name"
+                                        placeholder="Legal Company / Name"
                                     />
                                 </div>
-                                <div className="space-y-2">
-                                    <label className={LABEL_CLASS}>Entity ID / Code</label>
+                                <div>
+                                    <label className="block text-[11px] font-medium text-gray-500 mb-1">Customer Code / Ref #</label>
                                     <input
-                                        className={PREMIUM_INPUT_CLASS}
+                                        className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500"
                                         value={formData.customerCode}
                                         onChange={e => setFormData({ ...formData, customerCode: e.target.value })}
-                                        placeholder="Internal Reference"
+                                        placeholder="Ex: CUST-001"
                                     />
                                 </div>
                             </div>
 
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                <div className="space-y-2">
-                                    <label className={LABEL_CLASS}>Transmission Phone</label>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label className="block text-[11px] font-medium text-gray-500 mb-1">Phone Number</label>
                                     <input
-                                        className={PREMIUM_INPUT_CLASS}
+                                        className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500"
                                         value={formData.phone}
                                         onChange={e => setFormData({ ...formData, phone: e.target.value.replace(/\D/g, '').slice(0, 10) })}
-                                        placeholder="10-Digit Master"
+                                        placeholder="10-digit mobile"
                                     />
                                 </div>
-                                <div className="space-y-2">
-                                    <label className={LABEL_CLASS}>Communication Email</label>
+                                <div>
+                                    <label className="block text-[11px] font-medium text-gray-500 mb-1">Email Address</label>
                                     <input
-                                        className={PREMIUM_INPUT_CLASS}
+                                        className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500"
                                         value={formData.email}
                                         onChange={e => setFormData({ ...formData, email: e.target.value })}
-                                        placeholder="ops@entity.com"
+                                        placeholder="billing@company.com"
                                     />
                                 </div>
                             </div>
 
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                <div className="space-y-2">
-                                    <label className={LABEL_CLASS}>Persistence Status</label>
-                                    <select
-                                        className={PREMIUM_INPUT_CLASS}
-                                        value={formData.isActive ? 'active' : 'inactive'}
-                                        onChange={e => setFormData({ ...formData, isActive: e.target.value === 'active' })}
-                                    >
-                                        <option value="active">Operational Active</option>
-                                        <option value="inactive">Protocol Disabled</option>
-                                    </select>
-                                </div>
-                                <div className="space-y-2">
-                                    <label className={LABEL_CLASS}>Contact Authority</label>
-                                    <input
-                                        className={PREMIUM_INPUT_CLASS}
-                                        value={formData.contactPerson}
-                                        onChange={e => setFormData({ ...formData, contactPerson: e.target.value })}
-                                        placeholder="Decision Maker Name"
-                                    />
-                                </div>
-                            </div>
-
-                            <div className="p-6 rounded-[24px] border border-border-hover/40 bg-slate-100/40 space-y-6 shadow-inner">
-                                <h3 className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] text-foreground border-b border-border/60 pb-3 flex items-center gap-2">
-                                    <Globe size={14} className="text-indigo-500" /> Geography & Logistics
-                                </h3>
-                                <div className="grid grid-cols-1 gap-6">
-                                    <div className="space-y-2">
-                                        <label className={LABEL_CLASS}>Billing Hub Address *</label>
-                                        <textarea
-                                            className={`${PREMIUM_INPUT_CLASS} h-24 py-4 resize-none`}
-                                            value={formData.billing}
-                                            onChange={e => setFormData({ ...formData, billing: e.target.value })}
-                                            placeholder="Detailed office / warehouse headquarters"
-                                        />
-                                    </div>
-                                    <div className="space-y-2">
-                                        <label className={LABEL_CLASS}>Delivery Vector Address</label>
-                                        <textarea
-                                            className={`${PREMIUM_INPUT_CLASS} h-24 py-4 resize-none`}
-                                            value={formData.delivery}
-                                            onChange={e => setFormData({ ...formData, delivery: e.target.value })}
-                                            placeholder="Leave empty if identical to billing"
-                                        />
-                                    </div>
-                                </div>
-                                <div className="grid grid-cols-2 gap-6">
-                                    <div className="space-y-2">
-                                        <label className={LABEL_CLASS}>Jurisdiction State</label>
+                            {/* Tax & Financial Details */}
+                            <div className="p-3 bg-gray-50/70 rounded-lg border border-gray-200 space-y-3">
+                                <h4 className="font-semibold text-[12px] text-gray-800">GST &amp; Financial Terms</h4>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div>
+                                        <label className="block text-[11px] font-medium text-gray-500 mb-1">GSTIN Number</label>
                                         <input
-                                            className={PREMIUM_INPUT_CLASS}
-                                            value={formData.stateName}
-                                            onChange={e => setFormData({ ...formData, stateName: e.target.value })}
-                                            placeholder="e.g. Tamil Nadu"
-                                        />
-                                    </div>
-                                    <div className="space-y-2">
-                                        <label className={LABEL_CLASS}>State Protocol Code</label>
-                                        <input
-                                            className={PREMIUM_INPUT_CLASS}
-                                            value={formData.stateCode}
-                                            onChange={e => setFormData({ ...formData, stateCode: e.target.value })}
-                                            placeholder="e.g. 33"
-                                        />
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div className="p-6 rounded-[24px] border border-border-hover/40 bg-slate-100/40 space-y-6 shadow-inner">
-                                <h3 className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] text-foreground border-b border-border/60 pb-3 flex items-center gap-2">
-                                    <ShieldCheck size={14} className="text-emerald-500" /> Fiscal Intelligence
-                                </h3>
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                    <div className="space-y-2">
-                                        <label className={LABEL_CLASS}>GSTIN Identification</label>
-                                        <input
-                                            className={`${PREMIUM_INPUT_CLASS} font-mono`}
+                                            className="w-full px-3 h-8 text-[12px] font-mono border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500"
                                             value={formData.gstin}
                                             onChange={e => setFormData({ ...formData, gstin: e.target.value.toUpperCase().slice(0, 15) })}
-                                            placeholder="15 ALPHANUMERIC"
+                                            placeholder="15-digit GSTIN"
                                         />
                                     </div>
-                                    <div className="space-y-2">
-                                        <label className={LABEL_CLASS}>PAN Identification</label>
+                                    <div>
+                                        <label className="block text-[11px] font-medium text-gray-500 mb-1">PAN Number</label>
                                         <input
-                                            className={`${PREMIUM_INPUT_CLASS} font-mono`}
+                                            className="w-full px-3 h-8 text-[12px] font-mono border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500"
                                             value={formData.pan}
-                                            onChange={e => setFormData({ ...formData, pan: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10) })}
+                                            onChange={e => setFormData({ ...formData, pan: e.target.value.toUpperCase().slice(0, 10) })}
                                             placeholder="ABCDE1234F"
                                         />
                                     </div>
-                                </div>
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                    <div className="space-y-2">
-                                        <label className={LABEL_CLASS}>Credit Load Limit</label>
+                                    <div>
+                                        <label className="block text-[11px] font-medium text-gray-500 mb-1">Credit Limit (₹)</label>
                                         <input
                                             type="number"
-                                            className={PREMIUM_INPUT_CLASS}
+                                            className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500"
                                             value={formData.creditLimit}
                                             onChange={e => setFormData({ ...formData, creditLimit: e.target.value })}
                                             placeholder="0.00"
                                         />
                                     </div>
-                                    <div className="space-y-2">
-                                        <label className={LABEL_CLASS}>Maturity Days (NET)</label>
+                                    <div>
+                                        <label className="block text-[11px] font-medium text-gray-500 mb-1">Payment Due Days (NET)</label>
                                         <input
                                             type="number"
-                                            className={PREMIUM_INPUT_CLASS}
+                                            className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500"
                                             value={formData.paymentDays}
                                             onChange={e => setFormData({ ...formData, paymentDays: e.target.value })}
-                                            placeholder="0"
+                                            placeholder="Ex: 30"
                                         />
-                                    </div>
-                                </div>
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                    <div className="space-y-2">
-                                        <label className={LABEL_CLASS}>Auto-Discount Strategy</label>
-                                        <select
-                                            className={PREMIUM_INPUT_CLASS}
-                                            value={formData.defaultBillDiscountType}
-                                            onChange={e => setFormData({ ...formData, defaultBillDiscountType: e.target.value as 'NONE' | 'PERCENT' | 'AMOUNT' })}
-                                        >
-                                            <option value="NONE">Protocol Disabled</option>
-                                            <option value="PERCENT">Percentage Value</option>
-                                            <option value="AMOUNT">Fixed Amount Vector</option>
-                                        </select>
-                                    </div>
-                                    <div className="space-y-2">
-                                        <label className={LABEL_CLASS}>Discount Quota</label>
-                                        <div className="relative">
-                                            <input
-                                                type="number"
-                                                disabled={formData.defaultBillDiscountType === 'NONE'}
-                                                className={`${PREMIUM_INPUT_CLASS} ${formData.defaultBillDiscountType === 'AMOUNT' ? 'pl-10' : ''} ${formData.defaultBillDiscountType === 'PERCENT' ? 'pr-10' : ''} disabled:opacity-30`}
-                                                value={formData.defaultBillDiscountValue}
-                                                onChange={e => setFormData({ ...formData, defaultBillDiscountValue: e.target.value })}
-                                                placeholder="0.00"
-                                            />
-                                            {formData.defaultBillDiscountType === 'AMOUNT' && (
-                                                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-xs font-black text-foreground pointer-events-none z-10">₹</span>
-                                            )}
-                                            {formData.defaultBillDiscountType === 'PERCENT' && (
-                                                <span className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-black text-foreground pointer-events-none z-10">%</span>
-                                            )}
-                                        </div>
                                     </div>
                                 </div>
                             </div>
 
-                            <div className="p-6 rounded-[24px] border border-border-hover/40 bg-slate-100/40 space-y-6 shadow-inner">
-                                <h3 className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] text-foreground border-b border-border/60 pb-3 flex items-center gap-2">
-                                    <Zap size={14} className="text-blue-500" /> Settlement Protocols
-                                </h3>
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                    <div className="space-y-2">
-                                        <label className={LABEL_CLASS}>Banking Institution</label>
-                                        <input
-                                            className={PREMIUM_INPUT_CLASS}
-                                            value={formData.bankName}
-                                            onChange={e => setFormData({ ...formData, bankName: e.target.value })}
-                                            placeholder="Institutional Name"
-                                        />
-                                    </div>
-                                    <div className="space-y-2">
-                                        <label className={LABEL_CLASS}>IFSC Identification</label>
-                                        <input
-                                            className={`${PREMIUM_INPUT_CLASS} font-mono`}
-                                            value={formData.ifscCode}
-                                            onChange={e => setFormData({ ...formData, ifscCode: e.target.value.toUpperCase() })}
-                                            placeholder="BANK0001234"
-                                        />
-                                    </div>
-                                    <div className="md:col-span-2 space-y-2">
-                                        <label className={LABEL_CLASS}>Account Number (Persistence)</label>
-                                        <input
-                                            className={PREMIUM_INPUT_CLASS}
-                                            value={formData.accountNumber}
-                                            onChange={e => setFormData({ ...formData, accountNumber: e.target.value })}
-                                            placeholder="Standard Bank Account Resolution"
-                                        />
-                                    </div>
+                            {/* Addresses */}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label className="block text-[11px] font-medium text-gray-500 mb-1">Billing Address</label>
+                                    <textarea
+                                        rows={2}
+                                        className="w-full p-2.5 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500 resize-none"
+                                        value={formData.billing}
+                                        onChange={e => setFormData({ ...formData, billing: e.target.value })}
+                                        placeholder="Headquarters address..."
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-[11px] font-medium text-gray-500 mb-1">Shipping / Delivery Address</label>
+                                    <textarea
+                                        rows={2}
+                                        className="w-full p-2.5 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500 resize-none"
+                                        value={formData.delivery}
+                                        onChange={e => setFormData({ ...formData, delivery: e.target.value })}
+                                        placeholder="Leave blank if identical to billing..."
+                                    />
                                 </div>
                             </div>
                         </div>
 
-                        <div className="p-8 border-t border-slate-50 flex items-center justify-end gap-3 bg-surface/30">
-                            <Button variant="ghost" onClick={resetModal} className="px-5 rounded-xl border border-[var(--card-border)] h-9 text-[var(--text-primary)] hover:bg-[var(--bg-secondary)]">
-                                Discard
+                        <div className="px-5 py-3 border-t border-gray-200 bg-gray-50/50 flex justify-end gap-2">
+                            <Button variant="outline" size="sm" onClick={resetModal} className="h-8 text-[12px]">
+                                Cancel
                             </Button>
-                            <Button onClick={handleSave} className="px-6 h-9 bg-[var(--primary)] text-white rounded-xl text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] hover:shadow-2xl hover:shadow-slate-900/20 transition-all">
-                                {editingCustomerId ? 'Synchronize Identity' : 'Commit Identity'}
+                            <Button variant="fresh" size="sm" onClick={handleSave} className="h-8 !bg-blue-600 text-white hover:!bg-blue-700 text-[12px]" leftIcon={<CheckCircle size={13} />}>
+                                {editingCustomerId ? 'Update Customer' : 'Save Customer'}
                             </Button>
                         </div>
                     </div>

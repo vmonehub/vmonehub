@@ -2,8 +2,9 @@
 import React, { useState, useCallback } from 'react';
 import {
     Send, FileJson, CheckCircle2, ShieldCheck, Download,
-    AlertCircle, Loader2, RefreshCw, Building2, Receipt, FileText, ChevronRight,
+    AlertCircle, Loader2, RefreshCw, Building2, Receipt, FileText, ChevronRight, Upload,
 } from 'lucide-react';
+import { Button } from '@/components/ui/Button';
 import { getTokenFromStorage } from '@/lib/auth/token';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
@@ -84,221 +85,236 @@ export default function GSTRFilingPage() {
     const yearOptions = Array.from({ length: 8 }, (_, i) => now.getFullYear() - i);
 
     return (
-        <div className="flex flex-col h-full animate-fade-in relative z-10 w-full overflow-hidden pb-12">
-            {/* Header */}
-            <header className="sticky top-0 z-40 bg-background/80 backdrop-blur-md border-b border-border px-6 md:px-8 py-5 flex items-center justify-between gap-4">
+        <div className="mx-auto w-full max-w-[1400px] px-4 sm:px-6 py-6 pb-12">
+            {/* 1. Header */}
+            <header className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                 <div>
-                    <h1 className="text-xl font-black text-foreground tracking-tight">GST Return Filing</h1>
-                    <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-                        <span className="text-caption font-bold text-primary uppercase tracking-wider bg-primary/10 px-2 py-0.5 rounded-full">Offline Tool Ready</span>
-                        <div className="h-1 w-1 rounded-full bg-emerald-500 animate-pulse" />
-                        <span className="text-caption font-black text-success uppercase tracking-widest">JSON Export Available</span>
+                    <div className="flex items-center gap-2">
+                        <h1 className="text-[20px] font-semibold leading-6 text-gray-900">GST Statutory Return Filing</h1>
+                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/60">
+                            Offline Tool v3.0 Ready
+                        </span>
                     </div>
+                    <p className="mt-1 text-[13px] text-gray-500">
+                        Prepare outward supply tables and generate government-compliant GSTR JSON schemas.
+                    </p>
                 </div>
-                <span className="flex items-center gap-2 h-[42px] px-5 rounded-xl bg-[var(--primary)] text-white text-xs font-bold uppercase tracking-wider shrink-0 shadow-sm hover:opacity-90 transition-all">
-                    <ShieldCheck size={14} /> Secure Filing
-                </span>
             </header>
 
-            <div className="flex-1 overflow-auto p-4 md:p-6 lg:p-8">
-                <div className="max-w-5xl mx-auto space-y-6">
+            {/* 2. Segmented Pill Tabs */}
+            <div className="mb-6 flex items-center gap-1 overflow-x-auto rounded-lg border border-gray-200 bg-gray-100 p-1 shadow-sm w-fit">
+                {[
+                    { id: 'gstr1', label: 'GSTR-1 (Outward Supplies)', icon: FileJson },
+                    { id: 'gstr3b', label: 'GSTR-3B (Tax Summary)', icon: Send },
+                ].map((tab) => {
+                    const Icon = tab.icon;
+                    const isActive = activeTab === tab.id;
+                    return (
+                        <button
+                            key={tab.id}
+                            type="button"
+                            onClick={() => setActiveTab(tab.id as any)}
+                            className={`flex items-center gap-2 whitespace-nowrap rounded-md px-3.5 py-1.5 text-[12px] font-medium transition-all ${
+                                isActive
+                                    ? 'bg-white text-blue-700 shadow-sm border border-gray-200/80 font-semibold'
+                                    : 'text-gray-600 hover:text-gray-900 hover:bg-white/50'
+                            }`}
+                        >
+                            <Icon size={14} className={isActive ? 'text-blue-600' : 'text-gray-400'} />
+                            <span>{tab.label}</span>
+                        </button>
+                    );
+                })}
+            </div>
 
-                    {/* Tab Nav */}
-                    <div className="flex bg-[var(--bg-secondary)] border border-[var(--card-border)] rounded-lg p-1 w-fit gap-1">
-                        {(['gstr1', 'gstr3b'] as const).map((tab) => (
-                            <button key={tab} onClick={() => setActiveTab(tab)}
-                                className={`px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider rounded-md transition-all ${activeTab === tab ? 'bg-white text-[var(--primary)] shadow-sm' : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'}`}>
-                                {tab === 'gstr1' ? 'GSTR-1 Outward' : 'GSTR-3B Summary'}
-                            </button>
-                        ))}
+            {/* GSTR-1 Workspace */}
+            {activeTab === 'gstr1' && (
+                <div className="space-y-4">
+                    {/* Period Selector Panel */}
+                    <div className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
+                        <div className="flex flex-wrap items-center justify-between gap-4">
+                            <div className="flex flex-wrap items-center gap-3">
+                                <div>
+                                    <label className="block text-[11px] font-medium text-gray-500 mb-1">Return Period Month</label>
+                                    <select
+                                        value={month}
+                                        onChange={(e) => { setMonth(Number(e.target.value)); setPreview(null); setError(''); }}
+                                        className="h-8 px-2.5 text-[12px] font-medium rounded-md border border-gray-200 bg-white text-gray-800 focus:outline-none focus:border-blue-500"
+                                    >
+                                        {MONTHS.map((m, i) => (
+                                            <option key={m} value={i + 1}>{m}</option>
+                                        ))}
+                                    </select>
+                                </div>
+                                <div>
+                                    <label className="block text-[11px] font-medium text-gray-500 mb-1">Financial Year</label>
+                                    <select
+                                        value={year}
+                                        onChange={(e) => { setYear(Number(e.target.value)); setPreview(null); setError(''); }}
+                                        className="h-8 px-2.5 text-[12px] font-medium rounded-md border border-gray-200 bg-white text-gray-800 focus:outline-none focus:border-blue-500"
+                                    >
+                                        {yearOptions.map((y) => (
+                                            <option key={y} value={y}>{y}</option>
+                                        ))}
+                                    </select>
+                                </div>
+                            </div>
+
+                            <Button
+                                variant="fresh"
+                                size="sm"
+                                onClick={fetchPreview}
+                                disabled={loading}
+                                className="h-8 rounded-md !bg-blue-600 px-4 text-[12px] font-medium text-white hover:!bg-blue-700 shadow-sm"
+                                leftIcon={loading ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
+                            >
+                                {loading ? 'Loading...' : 'Load Return Preview'}
+                            </Button>
+                        </div>
+
+                        {error && (
+                            <div className="mt-3 p-3 rounded-lg bg-rose-50 border border-rose-100 flex items-center gap-2 text-rose-700 text-[12px]">
+                                <AlertCircle size={14} className="shrink-0" />
+                                <span>{error}</span>
+                            </div>
+                        )}
                     </div>
 
-                    {/* GSTR-1 Tab */}
-                    {activeTab === 'gstr1' && (
-                        <div className="space-y-6">
-
-                            {/* Period Selector */}
-                            <div className="bg-[var(--card-bg)] rounded-xl border border-[var(--card-border)] shadow-sm p-6">
-                                <div className="flex items-center gap-3 mb-6">
-                                    <div className="w-8 h-8 rounded-lg bg-[var(--primary)]/10 flex items-center justify-center text-[var(--primary)]">
-                                        <FileJson size={20} />
-                                    </div>
-                                    <div>
-                                        <h2 className="text-sm font-bold text-[var(--text-primary)] uppercase">Generate GSTR-1 JSON</h2>
-                                        <p className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-[0.12em] mt-0.5">Select period then preview before downloading</p>
-                                    </div>
+                    {/* Preview Results */}
+                    {preview ? (
+                        <div className="space-y-4">
+                            {/* KPI Metrics */}
+                            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                                <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
+                                    <span className="text-[12px] font-medium text-gray-500">Total Invoices</span>
+                                    <span className="text-[20px] font-semibold text-gray-900 font-sans tabular-nums">
+                                        {preview.totalInvoices}
+                                    </span>
+                                    <span className="text-[11px] text-gray-400">Period {preview.period}</span>
                                 </div>
-                                <div className="flex flex-wrap gap-4 items-end">
-                                    <div className="space-y-1.5">
-                                        <label className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] block mb-1">Month</label>
-                                        <select
-                                            value={month}
-                                            onChange={(e) => { setMonth(Number(e.target.value)); setPreview(null); setError(''); }}
-                                            className="v-select min-w-[160px]"
-                                        >
-                                            {MONTHS.map((m, i) => (
-                                                <option key={m} value={i + 1}>{m}</option>
-                                            ))}
-                                        </select>
-                                    </div>
-                                    <div className="space-y-1.5">
-                                        <label className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] block mb-1">Year</label>
-                                        <select
-                                            value={year}
-                                            onChange={(e) => { setYear(Number(e.target.value)); setPreview(null); setError(''); }}
-                                            className="v-select min-w-[120px]"
-                                        >
-                                            {yearOptions.map((y) => (
-                                                <option key={y} value={y}>{y}</option>
-                                            ))}
-                                        </select>
-                                    </div>
-                                    <button
-                                        onClick={fetchPreview}
-                                        disabled={loading}
-                                        className="flex items-center justify-center gap-2 h-[42px] px-6 rounded-xl bg-[var(--primary)] text-white text-xs font-bold shadow-sm hover:opacity-90 disabled:opacity-60 transition-all"
-                                    >
-                                        {loading ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
-                                        {loading ? 'Loading...' : 'Load Preview'}
-                                    </button>
+                                <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
+                                    <span className="text-[12px] font-medium text-gray-500">B2B Registered (Table 4)</span>
+                                    <span className="text-[20px] font-semibold text-emerald-600 font-sans tabular-nums">
+                                        {preview.b2b.count}
+                                    </span>
+                                    <span className="text-[11px] text-gray-400">₹{fmt(preview.b2b.taxable)} taxable</span>
                                 </div>
-
-                                {error && (
-                                    <div className="mt-4 p-3 rounded-lg bg-rose-50 border border-rose-100 flex items-center gap-2 text-rose-600 text-xs font-bold">
-                                        <AlertCircle size={14} /> {error}
-                                    </div>
-                                )}
+                                <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
+                                    <span className="text-[12px] font-medium text-gray-500">B2CL Large (Table 5)</span>
+                                    <span className="text-[20px] font-semibold text-blue-700 font-sans tabular-nums">
+                                        {preview.b2cl.count}
+                                    </span>
+                                    <span className="text-[11px] text-gray-400">₹{fmt(preview.b2cl.taxable)} taxable</span>
+                                </div>
+                                <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
+                                    <span className="text-[12px] font-medium text-gray-500">B2CS Small (Table 7)</span>
+                                    <span className="text-[20px] font-semibold text-purple-700 font-sans tabular-nums">
+                                        {preview.b2cs.count}
+                                    </span>
+                                    <span className="text-[11px] text-gray-400">₹{fmt(preview.b2cs.taxable)} taxable</span>
+                                </div>
                             </div>
 
-                            {/* Preview Panel */}
-                            {preview && (
-                                <>
-                                    {/* KPI Summary */}
-                                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                                        {[
-                                            { label: 'Total Invoices', value: preview.totalInvoices.toString(), sub: preview.period, icon: <Receipt size={18} />, color: 'text-primary' },
-                                            { label: 'B2B (Registered)', value: preview.b2b.count.toString(), sub: `₹${fmt(preview.b2b.taxable)} taxable`, icon: <Building2 size={18} />, color: 'text-success' },
-                                            { label: 'B2CL (Large)', value: preview.b2cl.count.toString(), sub: `₹${fmt(preview.b2cl.taxable)} taxable`, icon: <FileText size={18} />, color: 'text-warning' },
-                                            { label: 'B2CS (Small)', value: preview.b2cs.count.toString(), sub: `₹${fmt(preview.b2cs.taxable)} taxable`, icon: <CheckCircle2 size={18} />, color: 'text-info' },
-                                        ].map((kpi) => (
-                                            <div key={kpi.label} className="bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl p-5 shadow-sm">
-                                                <div className={`${kpi.color} mb-3`}>{kpi.icon}</div>
-                                                <div className="text-2xl font-black text-foreground tracking-tight">{kpi.value}</div>
-                                                <div className="text-caption font-black text-muted uppercase tracking-widest mt-1">{kpi.label}</div>
-                                                <div className="text-caption font-bold text-muted mt-0.5">{kpi.sub}</div>
-                                            </div>
-                                        ))}
-                                    </div>
+                            {/* Section Table */}
+                            <div className="rounded-lg border border-gray-200 bg-white shadow-sm overflow-hidden">
+                                <div className="px-4 py-3 border-b border-gray-200 bg-gray-50/50">
+                                    <h3 className="font-semibold text-[13px] text-gray-900">
+                                        GSTR-1 Statutory Section Breakdown — {MONTHS[month - 1]} {year}
+                                    </h3>
+                                </div>
+                                <table className="w-full text-left border-collapse">
+                                    <thead>
+                                        <tr className="bg-gray-50/80 border-b border-gray-200 text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+                                            <th className="px-3 py-2.5">Statutory Section</th>
+                                            <th className="px-3 py-2.5 text-right">Voucher Count</th>
+                                            <th className="px-3 py-2.5 text-right">Taxable Amount (₹)</th>
+                                            <th className="px-3 py-2.5 text-right">GST Liability (₹)</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-gray-100 text-[12px] text-gray-700">
+                                        <tr className="h-10 hover:bg-gray-50/80">
+                                            <td className="px-3 py-2 font-medium text-gray-900">B2B — Registered Invoices (Table 4)</td>
+                                            <td className="px-3 py-2 text-right font-mono tabular-nums">{preview.b2b.count}</td>
+                                            <td className="px-3 py-2 text-right font-mono tabular-nums">{fmt(preview.b2b.taxable)}</td>
+                                            <td className="px-3 py-2 text-right font-mono font-semibold text-emerald-600 tabular-nums">{fmt(preview.b2b.tax)}</td>
+                                        </tr>
+                                        <tr className="h-10 hover:bg-gray-50/80">
+                                            <td className="px-3 py-2 font-medium text-gray-900">B2CL — Interstate Unregistered &gt; ₹2.5L (Table 5)</td>
+                                            <td className="px-3 py-2 text-right font-mono tabular-nums">{preview.b2cl.count}</td>
+                                            <td className="px-3 py-2 text-right font-mono tabular-nums">{fmt(preview.b2cl.taxable)}</td>
+                                            <td className="px-3 py-2 text-right font-mono font-semibold text-emerald-600 tabular-nums">{fmt(preview.b2cl.tax)}</td>
+                                        </tr>
+                                        <tr className="h-10 hover:bg-gray-50/80">
+                                            <td className="px-3 py-2 font-medium text-gray-900">B2CS — Consumer &amp; Retail Invoices (Table 7)</td>
+                                            <td className="px-3 py-2 text-right font-mono tabular-nums">{preview.b2cs.count}</td>
+                                            <td className="px-3 py-2 text-right font-mono tabular-nums">{fmt(preview.b2cs.taxable)}</td>
+                                            <td className="px-3 py-2 text-right font-mono font-semibold text-emerald-600 tabular-nums">{fmt(preview.b2cs.tax)}</td>
+                                        </tr>
+                                        <tr className="h-10 hover:bg-gray-50/80">
+                                            <td className="px-3 py-2 font-medium text-gray-900">CDN — Credit &amp; Debit Notes (Table 9)</td>
+                                            <td className="px-3 py-2 text-right font-mono tabular-nums">{preview.creditNotes.count}</td>
+                                            <td className="px-3 py-2 text-right font-mono tabular-nums">{fmt(preview.creditNotes.total)}</td>
+                                            <td className="px-3 py-2 text-right font-mono text-gray-400">-</td>
+                                        </tr>
+                                        <tr className="bg-gray-50/90 font-semibold border-t border-gray-200">
+                                            <td className="px-3 py-2.5 text-gray-900 uppercase text-[11px]">Total Outward Supplies</td>
+                                            <td className="px-3 py-2.5 text-right font-mono tabular-nums text-gray-900">{preview.totalInvoices}</td>
+                                            <td className="px-3 py-2.5 text-right font-mono tabular-nums text-gray-900">₹{fmt(preview.totalTaxable)}</td>
+                                            <td className="px-3 py-2.5 text-right font-mono text-blue-700 tabular-nums">₹{fmt(preview.totalTax)}</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
 
-                                    {/* Tax Summary Table */}
-                                    <div className="bg-card-bg rounded-[32px] border border-card-border shadow-xl shadow-black/[0.02] overflow-hidden">
-                                        <div className="px-8 py-6 border-b border-card-border flex items-center justify-between">
-                                            <h3 className="text-sm font-bold text-[var(--text-primary)] uppercase">GSTR-1 Tax Summary — {MONTHS[month - 1]} {year}</h3>
-                                            <ChevronRight size={16} className="text-muted" />
-                                        </div>
-                                        <table className="w-full text-left border-collapse">
-                                            <thead>
-                                                <tr className="bg-bg-secondary border-b border-card-border">
-                                                    <th className="px-8 py-4 text-caption font-black text-muted uppercase tracking-widest">Section</th>
-                                                    <th className="px-8 py-4 text-caption font-black text-muted uppercase tracking-widest text-right">Count</th>
-                                                    <th className="px-8 py-4 text-caption font-black text-muted uppercase tracking-widest text-right">Taxable (₹)</th>
-                                                    <th className="px-8 py-4 text-caption font-black text-muted uppercase tracking-widest text-right">Tax (₹)</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                {[
-                                                    { section: 'B2B — Registered Buyers (Table 4)', ...preview.b2b },
-                                                    { section: 'B2CL — Large Unregistered >₹2.5L (Table 5)', ...preview.b2cl },
-                                                    { section: 'B2CS — All Other B2C (Table 7)', ...preview.b2cs },
-                                                ].map((row) => (
-                                                    <tr key={row.section} className="border-b border-card-border hover:bg-bg-secondary/50 transition-all">
-                                                        <td className="px-8 py-4 text-sm font-bold text-foreground">{row.section}</td>
-                                                        <td className="px-8 py-4 text-sm font-mono text-right text-foreground">{row.count}</td>
-                                                        <td className="px-8 py-4 text-sm font-mono text-right text-foreground">{fmt(row.taxable)}</td>
-                                                        <td className="px-8 py-4 text-sm font-mono text-right text-primary font-black">{fmt(row.tax)}</td>
-                                                    </tr>
-                                                ))}
-                                                <tr key="cdn" className="border-b border-card-border hover:bg-bg-secondary/50 transition-all">
-                                                    <td className="px-8 py-4 text-sm font-bold text-foreground">CDN — Credit Notes</td>
-                                                    <td className="px-8 py-4 text-sm font-mono text-right text-foreground">{preview.creditNotes.count}</td>
-                                                    <td className="px-8 py-4 text-sm font-mono text-right text-foreground">{fmt(preview.creditNotes.total)}</td>
-                                                    <td className="px-8 py-4 text-sm font-mono text-right text-danger">-</td>
-                                                </tr>
-                                                <tr className="bg-primary/5">
-                                                    <td className="px-8 py-5 text-sm font-black text-foreground uppercase tracking-wide">Total Outward Supplies</td>
-                                                    <td className="px-8 py-5 text-sm font-mono text-right font-black text-foreground">{preview.totalInvoices}</td>
-                                                    <td className="px-8 py-5 text-sm font-mono text-right font-black text-foreground">{fmt(preview.totalTaxable)}</td>
-                                                    <td className="px-8 py-5 text-sm font-mono text-right font-black text-primary text-base">{fmt(preview.totalTax)}</td>
-                                                </tr>
-                                            </tbody>
-                                        </table>
-                                    </div>
-
-                                    {/* Download Action */}
-                                    <div className="bg-card-bg rounded-[32px] border border-card-border shadow-xl shadow-black/[0.02] p-8 flex flex-col sm:flex-row items-center justify-between gap-6">
-                                        <div>
-                                            <h3 className="text-sm font-black text-foreground uppercase tracking-tight mb-1">Download Offline JSON</h3>
-                                            <p className="text-caption font-bold text-muted uppercase tracking-widest">
-                                                Compatible with <span className="text-primary">GST Offline Tool v3.0</span> — Upload directly to the Government portal.
-                                            </p>
-                                            <div className="flex items-center gap-4 mt-3">
-                                                {[
-                                                    { label: 'B2B', ok: preview.b2b.count > 0 },
-                                                    { label: 'B2CL', ok: preview.b2cl.count > 0 },
-                                                    { label: 'B2CS', ok: true },
-                                                    { label: 'HSN', ok: preview.totalInvoices > 0 },
-                                                    { label: 'DOC', ok: preview.totalInvoices > 0 },
-                                                ].map((s) => (
-                                                    <span key={s.label} className={`flex items-center gap-1 text-caption font-black uppercase ${s.ok ? 'text-success' : 'text-muted'}`}>
-                                                        <CheckCircle2 size={10} /> {s.label}
-                                                    </span>
-                                                ))}
-                                            </div>
-                                        </div>
-                                        <button
-                                            onClick={downloadJson}
-                                            disabled={downloading}
-                                            className="flex items-center gap-3 px-8 py-4 bg-primary text-white text-caption font-black uppercase tracking-widest rounded-2xl shadow-xl shadow-[var(--primary)]/20 hover:opacity-90 disabled:opacity-60 transition-all whitespace-nowrap"
-                                        >
-                                            {downloading ? <Loader2 size={18} className="animate-spin" /> : <Download size={18} />}
-                                            {downloading ? 'Generating...' : 'Download GSTR-1 JSON'}
-                                        </button>
-                                    </div>
-                                </>
-                            )}
-
-                            {/* Empty State */}
-                            {!preview && !loading && !error && (
-                                <div className="bg-card-bg rounded-[32px] border border-card-border shadow-xl shadow-black/[0.02] p-16 flex flex-col items-center justify-center text-center gap-4">
-                                    <div className="w-20 h-20 rounded-full bg-primary/10 flex items-center justify-center text-primary mb-2">
-                                        <FileJson size={36} />
-                                    </div>
-                                    <h3 className="text-lg font-black text-foreground tracking-tight">Select Period and Load Preview</h3>
-                                    <p className="text-caption font-bold text-muted uppercase tracking-widest max-w-xs">
-                                        Choose the filing month and year above, then click Load Preview to see your GSTR-1 summary before downloading.
+                            {/* Download Action Banner */}
+                            <div className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-3">
+                                <div>
+                                    <h4 className="font-semibold text-[13px] text-gray-900">Export Offline Return Package</h4>
+                                    <p className="text-[11px] text-gray-500 mt-0.5">
+                                        Generates standard GSTN-compliant JSON schema for direct upload via the government offline utility.
                                     </p>
                                 </div>
-                            )}
-                        </div>
-                    )}
-
-                    {/* GSTR-3B Tab (informational) */}
-                    {activeTab === 'gstr3b' && (
-                        <div className="bg-card-bg rounded-[32px] border border-card-border shadow-xl shadow-black/[0.02] p-12 flex flex-col items-center text-center gap-4">
-                            <div className="w-16 h-16 rounded-full bg-warning/10 flex items-center justify-center text-warning mb-2">
-                                <Send size={28} />
+                                <Button
+                                    variant="fresh"
+                                    size="sm"
+                                    onClick={downloadJson}
+                                    disabled={downloading}
+                                    className="h-9 rounded-md !bg-blue-600 px-4 text-[12px] font-medium text-white hover:!bg-blue-700 shadow-sm shrink-0"
+                                    leftIcon={downloading ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
+                                >
+                                    {downloading ? 'Generating JSON...' : 'Download GSTR-1 JSON'}
+                                </Button>
                             </div>
-                            <h3 className="text-lg font-black text-foreground tracking-tight">GSTR-3B Direct Filing</h3>
-                            <p className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-[0.12em] max-w-sm">
-                                GSTR-3B auto-computation and direct portal push is coming soon. Currently use GSTR-1 JSON export to file offline.
-                            </p>
-                            <span className="px-4 py-2 rounded-full bg-warning/10 text-warning text-caption font-black uppercase tracking-widest border border-warning/20">
-                                Coming Soon
-                            </span>
                         </div>
+                    ) : (
+                        !loading && (
+                            <div className="p-16 rounded-lg border border-dashed border-gray-200 bg-gray-50/50 text-center space-y-2">
+                                <FileJson size={32} className="text-gray-300 mx-auto" />
+                                <h4 className="font-semibold text-gray-800 text-[13px]">Select Period &amp; Load Preview</h4>
+                                <p className="text-[11px] text-gray-400 max-w-xs mx-auto">
+                                    Choose the filing month and financial year above, then click &quot;Load Return Preview&quot; to review the schedule.
+                                </p>
+                            </div>
+                        )
                     )}
                 </div>
-            </div>
+            )}
+
+            {/* GSTR-3B Tab */}
+            {activeTab === 'gstr3b' && (
+                <div className="rounded-lg border border-gray-200 bg-white p-12 text-center space-y-3 shadow-sm">
+                    <div className="w-12 h-12 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center mx-auto">
+                        <Send size={22} />
+                    </div>
+                    <h3 className="text-[14px] font-semibold text-gray-900">GSTR-3B Direct Summary Filing</h3>
+                    <p className="text-[12px] text-gray-500 max-w-md mx-auto leading-relaxed">
+                        Automatic calculation of outward tax liability and net ITC offset is active. Direct GSTN portal filing API sync is scheduled for rollout.
+                    </p>
+                    <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-medium bg-blue-50 text-blue-700 border border-blue-200">
+                        Use GSTR-1 JSON export for monthly statutory compliance
+                    </span>
+                </div>
+            )}
         </div>
     );
 }

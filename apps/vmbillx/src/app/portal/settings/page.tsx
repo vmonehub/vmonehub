@@ -1,4 +1,5 @@
 'use client';
+
 import { Button } from '@/components/ui/Button';
 import { useShop } from '@/context/ShopContext';
 import { useState, useEffect, useMemo, Suspense, useRef, useCallback, type ChangeEvent } from 'react';
@@ -15,7 +16,7 @@ import {
 } from '@/utils/gstRates';
 import { isValidUpiId } from '@/utils/paymentProfile';
 import { getAuthClaimsFromStorage, getAuthTenantIdFromStorage, getTokenFromStorage } from '@/lib/auth/token';
-import { Store, Receipt, Printer, CreditCard, Building2, Users, Bell, Shield, Zap, Search, Loader2, CheckCircle2, AlertCircle, Plus } from 'lucide-react';
+import { Store, Receipt, Printer, CreditCard, Building2, Users, Bell, Zap, Search, Loader2, CheckCircle2, AlertCircle, Plus, ChevronRight, Shield } from 'lucide-react';
 import Select from 'react-select';
 
 interface UQCItem {
@@ -24,37 +25,48 @@ interface UQCItem {
     type?: string;
 }
 
-const INPUT_CLASS = 'w-full h-9 rounded-md border border-gray-300 bg-white px-3 text-[13px] text-gray-900 placeholder-gray-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/12 disabled:bg-gray-50 disabled:text-gray-500 disabled:cursor-not-allowed transition-all';
-const TEXTAREA_CLASS = 'w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-[13px] text-gray-900 placeholder-gray-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/12 transition-all';
-const SELECT_CLASS = 'w-full h-9 rounded-md border border-gray-300 bg-white px-3 text-[13px] text-gray-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/12 transition-all';
-const LABEL_CLASS = 'block mb-1.5 text-[12px] font-medium text-gray-700';
-const HELPER_CLASS = 'block mt-1 text-[12px] text-gray-500';
-const SECTION_CARD_CLASS = 'bg-white rounded-lg border border-gray-200';
-const SECTION_HEADER_CLASS = 'px-6 py-5 border-b border-gray-100 bg-white rounded-t-lg';
-const SECTION_TITLE_CLASS = 'text-[15px] font-semibold text-gray-900';
-const SECTION_DESC_CLASS = 'text-[13px] text-gray-500 mt-1';
-const SECTION_BODY_CLASS = 'p-6 space-y-6';
+const INPUT_CLASS = 'w-full h-8 rounded-md border border-gray-200 bg-white px-3 text-[12px] text-gray-900 placeholder-gray-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600/10 disabled:bg-gray-50 disabled:text-gray-500 disabled:cursor-not-allowed transition-all';
+const TEXTAREA_CLASS = 'w-full rounded-md border border-gray-200 bg-white px-3 py-2 text-[12px] text-gray-900 placeholder-gray-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600/10 transition-all';
+const SELECT_CLASS = 'w-full h-8 rounded-md border border-gray-200 bg-white px-2.5 text-[12px] text-gray-900 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600/10 disabled:bg-gray-50 disabled:text-gray-500 disabled:cursor-not-allowed transition-all';
+const LABEL_CLASS = 'block mb-1 text-[11px] font-medium text-gray-700';
+const HELPER_CLASS = 'block mt-1 text-[11px] text-gray-400';
+const SECTION_CARD_CLASS = 'bg-white rounded-lg border border-gray-200 shadow-sm';
+const SECTION_HEADER_CLASS = 'px-5 py-4 border-b border-gray-100 bg-gray-50/50 rounded-t-lg';
+const SECTION_TITLE_CLASS = 'text-[14px] font-semibold text-gray-900';
+const SECTION_DESC_CLASS = 'text-[12px] text-gray-500 mt-0.5';
+const SECTION_BODY_CLASS = 'p-5 space-y-5';
 
-const SECTION_LIST = [
-    { id: 'business', title: 'Business Profile', icon: Store, scope: 'Shop Settings' },
-    { id: 'gst', title: 'GST & Tax', icon: Building2, scope: 'Shop Settings' },
-    { id: 'invoice', title: 'Billing & Invoice', icon: Receipt, scope: 'Shop Settings' },
-    { id: 'printing', title: 'Printing', icon: Printer, scope: 'Shop Settings' },
-    { id: 'payments', title: 'Payments', icon: CreditCard, scope: 'Shop Settings' },
-    { id: 'inventory', title: 'Inventory', icon: Search, scope: 'Shop Settings' },
-    { id: 'users', title: 'Users & Permissions', icon: Users, scope: 'Module' },
-    { id: 'notifications', title: 'Notifications', icon: Bell, scope: 'Module' },
-    { id: 'subscription', title: 'Plan & Usage', icon: Zap, scope: 'Portal' }
+const SETTINGS_CATEGORIES = [
+    {
+        name: 'Store & Compliance',
+        items: [
+            { id: 'business', title: 'Business Profile', icon: Store, desc: 'Contact, branding & address' },
+            { id: 'gst', title: 'GST & Fiscal Protocols', icon: Building2, desc: 'GSTIN, modes & tax defaults' },
+            { id: 'payments', title: 'Payments & Settlement', icon: CreditCard, desc: 'UPI & bank accounts' },
+        ]
+    },
+    {
+        name: 'Billing & Operations',
+        items: [
+            { id: 'invoice', title: 'Billing Preferences', icon: Receipt, desc: 'Interface mode & charges' },
+            { id: 'printing', title: 'Printing & Format', icon: Printer, desc: 'Thermal 3", A4 & legal' },
+            { id: 'inventory', title: 'Inventory Intelligence', icon: Search, desc: 'Thresholds & costing' },
+        ]
+    },
+    {
+        name: 'Organization & Cloud',
+        items: [
+            { id: 'users', title: 'Users & Permissions', icon: Users, desc: 'Team members & branches' },
+            { id: 'notifications', title: 'Transmission & Alerts', icon: Bell, desc: 'Email & WhatsApp delivery' },
+            { id: 'subscription', title: 'Plan & Cloud Quota', icon: Zap, desc: 'Capacity & validity' },
+        ]
+    }
 ] as const;
 
-type SettingsTabId = (typeof SECTION_LIST)[number]['id'];
+type SettingsTabId = 'business' | 'gst' | 'invoice' | 'printing' | 'payments' | 'inventory' | 'users' | 'notifications' | 'subscription';
 const SHOP_LEVEL_TAB_IDS: SettingsTabId[] = ['business', 'gst', 'invoice', 'printing', 'payments', 'inventory'];
 const ACTIVE_UNITS_SELECT_INSTANCE_ID = 'active-units-select';
 const BUSINESS_PROFILE_IMAGE_MAX_SIZE_BYTES = 2 * 1024 * 1024;
-
-function isValidTabId(value: string | null): value is SettingsTabId {
-    return SECTION_LIST.some(section => section.id === value);
-}
 
 function isEmailConflictError(message: string): boolean {
     const normalized = message.toLowerCase();
@@ -63,7 +75,7 @@ function isEmailConflictError(message: string): boolean {
 
 export default function SettingsPage() {
     return (
-        <Suspense fallback={<div className="p-8 text-center text-[13px] text-gray-500 flex items-center justify-center gap-2"><Loader2 className="animate-spin w-4 h-4" /> Loading workspace...</div>}>
+        <Suspense fallback={<div className="p-8 text-center text-[13px] text-gray-500 flex items-center justify-center gap-2"><Loader2 className="animate-spin w-4 h-4" /> Loading settings workspace...</div>}>
             <SettingsContent />
         </Suspense>
     );
@@ -84,7 +96,6 @@ function SettingsContent() {
     const [tenantDetails, setTenantDetails] = useState<any>(null);
     const [uqcList, setUqcList] = useState<UQCItem[]>([]);
     const [limits, setLimits] = useState<{ userLimit: number; branchLimit: number; invoiceLimit: number } | null>(null);
-    const [planPanelLoading, setPlanPanelLoading] = useState(false);
     const [businessImageError, setBusinessImageError] = useState('');
     const businessImageInputRef = useRef<HTMLInputElement | null>(null);
     const [authRole, setAuthRole] = useState<string>('');
@@ -244,7 +255,6 @@ function SettingsContent() {
         let isMounted = true;
         const loadPlanSnapshot = async () => {
             try {
-                setPlanPanelLoading(true);
                 const token = getTokenFromStorage();
                 const tenantId = getAuthTenantIdFromStorage();
                 if (!token || !tenantId) return;
@@ -254,9 +264,7 @@ function SettingsContent() {
                 ]);
                 if (isMounted && tenantRes.ok) setTenantDetails(await tenantRes.json());
                 if (isMounted && limitRes.ok) setLimits(await limitRes.json());
-            } catch {} finally {
-                if (isMounted) setPlanPanelLoading(false);
-            }
+            } catch {}
         };
         loadPlanSnapshot();
         return () => { isMounted = false; };
@@ -376,9 +384,10 @@ function SettingsContent() {
     const emailFieldError = isEmailConflictError(saveError) ? saveError : '';
 
     useEffect(() => {
-        const tabFromUrl = searchParams.get('tab');
-        if (isValidTabId(tabFromUrl)) setActiveTab(tabFromUrl);
-        else setActiveTab('business');
+        const tabFromUrl = searchParams.get('tab') as SettingsTabId;
+        if (tabFromUrl && SETTINGS_CATEGORIES.some(cat => cat.items.some(item => item.id === tabFromUrl))) {
+            setActiveTab(tabFromUrl);
+        }
     }, [searchParams]);
 
     if (state === 'ERROR') {
@@ -386,75 +395,92 @@ function SettingsContent() {
     }
 
     return (
-        <div className="max-w-[1100px] mx-auto py-8 px-4 sm:px-6">
-            <div className="mb-8">
-                <h1 className="text-[20px] font-semibold text-gray-900">Settings</h1>
-                <p className="text-[13px] text-gray-500 mt-1">Manage your business, billing, and application preferences.</p>
+        <div className="mx-auto w-full max-w-[1400px] px-4 sm:px-6 py-6 pb-24 space-y-6">
+            {/* Header */}
+            <div>
+                <h1 className="text-[20px] font-semibold leading-6 text-gray-900">Workspace Settings</h1>
+                <p className="mt-1 text-[13px] text-gray-500">
+                    Configure your business identity, fiscal tax protocols, staff access, and billing operations.
+                </p>
             </div>
 
-            <div className="flex flex-col gap-6 relative">
-                {/* Horizontal Navigation */}
-                <div className="w-full overflow-x-auto hide-scrollbar border-b border-gray-200 pb-px">
-                    <nav className="flex space-x-6 min-w-max px-2">
-                        {SECTION_LIST.map(section => {
-                            const isActive = activeTab === section.id;
-                            const Icon = section.icon;
-                            return (
-                                <button
-                                    key={section.id}
-                                    onClick={() => setTab(section.id)}
-                                    className={`flex items-center gap-2 py-3 text-[13px] font-medium transition-colors border-b-2 ${
-                                        isActive 
-                                            ? 'border-blue-600 text-blue-600' 
-                                            : 'border-transparent text-gray-500 hover:text-gray-900 hover:border-gray-300'
-                                    }`}
-                                >
-                                    <Icon className={`w-4 h-4 ${isActive ? 'text-blue-600' : 'text-gray-400'}`} />
-                                    {section.title}
-                                </button>
-                            );
-                        })}
-                    </nav>
-                </div>
+            {/* 2-Column Settings Layout */}
+            <div className="flex flex-col lg:flex-row gap-6 items-start">
+                {/* 1. Left Vertical Categorized Navigation */}
+                <aside className="w-full lg:w-64 shrink-0 rounded-lg border border-gray-200 bg-white p-3 shadow-sm space-y-5">
+                    {SETTINGS_CATEGORIES.map((cat, idx) => (
+                        <div key={idx} className="space-y-1">
+                            <span className="px-2.5 text-[10px] font-semibold tracking-wider text-gray-400 uppercase block">
+                                {cat.name}
+                            </span>
+                            <nav className="space-y-0.5">
+                                {cat.items.map((item) => {
+                                    const isActive = activeTab === item.id;
+                                    const Icon = item.icon;
+                                    return (
+                                        <button
+                                            key={item.id}
+                                            type="button"
+                                            onClick={() => setTab(item.id as SettingsTabId)}
+                                            className={`w-full flex items-center justify-between px-2.5 py-2 rounded-md text-[12px] font-medium transition-all ${
+                                                isActive
+                                                    ? 'bg-blue-50 text-blue-700 font-semibold shadow-xs'
+                                                    : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
+                                            }`}
+                                        >
+                                            <div className="flex items-center gap-2.5 min-w-0">
+                                                <Icon size={15} className={`shrink-0 ${isActive ? 'text-blue-600' : 'text-gray-400'}`} />
+                                                <span className="truncate">{item.title}</span>
+                                            </div>
+                                            {isActive && <ChevronRight size={13} className="text-blue-600 shrink-0" />}
+                                        </button>
+                                    );
+                                })}
+                            </nav>
+                        </div>
+                    ))}
+                </aside>
 
-                {/* Main Content */}
-                <div className="w-full pb-24 space-y-6">
+                {/* 2. Right Main Settings Pane */}
+                <main className="flex-1 min-w-0 w-full space-y-6">
                     {/* 1. Business Profile */}
                     {activeTab === 'business' && (
                         <div className="space-y-6">
                             <div className={SECTION_CARD_CLASS}>
                                 <div className={SECTION_HEADER_CLASS}>
-                                    <h2 className={SECTION_TITLE_CLASS}>Business Information</h2>
-                                    <p className={SECTION_DESC_CLASS}>Basic contact and legal identity of your shop.</p>
+                                    <div>
+                                        <h2 className={SECTION_TITLE_CLASS}>Business Information</h2>
+                                        <p className={SECTION_DESC_CLASS}>Basic contact and legal identity of your enterprise.</p>
+                                    </div>
                                 </div>
                                 <div className={SECTION_BODY_CLASS}>
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                        <div>
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        <div className="md:col-span-2">
                                             <label className={LABEL_CLASS}>Legal Business Name</label>
-                                            <input value={formData.name || ''} onChange={e => setFormData({ ...formData, name: e.target.value })} className={INPUT_CLASS} placeholder="Acme Corp" />
+                                            <input value={formData.name || ''} onChange={e => setFormData({ ...formData, name: e.target.value })} className={INPUT_CLASS} placeholder="Acme Enterprises" />
                                         </div>
                                         <div>
                                             <label className={LABEL_CLASS}>Primary Phone</label>
                                             <input value={formData.phone || ''} onChange={e => setFormData({ ...formData, phone: e.target.value })} className={INPUT_CLASS} placeholder="+91 9999999999" />
                                         </div>
                                         {canManageShop && (
-                                            <div className="md:col-span-2">
+                                            <div>
                                                 <label className={LABEL_CLASS}>Communication Email</label>
                                                 <input type="email" value={formData.email || ''} onChange={e => setFormData({ ...formData, email: e.target.value })} className={`${INPUT_CLASS} ${emailFieldError ? 'border-red-500 focus:border-red-500' : ''}`} placeholder="contact@example.com" />
-                                                {emailFieldError && <p className="mt-1 text-[12px] text-red-600">{emailFieldError}</p>}
+                                                {emailFieldError && <p className="mt-1 text-[11px] text-red-600">{emailFieldError}</p>}
                                             </div>
                                         )}
                                         <div className="md:col-span-2">
-                                            <label className={LABEL_CLASS}>Operational Address</label>
-                                            <textarea rows={3} value={formData.address || ''} onChange={e => setFormData({ ...formData, address: e.target.value })} className={TEXTAREA_CLASS} placeholder="123 Business Park" />
+                                            <label className={LABEL_CLASS}>Operational Street Address</label>
+                                            <textarea rows={2} value={formData.address || ''} onChange={e => setFormData({ ...formData, address: e.target.value })} className={TEXTAREA_CLASS} placeholder="123 Business Hub" />
                                         </div>
                                         <div>
                                             <label className={LABEL_CLASS}>City</label>
-                                            <input value={formData.city || ''} onChange={e => setFormData({ ...formData, city: e.target.value })} className={INPUT_CLASS} placeholder="City Name" />
+                                            <input value={formData.city || ''} onChange={e => setFormData({ ...formData, city: e.target.value })} className={INPUT_CLASS} placeholder="City" />
                                         </div>
                                         <div>
                                             <label className={LABEL_CLASS}>State</label>
-                                            <input value={formData.state || ''} onChange={e => setFormData({ ...formData, state: e.target.value })} className={INPUT_CLASS} placeholder="State Name" />
+                                            <input value={formData.state || ''} onChange={e => setFormData({ ...formData, state: e.target.value })} className={INPUT_CLASS} placeholder="State" />
                                         </div>
                                         <div>
                                             <label className={LABEL_CLASS}>PIN Code</label>
@@ -463,47 +489,37 @@ function SettingsContent() {
                                     </div>
                                 </div>
                             </div>
+
                             <div className={SECTION_CARD_CLASS}>
                                 <div className={SECTION_HEADER_CLASS}>
-                                    <h2 className={SECTION_TITLE_CLASS}>Brand Identity</h2>
-                                    <p className={SECTION_DESC_CLASS}>Logo and custom white-label configurations.</p>
+                                    <div>
+                                        <h2 className={SECTION_TITLE_CLASS}>Brand Identity &amp; Logo</h2>
+                                        <p className={SECTION_DESC_CLASS}>Upload your brand mark to appear on invoice headers and receipts.</p>
+                                    </div>
                                 </div>
                                 <div className={SECTION_BODY_CLASS}>
-                                    <div className="flex items-start gap-6">
-                                        <div className="w-[80px] h-[80px] rounded border border-gray-200 bg-gray-50 flex items-center justify-center shrink-0 overflow-hidden">
+                                    <div className="flex items-start gap-4">
+                                        <div className="w-16 h-16 rounded-md border border-gray-200 bg-gray-50 flex items-center justify-center shrink-0 overflow-hidden">
                                             {profileImageUrl ? (
                                                 <img src={profileImageUrl} alt="Logo" className="w-full h-full object-contain" />
                                             ) : (
-                                                <Store className="w-8 h-8 text-gray-300" />
+                                                <Store className="w-6 h-6 text-gray-300" />
                                             )}
                                         </div>
-                                        <div>
+                                        <div className="space-y-1.5">
                                             <input ref={businessImageInputRef} type="file" accept="image/*" className="hidden" onChange={handleBusinessImageSelected} />
-                                            <div className="flex gap-3">
-                                                <button type="button" onClick={() => businessImageInputRef.current?.click()} className="h-[32px] px-3 bg-white border border-gray-300 rounded text-[13px] font-medium text-gray-700 hover:bg-gray-50 transition-colors">
-                                                    {profileImageUrl ? 'Change Logo' : 'Upload Logo'}
+                                            <div className="flex gap-2">
+                                                <button type="button" onClick={() => businessImageInputRef.current?.click()} className="h-8 px-3 bg-white border border-gray-200 rounded-md text-[12px] font-medium text-gray-700 hover:bg-gray-50 transition-colors shadow-xs">
+                                                    {profileImageUrl ? 'Replace Logo' : 'Upload Logo'}
                                                 </button>
                                                 {profileImageUrl && (
-                                                    <button type="button" onClick={clearBusinessImage} className="h-[32px] px-3 bg-white border border-red-200 rounded text-[13px] font-medium text-red-600 hover:bg-red-50 transition-colors">
+                                                    <button type="button" onClick={clearBusinessImage} className="h-8 px-3 bg-white border border-red-200 rounded-md text-[12px] font-medium text-red-600 hover:bg-red-50 transition-colors shadow-xs">
                                                         Remove
                                                     </button>
                                                 )}
                                             </div>
-                                            <p className={HELPER_CLASS}>Recommended size: 256x256px. Max 2MB.</p>
-                                            {businessImageError && <p className="mt-1 text-[12px] text-red-600">{businessImageError}</p>}
-                                        </div>
-                                    </div>
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-6 border-t border-gray-100">
-                                        <div>
-                                            <label className={LABEL_CLASS}>Brand Color (Hex)</label>
-                                            <div className="flex gap-3">
-                                                <div className="w-[36px] h-[36px] rounded border border-gray-200 shrink-0" style={{ backgroundColor: formData.brandColor || '#2563eb' }} />
-                                                <input value={formData.brandColor || ''} onChange={e => setFormData({ ...formData, brandColor: e.target.value })} className={INPUT_CLASS} placeholder="#2563EB" />
-                                            </div>
-                                        </div>
-                                        <div>
-                                            <label className={LABEL_CLASS}>Custom Domain</label>
-                                            <input value={formData.customDomain || ''} onChange={e => setFormData({ ...formData, customDomain: e.target.value })} className={INPUT_CLASS} placeholder="app.yourbrand.com" />
+                                            <p className={HELPER_CLASS}>Recommended size: 256x256px. Max file size: 2MB.</p>
+                                            {businessImageError && <p className="text-[11px] text-red-600">{businessImageError}</p>}
                                         </div>
                                     </div>
                                 </div>
@@ -516,29 +532,32 @@ function SettingsContent() {
                         <div className="space-y-6">
                             <div className={SECTION_CARD_CLASS}>
                                 <div className={SECTION_HEADER_CLASS}>
-                                    <h2 className={SECTION_TITLE_CLASS}>GST Configuration</h2>
-                                    <p className={SECTION_DESC_CLASS}>Manage your tax jurisdiction and primary GSTIN.</p>
+                                    <div>
+                                        <h2 className={SECTION_TITLE_CLASS}>GST &amp; Fiscal Mode</h2>
+                                        <p className={SECTION_DESC_CLASS}>Manage tax registration, GSTIN verification, and invoice tax calculations.</p>
+                                    </div>
                                 </div>
                                 <div className={SECTION_BODY_CLASS}>
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                         <div className="md:col-span-2">
                                             <label className={LABEL_CLASS}>Primary Fiscal Protocol</label>
                                             <select value={defaultTaxMode} onChange={e => setFormData({ ...formData, defaultTaxMode: e.target.value as any })} className={SELECT_CLASS}>
-                                                <option value="GST">GST Compliance Active</option>
-                                                <option value="NON_GST">Standard Billing Only (No GST)</option>
+                                                <option value="GST">GST Tax Regime Active</option>
+                                                <option value="NON_GST">Standard Retail Only (Non-GST)</option>
                                             </select>
                                         </div>
+
                                         {defaultTaxMode === 'GST' && (
                                             <>
-                                                <div className="md:col-span-2 bg-blue-50 border border-blue-100 rounded-lg p-4 mb-2">
-                                                    <label className="block text-[13px] font-semibold text-blue-800 mb-2">Auto-Fill from GSTIN</label>
-                                                    <div className="flex gap-3 max-w-md">
-                                                        <input value={gstinInput} onChange={e => { setGstinInput(e.target.value.toUpperCase()); setGstinFetchError(''); }} maxLength={15} className={INPUT_CLASS} placeholder="Enter 15-character GSTIN" />
-                                                        <button type="button" onClick={handleFetchFromGstin} disabled={gstinFetching || gstinInput.length !== 15} className="h-9 px-4 bg-blue-600 text-white rounded text-[13px] font-medium hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 whitespace-nowrap">
-                                                            {gstinFetching ? <Loader2 className="w-4 h-4 animate-spin" /> : null} Fetch
-                                                        </button>
+                                                <div className="md:col-span-2 bg-blue-50/70 border border-blue-100 rounded-lg p-3.5 space-y-2">
+                                                    <label className="text-[12px] font-semibold text-blue-900 block">Auto-Fill from GST Portal</label>
+                                                    <div className="flex gap-2 max-w-md">
+                                                        <input value={gstinInput} onChange={e => { setGstinInput(e.target.value.toUpperCase()); setGstinFetchError(''); }} maxLength={15} className={`${INPUT_CLASS} font-mono`} placeholder="15-character GSTIN" />
+                                                        <Button type="button" variant="fresh" size="sm" onClick={handleFetchFromGstin} disabled={gstinFetching || gstinInput.length !== 15} className="h-8 text-[12px] !bg-blue-600 hover:!bg-blue-700 text-white font-medium shadow-sm shrink-0">
+                                                            {gstinFetching ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : null} Verify
+                                                        </Button>
                                                     </div>
-                                                    {gstinFetchError && <p className="mt-2 text-[12px] text-red-600">{gstinFetchError}</p>}
+                                                    {gstinFetchError && <p className="text-[11px] text-red-600">{gstinFetchError}</p>}
                                                 </div>
                                                 <div>
                                                     <label className={LABEL_CLASS}>Registered GSTIN</label>
@@ -548,15 +567,16 @@ function SettingsContent() {
                                                     <label className={LABEL_CLASS}>Default Tax Calculation</label>
                                                     <select value={formData.gstMode || 'exclusive'} onChange={e => setFormData({ ...formData, gstMode: e.target.value as 'exclusive'|'inclusive' })} className={SELECT_CLASS}>
                                                         <option value="exclusive">Exclusive (Price + Tax)</option>
-                                                        <option value="inclusive">Inclusive (Price contains Tax)</option>
+                                                        <option value="inclusive">Inclusive (Price includes Tax)</option>
                                                     </select>
                                                 </div>
                                             </>
                                         )}
-                                        <div className="md:col-span-2 flex items-center justify-between p-4 rounded-lg border border-gray-200">
+
+                                        <div className="md:col-span-2 flex items-center justify-between p-3.5 rounded-lg border border-gray-200 bg-gray-50/50">
                                             <div>
-                                                <p className="text-[13px] font-medium text-gray-900">Dynamic Tax Vector</p>
-                                                <p className="text-[12px] text-gray-500">Allow runtime toggling between GST and Non-GST during invoice creation.</p>
+                                                <p className="text-[12px] font-semibold text-gray-900">Dynamic Tax Vector</p>
+                                                <p className="text-[11px] text-gray-500">Allow runtime toggling between GST and Non-GST during invoice creation.</p>
                                             </div>
                                             <input type="checkbox" checked={!!formData.isRuntimeTaxModeEnabled} onChange={e => setFormData({ ...formData, isRuntimeTaxModeEnabled: e.target.checked })} className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-600" />
                                         </div>
@@ -566,21 +586,85 @@ function SettingsContent() {
                         </div>
                     )}
 
-                    {/* 3. Billing & Invoice */}
+                    {/* 3. Payments & Banking */}
+                    {activeTab === 'payments' && (
+                        <div className="space-y-6">
+                            {canManageShop ? (
+                                <div className={SECTION_CARD_CLASS}>
+                                    <div className={SECTION_HEADER_CLASS}>
+                                        <div>
+                                            <h2 className={SECTION_TITLE_CLASS}>Settlement &amp; Remittance Details</h2>
+                                            <p className={SECTION_DESC_CLASS}>Manage UPI QR details and banking accounts for invoice payments.</p>
+                                        </div>
+                                    </div>
+                                    <div className={SECTION_BODY_CLASS}>
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                            <div>
+                                                <label className={LABEL_CLASS}>UPI ID (VPA)</label>
+                                                <input value={normalizedUpiId} onChange={e => setFormData({ ...formData, paymentProfile: { ...(formData.paymentProfile || {}), upiId: e.target.value.trim().toLowerCase() } as any })} className={INPUT_CLASS} placeholder="merchant@okhdfcbank" />
+                                            </div>
+                                            <div>
+                                                <label className={LABEL_CLASS}>UPI Payee Legal Name</label>
+                                                <input value={normalizedUpiPayeeName} onChange={e => setFormData({ ...formData, paymentProfile: { ...(formData.paymentProfile || {}), upiPayeeName: e.target.value } as any })} className={INPUT_CLASS} placeholder="Legal Name" />
+                                            </div>
+                                            
+                                            <div className="md:col-span-2 flex items-center justify-between p-3.5 rounded-lg border border-gray-200 bg-gray-50/50">
+                                                <div>
+                                                    <p className="text-[12px] font-semibold text-gray-900">Show Dynamic QR on Invoices</p>
+                                                    <p className="text-[11px] text-gray-500">{normalizedUpiId ? 'Active for invoices below ₹1,00,000.' : 'Setup a valid UPI ID to activate.'}</p>
+                                                </div>
+                                                <input type="checkbox" checked={isInvoiceQrEnabled} onChange={() => setFormData({ ...formData, paymentProfile: { ...(formData.paymentProfile || {}), upiQrEnabled: !isInvoiceQrEnabled } as any })} className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-600" />
+                                            </div>
+
+                                            <div className="md:col-span-2 pt-2">
+                                                <span className="text-[12px] font-semibold text-gray-900 block border-b border-gray-100 pb-2 mb-3">Bank Account Information</span>
+                                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                                    <div>
+                                                        <label className={LABEL_CLASS}>Account Holder Name</label>
+                                                        <input value={normalizedBankDetails.bankAccountName} onChange={e => setFormData({ ...formData, bankDetails: { ...formData.bankDetails, bankAccountName: e.target.value } as any, paymentProfile: { ...(formData.paymentProfile || {}), bankDetails: { ...(formData.paymentProfile?.bankDetails || {}), bankAccountName: e.target.value } } as any })} className={INPUT_CLASS} placeholder="Name" />
+                                                    </div>
+                                                    <div>
+                                                        <label className={LABEL_CLASS}>Bank Name</label>
+                                                        <input value={normalizedBankDetails.bankName} onChange={e => setFormData({ ...formData, bankDetails: { ...formData.bankDetails, bankName: e.target.value } as any, paymentProfile: { ...(formData.paymentProfile || {}), bankDetails: { ...(formData.paymentProfile?.bankDetails || {}), bankName: e.target.value } } as any })} className={INPUT_CLASS} placeholder="HDFC, ICICI, etc." />
+                                                    </div>
+                                                    <div>
+                                                        <label className={LABEL_CLASS}>Account Number</label>
+                                                        <input value={normalizedBankDetails.bankAccountNumber} onChange={e => setFormData({ ...formData, bankDetails: { ...formData.bankDetails, accountNumber: e.target.value } as any, paymentProfile: { ...(formData.paymentProfile || {}), bankDetails: { ...(formData.paymentProfile?.bankDetails || {}), bankAccountNumber: e.target.value } } as any })} className={INPUT_CLASS} placeholder="A/C Number" />
+                                                    </div>
+                                                    <div>
+                                                        <label className={LABEL_CLASS}>IFSC Code</label>
+                                                        <input value={normalizedBankDetails.bankIFSC} onChange={e => setFormData({ ...formData, bankDetails: { ...formData.bankDetails, ifscCode: e.target.value.toUpperCase() } as any, paymentProfile: { ...(formData.paymentProfile || {}), bankDetails: { ...(formData.paymentProfile?.bankDetails || {}), bankIFSC: e.target.value.toUpperCase() } } as any })} className={`${INPUT_CLASS} font-mono`} placeholder="IFSC" />
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            ) : (
+                                <div className="p-8 text-center border border-gray-200 border-dashed rounded-lg">
+                                    <p className="text-[12px] text-gray-500">Only workspace managers have access to financial settlement data.</p>
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    {/* 4. Billing Preferences */}
                     {activeTab === 'invoice' && (
                         <div className="space-y-6">
                             <div className={SECTION_CARD_CLASS}>
                                 <div className={SECTION_HEADER_CLASS}>
-                                    <h2 className={SECTION_TITLE_CLASS}>Billing Preferences</h2>
-                                    <p className={SECTION_DESC_CLASS}>Configure invoice creation workflows and active units.</p>
+                                    <div>
+                                        <h2 className={SECTION_TITLE_CLASS}>Billing Workflow &amp; Units</h2>
+                                        <p className={SECTION_DESC_CLASS}>Select billing interface style and activate measurement units (UQC).</p>
+                                    </div>
                                 </div>
                                 <div className={SECTION_BODY_CLASS}>
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                         <div>
-                                            <label className={LABEL_CLASS}>Billing Interface Mode</label>
+                                            <label className={LABEL_CLASS}>Billing Interface Flow</label>
                                             <select value={formData.billingMode || 'onepage'} onChange={e => setFormData({ ...formData, billingMode: e.target.value as any })} className={SELECT_CLASS}>
-                                                <option value="onepage">One-Page Mode (Fast)</option>
-                                                <option value="wizard">Wizard Mode (Step-by-step)</option>
+                                                <option value="onepage">One-Page Mode (Instant / Fast POS)</option>
+                                                <option value="wizard">Step-by-Step Wizard</option>
                                             </select>
                                         </div>
                                         <div className="md:col-span-2">
@@ -593,7 +677,7 @@ function SettingsContent() {
                                                     value={(formData.activeUnits || []).map(code => ({ label: code, value: code }))}
                                                     onChange={(selected) => setFormData({ ...formData, activeUnits: (selected || []).map(s => s.value) })}
                                                     styles={{
-                                                        control: (base) => ({ ...base, minHeight: '36px', borderRadius: '6px', borderColor: '#d1d5db', fontSize: '13px' })
+                                                        control: (base) => ({ ...base, minHeight: '32px', borderRadius: '6px', borderColor: '#e5e7eb', fontSize: '12px' })
                                                     }}
                                                 />
                                             )}
@@ -604,37 +688,35 @@ function SettingsContent() {
                             
                             <div className={SECTION_CARD_CLASS}>
                                 <div className={SECTION_HEADER_CLASS}>
-                                    <div className="flex items-center justify-between">
-                                        <div>
-                                            <h2 className={SECTION_TITLE_CLASS}>Custom Charge Templates</h2>
-                                            <p className={SECTION_DESC_CLASS}>Pre-define reusable extra charges like Shipping or Packing.</p>
-                                        </div>
-                                        <button onClick={addCustomCharge} disabled={(formData.customCharges || []).length >= 5} className="h-8 px-3 bg-white border border-gray-300 text-gray-700 text-[12px] font-medium rounded hover:bg-gray-50 flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed">
-                                            <Plus className="w-3 h-3" /> Add Template
-                                        </button>
+                                    <div>
+                                        <h2 className={SECTION_TITLE_CLASS}>Custom Charge Templates</h2>
+                                        <p className={SECTION_DESC_CLASS}>Pre-define reusable extra charges like Shipping, Freight, or Packing.</p>
                                     </div>
+                                    <Button type="button" variant="outline" size="sm" onClick={addCustomCharge} disabled={(formData.customCharges || []).length >= 5} className="h-7 text-[11px] border-gray-200" leftIcon={<Plus size={12} />}>
+                                        Add Charge
+                                    </Button>
                                 </div>
                                 <div className={SECTION_BODY_CLASS}>
                                     {(formData.customCharges || []).length === 0 ? (
-                                        <div className="text-center py-6 text-[13px] text-gray-500 bg-gray-50 rounded border border-gray-100 border-dashed">No custom charges defined.</div>
+                                        <div className="text-center py-6 text-[12px] text-gray-400 bg-gray-50/50 rounded-lg border border-gray-200 border-dashed">No custom charges configured.</div>
                                     ) : (
-                                        <div className="space-y-4">
-                                            {(formData.customCharges || []).map((charge, idx) => (
-                                                <div key={charge.id} className="grid grid-cols-12 gap-4 items-end bg-gray-50 p-4 rounded-lg border border-gray-200">
+                                        <div className="space-y-3">
+                                            {(formData.customCharges || []).map((charge) => (
+                                                <div key={charge.id} className="grid grid-cols-12 gap-3 items-center bg-gray-50/50 p-3 rounded-lg border border-gray-200 text-[12px]">
                                                     <div className="col-span-12 md:col-span-5">
                                                         <label className={LABEL_CLASS}>Charge Name</label>
                                                         <input value={charge.name} onChange={e => updateCustomCharge(charge.id, { name: e.target.value })} className={INPUT_CLASS} placeholder="e.g. Delivery Charge" />
                                                     </div>
                                                     <div className="col-span-6 md:col-span-3">
-                                                        <label className={LABEL_CLASS}>Default Amount (₹)</label>
+                                                        <label className={LABEL_CLASS}>Default Rate (₹)</label>
                                                         <input type="number" value={charge.amount} onChange={e => updateCustomCharge(charge.id, { amount: e.target.value })} className={INPUT_CLASS} placeholder="0" />
                                                     </div>
-                                                    <div className="col-span-6 md:col-span-4 flex items-center justify-between gap-4 h-[36px]">
-                                                        <label className="flex items-center gap-2 cursor-pointer">
-                                                            <input type="checkbox" checked={charge.enabled} onChange={e => updateCustomCharge(charge.id, { enabled: e.target.checked })} className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-600" />
-                                                            <span className="text-[13px] text-gray-700">Active</span>
+                                                    <div className="col-span-6 md:col-span-4 flex items-center justify-between gap-3 h-8 pt-4">
+                                                        <label className="flex items-center gap-1.5 cursor-pointer">
+                                                            <input type="checkbox" checked={charge.enabled} onChange={e => updateCustomCharge(charge.id, { enabled: e.target.checked })} className="h-3.5 w-3.5 rounded border-gray-300 text-blue-600 focus:ring-blue-600" />
+                                                            <span className="text-[12px] text-gray-700">Active</span>
                                                         </label>
-                                                        <button onClick={() => removeCustomCharge(charge.id)} className="text-[13px] text-red-600 hover:text-red-700 font-medium">Remove</button>
+                                                        <button type="button" onClick={() => removeCustomCharge(charge.id)} className="text-[11px] text-red-600 hover:text-red-700 font-medium">Remove</button>
                                                     </div>
                                                 </div>
                                             ))}
@@ -645,25 +727,27 @@ function SettingsContent() {
                         </div>
                     )}
 
-                    {/* 4. Printing */}
+                    {/* 5. Printing Configuration */}
                     {activeTab === 'printing' && (
                         <div className={SECTION_CARD_CLASS}>
                             <div className={SECTION_HEADER_CLASS}>
-                                <h2 className={SECTION_TITLE_CLASS}>Printing Options</h2>
-                                <p className={SECTION_DESC_CLASS}>Configure invoice output formats and print aesthetics.</p>
+                                <div>
+                                    <h2 className={SECTION_TITLE_CLASS}>Print Paper &amp; Formatting</h2>
+                                    <p className={SECTION_DESC_CLASS}>Configure invoice output formats and legal jurisdiction declarations.</p>
+                                </div>
                             </div>
                             <div className={SECTION_BODY_CLASS}>
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                     <div>
-                                        <label className={LABEL_CLASS}>Default Paper Size</label>
+                                        <label className={LABEL_CLASS}>Default Output Format</label>
                                         <select value={formData.paperSize || 'thermal'} onChange={e => setFormData({ ...formData, paperSize: e.target.value as any })} className={SELECT_CLASS}>
-                                            <option value="thermal">Thermal POS (3")</option>
-                                            <option value="a4">Standard A4</option>
-                                            <option value="a5">Compact A5</option>
+                                            <option value="thermal">Thermal POS (3" Roll)</option>
+                                            <option value="a4">Full Sheet Standard A4</option>
+                                            <option value="a5">Compact Sheet A5</option>
                                         </select>
                                     </div>
                                     <div>
-                                        <label className={LABEL_CLASS}>Legal Jurisdiction String</label>
+                                        <label className={LABEL_CLASS}>Legal Jurisdiction Clause</label>
                                         <input value={(formData as any).jurisdictionCity || ''} onChange={e => setFormData({ ...formData, jurisdictionCity: e.target.value } as any)} className={INPUT_CLASS} placeholder="Subject to [City] jurisdiction" />
                                     </div>
                                 </div>
@@ -671,106 +755,39 @@ function SettingsContent() {
                         </div>
                     )}
 
-                    {/* 5. Payments */}
-                    {activeTab === 'payments' && (
-                        <div className="space-y-6">
-                            {canManageShop ? (
-                                <div className={SECTION_CARD_CLASS}>
-                                    <div className={SECTION_HEADER_CLASS}>
-                                        <h2 className={SECTION_TITLE_CLASS}>Settlement Configuration</h2>
-                                        <p className={SECTION_DESC_CLASS}>Manage UPI and Bank Details to receive payments.</p>
-                                    </div>
-                                    <div className={SECTION_BODY_CLASS}>
-                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                            <div>
-                                                <label className={LABEL_CLASS}>UPI ID (VPA)</label>
-                                                <input value={normalizedUpiId} onChange={e => setFormData({ ...formData, paymentProfile: { ...(formData.paymentProfile || {}), upiId: e.target.value.trim().toLowerCase() } as any })} className={INPUT_CLASS} placeholder="business@bank" />
-                                            </div>
-                                            <div>
-                                                <label className={LABEL_CLASS}>UPI Payee Name</label>
-                                                <input value={normalizedUpiPayeeName} onChange={e => setFormData({ ...formData, paymentProfile: { ...(formData.paymentProfile || {}), upiPayeeName: e.target.value } as any })} className={INPUT_CLASS} placeholder="Legal Name" />
-                                            </div>
-                                            
-                                            <div className="md:col-span-2 flex items-center justify-between p-4 rounded-lg border border-gray-200 bg-gray-50">
-                                                <div>
-                                                    <p className="text-[13px] font-medium text-gray-900">Show QR on Invoices</p>
-                                                    <p className="text-[12px] text-gray-500">{normalizedUpiId ? 'Active for invoices below ₹1,00,000.' : 'Setup a valid UPI ID to activate.'}</p>
-                                                </div>
-                                                <input type="checkbox" checked={isInvoiceQrEnabled} onChange={() => setFormData({ ...formData, paymentProfile: { ...(formData.paymentProfile || {}), upiQrEnabled: !isInvoiceQrEnabled } as any })} className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-600" />
-                                            </div>
-
-                                            <div className="md:col-span-2 mt-2">
-                                                <h3 className="text-[14px] font-semibold text-gray-900 border-b border-gray-100 pb-2 mb-4">Bank Account Details</h3>
-                                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                                    <div>
-                                                        <label className={LABEL_CLASS}>Account Holder Name</label>
-                                                        <input value={normalizedBankDetails.bankAccountName} onChange={e => setFormData({ ...formData, bankDetails: { ...formData.bankDetails, bankAccountName: e.target.value } as any, paymentProfile: { ...(formData.paymentProfile || {}), bankDetails: { ...(formData.paymentProfile?.bankDetails || {}), bankAccountName: e.target.value } } as any })} className={INPUT_CLASS} placeholder="Name" />
-                                                    </div>
-                                                    <div>
-                                                        <label className={LABEL_CLASS}>Bank Name</label>
-                                                        <input value={normalizedBankDetails.bankName} onChange={e => setFormData({ ...formData, bankDetails: { ...formData.bankDetails, bankName: e.target.value } as any, paymentProfile: { ...(formData.paymentProfile || {}), bankDetails: { ...(formData.paymentProfile?.bankDetails || {}), bankName: e.target.value } } as any })} className={INPUT_CLASS} placeholder="HDFC, SBI, etc." />
-                                                    </div>
-                                                    <div>
-                                                        <label className={LABEL_CLASS}>Account Number</label>
-                                                        <input value={normalizedBankDetails.bankAccountNumber} onChange={e => setFormData({ ...formData, bankDetails: { ...formData.bankDetails, accountNumber: e.target.value } as any, paymentProfile: { ...(formData.paymentProfile || {}), bankDetails: { ...(formData.paymentProfile?.bankDetails || {}), bankAccountNumber: e.target.value } } as any })} className={INPUT_CLASS} placeholder="A/C Number" />
-                                                    </div>
-                                                    <div>
-                                                        <label className={LABEL_CLASS}>IFSC Code</label>
-                                                        <input value={normalizedBankDetails.bankIFSC} onChange={e => setFormData({ ...formData, bankDetails: { ...formData.bankDetails, ifscCode: e.target.value.toUpperCase() } as any, paymentProfile: { ...(formData.paymentProfile || {}), bankDetails: { ...(formData.paymentProfile?.bankDetails || {}), bankIFSC: e.target.value.toUpperCase() } } as any })} className={INPUT_CLASS} placeholder="IFSC" />
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            ) : (
-                                <div className="p-8 text-center border border-gray-200 border-dashed rounded-lg">
-                                    <p className="text-[13px] text-gray-500">You do not have permission to manage financial settlement data.</p>
-                                </div>
-                            )}
-                        </div>
-                    )}
-
-                    {/* 6. Inventory */}
+                    {/* 6. Inventory Rules */}
                     {activeTab === 'inventory' && (
                         <div className={SECTION_CARD_CLASS}>
                             <div className={SECTION_HEADER_CLASS}>
-                                <h2 className={SECTION_TITLE_CLASS}>Inventory Intelligence</h2>
-                                <p className={SECTION_DESC_CLASS}>Configure stock alerts and valuation rules.</p>
+                                <div>
+                                    <h2 className={SECTION_TITLE_CLASS}>Inventory Intelligence Rules</h2>
+                                    <p className={SECTION_DESC_CLASS}>Stock valuation models and minimum replenishment threshold defaults.</p>
+                                </div>
                             </div>
                             <div className={SECTION_BODY_CLASS}>
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                     <div>
-                                        <label className={LABEL_CLASS}>Low Stock Threshold</label>
+                                        <label className={LABEL_CLASS}>Global Low Stock Threshold</label>
                                         <div className="relative">
                                             <input type="number" value={formData.lowStockThreshold || ''} onChange={e => setFormData({ ...formData, lowStockThreshold: e.target.value })} className={INPUT_CLASS} placeholder="10" />
-                                            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[12px] text-gray-500">Units</span>
+                                            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] text-gray-400">Units</span>
                                         </div>
                                     </div>
                                     <div>
-                                        <label className={LABEL_CLASS}>Costing Method</label>
+                                        <label className={LABEL_CLASS}>Costing Valuation Method</label>
                                         <select value={formData.inventoryCostingMethod || 'MOVING_AVERAGE'} onChange={e => setFormData({ ...formData, inventoryCostingMethod: e.target.value as any })} className={SELECT_CLASS}>
-                                            <option value="MOVING_AVERAGE">Moving Average (Recommended)</option>
-                                            <option value="STANDARD_COST">Standard Cost</option>
-                                            <option value="FIFO">FIFO Protocol</option>
-                                            <option value="FEFO">FEFO Protocol</option>
+                                            <option value="MOVING_AVERAGE">Moving Average Costing</option>
+                                            <option value="STANDARD_COST">Standard Fixed Cost</option>
+                                            <option value="FIFO">First In First Out (FIFO)</option>
                                         </select>
                                     </div>
                                     
-                                    <div className="md:col-span-2 flex items-center justify-between p-4 rounded-lg border border-gray-200">
+                                    <div className="md:col-span-2 flex items-center justify-between p-3.5 rounded-lg border border-gray-200 bg-gray-50/50">
                                         <div>
-                                            <p className="text-[13px] font-medium text-gray-900">Allow Negative Stock</p>
-                                            <p className="text-[12px] text-gray-500">Permit billing even if item stock is zero or less.</p>
+                                            <p className="text-[12px] font-semibold text-gray-900">Allow Negative Inventory Sales</p>
+                                            <p className="text-[11px] text-gray-500">Permit billing transactions even if recorded inventory level is zero or negative.</p>
                                         </div>
                                         <input type="checkbox" checked={!!formData.allowNegativeStock} onChange={e => setFormData({ ...formData, allowNegativeStock: !formData.allowNegativeStock })} className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-600" />
-                                    </div>
-                                    
-                                    <div className="md:col-span-2 flex items-center justify-between p-4 rounded-lg border border-gray-200">
-                                        <div>
-                                            <p className="text-[13px] font-medium text-gray-900">Enable Decimal Quantities</p>
-                                            <p className="text-[12px] text-gray-500">Support item quantities in fractions (e.g. 1.5 KG).</p>
-                                        </div>
-                                        <input type="checkbox" checked={!!formData.allowDecimalQty} onChange={e => setFormData({ ...formData, allowDecimalQty: !formData.allowDecimalQty })} className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-600" />
                                     </div>
                                 </div>
                             </div>
@@ -780,135 +797,103 @@ function SettingsContent() {
                     {/* 7. Users & Permissions */}
                     {activeTab === 'users' && (
                         <div className="space-y-6">
-                            <div className={SECTION_CARD_CLASS}>
-                                <div className={SECTION_HEADER_CLASS}>
-                                    <h2 className={SECTION_TITLE_CLASS}>Your Identity</h2>
-                                    <p className={SECTION_DESC_CLASS}>Your active user profile.</p>
-                                </div>
-                                <div className={SECTION_BODY_CLASS}>
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                        <div>
-                                            <label className={LABEL_CLASS}>Name</label>
-                                            <input type="text" value={String(getAuthClaimsFromStorage()?.name || 'Authorized User')} readOnly className={INPUT_CLASS} disabled />
-                                        </div>
-                                        <div>
-                                            <label className={LABEL_CLASS}>System Role</label>
-                                            <input type="text" value={authRole.replace('_', ' ')} readOnly className={INPUT_CLASS} disabled />
-                                        </div>
-                                        <div>
-                                            <label className={LABEL_CLASS}>Email Address</label>
-                                            <input type="text" value={getAuthClaimsFromStorage()?.username || ''} readOnly className={INPUT_CLASS} disabled />
-                                        </div>
-                                        <div>
-                                            <label className={LABEL_CLASS}>Phone Number</label>
-                                            <input type="text" value={getAuthClaimsFromStorage()?.phone || 'Not Provided'} readOnly className={INPUT_CLASS} disabled />
-                                        </div>
-                                    </div>
-                                    <div className="mt-4 p-4 rounded-lg bg-blue-50 border border-blue-100">
-                                        <p className="text-[12px] text-blue-800">Your personal credentials are synchronized with the central identity provider. Contact your administrator to change them.</p>
-                                    </div>
-                                </div>
-                            </div>
-                            
-                            <div className={SECTION_CARD_CLASS}>
-                                <div className={SECTION_HEADER_CLASS}>
-                                    <h2 className={SECTION_TITLE_CLASS}>Team Management</h2>
-                                    <p className={SECTION_DESC_CLASS}>Manage tenant segments and access control.</p>
-                                </div>
-                                <div className="p-0 sm:p-6">
-                                    <TenantAccountsManager tenantBankDetails={{
-                                        name: String(formData.name || '').trim() || undefined,
-                                        phone: String(formData.phone || '').trim() || undefined,
-                                        email: String(formData.email || '').trim() || undefined,
-                                        gstin: String(formData.gstin || '').trim() || undefined,
-                                        upiId: normalizedUpiId || undefined,
-                                        upiPayeeName: normalizedUpiPayeeName || undefined,
-                                        bankAccountName: normalizedBankDetails.bankAccountName || undefined,
-                                        bankAccountNumber: normalizedBankDetails.bankAccountNumber || undefined,
-                                        bankIFSC: normalizedBankDetails.bankIFSC || undefined,
-                                        bankName: normalizedBankDetails.bankName || undefined,
-                                        bankBranch: normalizedBankDetails.bankBranch || undefined,
-                                        defaultTaxMode: formData.defaultTaxMode,
-                                    }} />
-                                </div>
-                            </div>
+                            <TenantAccountsManager tenantBankDetails={{
+                                name: String(formData.name || '').trim() || undefined,
+                                phone: String(formData.phone || '').trim() || undefined,
+                                email: String(formData.email || '').trim() || undefined,
+                                gstin: String(formData.gstin || '').trim() || undefined,
+                                upiId: normalizedUpiId || undefined,
+                                upiPayeeName: normalizedUpiPayeeName || undefined,
+                                bankAccountName: normalizedBankDetails.bankAccountName || undefined,
+                                bankAccountNumber: normalizedBankDetails.bankAccountNumber || undefined,
+                                bankIFSC: normalizedBankDetails.bankIFSC || undefined,
+                                bankName: normalizedBankDetails.bankName || undefined,
+                                bankBranch: normalizedBankDetails.bankBranch || undefined,
+                                defaultTaxMode: formData.defaultTaxMode,
+                            }} />
                         </div>
                     )}
 
-                    {/* 8. Notifications */}
+                    {/* 8. Transmission & Notifications */}
                     {activeTab === 'notifications' && (
-                        <div className={SECTION_CARD_CLASS}>
-                            <div className={SECTION_HEADER_CLASS}>
-                                <h2 className={SECTION_TITLE_CLASS}>Document Transmission</h2>
-                                <p className={SECTION_DESC_CLASS}>Email and WhatsApp configuration for sharing invoices.</p>
-                            </div>
-                            <div className="p-0 sm:p-6">
-                                <TenantMessagingConfigManager />
+                        <div className="space-y-6">
+                            <div className={SECTION_CARD_CLASS}>
+                                <div className={SECTION_HEADER_CLASS}>
+                                    <div>
+                                        <h2 className={SECTION_TITLE_CLASS}>Document Transmission Gateway</h2>
+                                        <p className={SECTION_DESC_CLASS}>Configure Email and WhatsApp delivery providers for sharing invoices.</p>
+                                    </div>
+                                </div>
+                                <div className="p-5">
+                                    <TenantMessagingConfigManager />
+                                </div>
                             </div>
                         </div>
                     )}
 
-                    {/* 9. Subscription & Plan */}
+                    {/* 9. Plan & Usage */}
                     {activeTab === 'subscription' && (
                         <div className={SECTION_CARD_CLASS}>
                             <div className={SECTION_HEADER_CLASS}>
-                                <h2 className={SECTION_TITLE_CLASS}>Infrastructure Plan</h2>
-                                <p className={SECTION_DESC_CLASS}>Review your active plan, usage quotas, and validity.</p>
+                                <div>
+                                    <h2 className={SECTION_TITLE_CLASS}>Subscription &amp; Cloud Capacity</h2>
+                                    <p className={SECTION_DESC_CLASS}>Review your active plan, tenant limits, and resource consumption.</p>
+                                </div>
                             </div>
                             <div className={SECTION_BODY_CLASS}>
-                                <div className="flex items-center justify-between p-4 rounded-lg bg-gray-50 border border-gray-200">
+                                <div className="flex items-center justify-between p-4 rounded-lg bg-gray-50/70 border border-gray-200">
                                     <div>
-                                        <p className="text-[14px] font-semibold text-gray-900">{selectedPlanName || 'Standard Plan'}</p>
-                                        <p className="text-[13px] text-gray-500 mt-0.5">Status: {paymentStatusLabel} • Valid Until {expiryDate?.toLocaleDateString('en-IN') || 'N/A'}</p>
+                                        <p className="text-[14px] font-semibold text-gray-900">{selectedPlanName || 'Enterprise Subscription'}</p>
+                                        <p className="text-[12px] text-gray-500 mt-0.5">Status: {paymentStatusLabel} • Valid Until {expiryDate?.toLocaleDateString('en-IN') || 'Active'}</p>
                                     </div>
-                                    <span className={`px-3 py-1 text-[12px] font-medium rounded-full ${currentPlanStatus === 'TRIAL' ? 'bg-amber-100 text-amber-800' : 'bg-green-100 text-green-800'}`}>
+                                    <span className={`px-2.5 py-1 text-[11px] font-semibold rounded-md ${currentPlanStatus === 'TRIAL' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>
                                         {currentPlanStatus}
                                     </span>
                                 </div>
-                                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                                     {[
-                                        { label: 'Cloud Capacity (Users)', count: usage.users || 0, limit: limits?.userLimit || '-' },
-                                        { label: 'Elastic Segments (Branches)', count: usage.branches || 0, limit: limits?.branchLimit || '-' },
-                                        { label: 'Persistence Load (Invoices)', count: usage.invoices || 0, limit: limits?.invoiceLimit || '-' }
+                                        { label: 'Team Seats (Users)', count: usage.users || 0, limit: limits?.userLimit || '-' },
+                                        { label: 'Branch Outlets', count: usage.branches || 0, limit: limits?.branchLimit || '-' },
+                                        { label: 'Monthly Invoices', count: usage.invoices || 0, limit: limits?.invoiceLimit || '-' }
                                     ].map((metric, i) => (
-                                        <div key={i} className="p-4 rounded-lg border border-gray-200">
-                                            <p className="text-[12px] font-medium text-gray-500">{metric.label}</p>
-                                            <div className="mt-2 text-[20px] font-semibold text-gray-900">
-                                                {metric.count} <span className="text-[14px] text-gray-400 font-normal">/ {metric.limit}</span>
+                                        <div key={i} className="p-3.5 rounded-lg border border-gray-200 bg-white">
+                                            <p className="text-[11px] font-medium text-gray-500">{metric.label}</p>
+                                            <div className="mt-1 text-[18px] font-semibold text-gray-900 font-sans tabular-nums">
+                                                {metric.count} <span className="text-[12px] text-gray-400 font-normal">/ {metric.limit}</span>
                                             </div>
                                         </div>
                                     ))}
                                 </div>
-                                <div className="pt-6 border-t border-gray-100">
-                                    <Button onClick={() => router.push('/portal/subscription')} className="h-9 px-4 bg-gray-900 text-white rounded text-[13px] font-medium hover:bg-gray-800">
-                                        Manage Subscription
+                                <div className="pt-2">
+                                    <Button onClick={() => router.push('/portal/subscription')} variant="outline" size="sm" className="h-8 text-[12px] border-gray-300">
+                                        Manage Subscription Tier
                                     </Button>
                                 </div>
                             </div>
                         </div>
                     )}
-                </div>
+                </main>
             </div>
 
-            {/* Sticky Footer for Saves (Only for Shop tabs) */}
+            {/* Sticky Save Dock */}
             {isShopTab && (
-                <div className={`fixed bottom-6 right-6 w-[calc(100%-3rem)] max-w-[600px] bg-white border border-gray-200 rounded-lg p-4 transition-all duration-300 z-50 shadow-2xl flex items-center justify-between ${hasShopLevelChanges ? 'translate-y-0 opacity-100' : 'translate-y-12 opacity-0 pointer-events-none'}`}>
-                    <div className="flex items-center gap-4">
+                <div className={`fixed bottom-6 right-6 w-[calc(100%-3rem)] max-w-[550px] bg-white border border-gray-200 rounded-lg p-3.5 transition-all duration-300 z-50 shadow-xl flex items-center justify-between ${hasShopLevelChanges ? 'translate-y-0 opacity-100' : 'translate-y-12 opacity-0 pointer-events-none'}`}>
+                    <div className="flex items-center gap-3">
                         {saveError ? (
-                            <p className="text-[13px] font-medium text-red-600 flex items-center gap-2"><AlertCircle className="w-4 h-4" /> {saveError}</p>
+                            <p className="text-[12px] font-medium text-red-600 flex items-center gap-1.5"><AlertCircle className="w-4 h-4" /> {saveError}</p>
                         ) : saved ? (
-                            <p className="text-[13px] font-medium text-green-600 flex items-center gap-2"><CheckCircle2 className="w-4 h-4" /> Saved successfully</p>
+                            <p className="text-[12px] font-medium text-emerald-600 flex items-center gap-1.5"><CheckCircle2 className="w-4 h-4" /> Saved successfully</p>
                         ) : (
-                            <p className="text-[13px] font-medium text-gray-700 hidden sm:block">You have unsaved changes</p>
+                            <p className="text-[12px] font-medium text-gray-700 hidden sm:block">You have unsaved changes</p>
                         )}
                     </div>
-                    <div className="flex items-center gap-3">
-                        <button onClick={handleResetShopSettings} disabled={saving} className="h-9 px-4 bg-white border border-gray-300 text-gray-700 text-[13px] font-medium rounded-md hover:bg-gray-50 disabled:opacity-50">
+                    <div className="flex items-center gap-2">
+                        <Button variant="outline" size="sm" onClick={handleResetShopSettings} disabled={saving} className="h-8 text-[12px] border-gray-200">
                             Discard
-                        </button>
-                        <button onClick={handleSave} disabled={saving} className="h-9 px-6 bg-blue-600 text-white text-[13px] font-medium rounded-md hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2">
-                            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : null} {saving ? 'Saving...' : 'Save Changes'}
-                        </button>
+                        </Button>
+                        <Button variant="fresh" size="sm" onClick={handleSave} disabled={saving} className="h-8 text-[12px] !bg-blue-600 hover:!bg-blue-700 text-white font-medium shadow-sm">
+                            {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : null} {saving ? 'Saving...' : 'Save Changes'}
+                        </Button>
                     </div>
                 </div>
             )}

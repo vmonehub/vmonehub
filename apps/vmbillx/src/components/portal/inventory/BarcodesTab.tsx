@@ -1,9 +1,8 @@
 'use client';
 import React, { useState, useEffect } from 'react';
-import { GlassCard } from '@/components/ui/GlassCard';
 import { Button } from '@/components/ui/Button';
 import Barcode from 'react-barcode';
-import { QrCode, Printer, Search, Check, Layers, AlertCircle } from 'lucide-react';
+import { QrCode, Printer, Search, Check, Layers, AlertCircle, Plus, Minus } from 'lucide-react';
 
 interface ProductItem {
     id: string;
@@ -88,7 +87,7 @@ export default function BarcodesTab() {
         itemsToPrint.forEach(item => {
             const qty = selectedItems[item.id] || 1;
             const codeVal = item.barcode || item.sku || item.id;
-            const price = item.sellingPrice || item.price || 0;
+            const price = Number(item.sellingPrice || item.price || 0);
 
             for (let i = 0; i < qty; i++) {
                 labelsHtml += `
@@ -186,94 +185,98 @@ export default function BarcodesTab() {
     const totalSelectedLabels = Object.values(selectedItems).reduce((a, b) => a + b, 0);
 
     return (
-        <div className="space-y-6">
-            {/* Header / Actions */}
-            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-surface p-4 rounded-2xl border border-border">
+        <div className="space-y-4">
+            {/* Header Banner */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
                 <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-teal-500/10 border border-teal-500/20 flex items-center justify-center text-teal-500">
-                        <QrCode size={20} />
+                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
+                        <QrCode size={18} />
                     </div>
                     <div>
-                        <h3 className="font-bold text-foreground flex items-center gap-2">
-                            Barcode Labeller & Generator
-                        </h3>
-                        <p className="text-xs text-muted">
-                            Generate, preview, and print industry-standard barcodes for your product inventory.
+                        <h2 className="text-[14px] font-semibold text-gray-900">Barcode Labeller & Generator</h2>
+                        <p className="text-[12px] text-gray-500">
+                            Select catalog items, customize dimensions, and generate print-ready barcode label sheets.
                         </p>
                     </div>
                 </div>
 
-                <div className="flex items-center gap-3">
-                    <Button
-                        variant="fresh"
-                        onClick={handlePrint}
-                        disabled={totalSelectedLabels === 0}
-                        leftIcon={<Printer size={16} />}
-                        className="shadow-lg shadow-emerald-500/20"
-                    >
-                        Print {totalSelectedLabels > 0 ? `(${totalSelectedLabels} Labels)` : 'Labels'}
-                    </Button>
-                </div>
+                <Button
+                    variant="fresh"
+                    size="sm"
+                    onClick={handlePrint}
+                    disabled={totalSelectedLabels === 0}
+                    leftIcon={<Printer size={14} />}
+                    className="h-9 rounded-md !bg-blue-600 px-4 text-[12px] font-medium text-white hover:!bg-blue-700 shadow-sm disabled:opacity-50"
+                >
+                    Print {totalSelectedLabels > 0 ? `(${totalSelectedLabels} Labels)` : 'Labels'}
+                </Button>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
                 {/* Left: Product Selector */}
-                <div className="lg:col-span-2 space-y-4">
+                <div className="lg:col-span-2 space-y-3">
                     <div className="relative">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" size={16} />
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={14} />
                         <input
                             type="text"
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
                             placeholder="Search products by name, SKU, or barcode..."
-                            className="w-full pl-9 pr-4 py-2.5 rounded-xl border border-border bg-background text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+                            className="w-full pl-9 pr-3 h-8 bg-white border border-gray-200 rounded-md text-[12px] text-gray-900 placeholder:text-gray-400 focus:border-blue-500 outline-none shadow-sm"
                         />
                     </div>
 
-                    <div className="rounded-2xl border border-border bg-surface overflow-hidden divide-y divide-border/50 max-h-[550px] overflow-y-auto custom-scrollbar">
+                    <div className="rounded-lg border border-gray-200 bg-white shadow-sm overflow-hidden divide-y divide-gray-100 max-h-[500px] overflow-y-auto">
                         {isLoading ? (
-                            <div className="p-8 text-center text-muted text-sm">Loading products...</div>
+                            <div className="p-8 text-center text-[12px] text-gray-500">Loading products...</div>
                         ) : filteredItems.length === 0 ? (
-                            <div className="p-8 text-center text-muted text-sm">No products found.</div>
+                            <div className="p-8 text-center text-[12px] text-gray-500">No products found.</div>
                         ) : (
                             filteredItems.map(item => {
                                 const isSelected = Boolean(selectedItems[item.id]);
                                 const qty = selectedItems[item.id] || 0;
                                 const codeVal = item.barcode || item.sku || item.id;
-                                const price = item.sellingPrice || item.price || 0;
+                                const price = Number(item.sellingPrice || item.price || 0);
 
                                 return (
                                     <div
                                         key={item.id}
-                                        className={`p-4 flex items-center justify-between gap-4 transition-colors hover:bg-background/40 ${isSelected ? 'bg-primary/5' : ''}`}
+                                        className={`p-3 flex items-center justify-between gap-3 transition-colors hover:bg-gray-50/80 ${
+                                            isSelected ? 'bg-blue-50/40' : ''
+                                        }`}
                                     >
                                         <div className="flex items-center gap-3 min-w-0">
-                                            <button
-                                                type="button"
-                                                onClick={() => toggleSelection(item)}
-                                                className={`w-5 h-5 rounded border flex items-center justify-center transition-colors ${isSelected ? 'bg-primary border-primary text-white' : 'border-border hover:border-primary'}`}
-                                            >
-                                                {isSelected && <Check size={12} />}
-                                            </button>
+                                            <input
+                                                type="checkbox"
+                                                checked={isSelected}
+                                                onChange={() => toggleSelection(item)}
+                                                className="w-3.5 h-3.5 accent-blue-600 rounded cursor-pointer shrink-0"
+                                            />
                                             <div className="truncate">
-                                                <p className="font-bold text-sm text-foreground truncate">{item.name}</p>
-                                                <p className="text-caption font-mono text-muted mt-0.5">
-                                                    SKU/Barcode: <span className="font-bold text-foreground/80">{codeVal}</span> {price > 0 ? `• ₹${price.toFixed(2)}` : ''}
+                                                <p className="font-medium text-[12px] text-gray-900 truncate">{item.name}</p>
+                                                <p className="text-[11px] font-mono text-gray-500 mt-0.5">
+                                                    SKU: <span className="font-medium text-gray-700">{codeVal}</span> {price > 0 ? `• ₹${price.toFixed(2)}` : ''}
                                                 </p>
                                             </div>
                                         </div>
 
                                         {isSelected && (
-                                            <div className="flex items-center gap-2 shrink-0">
-                                                <span className="text-xs text-muted">Qty:</span>
-                                                <input
-                                                    type="number"
-                                                    min="1"
-                                                    max="500"
-                                                    value={qty}
-                                                    onChange={(e) => updateQuantity(item.id, parseInt(e.target.value) || 1)}
-                                                    className="w-16 px-2 py-1 text-xs rounded border border-border bg-background text-foreground text-center focus:outline-none focus:ring-1 focus:ring-primary"
-                                                />
+                                            <div className="flex items-center gap-1.5 shrink-0 bg-white border border-gray-200 rounded px-1 py-0.5 shadow-sm">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => updateQuantity(item.id, qty - 1)}
+                                                    className="p-1 hover:bg-gray-100 rounded text-gray-600"
+                                                >
+                                                    <Minus size={11} />
+                                                </button>
+                                                <span className="text-[11px] font-semibold tabular-nums text-gray-800 px-1">{qty}</span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => updateQuantity(item.id, qty + 1)}
+                                                    className="p-1 hover:bg-gray-100 rounded text-gray-600"
+                                                >
+                                                    <Plus size={11} />
+                                                </button>
                                             </div>
                                         )}
                                     </div>
@@ -285,19 +288,19 @@ export default function BarcodesTab() {
 
                 {/* Right: Print Settings & Live Preview */}
                 <div className="space-y-4">
-                    <GlassCard className="p-5 space-y-4">
-                        <h4 className="font-bold text-foreground text-sm flex items-center gap-2 border-b border-border/50 pb-2">
-                            <Layers size={16} className="text-primary" />
-                            Print Configuration
-                        </h4>
+                    <div className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm space-y-4">
+                        <div className="flex items-center gap-2 border-b border-gray-100 pb-2.5">
+                            <Layers size={14} className="text-blue-600" />
+                            <h3 className="font-semibold text-gray-900 text-[13px]">Label Configuration</h3>
+                        </div>
 
-                        <div className="space-y-3">
+                        <div className="space-y-3 text-[12px]">
                             <div>
-                                <label className="block text-xs font-semibold text-muted mb-1">Barcode Type</label>
+                                <label className="block text-[11px] font-medium text-gray-500 mb-1">Barcode Standard</label>
                                 <select
                                     value={barcodeFormat}
                                     onChange={(e) => setBarcodeFormat(e.target.value as any)}
-                                    className="w-full px-3 py-2 text-xs rounded-xl border border-border bg-background text-foreground focus:outline-none"
+                                    className="w-full px-2.5 h-8 text-[12px] rounded border border-gray-200 bg-white text-gray-800 focus:outline-none focus:border-blue-500"
                                 >
                                     <option value="CODE128">Code 128 (Standard)</option>
                                     <option value="EAN13">EAN-13 (Retail)</option>
@@ -307,7 +310,7 @@ export default function BarcodesTab() {
 
                             <div className="grid grid-cols-2 gap-2">
                                 <div>
-                                    <label className="block text-xs font-semibold text-muted mb-1">Bar Width ({labelWidth}x)</label>
+                                    <label className="block text-[11px] font-medium text-gray-500 mb-1">Bar Width ({labelWidth}x)</label>
                                     <input
                                         type="range"
                                         min="1"
@@ -315,11 +318,11 @@ export default function BarcodesTab() {
                                         step="0.5"
                                         value={labelWidth}
                                         onChange={(e) => setLabelWidth(parseFloat(e.target.value))}
-                                        className="w-full accent-primary"
+                                        className="w-full accent-blue-600"
                                     />
                                 </div>
                                 <div>
-                                    <label className="block text-xs font-semibold text-muted mb-1">Height ({labelHeight}px)</label>
+                                    <label className="block text-[11px] font-medium text-gray-500 mb-1">Height ({labelHeight}px)</label>
                                     <input
                                         type="range"
                                         min="25"
@@ -327,48 +330,49 @@ export default function BarcodesTab() {
                                         step="5"
                                         value={labelHeight}
                                         onChange={(e) => setLabelHeight(parseInt(e.target.value))}
-                                        className="w-full accent-primary"
+                                        className="w-full accent-blue-600"
                                     />
                                 </div>
                             </div>
 
-                            <div className="flex items-center gap-2 pt-2">
+                            <div className="flex items-center gap-2 pt-1">
                                 <input
                                     type="checkbox"
                                     id="includePrice"
                                     checked={includePrice}
                                     onChange={(e) => setIncludePrice(e.target.checked)}
-                                    className="rounded border-border text-primary focus:ring-primary"
+                                    className="w-3.5 h-3.5 rounded border-gray-300 text-blue-600 accent-blue-600 cursor-pointer"
                                 />
-                                <label htmlFor="includePrice" className="text-xs text-foreground font-medium cursor-pointer">
-                                    Print MRP / Selling Price on Label
+                                <label htmlFor="includePrice" className="text-[12px] text-gray-700 cursor-pointer font-medium">
+                                    Print MRP / Price on label
                                 </label>
                             </div>
                         </div>
 
                         {/* Live Barcode Preview Box */}
-                        <div className="pt-3 border-t border-border/50">
-                            <p className="text-caption uppercase tracking-wider font-bold text-muted mb-2">Live Preview</p>
-                            <div className="p-4 rounded-xl border border-dashed border-border bg-background flex flex-col items-center justify-center min-h-[140px]">
+                        <div className="pt-2 border-t border-gray-100">
+                            <span className="text-[11px] uppercase tracking-wider font-semibold text-gray-400 block mb-2">Live Preview</span>
+                            <div className="p-4 rounded-lg border border-dashed border-gray-200 bg-gray-50/50 flex flex-col items-center justify-center min-h-[130px]">
                                 {totalSelectedLabels > 0 ? (
                                     (() => {
                                         const firstSelected = availableItems.find(i => selectedItems[i.id]);
                                         if (!firstSelected) return null;
                                         const codeVal = firstSelected.barcode || firstSelected.sku || firstSelected.id;
+                                        const price = Number(firstSelected.sellingPrice || firstSelected.price || 0);
                                         return (
                                             <div className="text-center space-y-1">
-                                                <p className="text-xs font-bold text-foreground truncate max-w-[200px]">{firstSelected.name}</p>
+                                                <p className="text-[12px] font-semibold text-gray-900 truncate max-w-[200px]">{firstSelected.name}</p>
                                                 {includePrice && (
-                                                    <p className="text-[11px] font-semibold text-emerald-600">
-                                                        MRP: ₹{(firstSelected.sellingPrice || firstSelected.price || 0).toFixed(2)}
+                                                    <p className="text-[11px] font-medium text-emerald-600">
+                                                        MRP: ₹{price.toFixed(2)}
                                                     </p>
                                                 )}
-                                                <div className="flex justify-center bg-white p-2 rounded">
+                                                <div className="flex justify-center bg-white p-2 rounded border border-gray-200/80 shadow-xs">
                                                     <Barcode
                                                         value={codeVal}
                                                         width={labelWidth}
                                                         height={labelHeight}
-                                                        fontSize={11}
+                                                        fontSize={10}
                                                         margin={0}
                                                         displayValue={true}
                                                     />
@@ -377,14 +381,14 @@ export default function BarcodesTab() {
                                         );
                                     })()
                                 ) : (
-                                    <div className="text-center text-muted text-xs flex flex-col items-center gap-1">
-                                        <AlertCircle size={20} className="opacity-40" />
-                                        Select at least one product to preview
+                                    <div className="text-center text-gray-400 text-[12px] flex flex-col items-center gap-1">
+                                        <AlertCircle size={18} className="opacity-40" />
+                                        Select an item to preview label
                                     </div>
                                 )}
                             </div>
                         </div>
-                    </GlassCard>
+                    </div>
                 </div>
             </div>
         </div>

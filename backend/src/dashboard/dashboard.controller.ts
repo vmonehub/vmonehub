@@ -7,7 +7,9 @@ export class DashboardController {
   constructor(private readonly dashboardService: DashboardService) {}
 
   @Get('stats')
-  async getStats() {
+  @UseGuards(JwtAuthGuard)
+  async getStats(@Request() req: any) {
+    // If it doesn't need tenantId, just return stats
     return this.dashboardService.getStats();
   }
 

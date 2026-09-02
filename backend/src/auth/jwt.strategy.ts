@@ -108,8 +108,16 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       throw new UnauthorizedException('Your account has been paused.');
     }
 
-    // Check Sales Executive Status
-    if (user.role === 'SALES_EXECUTIVE' && user.salesProfile) {
+    // Check Sales Executive Status.
+    // A SALES_EXECUTIVE MUST have an active salesProfile. If the profile is
+    // missing, removed, or inactive, access is denied to prevent orphaned accounts
+    // from authenticating.
+    if (user.role === 'SALES_EXECUTIVE') {
+      if (!user.salesProfile) {
+        throw new UnauthorizedException(
+          'Sales executive profile not found. Contact your administrator.',
+        );
+      }
       if (user.salesProfile.status === 'INACTIVE') {
         throw new UnauthorizedException('Your account is currently inactive.');
       }

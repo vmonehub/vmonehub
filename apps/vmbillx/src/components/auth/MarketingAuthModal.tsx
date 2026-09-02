@@ -16,6 +16,7 @@ interface MarketingAuthModalProps {
 
 export default function MarketingAuthModal({ mode, setMode, onClose }: MarketingAuthModalProps) {
     const router = useRouter();
+    const [name, setName] = useState('');
     const [email, setEmail] = useState('');
     const [phone, setPhone] = useState('');
     const [password, setPassword] = useState('');
@@ -68,7 +69,7 @@ export default function MarketingAuthModal({ mode, setMode, onClose }: Marketing
                 const regRes = await fetch(`${API_URL}/auth/register`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ email, password, phone, role: 'TENANT_ADMIN', productCode: 'VMBILLX' })
+                    body: JSON.stringify({ name, email, password, phone, role: 'TENANT_ADMIN', productCode: 'VMBILLX' })
                 });
 
                 if (!regRes.ok) {
@@ -198,6 +199,20 @@ export default function MarketingAuthModal({ mode, setMode, onClose }: Marketing
                         )}
 
                         <form onSubmit={handleSubmit} className="space-y-4">
+                            {mode === 'register' && (
+                                <div className="animate-in fade-in slide-in-from-top-2 duration-300">
+                                    <Input
+                                        label="Full Name"
+                                        type="text"
+                                        placeholder="Enter your name"
+                                        value={name}
+                                        onChange={(e) => setName(e.target.value)}
+                                        required
+                                        className="bg-background text-foreground border-border"
+                                    />
+                                </div>
+                            )}
+
                             <Input
                                 label="Email Address"
                                 type="email"
@@ -211,7 +226,7 @@ export default function MarketingAuthModal({ mode, setMode, onClose }: Marketing
                             {mode === 'register' && (
                                 <div className="animate-in fade-in slide-in-from-top-2 duration-300">
                                     <Input
-                                        label="Phone Number"
+                                        label="Mobile Number"
                                         type="tel"
                                         placeholder="+91 98765 43210"
                                         value={phone}

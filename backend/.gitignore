@@ -89,4 +89,33 @@ Thumbs.db
 /list_*.ts
 /token.txt
 /health_check_*.json
+# Backend runtime logs (never commit)
 /backend-*.log
+backend-error.log
+backend-debug.log
+
+# Python / OCR tooling — venv and compiled bytecode
+**/.venv/
+**/__pycache__/
+*.pyc
+*.pyo
+
+# Prisma compiled declaration artifacts (generated, not source)
+/prisma/*.d.ts
+/prisma/*.js.map
+
+# Script compiled output (only .ts source should be tracked)
+/scripts/*.js
+/scripts/*.js.map
+/scripts/*.d.ts
+/scripts/debug/*.js
+/scripts/debug/*.d.ts
+# Cleanup Plan Adds
+backend-error.log
+backend-debug.log
+tmp/
+scripts/__pycache__/
+scripts/antigravity-ocr/__pycache__/
+scripts/antigravity-ocr/.venv/
+prisma/*.d.ts
+prisma/*.js.map

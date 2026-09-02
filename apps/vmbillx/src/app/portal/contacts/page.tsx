@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect, Suspense } from 'react';
+import { Suspense, useEffect } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { Users, Truck } from 'lucide-react';
 import { useCustomers } from '@/context/CustomerContext';
@@ -43,39 +43,41 @@ function ContactsContent() {
     }
 
     return (
-        <div className="space-y-6 animate-fade-in">
-             <div className="flex flex-col gap-4">
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                    <div>
-                        <div className="flex items-center gap-3 mb-0.5">
-                             <h1 className="text-base font-black text-[var(--text-primary)] leading-tight">Contacts</h1>
-                        </div>
-                        <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] pl-1">Global Customer and Merchant Directory</p>
-                    </div>
+        <div className="mx-auto w-full max-w-[1400px] px-4 sm:px-6 py-6 pb-12 space-y-6">
+            {/* Header */}
+            <header className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                <div>
+                    <h1 className="text-[20px] font-semibold leading-6 text-gray-900">Contacts Directory</h1>
+                    <p className="mt-1 text-[13px] text-gray-500">
+                        Manage customer accounts, vendor profiles, credit limits, outstanding balances, and transaction ledgers.
+                    </p>
                 </div>
+            </header>
 
-                <div className="flex flex-wrap items-center gap-1.5 p-1 bg-[var(--bg-secondary)] rounded-lg border border-[var(--card-border)] w-fit">
-                    <button
-                        onClick={() => setTab('customers')}
-                        className={`px-2.5 py-1.5 rounded-md text-[10px] font-black uppercase tracking-wider transition-all flex items-center gap-2 ${tab === 'customers'
-                            ? 'bg-[var(--primary)] text-white shadow-sm'
-                            : 'text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)]'
-                        }`}
-                    >
-                        <Users size={14} />
-                        Customers
-                    </button>
-                    <button
-                        onClick={() => setTab('suppliers')}
-                        className={`px-2.5 py-1.5 rounded-md text-[10px] font-black uppercase tracking-wider transition-all flex items-center gap-2 ${tab === 'suppliers'
-                            ? 'bg-[var(--primary)] text-white shadow-sm'
-                            : 'text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)]'
-                        }`}
-                    >
-                        <Truck size={14} />
-                        Suppliers
-                    </button>
-                </div>
+            {/* Segmented Pill Tabs */}
+            <div className="flex items-center gap-1 overflow-x-auto rounded-lg border border-gray-200 bg-gray-100 p-1 shadow-sm w-fit">
+                <button
+                    onClick={() => setTab('customers')}
+                    className={`flex items-center gap-2 whitespace-nowrap rounded-md px-3.5 py-1.5 text-[12px] font-medium transition-all ${
+                        tab === 'customers'
+                            ? 'bg-white text-blue-700 shadow-sm border border-gray-200/80 font-semibold'
+                            : 'text-gray-600 hover:text-gray-900 hover:bg-white/50'
+                    }`}
+                >
+                    <Users size={14} className={tab === 'customers' ? 'text-blue-600' : 'text-gray-400'} />
+                    <span>Customers</span>
+                </button>
+                <button
+                    onClick={() => setTab('suppliers')}
+                    className={`flex items-center gap-2 whitespace-nowrap rounded-md px-3.5 py-1.5 text-[12px] font-medium transition-all ${
+                        tab === 'suppliers'
+                            ? 'bg-white text-blue-700 shadow-sm border border-gray-200/80 font-semibold'
+                            : 'text-gray-600 hover:text-gray-900 hover:bg-white/50'
+                    }`}
+                >
+                    <Truck size={14} className={tab === 'suppliers' ? 'text-blue-600' : 'text-gray-400'} />
+                    <span>Suppliers &amp; Vendors</span>
+                </button>
             </div>
 
             {/* Content Area */}
@@ -88,7 +90,7 @@ function ContactsContent() {
 
 export default function ContactsPage() {
     return (
-        <Suspense fallback={<div className="p-8 text-center text-muted">Loading contacts...</div>}>
+        <Suspense fallback={<div className="p-8 text-center text-[12px] text-gray-500">Loading contacts...</div>}>
             <ContactsContent />
         </Suspense>
     );

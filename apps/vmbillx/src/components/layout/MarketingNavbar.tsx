@@ -1,7 +1,12 @@
 import Link from 'next/link';
 import { Button } from '@/components/ui/Button';
 
-export function MarketingNavbar() {
+interface MarketingNavbarProps {
+  onLogin?: () => void;
+  onRegister?: () => void;
+}
+
+export function MarketingNavbar({ onLogin, onRegister }: MarketingNavbarProps) {
   return (
     <nav className="fixed top-0 w-full z-50 px-6 py-0 border-b border-slate-100 bg-white/90 backdrop-blur-xl shadow-sm">
       <div className="max-w-7xl mx-auto flex items-center h-16">
@@ -24,16 +29,12 @@ export function MarketingNavbar() {
         </div>
 
         <div className="flex-1 flex justify-end items-center gap-3 z-10">
-          <Link href="/auth/login">
-            <Button variant="fresh" className="text-sm font-semibold">
-              Login
-            </Button>
-          </Link>
-          <Link href="/auth/login">
-            <Button variant="cosmos" className="text-sm font-semibold px-5">
-              Start Free Trial
-            </Button>
-          </Link>
+          <Button variant="fresh" className="text-sm font-semibold" onClick={onLogin}>
+            Login
+          </Button>
+          <Button variant="cosmos" className="text-sm font-semibold px-5" onClick={onRegister}>
+            Start Free Trial
+          </Button>
         </div>
 
       </div>

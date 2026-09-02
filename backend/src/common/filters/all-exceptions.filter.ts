@@ -34,6 +34,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const { httpAdapter } = this.httpAdapterHost;
 
     const ctx = host.switchToHttp();
+    const request = ctx.getRequest();
+    const isProduction = (process.env.NODE_ENV || '').toLowerCase() === 'production';
 
     let httpStatus =
       exception instanceof HttpException
@@ -47,28 +49,42 @@ export class AllExceptionsFilter implements ExceptionFilter {
       httpStatus = HttpStatus.SERVICE_UNAVAILABLE;
     }
 
-    const message = isDbConnectivityError
-      ? 'Internet is not available or database server is unreachable. Please try again.'
-      : (exception as any).message || 'Internal server error';
+    // Determine the message:
+    // - HttpExceptions (400-499): safe to forward their message — they are application-level errors.
+    // - 500+ / DB errors: NEVER forward raw message in production (may contain SQL/stack info).
+    const rawMessage = (exception as any)?.message || 'Internal server error';
+    let clientMessage: string;
+
+    if (exception instanceof HttpException) {
+      const res = exception.getResponse();
+      clientMessage = typeof res === 'string' ? res : (res as any)?.message || rawMessage;
+    } else if (isDbConnectivityError) {
+      clientMessage = 'Service temporarily unavailable. Please try again in a moment.';
+    } else {
+      // 5xx — never expose internal details to the client.
+      clientMessage = isProduction
+        ? 'An unexpected error occurred. Please contact support if this persists.'
+        : rawMessage;
+    }
 
     const responseBody = {
       statusCode: httpStatus,
       timestamp: new Date().toISOString(),
-      path: httpAdapter.getRequestUrl(ctx.getRequest()),
-      message,
+      // Omit `path` from client response in production to prevent URL enumeration.
+      ...(isProduction ? {} : { path: httpAdapter.getRequestUrl(request) }),
+      message: clientMessage,
     };
 
-    // Log to file if 500
-    if (httpStatus === HttpStatus.INTERNAL_SERVER_ERROR) {
-      const logMessage = `\n[${new Date().toISOString()}] 500 ERROR at ${responseBody.path}\nMessage: ${responseBody.message}\nStack: ${(exception as any).stack}\n`;
+    // Full details go to the server log only.
+    if (httpStatus >= HttpStatus.INTERNAL_SERVER_ERROR) {
+      const logPath = httpAdapter.getRequestUrl(request);
+      const logMessage = `\n[${new Date().toISOString()}] ${httpStatus} ERROR at ${logPath}\nMessage: ${rawMessage}\nStack: ${(exception as any).stack}\n`;
 
-      // Log to console
       this.logger.error(logMessage);
 
-      // Append to file
       try {
-        const logPath = path.join(process.cwd(), 'backend-error.log');
-        fs.appendFileSync(logPath, logMessage);
+        const filePath = path.join(process.cwd(), 'backend-error.log');
+        fs.appendFileSync(filePath, logMessage);
       } catch (e) {
         console.error('Failed to write to error log file', e);
       }
@@ -76,7 +92,6 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     // Forward server-side exceptions to monitoring provider.
     if (httpStatus >= HttpStatus.INTERNAL_SERVER_ERROR) {
-      const request = ctx.getRequest();
       monitoringService.captureException(exception, {
         tags: {
           layer: 'http',
@@ -84,8 +99,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
           statusCode: String(httpStatus),
         },
         extra: {
-          path: responseBody.path,
-          message: responseBody.message,
+          path: httpAdapter.getRequestUrl(request),
+          message: rawMessage,
           tenantId: request?.user?.tenantId,
           userId: request?.user?.sub || request?.user?.id,
         },

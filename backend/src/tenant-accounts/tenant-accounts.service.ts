@@ -779,17 +779,13 @@ export class TenantAccountsService {
     }
 
     if (role === UserRole.TENANT_ADMIN && !options?.allowAdminCreation) {
-      if (options?.actorRole === UserRole.TENANT_ADMIN) {
-        throw new ForbiddenException(
-          'Tenant admin cannot create another tenant admin',
-        );
-      }
       if (
         options?.actorRole !== UserRole.SUPER_ADMIN &&
-        options?.actorRole !== UserRole.SALES_EXECUTIVE
+        options?.actorRole !== UserRole.SALES_EXECUTIVE &&
+        options?.actorRole !== UserRole.TENANT_ADMIN
       ) {
         throw new ForbiddenException(
-          'Only super admin or sales executive can create additional tenant admin accounts',
+          'Only super admin, sales executive, or tenant admin can create additional tenant admin accounts',
         );
       }
     }
@@ -1078,15 +1074,6 @@ export class TenantAccountsService {
       throw new NotFoundException('Tenant user not found');
     }
 
-    if (
-      options?.actorRole === UserRole.TENANT_ADMIN &&
-      targetMembership.role === UserRole.TENANT_ADMIN &&
-      options?.actorUserId !== targetMembership.userId
-    ) {
-      throw new ForbiddenException(
-        'Tenant admin cannot modify another tenant admin account',
-      );
-    }
 
     const userUpdateData: Prisma.UserUncheckedUpdateInput = {};
     const membershipUpdateData: Prisma.TenantUserUncheckedUpdateInput = {};
@@ -1139,13 +1126,21 @@ export class TenantAccountsService {
       }
 
       if (
-        options?.actorRole === UserRole.TENANT_ADMIN &&
-        role === UserRole.TENANT_ADMIN &&
-        targetMembership.role !== UserRole.TENANT_ADMIN
+        targetMembership.role === UserRole.TENANT_ADMIN &&
+        role !== UserRole.TENANT_ADMIN
       ) {
-        throw new ForbiddenException(
-          'Tenant admin cannot promote a user to tenant admin',
-        );
+        const remainingAdmins = await db.tenantUser.count({
+          where: {
+            tenantId,
+            role: UserRole.TENANT_ADMIN,
+            userId: { not: targetMembership.userId },
+          },
+        });
+        if (remainingAdmins === 0) {
+          throw new BadRequestException(
+            'Cannot demote the only remaining Admin. Please promote another team member to Admin first.',
+          );
+        }
       }
 
       // Handle Limit exchanges when role changes
@@ -1395,15 +1390,6 @@ export class TenantAccountsService {
       throw new NotFoundException('Tenant user not found');
     }
 
-    if (
-      options?.actorRole === UserRole.TENANT_ADMIN &&
-      target.role !== UserRole.TENANT_USER
-    ) {
-      throw new ForbiddenException(
-        'Tenant admin can delete only tenant user accounts',
-      );
-    }
-
     if (target.role === UserRole.TENANT_ADMIN) {
       const remainingAdmins = await db.tenantUser.count({
         where: {
@@ -1414,7 +1400,7 @@ export class TenantAccountsService {
       });
       if (remainingAdmins === 0) {
         throw new BadRequestException(
-          'At least one tenant admin account must remain',
+          'Cannot delete the only Admin for this business. Please promote another team member to Admin before deleting this account.',
         );
       }
     }

@@ -77,6 +77,13 @@ export class CustomersController {
   }
 
   @Feature('contacts_basic')
+  @Get(':id')
+  findOne(@Param('id') id: string, @Request() req: any) {
+    const tenantId = req.user.tenantId;
+    return this.customersService.findOne(id, tenantId);
+  }
+
+  @Feature('contacts_basic')
   @Delete(':id')
   @UseGuards(RolesGuard)
   @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)

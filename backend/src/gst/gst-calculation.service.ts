@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 
-export type TaxType = 'IGST' | 'CGST_SGST' | 'NON_GST';
+export type TaxType = 'IGST' | 'CGST_SGST' | 'NON_GST' | 'UNKNOWN';
 
 export interface TaxCalculationResult {
   taxableAmount: number;
@@ -17,16 +17,26 @@ export class GstCalculationService {
   /**
    * Determines whether the transaction is Inter-State (IGST) or Intra-State (CGST/SGST)
    * based on the 2-digit Indian State Codes.
-   * If either is missing, it defaults to Intra-State logic (CGST_SGST) unless nonGst is true.
+   *
+   * Returns 'UNKNOWN' if either state code is missing — callers MUST handle this case
+   * explicitly and should prompt the user to provide a Place of Supply before saving.
+   * Previously this silently defaulted to CGST_SGST, which could apply the wrong tax
+   * type to inter-state sales and cause GSTR-1 mismatches.
    */
-  determineTaxType(sourceStateCode?: string | null, destStateCode?: string | null, isNonGst: boolean = false): TaxType {
+  determineTaxType(
+    sourceStateCode?: string | null,
+    destStateCode?: string | null,
+    isNonGst: boolean = false
+  ): TaxType {
     if (isNonGst) {
       return 'NON_GST';
     }
 
     if (!sourceStateCode || !destStateCode) {
-      // Default to CGST/SGST if we can't definitively prove it's inter-state
-      return 'CGST_SGST';
+      // Return UNKNOWN so the caller can decide the appropriate action
+      // (e.g., prompt the user for Place of Supply) rather than silently
+      // applying the wrong tax split.
+      return 'UNKNOWN';
     }
 
     if (sourceStateCode !== destStateCode) {
@@ -55,14 +65,17 @@ export class GstCalculationService {
     let igst = 0;
 
     if (taxType === 'NON_GST') {
-      igst = 0;
-      cgst = 0;
-      sgst = 0;
+      // No tax components
     } else if (taxType === 'IGST') {
       igst = totalTax;
     } else {
+      // Split CGST/SGST ensuring the two halves always sum to totalTax exactly.
+      // Rounding each half independently can produce cgst+sgst ≠ totalTax for
+      // odd amounts (e.g., ₹101 @ 1% → totalTax=1.01, each half=0.505 → rounds
+      // to 0.51+0.51=1.02 ≠ 1.01). Instead, we assign one half as the rounded
+      // value and the other half as the remainder.
       cgst = this.round(totalTaxRaw / 2);
-      sgst = this.round(totalTaxRaw / 2);
+      sgst = this.round(totalTax - cgst); // remainder — guarantees cgst+sgst == totalTax
     }
 
     return {

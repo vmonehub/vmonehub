@@ -1,11 +1,11 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Search, Filter, Eye } from 'lucide-react';
-import { GlassTable } from '@/components/ui/GlassTable';
+import { Search, Filter, Eye, ArrowLeft, Download, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { PortalModal } from '@/components/ui/PortalModal';
 import { appNotify } from '@/lib/appDialog';
+import { useRouter } from 'next/navigation';
 
 type RegisterFilters = {
   search: string;
@@ -38,7 +38,7 @@ const formatDateTime = (value: string | Date | null | undefined) => {
 };
 
 const formatMoney = (value: unknown) =>
-  `₹ ${Number(value || 0).toLocaleString('en-IN', {
+  `₹${Number(value || 0).toLocaleString('en-IN', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
@@ -46,20 +46,14 @@ const formatMoney = (value: unknown) =>
 const settlementLabel = (value: string | null | undefined) => {
   const key = String(value || '').toUpperCase();
   if (key === 'ADD_TO_DUE') return 'Add To Due';
-  if (key === 'NEXT_INVOICE') return 'Add To Next Purchase';
-  if (key === 'PARTIAL') return 'Partial Adjustment';
+  if (key === 'NEXT_INVOICE') return 'Next Purchase';
+  if (key === 'PARTIAL') return 'Partial Adj';
   if (key === 'REDUCE_PAYABLE') return 'Reduce Payable';
   return 'Not Settled';
 };
 
-const statusBadgeClass = (status: string) => {
-  const key = String(status || '').toUpperCase();
-  if (key === 'SETTLED') return 'bg-emerald-100 text-emerald-700';
-  if (key === 'CANCELLED') return 'bg-rose-100 text-rose-700';
-  return 'bg-amber-100 text-amber-700';
-};
-
 export default function DebitNoteRegisterPage() {
+  const router = useRouter();
   const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
 
   const [loading, setLoading] = useState(true);
@@ -68,7 +62,7 @@ export default function DebitNoteRegisterPage() {
   const [draftFilters, setDraftFilters] = useState<RegisterFilters>(DEFAULT_FILTERS);
   const [appliedFilters, setAppliedFilters] = useState<RegisterFilters>(DEFAULT_FILTERS);
   const [page, setPage] = useState(1);
-  const [limit] = useState(20);
+  const [limit] = useState(25);
   const [totalPages, setTotalPages] = useState(1);
   const [totalRecords, setTotalRecords] = useState(0);
 
@@ -101,46 +95,48 @@ export default function DebitNoteRegisterPage() {
       throw new Error(message);
     }
 
-    throw new Error(
-      'Debit note API route not found. Please restart backend on latest code.',
-    );
+    throw new Error(lastErrorMessage || 'Debit note service endpoint not found');
   };
 
-  const fetchRegister = async (activeFilters: RegisterFilters, activePage: number) => {
-    const token = localStorage.getItem('token');
-    if (!token) return;
-
-    const params = new URLSearchParams();
-    params.set('page', String(activePage));
-    params.set('limit', String(limit));
-    if (activeFilters.search.trim()) params.set('search', activeFilters.search.trim());
-    if (activeFilters.status !== 'ALL') params.set('status', activeFilters.status);
-    if (activeFilters.settlementType !== 'ALL') {
-      params.set('settlementType', activeFilters.settlementType);
-    }
-    if (activeFilters.startDate) params.set('startDate', activeFilters.startDate);
-    if (activeFilters.endDate) params.set('endDate', activeFilters.endDate);
-
+  const fetchRegister = async (targetPage = page, filters = appliedFilters) => {
+    setLoading(true);
     try {
-      setLoading(true);
-      const query = params.toString();
-      const { payload } = await tryDebitNoteEndpoints(
-        [
-          `/debit-note/register?${query}`,
-          `/debit-note/list?${query}`,
-          `/debit-notes/register?${query}`,
-          `/debit-notes/list?${query}`,
-        ],
-        token,
-      );
+      const token = localStorage.getItem('token');
+      if (!token) {
+        setLoading(false);
+        return;
+      }
 
-      const list = Array.isArray(payload?.items) ? payload.items : [];
-      setRows(list);
+      const params = new URLSearchParams();
+      params.set('page', String(targetPage));
+      params.set('limit', String(limit));
+      if (filters.search.trim()) params.set('search', filters.search.trim());
+      if (filters.status !== 'ALL') params.set('status', filters.status);
+      if (filters.settlementType !== 'ALL') params.set('settlementType', filters.settlementType);
+      if (filters.startDate) params.set('startDate', filters.startDate);
+      if (filters.endDate) params.set('endDate', filters.endDate);
+
+      const candidatePaths = [
+        `/purchases/debit-notes/register?${params.toString()}`,
+        `/debit-notes/register?${params.toString()}`,
+        `/portal/purchases/debit-notes/register?${params.toString()}`,
+      ];
+
+      const { payload } = await tryDebitNoteEndpoints(candidatePaths, token);
+
+      const items = Array.isArray(payload?.data)
+        ? payload.data
+        : Array.isArray(payload?.items)
+          ? payload.items
+          : [];
+
+      setRows(items);
       setSummary(payload?.summary || null);
-      setTotalPages(Number(payload?.pagination?.totalPages || 1));
-      setTotalRecords(Number(payload?.pagination?.total || list.length));
+      setTotalPages(Math.max(1, Number(payload?.pagination?.totalPages || 1)));
+      setTotalRecords(Number(payload?.pagination?.total || items.length || 0));
     } catch (error: any) {
-      appNotify(String(error?.message || 'Failed to load debit note register.'), 'error');
+      console.error('Failed to load debit note register', error);
+      appNotify(error?.message || 'Failed to load debit note register', 'error');
       setRows([]);
       setSummary(null);
       setTotalPages(1);
@@ -151,8 +147,8 @@ export default function DebitNoteRegisterPage() {
   };
 
   useEffect(() => {
-    fetchRegister(appliedFilters, page);
-  }, [appliedFilters, page]);
+    fetchRegister(page, appliedFilters);
+  }, [page, appliedFilters]);
 
   const applyFilters = () => {
     setPage(1);
@@ -165,22 +161,26 @@ export default function DebitNoteRegisterPage() {
     setPage(1);
   };
 
-  const openView = async (id: string) => {
-    const token = localStorage.getItem('token');
-    if (!token) return;
-    if (!id) return;
+  const openView = async (noteId: string) => {
+    setViewOpen(true);
+    setViewLoading(true);
+    setSelectedNote(null);
+
     try {
-      setViewLoading(true);
-      setViewOpen(true);
-      const { payload } = await tryDebitNoteEndpoints(
-        [`/debit-note/view/${id}`, `/debit-notes/view/${id}`],
-        token,
-      );
-      setSelectedNote(payload || null);
+      const token = localStorage.getItem('token');
+      if (!token) throw new Error('Missing authentication token');
+
+      const candidatePaths = [
+        `/purchases/debit-notes/${noteId}`,
+        `/debit-notes/${noteId}`,
+        `/portal/purchases/debit-notes/${noteId}`,
+      ];
+
+      const { payload } = await tryDebitNoteEndpoints(candidatePaths, token);
+      setSelectedNote(payload?.data || payload);
     } catch (error: any) {
-      appNotify(String(error?.message || 'Failed to load debit note details.'), 'error');
-      setViewOpen(false);
-      setSelectedNote(null);
+      console.error('Failed to fetch debit note detail', error);
+      appNotify(error?.message || 'Failed to load debit note details', 'error');
     } finally {
       setViewLoading(false);
     }
@@ -188,394 +188,299 @@ export default function DebitNoteRegisterPage() {
 
   const statusCounts = useMemo(() => {
     return {
-      issued: Number(summary?.issuedCount || 0),
-      settled: Number(summary?.settledCount || 0),
-      cancelled: Number(summary?.cancelledCount || 0),
+      issued: summary?.byStatus?.ISSUED || 0,
+      settled: summary?.byStatus?.SETTLED || 0,
+      cancelled: summary?.byStatus?.CANCELLED || 0,
     };
   }, [summary]);
 
   return (
-    <div className="space-y-6">
-      <div
-        className="rounded-xl border p-5 md:p-6 admin-card-hover"
-        style={{
-          borderColor: 'var(--card-border)',
-          backgroundColor: 'var(--card-bg)',
-        }}
-      >
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+    <div className="mx-auto w-full max-w-[1400px] px-4 sm:px-6 py-6 pb-16 space-y-6">
+      {/* 1. Header */}
+      <header className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex items-center gap-3">
+          <button 
+            onClick={() => router.back()} 
+            className="p-1.5 hover:bg-gray-100 rounded-md text-gray-500 hover:text-gray-900 transition-colors border border-gray-200"
+            title="Back"
+          >
+            <ArrowLeft size={16} />
+          </button>
           <div>
-            <h1
-              className="text-base font-black admin-section-title"
-              style={{ color: 'var(--primary)' }}
-            >
-              Debit Note Register
-            </h1>
-            <p className="text-sm admin-section-subtitle">
-              Track issued and settled debit notes with refund/adjust/credit outcomes.
+            <h1 className="text-[20px] font-semibold leading-6 text-gray-900">Purchase Debit Note Register</h1>
+            <p className="mt-1 text-[13px] text-gray-500">
+              Track supplier debit notes, purchase returns, vendor credit adjustments, and refunds.
             </p>
           </div>
-          <div className="text-sm text-muted">
-            Total Records: <span className="font-bold text-foreground">{totalRecords}</span>
-          </div>
         </div>
-      </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="p-4 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl shadow-sm">
-          <div className="text-[11px] uppercase tracking-wider text-muted">Issued</div>
-          <div className="mt-1 text-xl font-bold text-amber-600">{statusCounts.issued}</div>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => router.push('/portal/purchases/list')}
+            className="h-8 text-[12px] border-gray-200 bg-white text-gray-700 hover:bg-gray-50 shadow-sm"
+          >
+            View Purchase Bills
+          </Button>
         </div>
-        <div className="p-4 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl shadow-sm">
-          <div className="text-[11px] uppercase tracking-wider text-muted">Settled</div>
-          <div className="mt-1 text-xl font-bold text-success">{statusCounts.settled}</div>
+      </header>
+
+      {/* 2. KPI Cards */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
+          <span className="text-[12px] font-medium text-gray-500">Issued Notes</span>
+          <span className="text-[20px] font-semibold text-amber-600 font-sans tabular-nums">
+            {statusCounts.issued}
+          </span>
+          <span className="text-[11px] text-gray-400">Pending supplier settlement</span>
         </div>
-        <div className="p-4 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl shadow-sm">
-          <div className="text-[11px] uppercase tracking-wider text-muted">Cancelled</div>
-          <div className="mt-1 text-xl font-bold text-rose-600">{statusCounts.cancelled}</div>
+        <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
+          <span className="text-[12px] font-medium text-gray-500">Settled Notes</span>
+          <span className="text-[20px] font-semibold text-emerald-600 font-sans tabular-nums">
+            {statusCounts.settled}
+          </span>
+          <span className="text-[11px] text-gray-400">Refunded or offset against dues</span>
         </div>
-        <div className="p-4 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl shadow-sm">
-          <div className="text-[11px] uppercase tracking-wider text-muted">Total DN Amount</div>
-          <div className="mt-1 text-xl font-bold text-foreground">
+        <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
+          <span className="text-[12px] font-medium text-gray-500">Cancelled Notes</span>
+          <span className="text-[20px] font-semibold text-gray-500 font-sans tabular-nums">
+            {statusCounts.cancelled}
+          </span>
+          <span className="text-[11px] text-gray-400">Voided return notes</span>
+        </div>
+        <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
+          <span className="text-[12px] font-medium text-gray-500">Total Debit Value</span>
+          <span className="text-[20px] font-semibold text-blue-700 font-sans tabular-nums">
             {formatMoney(summary?.totalAmount || 0)}
-          </div>
+          </span>
+          <span className="text-[11px] text-gray-400">Total returns &amp; claims logged</span>
         </div>
       </div>
 
-      <div className="bg-background border border-border rounded-xl p-3 space-y-3">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
-          <div className="relative lg:col-span-4">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" size={17} />
-            <input
-              value={draftFilters.search}
-              onChange={(e) =>
-                setDraftFilters((prev) => ({ ...prev, search: e.target.value }))
-              }
-              placeholder="Search DN #, purchase #, supplier, reason..."
-              className="w-full pl-10 pr-3 py-2 rounded-lg bg-surface text-sm border border-border text-foreground outline-none focus:ring-4 focus:ring-[var(--primary)]/10 focus:border-[var(--primary)]"
-            />
-          </div>
+      {/* 3. Filter Toolbar */}
+      <div className="rounded-lg border border-gray-200 bg-white p-3 shadow-sm flex flex-wrap items-center gap-3">
+        <div className="relative flex-1 min-w-[200px] max-w-sm">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={14} />
+          <input
+            value={draftFilters.search}
+            onChange={(e) => setDraftFilters((prev) => ({ ...prev, search: e.target.value }))}
+            placeholder="Search DN #, purchase #, supplier..."
+            className="w-full pl-9 pr-3 h-8 bg-gray-50/50 border border-gray-200 rounded-md text-[12px] text-gray-900 placeholder:text-gray-400 focus:bg-white focus:border-blue-500 outline-none transition-colors"
+          />
+        </div>
 
-          <select
-            value={draftFilters.status}
-            onChange={(e) =>
-              setDraftFilters((prev) => ({
-                ...prev,
-                status: e.target.value as RegisterFilters['status'],
-              }))
-            }
-            className="lg:col-span-2 px-3 py-2 rounded-lg bg-surface border border-border text-sm text-foreground"
-          >
-            <option value="ALL">All Status</option>
-            <option value="ISSUED">Issued</option>
-            <option value="SETTLED">Settled</option>
-            <option value="CANCELLED">Cancelled</option>
-          </select>
+        <select
+          value={draftFilters.status}
+          onChange={(e) => setDraftFilters((prev) => ({ ...prev, status: e.target.value as RegisterFilters['status'] }))}
+          className="h-8 px-2.5 text-[12px] bg-white border border-gray-200 rounded-md text-gray-900 outline-none focus:border-blue-500"
+        >
+          <option value="ALL">All Status</option>
+          <option value="ISSUED">Issued</option>
+          <option value="SETTLED">Settled</option>
+          <option value="CANCELLED">Cancelled</option>
+        </select>
 
-          <select
-            value={draftFilters.settlementType}
-            onChange={(e) =>
-              setDraftFilters((prev) => ({
-                ...prev,
-                settlementType: e.target.value as RegisterFilters['settlementType'],
-              }))
-            }
-            className="lg:col-span-2 px-3 py-2 rounded-lg bg-surface border border-border text-sm text-foreground"
-          >
-            <option value="ALL">All Settlements</option>
-            <option value="ADD_TO_DUE">Add To Due</option>
-            <option value="NEXT_INVOICE">Add To Next Purchase</option>
-            <option value="PARTIAL">Partial + Credit</option>
-            <option value="REDUCE_PAYABLE">Reduce Payable</option>
-          </select>
+        <select
+          value={draftFilters.settlementType}
+          onChange={(e) => setDraftFilters((prev) => ({ ...prev, settlementType: e.target.value as RegisterFilters['settlementType'] }))}
+          className="h-8 px-2.5 text-[12px] bg-white border border-gray-200 rounded-md text-gray-900 outline-none focus:border-blue-500"
+        >
+          <option value="ALL">All Settlements</option>
+          <option value="ADD_TO_DUE">Add To Due</option>
+          <option value="NEXT_INVOICE">Next Purchase</option>
+          <option value="PARTIAL">Partial Adjustment</option>
+          <option value="REDUCE_PAYABLE">Reduce Payable</option>
+        </select>
 
+        <div className="w-[130px]">
           <input
             type="date"
             value={draftFilters.startDate}
-            onChange={(e) =>
-              setDraftFilters((prev) => ({ ...prev, startDate: e.target.value }))
-            }
-            className="lg:col-span-2 px-3 py-2 rounded-lg bg-surface border border-border text-sm text-foreground"
-          />
-
-          <input
-            type="date"
-            value={draftFilters.endDate}
-            onChange={(e) =>
-              setDraftFilters((prev) => ({ ...prev, endDate: e.target.value }))
-            }
-            className="lg:col-span-2 px-3 py-2 rounded-lg bg-surface border border-border text-sm text-foreground"
+            onChange={(e) => setDraftFilters((prev) => ({ ...prev, startDate: e.target.value }))}
+            className="w-[130px] h-8 px-2 text-[12px] bg-white border border-gray-200 rounded-md text-gray-900 outline-none focus:border-blue-500"
           />
         </div>
 
-        <div className="flex items-center justify-end gap-2">
-          <Button variant="ghost" onClick={clearFilters}>
+        <div className="w-[130px]">
+          <input
+            type="date"
+            value={draftFilters.endDate}
+            onChange={(e) => setDraftFilters((prev) => ({ ...prev, endDate: e.target.value }))}
+            className="w-[130px] h-8 px-2 text-[12px] bg-white border border-gray-200 rounded-md text-gray-900 outline-none focus:border-blue-500"
+          />
+        </div>
+
+        <div className="flex items-center gap-1.5 ml-auto">
+          <Button variant="outline" size="sm" onClick={clearFilters} className="h-8 text-[12px] border-gray-200">
             Clear
           </Button>
-          <Button variant="fresh" leftIcon={<Filter size={16} />} onClick={applyFilters}>
+          <Button variant="fresh" size="sm" onClick={applyFilters} className="h-8 text-[12px] !bg-blue-600 hover:!bg-blue-700 text-white" leftIcon={<Filter size={13} />}>
             Apply Filters
           </Button>
         </div>
       </div>
 
-      <div className="overflow-auto bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl shadow-sm">
-        <GlassTable
-          isLoading={loading}
-          emptyMessage="No debit notes found for selected filters."
-          data={rows}
-          columns={[
-            {
-              header: 'Date',
-              render: (r: any) => formatDate(r.date),
-            },
-            {
-              header: 'DN #',
-              render: (r: any) => (
-                <div className="font-mono text-xs font-bold text-foreground">
-                  {r.noteNumber || r.id}
-                </div>
-              ),
-            },
-            {
-              header: 'Purchase',
-              render: (r: any) => (
-                <div className="text-xs">
-                  <div className="font-bold text-foreground">{r?.purchase?.number || '-'}</div>
-                  <div className="text-muted">{formatDate(r?.purchase?.date)}</div>
-                </div>
-              ),
-            },
-            {
-              header: 'Supplier',
-              render: (r: any) => (
-                <div className="text-xs">
-                  <div className="font-semibold text-foreground">{r?.supplier?.name || '-'}</div>
-                  <div className="text-muted">{r?.supplier?.phone || '-'}</div>
-                </div>
-              ),
-            },
-            {
-              header: 'Reason',
-              render: (r: any) => (
-                <span className="text-xs text-muted line-clamp-2 max-w-[220px]">
-                  {r.reason || '-'}
-                </span>
-              ),
-            },
-            {
-              header: 'Settlement',
-              render: (r: any) => (
-                <span className="text-xs font-semibold text-foreground">
-                  {settlementLabel(r.settlementType)}
-                </span>
-              ),
-            },
-            {
-              header: 'Status',
-              render: (r: any) => (
-                <span
-                  className={`px-2 py-0.5 rounded text-[11px] font-bold uppercase ${statusBadgeClass(
-                    String(r.status || ''),
-                  )}`}
-                >
-                  {String(r.status || '-')}
-                </span>
-              ),
-            },
-            {
-              header: 'Amount',
-              className: 'text-right',
-              render: (r: any) => (
-                <div className="text-right">
-                  <div className="font-bold text-foreground">{formatMoney(r.totalAmount)}</div>
-                  <div className="text-[11px] text-muted">GST {formatMoney(r.gstAmount)}</div>
-                </div>
-              ),
-            },
-            {
-              header: 'Actions',
-              className: 'text-right',
-              render: (r: any) => (
-                <div className="flex justify-end">
-                  <button
-                    onClick={() => openView(String(r.id))}
-                    className="p-1.5 hover:bg-success/10 text-success rounded-lg transition-colors flex items-center gap-1"
-                    title="View Debit Note"
-                  >
-                    <Eye size={16} />
-                    <span className="text-[11px] font-bold uppercase">View</span>
-                  </button>
-                </div>
-              ),
-            },
-          ]}
-        />
+      {/* 4. High-Density ERP Table */}
+      <div className="rounded-lg border border-gray-200 bg-white shadow-sm overflow-hidden">
+        {loading ? (
+          <div className="p-12 text-center text-[12px] text-gray-400">Loading debit notes...</div>
+        ) : rows.length === 0 ? (
+          <div className="p-12 text-center text-[12px] text-gray-400">No debit notes found matching the selected filters.</div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="bg-gray-50/80 border-b border-gray-200 text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+                  <th className="px-3 py-2.5">Date</th>
+                  <th className="px-3 py-2.5">DN #</th>
+                  <th className="px-3 py-2.5">Purchase Bill</th>
+                  <th className="px-3 py-2.5">Supplier</th>
+                  <th className="px-3 py-2.5">Reason</th>
+                  <th className="px-3 py-2.5">Settlement</th>
+                  <th className="px-3 py-2.5 text-center">Status</th>
+                  <th className="px-3 py-2.5 text-right">Debit Amount</th>
+                  <th className="px-3 py-2.5 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100 text-[12px] text-gray-700">
+                {rows.map((r) => {
+                  const st = String(r.status || '').toUpperCase();
+                  const badgeClass =
+                    st === 'SETTLED'
+                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                      : st === 'CANCELLED'
+                        ? 'bg-gray-100 text-gray-500'
+                        : 'bg-amber-50 text-amber-700 border border-amber-200';
+
+                  return (
+                    <tr key={r.id} className="h-10 hover:bg-gray-50/80 transition-colors">
+                      <td className="px-3 py-2 text-gray-600 text-[11px]">
+                        {formatDate(r.date)}
+                      </td>
+                      <td className="px-3 py-2 font-mono font-medium text-gray-900">
+                        {r.noteNumber || String(r.id).slice(0, 8)}
+                      </td>
+                      <td className="px-3 py-2">
+                        <div className="font-medium text-gray-900">{r?.purchase?.number || '-'}</div>
+                        <div className="text-[10px] text-gray-400">{formatDate(r?.purchase?.date)}</div>
+                      </td>
+                      <td className="px-3 py-2">
+                        <div className="font-medium text-gray-900">{r?.supplier?.name || '-'}</div>
+                        <div className="text-[10px] text-gray-400">{r?.supplier?.phone || ''}</div>
+                      </td>
+                      <td className="px-3 py-2 text-[11px] text-gray-500 max-w-[180px] truncate" title={r.reason || ''}>
+                        {r.reason || '-'}
+                      </td>
+                      <td className="px-3 py-2 text-[11px] font-medium text-gray-800">
+                        {settlementLabel(r.settlementType)}
+                      </td>
+                      <td className="px-3 py-2 text-center">
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${badgeClass}`}>
+                          {st || 'ISSUED'}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2 text-right font-medium text-gray-900 tabular-nums">
+                        <div>{formatMoney(r.totalAmount)}</div>
+                        {Number(r.gstAmount || 0) > 0 && (
+                          <div className="text-[10px] text-gray-400">GST: {formatMoney(r.gstAmount)}</div>
+                        )}
+                      </td>
+                      <td className="px-3 py-2 text-right">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => openView(String(r.id))}
+                          className="h-7 text-[11px] px-2 text-blue-600 hover:text-blue-700 hover:bg-blue-50"
+                          leftIcon={<Eye size={13} />}
+                        >
+                          View
+                        </Button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {/* 5. Pagination */}
+        {rows.length > 0 && (
+          <div className="flex items-center justify-between px-4 py-3 bg-white border-t border-gray-200 text-[12px] text-gray-500">
+            <span>
+              Page {page} of {totalPages} ({totalRecords} records)
+            </span>
+            <div className="flex items-center gap-1">
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-7 text-[11px] border-gray-200"
+                onClick={() => setPage((prev) => Math.max(1, prev - 1))}
+                disabled={page <= 1 || loading}
+              >
+                Previous
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-7 text-[11px] border-gray-200"
+                onClick={() => setPage((prev) => Math.min(totalPages, prev + 1))}
+                disabled={page >= totalPages || loading}
+              >
+                Next
+              </Button>
+            </div>
+          </div>
+        )}
       </div>
 
-      <div className="flex items-center justify-between">
-        <div className="text-xs text-muted">
-          Page {page} of {totalPages}
-        </div>
-        <div className="flex items-center gap-2">
-          <Button
-            variant="ghost"
-            onClick={() => setPage((prev) => Math.max(1, prev - 1))}
-            disabled={page <= 1 || loading}
-          >
-            Previous
-          </Button>
-          <Button
-            variant="ghost"
-            onClick={() => setPage((prev) => Math.min(totalPages, prev + 1))}
-            disabled={page >= totalPages || loading}
-          >
-            Next
-          </Button>
-        </div>
-      </div>
-
+      {/* 6. View Modal */}
       <PortalModal
         isOpen={viewOpen}
         onClose={() => {
           setViewOpen(false);
           setSelectedNote(null);
         }}
-        title="Debit Note Details"
+        title="Purchase Debit Note Details"
       >
-        <div className="p-6 space-y-4">
+        <div className="p-5 space-y-4 text-[12px]">
           {viewLoading ? (
-            <div className="py-10 text-center text-sm text-muted">
-              Loading debit note details...
-            </div>
+            <div className="py-8 text-center text-gray-400">Loading debit note details...</div>
           ) : !selectedNote ? (
-            <div className="py-10 text-center text-sm text-muted">
-              Debit note not available.
-            </div>
+            <div className="py-8 text-center text-gray-400">Debit note information unavailable.</div>
           ) : (
-            <>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
-                <div className="rounded-lg border border-border p-3">
-                  <div className="text-[11px] uppercase text-muted">Debit Note</div>
-                  <div className="font-bold text-foreground mt-1">
-                    {selectedNote.noteNumber}
-                  </div>
-                  <div className="text-xs text-muted mt-1">
-                    Date: {formatDate(selectedNote.date)}
-                  </div>
-                  <div className="text-xs text-muted mt-1">
-                    Status: {selectedNote.status}
-                  </div>
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-gray-50 p-3 rounded-lg border border-gray-200">
+                <div>
+                  <div className="text-[10px] text-gray-400 uppercase font-semibold">Note #</div>
+                  <div className="font-mono font-bold text-gray-900">{selectedNote.noteNumber || selectedNote.id}</div>
                 </div>
-                <div className="rounded-lg border border-border p-3">
-                  <div className="text-[11px] uppercase text-muted">Purchase</div>
-                  <div className="font-bold text-foreground mt-1">
-                    {selectedNote?.purchase?.number || '-'}
-                  </div>
-                  <div className="text-xs text-muted mt-1">
-                    Purchase Date: {formatDate(selectedNote?.purchase?.date)}
-                  </div>
-                  <div className="text-xs text-muted mt-1">
-                    Purchase Status: {selectedNote?.purchase?.status || '-'}
-                  </div>
+                <div>
+                  <div className="text-[10px] text-gray-400 uppercase font-semibold">Date</div>
+                  <div className="font-medium text-gray-900">{formatDate(selectedNote.date)}</div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-gray-400 uppercase font-semibold">Status</div>
+                  <div className="font-semibold text-emerald-700">{selectedNote.status || 'ISSUED'}</div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-gray-400 uppercase font-semibold">Total Amount</div>
+                  <div className="font-bold text-gray-900 tabular-nums">{formatMoney(selectedNote.totalAmount)}</div>
                 </div>
               </div>
 
-              <div className="rounded-lg border border-border p-3">
-                <div className="text-[11px] uppercase text-muted">Supplier</div>
-                <div className="mt-1 font-semibold text-foreground">
-                  {selectedNote?.supplier?.name || '-'}
-                </div>
-                <div className="text-xs text-muted mt-1">
-                  {selectedNote?.supplier?.phone || '-'} | {selectedNote?.supplier?.email || '-'}
-                </div>
+              <div>
+                <h4 className="font-semibold text-gray-900 mb-1">Reason for Return / Claim</h4>
+                <p className="text-gray-600 bg-white p-2.5 rounded border border-gray-200">{selectedNote.reason || 'Not specified'}</p>
               </div>
 
-              <div className="rounded-lg border border-border p-3">
-                <div className="text-[11px] uppercase text-muted">Reason</div>
-                <div className="mt-1 text-sm text-foreground">
-                  {selectedNote.reason || '-'}
-                </div>
+              <div className="flex justify-end pt-2">
+                <Button variant="outline" size="sm" onClick={() => setViewOpen(false)} className="h-8 text-[12px]">
+                  Close
+                </Button>
               </div>
-
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                <div className="rounded-lg border border-border p-3">
-                  <div className="text-[11px] uppercase text-muted">Subtotal</div>
-                  <div className="font-bold mt-1">{formatMoney(selectedNote.subtotal)}</div>
-                </div>
-                <div className="rounded-lg border border-border p-3">
-                  <div className="text-[11px] uppercase text-muted">GST</div>
-                  <div className="font-bold mt-1">{formatMoney(selectedNote.gstAmount)}</div>
-                </div>
-                <div className="rounded-lg border border-border p-3">
-                  <div className="text-[11px] uppercase text-muted">Total</div>
-                  <div className="font-bold mt-1">{formatMoney(selectedNote.totalAmount)}</div>
-                </div>
-                <div className="rounded-lg border border-border p-3">
-                  <div className="text-[11px] uppercase text-muted">Settlement</div>
-                  <div className="font-bold mt-1">{settlementLabel(selectedNote.settlementType)}</div>
-                </div>
-              </div>
-
-              <div className="rounded-lg border border-border p-3">
-                <div className="text-[11px] uppercase text-muted mb-2">Items</div>
-                <div className="space-y-2 max-h-48 overflow-y-auto">
-                  {(selectedNote.items || []).length === 0 ? (
-                    <div className="text-xs text-muted">No line items.</div>
-                  ) : (
-                    selectedNote.items.map((item: any) => (
-                      <div
-                        key={item.id}
-                        className="rounded-md border border-border p-2 text-xs"
-                      >
-                        <div className="font-semibold text-foreground">
-                          {item.description || item.productName || 'Item'}
-                        </div>
-                        <div className="text-muted mt-1">
-                          Qty {item.qty} x {formatMoney(item.rate)} | GST {item.gstRate}% | Amount{' '}
-                          {formatMoney(item.amount)}
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div className="rounded-lg border border-border p-3">
-                  <div className="text-[11px] uppercase text-muted mb-2">Increase In Dues (or Added Back)</div>
-                  {(selectedNote.refunds || []).length === 0 ? (
-                    <div className="text-xs text-muted">No dues added back.</div>
-                  ) : (
-                    <div className="space-y-2">
-                      {selectedNote.refunds.map((row: any) => (
-                        <div key={row.id} className="text-xs text-foreground">
-                          {formatDate(row.date)} | {row.mode} | {formatMoney(row.amount)}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-                <div className="rounded-lg border border-border p-3">
-                  <div className="text-[11px] uppercase text-muted mb-2">
-                    Adjustments / Carry Credit
-                  </div>
-                  {(selectedNote.adjustments || []).length === 0 ? (
-                    <div className="text-xs text-muted">No due adjustments.</div>
-                  ) : (
-                    <div className="space-y-2">
-                      {selectedNote.adjustments.map((row: any) => (
-                        <div key={row.id} className="text-xs text-foreground">
-                          {row.purchaseNumber || '-'} | {formatMoney(row.amount)}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                  <div className="text-xs text-muted mt-3">
-                    Carry Credit: {formatMoney(selectedNote?.supplierCredit?.balanceAmount || 0)}
-                  </div>
-                </div>
-              </div>
-            </>
+            </div>
           )}
         </div>
       </PortalModal>

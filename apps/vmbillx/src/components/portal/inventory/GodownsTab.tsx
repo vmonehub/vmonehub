@@ -1,9 +1,9 @@
 'use client';
 import React, { useState, useEffect } from 'react';
-import { PremiumPanel } from '@/components/dashboard/premium';
-import { Warehouse, ArrowRightLeft, Store, Navigation, Box, Loader2, X, CheckCircle } from 'lucide-react';
+import { Warehouse, ArrowRightLeft, Store, Navigation, Box, Loader2, X, CheckCircle, Plus } from 'lucide-react';
+import { Button } from '@/components/ui/Button';
 import { PortalModal } from '@/components/ui/PortalModal';
-import { GlassCard } from '@/components/ui/GlassCard';
+import { EmptyState } from '@/components/system-states/EmptyState';
 
 export default function GodownsTab() {
     const [locations, setLocations] = useState<any[]>([]);
@@ -44,7 +44,6 @@ export default function GodownsTab() {
             setLocations(Array.isArray(locData) ? locData : []);
             setRecentTransfers(Array.isArray(txData) ? txData : []);
             
-            // Handle both array and object response from /items
             const products = Array.isArray(itemsData) ? itemsData : (itemsData.items || []);
             setItems(products);
         } catch (error) {
@@ -98,7 +97,7 @@ export default function GodownsTab() {
                     referenceNo: '',
                     note: ''
                 });
-                fetchData(); // Refresh logs
+                fetchData();
                 alert("Stock transfer completed successfully.");
             } else {
                 const err = await res.json();
@@ -114,219 +113,239 @@ export default function GodownsTab() {
 
     if (isLoading) {
         return (
-            <div className="flex flex-col items-center justify-center py-20 gap-4">
-                <Loader2 className="w-10 h-10 text-teal-500 animate-spin" />
-                <p className="text-sm text-muted font-medium">Syncing Godown Architecture...</p>
+            <div className="flex items-center justify-center p-16 rounded-lg border border-gray-200 bg-white">
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600" />
             </div>
         );
     }
 
     return (
-        <div className="space-y-6 animate-fade-in pb-12">
-            <div className="flex justify-between items-center bg-[var(--dashboard-surface-alt)] p-4 rounded-2xl border border-[var(--border-color)]">
-                <div>
-                    <h2 className="text-lg font-bold text-foreground flex items-center gap-2"><Warehouse className="text-teal-500" size={20}/> Multi-Godown Architecture</h2>
-                    <p className="text-sm text-muted mt-1">Distribute, route, and map inventory across physical locations.</p>
+        <div className="space-y-6">
+            {/* Header banner */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
+                <div className="flex items-center gap-3">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
+                        <Warehouse size={18} />
+                    </div>
+                    <div>
+                        <h2 className="text-[14px] font-semibold text-gray-900">Multi-Godown Architecture</h2>
+                        <p className="text-[12px] text-gray-500">
+                            Distribute, route, and track inventory across physical warehouse locations and branches.
+                        </p>
+                    </div>
                 </div>
-                <button 
-                    className="vm-btn-primary flex items-center gap-2"
+
+                <Button 
+                    variant="fresh"
+                    size="sm"
+                    className="h-9 rounded-md !bg-blue-600 px-3.5 text-[12px] font-medium text-white hover:!bg-blue-700 shadow-sm"
                     onClick={() => setShowTransfer(true)}
+                    leftIcon={<ArrowRightLeft size={14} />}
                 >
-                    <ArrowRightLeft size={16} /> New Stock Transfer
-                </button>
+                    New Stock Transfer
+                </Button>
             </div>
 
-            {/* Warehouse Visualizer */}
-            <div className="grid lg:grid-cols-3 gap-6">
+            {/* Warehouse Cards */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {locations.map((loc) => (
-                    <PremiumPanel key={loc.id} tone="neutral" className="p-5 border border-[var(--border-color)] group hover:border-teal-500/50 transition-all cursor-pointer">
-                        <div className="flex justify-between items-start mb-4">
-                            <div className="p-3 bg-teal-500/10 text-teal-600 rounded-xl">
-                                {loc.type === 'WAREHOUSE' ? <Warehouse size={24} /> : loc.type === 'STOREFRONT' ? <Store size={24} /> : <Navigation size={24} />}
+                    <div key={loc.id} className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm space-y-3">
+                        <div className="flex justify-between items-start">
+                            <div className="p-2 bg-blue-50 text-blue-600 rounded-md">
+                                {loc.type === 'WAREHOUSE' ? <Warehouse size={18} /> : loc.type === 'STOREFRONT' ? <Store size={18} /> : <Navigation size={18} />}
                             </div>
-                            <span className="text-caption uppercase font-bold tracking-widest text-muted bg-surface-alt px-2 py-1 rounded">
-                                {loc.type}
+                            <span className="text-[10px] uppercase font-semibold text-gray-500 bg-gray-100 px-2 py-0.5 rounded">
+                                {loc.type || 'LOCATION'}
                             </span>
                         </div>
                         
-                        <h3 className="text-lg font-bold text-foreground">{loc.name}</h3>
-                        <p className="font-mono text-xs text-muted mt-1 mb-6">ID: {loc.id}</p>
+                        <div>
+                            <h3 className="text-[14px] font-semibold text-gray-900">{loc.name}</h3>
+                            <p className="font-mono text-[11px] text-gray-400 mt-0.5">ID: {loc.id}</p>
+                        </div>
 
-                        <div className="flex justify-between items-end border-t border-[var(--border-color)] pt-4">
+                        <div className="flex justify-between items-end border-t border-gray-100 pt-3 text-[12px]">
                             <div>
-                                <p className="text-caption uppercase font-bold tracking-wider text-muted mb-1">Stock Value</p>
-                                <p className="font-mono text-lg font-bold text-[var(--brand-primary)]">₹{(loc.value).toLocaleString()}</p>
+                                <span className="text-[11px] font-medium text-gray-400 block mb-0.5">Stock Value</span>
+                                <span className="font-semibold text-gray-900 tabular-nums">₹{(loc.value || 0).toLocaleString('en-IN')}</span>
                             </div>
                             <div className="text-right">
-                                <p className="text-caption uppercase font-bold tracking-wider text-muted mb-1">Utilization</p>
-                                <div className="flex items-center gap-2">
-                                    <div className="h-1.5 w-16 bg-surface-alt rounded-full overflow-hidden">
-                                        <div className={`h-full ${loc.utilization > 80 ? 'bg-orange-500' : 'bg-teal-500'}`} style={{ width: `${loc.utilization}%` }}></div>
+                                <span className="text-[11px] font-medium text-gray-400 block mb-0.5">Utilization</span>
+                                <div className="flex items-center gap-1.5">
+                                    <div className="h-1.5 w-14 bg-gray-100 rounded-full overflow-hidden">
+                                        <div className={`h-full ${loc.utilization > 80 ? 'bg-amber-500' : 'bg-blue-600'}`} style={{ width: `${loc.utilization || 0}%` }}></div>
                                     </div>
-                                    <span className={`text-xs font-bold ${loc.utilization > 80 ? 'text-orange-500' : 'text-teal-600'}`}>{loc.utilization}%</span>
+                                    <span className="text-[11px] font-semibold text-gray-700">{loc.utilization || 0}%</span>
                                 </div>
                             </div>
                         </div>
-                    </PremiumPanel>
+                    </div>
                 ))}
             </div>
 
             {/* Transfer Logs */}
-            <PremiumPanel tone="neutral" className="p-0 border border-[var(--border-color)] overflow-hidden">
-                <div className="p-4 border-b border-[var(--border-color)] bg-[var(--dashboard-surface-alt)] border-l-4 border-l-indigo-500">
-                    <h3 className="font-bold text-foreground">Movement & Delivery Challans</h3>
-                    <p className="text-xs text-muted mt-0.5">Track inter-warehouse transfers natively.</p>
+            <div className="rounded-lg border border-gray-200 bg-white shadow-sm overflow-hidden">
+                <div className="px-4 py-3 border-b border-gray-200 bg-gray-50/50">
+                    <h3 className="font-semibold text-[13px] text-gray-900">Inter-Warehouse Movement Challans</h3>
+                    <p className="text-[11px] text-gray-500">History of stock transferred between branches.</p>
                 </div>
-                <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse">
-                        <thead>
-                            <tr className="bg-surface-alt/30 border-b border-[var(--border-color)]">
-                                <th className="p-4 text-xs font-bold text-muted uppercase tracking-wider">Challan No.</th>
-                                <th className="p-4 text-xs font-bold text-muted uppercase tracking-wider">Items</th>
-                                <th className="p-4 text-xs font-bold text-muted uppercase tracking-wider">Route</th>
-                                <th className="p-4 text-xs font-bold text-muted uppercase tracking-wider text-right">Status</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {recentTransfers.length > 0 ? recentTransfers.map((tx) => (
-                                <tr key={tx.id} className="border-b border-[var(--border-color)] last:border-0 hover:bg-surface-alt/20">
-                                    <td className="p-4">
-                                        <div className="font-mono font-bold text-foreground text-sm">{tx.transferNo}</div>
-                                        <div className="text-xs text-muted mt-0.5">{new Date(tx.createdAt).toLocaleDateString()}</div>
-                                    </td>
-                                    <td className="p-4">
-                                        <div className="flex items-center gap-2">
-                                            <div className="p-1 rounded bg-indigo-500/10 text-indigo-500"><Box size={14}/></div>
-                                            <span className="text-sm font-medium text-foreground">
-                                                {tx.item?.name || 'Unnamed Item'}
+                {recentTransfers.length === 0 ? (
+                    <div className="p-8 text-center text-gray-400 text-[12px]">
+                        No stock transfers recorded yet.
+                    </div>
+                ) : (
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse">
+                            <thead>
+                                <tr className="bg-gray-50/80 border-b border-gray-200 text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+                                    <th className="px-3 py-2.5">Date</th>
+                                    <th className="px-3 py-2.5">Challan Ref #</th>
+                                    <th className="px-3 py-2.5">Source Godown</th>
+                                    <th className="px-3 py-2.5">Destination</th>
+                                    <th className="px-3 py-2.5 text-right">Items Moved</th>
+                                    <th className="px-3 py-2.5">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-gray-100 text-[12px] text-gray-700">
+                                {recentTransfers.map((tx) => (
+                                    <tr key={tx.id} className="h-10 hover:bg-gray-50/80 transition-colors">
+                                        <td className="px-3 py-2 text-gray-500 tabular-nums">
+                                            {new Date(tx.createdAt || tx.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+                                        </td>
+                                        <td className="px-3 py-2 font-mono text-[11px] font-medium text-gray-900">
+                                            {tx.referenceNo || `TRF-${tx.id.slice(0, 6)}`}
+                                        </td>
+                                        <td className="px-3 py-2 text-gray-700">{tx.fromBranchName || tx.fromBranchId}</td>
+                                        <td className="px-3 py-2 text-gray-700">{tx.toBranchName || tx.toBranchId}</td>
+                                        <td className="px-3 py-2 text-right font-medium text-gray-900 tabular-nums">{tx.quantity || 1} units</td>
+                                        <td className="px-3 py-2">
+                                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/60">
+                                                Completed
                                             </span>
-                                        </div>
-                                    </td>
-                                    <td className="p-4">
-                                        <div className="flex items-center gap-2 text-sm">
-                                            <span className="text-muted">{tx.fromBranch.name}</span>
-                                            <ArrowRightLeft size={12} className="text-muted" />
-                                            <span className="font-medium text-foreground">{tx.toBranch.name}</span>
-                                        </div>
-                                    </td>
-                                    <td className="p-4 text-right">
-                                        <span className={`px-2 py-1 rounded-md text-caption uppercase font-bold tracking-widest ${tx.status === 'COMPLETED' ? 'bg-emerald-500/10 text-success border border-emerald-500/30' : 'bg-orange-500/10 text-orange-600 border border-orange-500/30'}`}>
-                                            {tx.status}
-                                        </span>
-                                    </td>
-                                </tr>
-                            )) : (
-                                <tr>
-                                    <td colSpan={4} className="p-8 text-center text-muted italic text-sm">
-                                        No recent stock movements found.
-                                    </td>
-                                </tr>
-                            )}
-                        </tbody>
-                    </table>
-                </div>
-            </PremiumPanel>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+            </div>
 
-            {/* Transfer Modal */}
+            {/* Modal */}
             <PortalModal isOpen={showTransfer} onClose={() => setShowTransfer(false)}>
-                <div className="w-full max-w-lg mx-auto">
-                    <GlassCard variant="fresh" className="shadow-2xl border-none overflow-hidden">
-                        <div className="px-6 py-4 border-b border-[var(--border-color)] flex justify-between items-center bg-[var(--dashboard-surface-alt)]">
-                            <h2 className="font-bold text-lg flex items-center gap-2 text-foreground"><ArrowRightLeft size={20} className="text-teal-500" /> Inter-Branch Transfer</h2>
-                            <button onClick={() => setShowTransfer(false)} className="text-muted hover:text-danger transition-colors">
-                                <X size={20} />
+                <div className="relative w-full max-w-lg my-auto p-4">
+                    <div className="bg-white rounded-xl shadow-2xl border border-gray-200 overflow-hidden flex flex-col max-h-[90vh]">
+                        <div className="px-5 py-3.5 border-b border-gray-200 flex justify-between items-center bg-gray-50/50">
+                            <h3 className="font-semibold text-[14px] text-gray-900 flex items-center gap-2">
+                                <ArrowRightLeft size={16} className="text-blue-600" />
+                                Transfer Stock Between Godowns
+                            </h3>
+                            <button onClick={() => setShowTransfer(false)} className="text-gray-400 hover:text-gray-600">
+                                <X size={18} />
                             </button>
                         </div>
 
-                        <div className="p-6 space-y-4">
-                            <div className="space-y-1.5">
-                                <label className="text-caption font-bold text-muted uppercase tracking-wider">Select Product</label>
-                                <select 
-                                    className="w-full p-2.5 rounded-xl border border-[var(--border-color)] bg-background text-sm text-foreground outline-none focus:ring-2 focus:ring-teal-500/20"
+                        <div className="p-5 space-y-4 text-[12px] overflow-y-auto">
+                            <div>
+                                <label className="block text-[11px] font-medium text-gray-500 mb-1">Select Product *</label>
+                                <select
+                                    className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500"
                                     value={transferForm.itemId}
-                                    onChange={e => setTransferForm({ ...transferForm, itemId: e.target.value })}
+                                    onChange={(e) => setTransferForm({ ...transferForm, itemId: e.target.value })}
                                 >
-                                    <option value="">Search material...</option>
-                                    {items.map(p => <option key={p.id} value={p.id}>{p.name} {p.sku ? `(${p.sku})` : ''}</option>)}
+                                    <option value="">-- Choose Product --</option>
+                                    {items.map((p) => (
+                                        <option key={p.id} value={p.id}>{p.name} ({p.sku || 'No SKU'})</option>
+                                    ))}
                                 </select>
                             </div>
 
-                            <div className="grid grid-cols-2 gap-4">
-                                <div className="space-y-1.5">
-                                    <label className="text-caption font-bold text-muted uppercase tracking-wider">From Branch</label>
-                                    <select 
-                                        className="w-full p-2.5 rounded-xl border border-[var(--border-color)] bg-background text-sm text-foreground outline-none focus:ring-2 focus:ring-teal-500/20"
+                            <div className="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label className="block text-[11px] font-medium text-gray-500 mb-1">From Location *</label>
+                                    <select
+                                        className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500"
                                         value={transferForm.fromBranchId}
-                                        onChange={e => setTransferForm({ ...transferForm, fromBranchId: e.target.value })}
+                                        onChange={(e) => setTransferForm({ ...transferForm, fromBranchId: e.target.value })}
                                     >
-                                        <option value="">Source...</option>
-                                        {locations.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
+                                        <option value="">-- Source --</option>
+                                        {locations.map((loc) => (
+                                            <option key={loc.id} value={loc.id}>{loc.name}</option>
+                                        ))}
                                     </select>
                                 </div>
-                                <div className="space-y-1.5">
-                                    <label className="text-caption font-bold text-muted uppercase tracking-wider">To Branch</label>
-                                    <select 
-                                        className="w-full p-2.5 rounded-xl border border-[var(--border-color)] bg-background text-sm text-foreground outline-none focus:ring-2 focus:ring-teal-500/20"
+                                <div>
+                                    <label className="block text-[11px] font-medium text-gray-500 mb-1">To Destination *</label>
+                                    <select
+                                        className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500"
                                         value={transferForm.toBranchId}
-                                        onChange={e => setTransferForm({ ...transferForm, toBranchId: e.target.value })}
+                                        onChange={(e) => setTransferForm({ ...transferForm, toBranchId: e.target.value })}
                                     >
-                                        <option value="">Destination...</option>
-                                        {locations.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
+                                        <option value="">-- Destination --</option>
+                                        {locations.map((loc) => (
+                                            <option key={loc.id} value={loc.id}>{loc.name}</option>
+                                        ))}
                                     </select>
                                 </div>
                             </div>
 
-                            <div className="grid grid-cols-2 gap-4">
-                                <div className="space-y-1.5">
-                                    <label className="text-caption font-bold text-muted uppercase tracking-wider">Quantity</label>
-                                    <input 
-                                        type="number" 
+                            <div className="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label className="block text-[11px] font-medium text-gray-500 mb-1">Transfer Qty *</label>
+                                    <input
+                                        type="number"
+                                        step="any"
                                         placeholder="0.00"
-                                        className="w-full p-2.5 rounded-xl border border-[var(--border-color)] bg-background text-sm text-foreground outline-none focus:ring-2 focus:ring-teal-500/20"
+                                        className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500"
                                         value={transferForm.quantity}
-                                        onChange={e => setTransferForm({ ...transferForm, quantity: e.target.value })}
+                                        onChange={(e) => setTransferForm({ ...transferForm, quantity: e.target.value })}
                                     />
                                 </div>
-                                <div className="space-y-1.5">
-                                    <label className="text-caption font-bold text-muted uppercase tracking-wider">Challan Ref #</label>
-                                    <input 
-                                        type="text" 
-                                        placeholder="ST-0001 (Optional)"
-                                        className="w-full p-2.5 rounded-xl border border-[var(--border-color)] bg-background text-sm text-foreground outline-none focus:ring-2 focus:ring-teal-500/20"
+                                <div>
+                                    <label className="block text-[11px] font-medium text-gray-500 mb-1">Challan / Ref #</label>
+                                    <input
+                                        type="text"
+                                        placeholder="Ex: DC-2026-001"
+                                        className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500"
                                         value={transferForm.referenceNo}
-                                        onChange={e => setTransferForm({ ...transferForm, referenceNo: e.target.value })}
+                                        onChange={(e) => setTransferForm({ ...transferForm, referenceNo: e.target.value })}
                                     />
                                 </div>
                             </div>
 
-                            <div className="space-y-1.5">
-                                <label className="text-caption font-bold text-muted uppercase tracking-wider">Note / Remarks</label>
-                                <textarea 
-                                    placeholder="Brief explanation..."
-                                    className="w-full p-2.5 rounded-xl border border-[var(--border-color)] bg-background text-sm text-foreground outline-none focus:ring-2 focus:ring-teal-500/20 h-20 resize-none"
+                            <div>
+                                <label className="block text-[11px] font-medium text-gray-500 mb-1">Transfer Notes</label>
+                                <textarea
+                                    rows={2}
+                                    placeholder="Dispatch driver, vehicle #, or logistics notes..."
+                                    className="w-full p-2.5 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500"
                                     value={transferForm.note}
-                                    onChange={e => setTransferForm({ ...transferForm, note: e.target.value })}
+                                    onChange={(e) => setTransferForm({ ...transferForm, note: e.target.value })}
                                 />
                             </div>
                         </div>
 
-                        <div className="p-4 border-t border-[var(--border-color)] bg-[var(--dashboard-surface-alt)] flex justify-end gap-3">
-                            <button 
+                        <div className="px-5 py-3 border-t border-gray-200 bg-gray-50/50 flex justify-end gap-2">
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                className="h-8 text-[12px]"
                                 onClick={() => setShowTransfer(false)}
-                                className="px-4 py-2 text-sm font-bold text-muted hover:text-foreground transition-colors"
                             >
                                 Cancel
-                            </button>
-                            <button 
-                                onClick={handleTransfer}
+                            </Button>
+                            <Button
+                                variant="fresh"
+                                size="sm"
+                                className="h-8 !bg-blue-600 text-white hover:!bg-blue-700 text-[12px]"
                                 disabled={isSubmitting}
-                                className="vm-btn-primary px-6 flex items-center gap-2"
+                                onClick={handleTransfer}
+                                leftIcon={<CheckCircle size={13} />}
                             >
-                                {isSubmitting ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle size={16} />}
-                                {isSubmitting ? 'Processing...' : 'Transfer Stock'}
-                            </button>
+                                {isSubmitting ? 'Transferring...' : 'Execute Transfer'}
+                            </Button>
                         </div>
-                    </GlassCard>
+                    </div>
                 </div>
             </PortalModal>
         </div>

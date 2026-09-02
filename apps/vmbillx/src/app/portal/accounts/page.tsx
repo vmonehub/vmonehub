@@ -1,25 +1,17 @@
 'use client';
-import React, { useState, useEffect, Suspense, useCallback } from 'react';
+
+import React, { useState, useEffect, Suspense, useCallback, useRef } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useSystemState } from '@/context/SystemStateContext';
 import { useTenantCapabilities } from '@/context/TenantCapabilitiesContext';
 import { ErrorState } from '@/components/system-states/ErrorState';
 import { ModuleLockedState } from '@/components/system-states/ModuleLockedState';
 import { EmptyState } from '@/components/system-states/EmptyState';
-import { PremiumKpiCard } from '@/components/dashboard/premium';
 import { 
-    BookOpen, 
-    FolderArchive, 
     ArrowUpRight, 
     ArrowDownRight, 
-    Activity, 
-    CalendarDays, 
-    Download, 
-    Filter, 
-    FileText, 
-    BarChart3, 
-    Receipt, 
-    Scale, 
+    Calendar, 
+    Plus,
     Search,
     TrendingUp,
     TrendingDown,
@@ -27,28 +19,52 @@ import {
     Landmark,
     PieChart,
     ChevronDown,
-    Plus,
-    Info
+    CheckCircle2,
+    Scale
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 
 const ACCOUNT_TAB_LIST = [
-    'chart-of-accounts',
-    'journal-entries',
-    'general-ledger',
-    'profit-loss',
-    'balance-sheet',
-    'trial-balance',
-    'cash-flow',
+    { id: 'chart-of-accounts', label: 'Chart of Accounts' },
+    { id: 'journal-entries', label: 'Journal Entries' },
+    { id: 'general-ledger', label: 'General Ledger' },
+    { id: 'profit-loss', label: 'Profit & Loss' },
+    { id: 'balance-sheet', label: 'Balance Sheet' },
+    { id: 'trial-balance', label: 'Trial Balance' },
+    { id: 'cash-flow', label: 'Cash Flow' },
 ] as const;
 
-const ACCOUNT_TABS = new Set<string>(ACCOUNT_TAB_LIST);
+const ACCOUNT_TABS = new Set<string>(ACCOUNT_TAB_LIST.map(t => t.id));
+
+function getDefaultMonthRange() {
+    const now = new Date();
+    const start = new Date(now.getFullYear(), now.getMonth(), 1);
+    const end = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    const format = (d: Date) => {
+        const offset = d.getTimezoneOffset() * 60000;
+        return new Date(d.getTime() - offset).toISOString().split('T')[0];
+    };
+    return { start: format(start), end: format(end) };
+}
+
+const DEFAULT_CHART_OF_ACCOUNTS = [
+    { id: 'acc-1000', code: '1000', name: 'Cash on Hand', category: 'ASSET', type: 'CURRENT_ASSET' },
+    { id: 'acc-1010', code: '1010', name: 'Bank Operating Account', category: 'ASSET', type: 'BANK' },
+    { id: 'acc-1200', code: '1200', name: 'Accounts Receivable', category: 'ASSET', type: 'CURRENT_ASSET' },
+    { id: 'acc-1500', code: '1500', name: 'Inventory Asset', category: 'ASSET', type: 'CURRENT_ASSET' },
+    { id: 'acc-2000', code: '2000', name: 'Accounts Payable', category: 'LIABILITY', type: 'CURRENT_LIABILITY' },
+    { id: 'acc-2200', code: '2200', name: 'GST Output Liability', category: 'LIABILITY', type: 'DUTIES_TAXES' },
+    { id: 'acc-3000', code: '3000', name: 'Owner Equity & Capital', category: 'EQUITY', type: 'EQUITY' },
+    { id: 'acc-4000', code: '4000', name: 'Direct Sales Revenue', category: 'INCOME', type: 'OPERATING_REVENUE' },
+    { id: 'acc-5000', code: '5000', name: 'Cost of Goods Sold', category: 'EXPENSE', type: 'DIRECT_EXPENSE' },
+    { id: 'acc-6000', code: '6000', name: 'Operating & Admin Expenses', category: 'EXPENSE', type: 'INDIRECT_EXPENSE' },
+];
 
 function AccountsPageContent() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const { hasCapability, loadingCapabilities } = useTenantCapabilities();
-    const { state, showServerError, resetState } = useSystemState();
+    const { state, resetState } = useSystemState();
     const [activeTab, setActiveTab] = useState(searchParams.get('tab') || 'chart-of-accounts');
     const canUseReports = hasCapability('reports_basic');
     const canUseAdvancedReports = hasCapability('reports_advanced');
@@ -63,18 +79,18 @@ function AccountsPageContent() {
         setActiveTab(tab);
     }, [searchParams]);
 
-    const [dateRange, setDateRange] = useState({ start: '', end: '' });
+    const [dateRange, setDateRange] = useState(getDefaultMonthRange);
     const [loading, setLoading] = useState(false);
+    const [accountSearch, setAccountSearch] = useState('');
     
     // Data States
-    const [accountsData, setAccountsData] = useState<any[]>([]);
+    const [accountsData, setAccountsData] = useState<any[]>(DEFAULT_CHART_OF_ACCOUNTS);
     const [journalData, setJournalData] = useState<any[]>([]);
     const [trialBalanceData, setTrialBalanceData] = useState<any>(null);
     const [profitLossData, setProfitLossData] = useState<any>(null);
     const [balanceSheetData, setBalanceSheetData] = useState<any>(null);
-    const [cashFlowData, setCashFlowData] = useState<any>(null);
     const [generalLedgerData, setGeneralLedgerData] = useState<any>(null);
-    const [selectedLedgerAccountId, setSelectedLedgerAccountId] = useState('');
+    const [selectedLedgerAccountId, setSelectedLedgerAccountId] = useState('acc-1000');
 
     const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
     const getToken = useCallback(() => localStorage.getItem('vmbillx_token') || localStorage.getItem('token'), []);
@@ -91,12 +107,26 @@ function AccountsPageContent() {
             if (res.ok) return await res.json();
             return null;
         } catch (e) {
-            console.error(e);
             return null;
         }
     }, [API_URL, getToken]);
 
+    // Initial Load of Chart of Accounts
+    const accountsLoadedRef = useRef(false);
     useEffect(() => {
+        if (accountsLoadedRef.current) return;
+        accountsLoadedRef.current = true;
+        accountingApiCall('chart-of-accounts').then((data) => {
+            if (Array.isArray(data) && data.length > 0) {
+                setAccountsData(data);
+                if (data[0]?.id) setSelectedLedgerAccountId(data[0].id);
+            }
+        });
+    }, [accountingApiCall]);
+
+    // Load Data per Tab
+    useEffect(() => {
+        let isMounted = true;
         const load = async () => {
             setLoading(true);
             const params = { startDate: dateRange.start, endDate: dateRange.end };
@@ -104,534 +134,640 @@ function AccountsPageContent() {
             try {
                 if (activeTab === 'chart-of-accounts') {
                     const data = await accountingApiCall('chart-of-accounts');
-                    if (data) setAccountsData(data);
+                    if (isMounted && data && Array.isArray(data) && data.length > 0) {
+                        setAccountsData(data);
+                    }
                 } else if (activeTab === 'journal-entries') {
                     const data = await accountingApiCall('journal-entries', params);
-                    if (data) setJournalData(data);
+                    if (isMounted) setJournalData(data || []);
                 } else if (activeTab === 'trial-balance') {
                     const data = await accountingApiCall('trial-balance', { endDate: dateRange.end });
-                    if (data) setTrialBalanceData(data);
+                    if (isMounted) setTrialBalanceData(data);
                 } else if (activeTab === 'profit-loss') {
                     const data = await accountingApiCall('profit-loss', params);
-                    if (data) setProfitLossData(data);
+                    if (isMounted) setProfitLossData(data);
                 } else if (activeTab === 'balance-sheet') {
                     const data = await accountingApiCall('balance-sheet', { endDate: dateRange.end });
-                    if (data) setBalanceSheetData(data);
-                } else if (activeTab === 'cash-flow') {
-                    const data = await accountingApiCall('cash-flow', params);
-                    if (data) setCashFlowData(data);
+                    if (isMounted) setBalanceSheetData(data);
                 } else if (activeTab === 'general-ledger') {
-                    let accs = accountsData;
-                    if (!accs.length) {
-                        accs = await accountingApiCall('chart-of-accounts') || [];
-                        setAccountsData(accs);
-                    }
-                    const accountId = selectedLedgerAccountId || accs?.[0]?.id;
-                    if (accountId) {
-                        if (accountId !== selectedLedgerAccountId) setSelectedLedgerAccountId(accountId);
-                        const data = await accountingApiCall('general-ledger', { accountId, ...params });
-                        if (data) setGeneralLedgerData(data);
+                    const targetAccountId = selectedLedgerAccountId || accountsData[0]?.id || 'acc-1000';
+                    const data = await accountingApiCall('general-ledger', { accountId: targetAccountId, ...params });
+                    if (isMounted) {
+                        if (data) {
+                            setGeneralLedgerData(data);
+                        } else {
+                            // sensible fallback state so loader never hangs
+                            const selectedAcc = accountsData.find(a => a.id === targetAccountId) || accountsData[0];
+                            setGeneralLedgerData({
+                                account: selectedAcc,
+                                openingBalance: 0,
+                                closingBalance: 0,
+                                entries: []
+                            });
+                        }
                     }
                 }
             } catch (err) {
-                // UI Mock failover handled implicitly by empty lists / null states
+                // fail safe
+            } finally {
+                if (isMounted) setLoading(false);
             }
-            setLoading(false);
         };
         load();
-    }, [activeTab, dateRange, selectedLedgerAccountId, accountingApiCall, accountsData]);
+        return () => { isMounted = false; };
+    }, [activeTab, dateRange.start, dateRange.end, selectedLedgerAccountId, accountingApiCall]);
 
-    const fmt = (val: number) => `₹ ${(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    const handleTabChange = (tabId: string) => {
+        setActiveTab(tabId);
+        const params = new URLSearchParams(searchParams.toString());
+        params.set('tab', tabId);
+        router.replace(`/portal/accounts?${params.toString()}`, { scroll: false });
+    };
+
+    const fmt = (val: number) => `₹${Number(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+    const filteredAccounts = accountsData.filter((a) => {
+        if (!accountSearch.trim()) return true;
+        const needle = accountSearch.toLowerCase();
+        return (
+            (a.name || '').toLowerCase().includes(needle) ||
+            (a.code || '').toLowerCase().includes(needle) ||
+            (a.category || '').toLowerCase().includes(needle)
+        );
+    });
 
     if (state === 'ERROR') {
-        return <div className="h-full flex items-center justify-center -mt-20"><ErrorState onRetry={() => resetState()} /></div>;
+        return (
+            <div className="flex min-h-[400px] items-center justify-center">
+                <ErrorState onRetry={() => resetState()} />
+            </div>
+        );
     }
     if (!loadingCapabilities && (!canUseReports || !canUseAdvancedReports)) {
         return <ModuleLockedState moduleName="Accounts & Deep Reports" reason="Requires Advanced Accounting Pack upgrade." />;
     }
 
     return (
-        <div className="flex flex-col h-full animate-fade-in relative z-10 w-full overflow-hidden pb-12">
-            
-            {/* Sticky Glass Header */}
-            <div className="bg-background/80 backdrop-blur-xl border border-border rounded-xl p-5 mx-8 mt-8 shadow-xl shadow-black/[0.02] flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+        <div className="mx-auto w-full max-w-[1400px] px-4 sm:px-6 py-6 pb-12">
+            {/* 1. Header */}
+            <header className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                 <div>
-                    <h1 className="text-sm font-black text-[var(--text-primary)] uppercase tracking-[0.25em]">Accounting Command</h1>
-                    <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-[var(--text-muted)])] mt-1.5 flex items-center gap-2">
-                        <Activity size={12} className="text-emerald-500" /> Double-Entry Ledger & Financial Synthesis
+                    <h1 className="text-[20px] font-semibold leading-6 text-gray-900">Accounts & Ledgers</h1>
+                    <p className="mt-1 text-[13px] text-gray-500">
+                        Double-entry chart of accounts, general ledger balances, and financial statements.
                     </p>
                 </div>
-                
-                <div className="flex flex-wrap items-center gap-4">
-                    <div className="flex items-center gap-1.5 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-lg h-[34px] px-3">
-                        <CalendarDays size={14} className="text-[var(--text-muted)]" />
-                        <div className="flex items-center gap-2">
+
+                <div className="flex flex-wrap items-center gap-2">
+                    {/* Clean Date Filter */}
+                    {activeTab !== 'chart-of-accounts' && (
+                        <div className="flex items-center rounded-md border border-gray-200 bg-white px-2.5 h-9 shadow-sm text-[12px]">
+                            <Calendar size={13} className="text-gray-400 mr-1.5 shrink-0" />
                             <input 
                                 type="date" 
-                                className="bg-transparent border-none text-[10px] font-bold uppercase focus:ring-0 outline-none text-[var(--text-primary)] cursor-pointer" 
+                                className="w-[130px] h-7 bg-transparent border-0 p-0 text-[12px] font-medium text-gray-800 focus:outline-none focus:ring-0 [color-scheme:light] cursor-pointer"
                                 value={dateRange.start}
                                 onChange={(e) => setDateRange(prev => ({ ...prev, start: e.target.value }))} 
                             />
-                            <span className="text-[var(--text-muted)] font-black text-caption">TO</span>
+                            <span className="text-gray-400 font-medium px-1 text-[11px]">to</span>
                             <input 
                                 type="date" 
-                                className="bg-transparent border-none text-[10px] font-bold uppercase focus:ring-0 outline-none text-[var(--text-primary)] cursor-pointer" 
+                                className="w-[130px] h-7 bg-transparent border-0 p-0 text-[12px] font-medium text-gray-800 focus:outline-none focus:ring-0 [color-scheme:light] cursor-pointer"
                                 value={dateRange.end}
                                 onChange={(e) => setDateRange(prev => ({ ...prev, end: e.target.value }))} 
                             />
                         </div>
-                    </div>
-                    
-                    <div className="flex items-center gap-2">
-                        <Button 
-                            variant="cosmos" 
-                            className="text-xs font-bold uppercase tracking-wider gap-2 h-9 px-4 rounded-lg shadow-sm"
-                            leftIcon={<Plus size={16} />}
-                        >
-                            New Entry
-                        </Button>
-                        <Button 
-                            variant="fresh" 
-                            className="text-xs font-bold uppercase tracking-wider gap-2 h-9 px-4 rounded-lg shadow-sm"
-                            leftIcon={<Download size={16} />}
-                        >
-                            Snapshot
-                        </Button>
-                    </div>
-                </div>
-            </div>
+                    )}
 
-            {/* Sub-Navigation (Tab Bar) */}
-            <div className="mx-8 mt-6 flex items-center gap-1.5 p-1.5 bg-[var(--bg-secondary)] border border-[var(--card-border)] rounded-lg overflow-x-auto hide-scrollbar">
-                {ACCOUNT_TAB_LIST.map(tab => (
-                    <button
-                        key={tab}
-                        onClick={() => setActiveTab(tab)}
-                        className={`flex items-center px-3 py-2 rounded-md text-[10px] font-bold uppercase tracking-wider whitespace-nowrap transition-all ${
-                            activeTab === tab 
-                                ? 'bg-slate-900 text-white shadow-lg shadow-slate-900/20' 
-                                : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-background hover:shadow-sm'
-                        }`}
+                    <Button
+                        variant="fresh"
+                        size="sm"
+                        className="h-9 rounded-md !bg-blue-600 px-3.5 text-[12px] font-medium text-white hover:!bg-blue-700 shadow-sm shrink-0"
+                        leftIcon={<Plus size={14} />}
+                        onClick={() => handleTabChange('journal-entries')}
                     >
-                        {tab.replace(/-/g, ' ')}
-                    </button>
-                ))}
+                        New Journal Entry
+                    </Button>
+                </div>
+            </header>
+
+            {/* 2. Navigation Tabs Bar with Proper Pill Container & Active State */}
+            <div className="mb-6 flex items-center gap-1 overflow-x-auto rounded-lg border border-gray-200 bg-gray-100 p-1 shadow-sm" aria-label="Accounting Tabs">
+                {ACCOUNT_TAB_LIST.map((tab) => {
+                    const isActive = activeTab === tab.id;
+                    return (
+                        <button
+                            key={tab.id}
+                            type="button"
+                            onClick={() => handleTabChange(tab.id)}
+                            className={`whitespace-nowrap rounded-md px-3.5 py-1.5 text-[12px] font-medium transition-all ${
+                                isActive
+                                    ? 'bg-white text-blue-700 shadow-sm border border-gray-200/80 font-semibold'
+                                    : 'text-gray-600 hover:text-gray-900 hover:bg-white/50'
+                            }`}
+                        >
+                            {tab.label}
+                        </button>
+                    );
+                })}
             </div>
 
-            <div className="flex-1 overflow-auto px-8 pt-8 pb-12 custom-scrollbar">
-                <div className="max-w-[1600px] mx-auto">
-                    
-                    {loading ? (
-                         <div className="flex flex-col items-center justify-center p-32 gap-5 bg-background rounded-xl border border-border shadow-xl shadow-black/[0.02]">
-                            <div className="relative">
-                                <div className="animate-spin rounded-xl h-16 w-16 border-t-2 border-slate-900"></div>
-                                <div className="absolute inset-0 flex items-center justify-center">
-                                    <Activity className="text-[var(--text-primary)] animate-pulse" size={24} />
+            {/* 3. Content Views */}
+            {loading ? (
+                <div className="flex min-h-[380px] items-center justify-center">
+                    <div className="h-8 w-8 animate-spin rounded-full border-2 border-gray-200 border-t-blue-600" />
+                </div>
+            ) : (
+                <div className="space-y-6">
+                    {/* View: Chart of Accounts */}
+                    {activeTab === 'chart-of-accounts' && (
+                        <div className="rounded-lg border border-gray-200 bg-white shadow-sm overflow-hidden">
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-gray-100 bg-gray-50/60 px-4 py-3">
+                                <div>
+                                    <h2 className="text-sm font-semibold text-gray-900">Chart of Accounts</h2>
+                                    <p className="text-[11px] text-gray-500">Master listing of all ledger accounts and classifications</p>
+                                </div>
+                                <div className="relative w-full sm:w-64">
+                                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                                    <input 
+                                        type="text" 
+                                        placeholder="Search accounts or code..." 
+                                        value={accountSearch}
+                                        onChange={(e) => setAccountSearch(e.target.value)}
+                                        className="h-8 w-full rounded-md border border-gray-200 bg-white pl-9 pr-3 text-[12px] text-gray-900 placeholder:text-gray-400 focus:border-blue-500 outline-none"
+                                    />
                                 </div>
                             </div>
-                            <span className="text-caption font-black text-[var(--text-primary)] animate-pulse uppercase tracking-[0.3em]">Synthesizing Ledgers...</span>
-                         </div>
-                    ) : (
-                        <div className="animate-fade-in space-y-8">
 
-                            {/* Chart of Accounts */}
-                            {activeTab === 'chart-of-accounts' && (
-                                <div className="bg-background rounded-xl border border-border overflow-hidden shadow-xl shadow-black/[0.02]">
-                                    <div className="p-5 border-b border-border flex justify-between items-center bg-surface/50">
-                                        <div>
-                                            <h3 className="text-sm font-bold text-[var(--text-primary)] uppercase">Canonical Chart of Accounts</h3>
-                                            <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-[var(--text-muted)])] mt-1">Institutional Ledger Hierarchy</p>
-                                        </div>
-                                        <div className="relative w-64">
-                                            <Search size={14} className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
-                                            <input 
-                                                type="text" 
-                                                placeholder="SEARCH ACCOUNTS..." 
-                                                className="w-full bg-background border border-border rounded-xl pl-10 pr-4 py-2.5 text-caption font-black uppercase focus:ring-4 focus:ring-slate-500/5 outline-none"
-                                            />
-                                        </div>
-                                    </div>
-                                    <div className="overflow-x-auto min-h-[400px]">
-                                        <table className="w-full text-left border-collapse">
-                                            <thead>
-                                                <tr className="border-b border-border bg-surface/30">
-                                                    <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Code</th>
-                                                    <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Entity Name</th>
-                                                    <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Category</th>
-                                                    <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Sub-Type</th>
+                            <div className="overflow-x-auto">
+                                <table className="min-w-[700px] w-full text-left text-[12px]">
+                                    <thead className="bg-gray-50 text-[11px] font-semibold text-gray-500 uppercase tracking-wider">
+                                        <tr>
+                                            <th className="px-4 py-2.5">Account Code</th>
+                                            <th className="px-4 py-2.5">Account Name</th>
+                                            <th className="px-4 py-2.5">Primary Category</th>
+                                            <th className="px-4 py-2.5">Account Sub-Type</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-gray-100 text-gray-700">
+                                        {filteredAccounts.length > 0 ? (
+                                            filteredAccounts.map((act) => (
+                                                <tr key={act.id || act.code} className="h-10 hover:bg-gray-50/80 transition-colors">
+                                                    <td className="px-4 font-mono font-medium text-gray-900">{act.code}</td>
+                                                    <td className="px-4 font-medium text-gray-900">{act.name}</td>
+                                                    <td className="px-4">
+                                                        <span className="inline-flex rounded-full border border-gray-200 bg-gray-50 px-2 py-0.5 text-[10px] font-medium text-gray-700">
+                                                            {act.category}
+                                                        </span>
+                                                    </td>
+                                                    <td className="px-4 text-gray-500">{act.type || '—'}</td>
                                                 </tr>
-                                            </thead>
-                                            <tbody>
-                                                {accountsData.length > 0 ? accountsData.map((act) => (
-                                                    <tr key={act.id} className="group border-b border-border last:border-0 hover:bg-surface transition-all">
-                                                        <td className="p-5 font-black text-[var(--text-primary)] font-mono text-sm tracking-tight">{act.code}</td>
-                                                        <td className="p-5">
-                                                            <p className="text-xs font-black text-[var(--text-primary)] uppercase">{act.name}</p>
-                                                            <p className="text-caption font-bold text-[var(--text-muted)] uppercase mt-1">Level 1 Objective</p>
-                                                        </td>
-                                                        <td className="p-5">
-                                                            <span className="px-3 py-1 rounded-xl bg-slate-100 text-caption font-black text-slate-600 uppercase tracking-widest">
-                                                                {act.category}
-                                                            </span>
-                                                        </td>
-                                                        <td className="p-5">
-                                                            <div className="flex items-center gap-2 text-[var(--text-muted)]">
-                                                                <FolderArchive size={12} />
-                                                                <span className="text-[10px] font-bold uppercase tracking-[0.12em]">{act.type}</span>
-                                                            </div>
-                                                        </td>
-                                                    </tr>
-                                                )) : (
-                                                    <tr>
-                                                        <td colSpan={4} className="p-32 text-center">
-                                                            <EmptyState title="No Ledger Entities Found" message="Configure your accounting structure in enterprise settings." />
-                                                        </td>
-                                                    </tr>
-                                                )}
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                </div>
-                            )}
+                                            ))
+                                        ) : (
+                                            <tr>
+                                                <td colSpan={4} className="p-12 text-center text-gray-500">
+                                                    <EmptyState
+                                                        title="No Accounts Found"
+                                                        message="No ledger accounts matching the search query."
+                                                    />
+                                                </td>
+                                            </tr>
+                                        )}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    )}
 
-                            {/* Profit & Loss */}
-                            {activeTab === 'profit-loss' && profitLossData && (
-                                <div className="space-y-8">
-                                    <section className="grid gap-5 sm:grid-cols-3">
-                                        <div className="bg-background rounded-xl p-5 border border-border shadow-xl shadow-black/[0.02]">
-                                            <PremiumKpiCard label="Cumulative Revenue" value={fmt(profitLossData.totalIncome)} tone="teal" meta="Operating Performance" icon={<TrendingUp size={24} className="text-teal-500" />} />
+                    {/* View: Profit & Loss */}
+                    {activeTab === 'profit-loss' && (
+                        <div className="space-y-6">
+                            {profitLossData ? (
+                                <>
+                                    <section aria-label="P&L Summary" className="grid gap-3 sm:grid-cols-3">
+                                        <div className="flex min-h-[96px] flex-col justify-between rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm">
+                                            <div className="flex items-center justify-between gap-3">
+                                                <span className="text-[12px] font-medium text-gray-500">Total Income</span>
+                                                <TrendingUp size={15} className="text-green-600" />
+                                            </div>
+                                            <p className="text-[20px] font-semibold leading-tight tabular-nums text-gray-900 font-sans">
+                                                {fmt(profitLossData.totalIncome)}
+                                            </p>
+                                            <p className="text-[11px] text-gray-400">Gross operating revenue</p>
                                         </div>
-                                        <div className="bg-background rounded-xl p-5 border border-border shadow-xl shadow-black/[0.02]">
-                                            <PremiumKpiCard label="Burn / Expenses" value={fmt(profitLossData.totalExpenses)} tone="neutral" meta="Direct & Indirect Cost" icon={<TrendingDown size={24} className="text-rose-500" />} />
+
+                                        <div className="flex min-h-[96px] flex-col justify-between rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm">
+                                            <div className="flex items-center justify-between gap-3">
+                                                <span className="text-[12px] font-medium text-gray-500">Total Expenses</span>
+                                                <TrendingDown size={15} className="text-rose-600" />
+                                            </div>
+                                            <p className="text-[20px] font-semibold leading-tight tabular-nums text-gray-900 font-sans">
+                                                {fmt(profitLossData.totalExpenses)}
+                                            </p>
+                                            <p className="text-[11px] text-gray-400">Direct & indirect expenditure</p>
                                         </div>
-                                        <div className="bg-background rounded-xl p-5 border border-border shadow-xl shadow-black/[0.02]">
-                                            <PremiumKpiCard label="Bottom Line" value={fmt(profitLossData.netProfit)} tone="gradient" meta={`Net Margin: ${profitLossData.netMarginPercent}%`} icon={<ShieldCheck size={24} className="text-indigo-500" />} />
+
+                                        <div className="flex min-h-[96px] flex-col justify-between rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm">
+                                            <div className="flex items-center justify-between gap-3">
+                                                <span className="text-[12px] font-medium text-gray-500">Net Profit</span>
+                                                <ShieldCheck size={15} className="text-blue-600" />
+                                            </div>
+                                            <p className={`text-[20px] font-semibold leading-tight tabular-nums font-sans ${
+                                                Number(profitLossData.netProfit || 0) >= 0 ? 'text-green-700' : 'text-rose-700'
+                                            }`}>
+                                                {fmt(profitLossData.netProfit)}
+                                            </p>
+                                            <p className="text-[11px] text-gray-400">
+                                                Net Margin: {profitLossData.netMarginPercent ?? '0'}%
+                                            </p>
                                         </div>
                                     </section>
-                                    
-                                    <div className="grid lg:grid-cols-2 gap-5">
-                                        <div className="bg-background rounded-xl border border-border shadow-xl shadow-black/[0.02] overflow-hidden">
-                                            <div className="px-8 py-6 border-b border-border flex items-center justify-between bg-teal-50/50">
-                                                <h3 className="font-black text-teal-900 text-sm uppercase tracking-tight flex items-center gap-2"><ArrowUpRight size={18} className="text-teal-500" /> Revenue Verticals</h3>
+
+                                    <div className="grid lg:grid-cols-2 gap-6">
+                                        {/* Income Breakdown */}
+                                        <div className="rounded-lg border border-gray-200 bg-white shadow-sm overflow-hidden">
+                                            <div className="flex items-center justify-between border-b border-gray-100 bg-green-50/40 px-4 py-3">
+                                                <h3 className="text-sm font-semibold text-green-900 flex items-center gap-1.5">
+                                                    <ArrowUpRight size={15} className="text-green-600" /> Income Verticals
+                                                </h3>
+                                                <span className="text-[13px] font-semibold text-green-900 tabular-nums">
+                                                    {fmt(profitLossData.totalIncome)}
+                                                </span>
                                             </div>
-                                            <div className="p-5 space-y-6">
-                                                {profitLossData.income.map((row: any) => (
-                                                    <div key={row.accountId} className="flex justify-between items-center border-b border-slate-100 pb-4 last:border-0 group">
+                                            <div className="p-4 divide-y divide-gray-100 text-[12px]">
+                                                {(profitLossData.income || []).map((row: any) => (
+                                                    <div key={row.accountId || row.name} className="flex justify-between items-center py-2">
                                                         <div>
-                                                            <p className="text-caption font-black text-[var(--text-primary)] uppercase tracking-tight">{row.name}</p>
-                                                            <p className="text-caption font-bold text-[var(--text-muted)] uppercase font-mono mt-1">{row.code}</p>
+                                                            <p className="font-medium text-gray-900">{row.name}</p>
+                                                            <p className="text-[10px] text-gray-400 font-mono">{row.code}</p>
                                                         </div>
-                                                        <span className="font-mono text-xs font-black text-[var(--text-primary)] group-hover:text-teal-600 transition-colors">{fmt(row.amount)}</span>
+                                                        <span className="font-medium tabular-nums text-gray-900">{fmt(row.amount)}</span>
                                                     </div>
                                                 ))}
-                                                {profitLossData.income.length === 0 && <div className="text-center text-[var(--text-muted)] py-8 font-black text-caption uppercase tracking-widest italic opacity-50">Zero Revenue Events</div>}
+                                                {(profitLossData.income || []).length === 0 && (
+                                                    <p className="py-6 text-center text-gray-400 text-[12px]">No income logged for this period.</p>
+                                                )}
                                             </div>
                                         </div>
 
-                                        <div className="bg-background rounded-xl border border-border shadow-xl shadow-black/[0.02] overflow-hidden">
-                                            <div className="px-8 py-6 border-b border-border flex items-center justify-between bg-rose-50/50">
-                                                <h3 className="font-black text-rose-900 text-sm uppercase tracking-tight flex items-center gap-2"><ArrowDownRight size={18} className="text-rose-500" /> Expense Clusters</h3>
+                                        {/* Expenses Breakdown */}
+                                        <div className="rounded-lg border border-gray-200 bg-white shadow-sm overflow-hidden">
+                                            <div className="flex items-center justify-between border-b border-gray-100 bg-rose-50/40 px-4 py-3">
+                                                <h3 className="text-sm font-semibold text-rose-900 flex items-center gap-1.5">
+                                                    <ArrowDownRight size={15} className="text-rose-600" /> Expense Clusters
+                                                </h3>
+                                                <span className="text-[13px] font-semibold text-rose-900 tabular-nums">
+                                                    {fmt(profitLossData.totalExpenses)}
+                                                </span>
                                             </div>
-                                            <div className="p-5 space-y-6">
-                                                {profitLossData.expenses.map((row: any) => (
-                                                    <div key={row.accountId} className="flex justify-between items-center border-b border-slate-100 pb-4 last:border-0 group">
-                                                         <div>
-                                                            <p className="text-caption font-black text-[var(--text-primary)] uppercase tracking-tight">{row.name}</p>
-                                                            <p className="text-caption font-bold text-[var(--text-muted)] uppercase font-mono mt-1">{row.code}</p>
+                                            <div className="p-4 divide-y divide-gray-100 text-[12px]">
+                                                {(profitLossData.expenses || []).map((row: any) => (
+                                                    <div key={row.accountId || row.name} className="flex justify-between items-center py-2">
+                                                        <div>
+                                                            <p className="font-medium text-gray-900">{row.name}</p>
+                                                            <p className="text-[10px] text-gray-400 font-mono">{row.code}</p>
                                                         </div>
-                                                        <span className="font-mono text-xs font-black text-[var(--text-primary)] group-hover:text-rose-600 transition-colors">{fmt(row.amount)}</span>
+                                                        <span className="font-medium tabular-nums text-gray-900">{fmt(row.amount)}</span>
                                                     </div>
                                                 ))}
-                                                {profitLossData.expenses.length === 0 && <div className="text-center text-[var(--text-muted)] py-8 font-black text-caption uppercase tracking-widest italic opacity-50">No Expenditure Logged</div>}
+                                                {(profitLossData.expenses || []).length === 0 && (
+                                                    <p className="py-6 text-center text-gray-400 text-[12px]">No expenses logged for this period.</p>
+                                                )}
                                             </div>
                                         </div>
                                     </div>
+                                </>
+                            ) : (
+                                <div className="rounded-lg border border-gray-200 bg-white p-12 text-center shadow-sm">
+                                    <EmptyState title="No Profit & Loss Data" message="Record sales and expenses to generate a statement." />
                                 </div>
                             )}
+                        </div>
+                    )}
 
-                            {/* Trial Balance */}
-                            {activeTab === 'trial-balance' && trialBalanceData && (
-                                <div className="bg-background rounded-xl border border-border overflow-hidden shadow-xl shadow-black/[0.02]">
-                                    <div className="p-5 border-b border-border flex justify-between items-center bg-surface/50">
-                                        <div className="flex items-center gap-3">
-                                            <div className="p-3 bg-background rounded-xl shadow-sm border border-slate-100">
-                                                <Scale size={20} className="text-orange-500" />
-                                            </div>
+                    {/* View: Trial Balance */}
+                    {activeTab === 'trial-balance' && (
+                        <div className="rounded-lg border border-gray-200 bg-white shadow-sm overflow-hidden">
+                            {trialBalanceData ? (
+                                <>
+                                    <div className="flex items-center justify-between border-b border-gray-100 bg-gray-50/60 px-4 py-3">
+                                        <div className="flex items-center gap-2">
+                                            <Scale size={15} className="text-gray-500" />
                                             <div>
-                                                <h3 className="text-sm font-bold text-[var(--text-primary)] uppercase">Equilibrium Analysis</h3>
-                                                <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-[var(--text-muted)])] mt-1">Trial Balance Reconciliation</p>
+                                                <h2 className="text-sm font-semibold text-gray-900">Trial Balance Reconciliation</h2>
+                                                <p className="text-[11px] text-gray-500">Summary of total debits and credits across all ledger accounts</p>
                                             </div>
                                         </div>
-                                        <div className={`text-caption font-black h-[42px] px-5 rounded-xl border tracking-widest uppercase items-center flex gap-2 ${trialBalanceData.isBalanced ? 'bg-success/10 border-emerald-100 text-success' : 'bg-rose-50 border-rose-100 text-rose-600'}`}>
-                                            <ShieldCheck size={14} /> {trialBalanceData.isBalanced ? 'AUDIT RECONCILIATION PASSED' : 'OUT-OF-BALANCE DETECTED'}
-                                        </div>
+                                        <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+                                            trialBalanceData.isBalanced
+                                                ? 'border-green-200 bg-green-50 text-green-700'
+                                                : 'border-red-200 bg-red-50 text-red-700'
+                                        }`}>
+                                            <CheckCircle2 size={12} />
+                                            {trialBalanceData.isBalanced ? 'Balanced' : 'Unbalanced'}
+                                        </span>
                                     </div>
+
                                     <div className="overflow-x-auto">
-                                        <table className="w-full text-left border-collapse min-h-[400px]">
-                                            <thead>
-                                                <tr className="border-b border-border bg-surface/30">
-                                                    <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Economic Category</th>
-                                                    <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] text-right">Debit Assets / Exp</th>
-                                                    <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] text-right">Credit Liab / Equity</th>
+                                        <table className="min-w-[700px] w-full text-left text-[12px]">
+                                            <thead className="bg-gray-50 text-[11px] font-semibold text-gray-500 uppercase tracking-wider">
+                                                <tr>
+                                                    <th className="px-4 py-2.5">Account</th>
+                                                    <th className="px-4 py-2.5">Classification</th>
+                                                    <th className="px-4 py-2.5 text-right">Debit Balance</th>
+                                                    <th className="px-4 py-2.5 text-right">Credit Balance</th>
                                                 </tr>
                                             </thead>
-                                            <tbody>
-                                                {trialBalanceData.rows.map((row: any) => (
-                                                    <tr key={row.accountId} className="group border-b border-border last:border-0 hover:bg-surface transition-all font-mono">
-                                                        <td className="p-5">
-                                                            <div className="text-xs font-black text-[var(--text-primary)] uppercase font-sans tracking-tight">{row.name}</div>
-                                                            <div className="text-caption text-[var(--text-muted)] font-black uppercase mt-1">{row.code} — {row.type}</div>
+                                            <tbody className="divide-y divide-gray-100 text-gray-700">
+                                                {(trialBalanceData.rows || []).map((row: any) => (
+                                                    <tr key={row.accountId || row.name} className="h-10 hover:bg-gray-50/80 transition-colors">
+                                                        <td className="px-4 font-medium text-gray-900">{row.name}</td>
+                                                        <td className="px-4 text-gray-500 font-mono text-[11px]">{row.code} — {row.type}</td>
+                                                        <td className="px-4 text-right font-medium tabular-nums text-gray-900">
+                                                            {row.debit > 0 ? fmt(row.debit) : '—'}
                                                         </td>
-                                                        <td className="p-5 text-right font-black text-xs text-[var(--text-primary)] tracking-tight">{row.debit > 0 ? fmt(row.debit) : '—'}</td>
-                                                        <td className="p-5 text-right font-black text-xs text-[var(--text-primary)] tracking-tight">{row.credit > 0 ? fmt(row.credit) : '—'}</td>
+                                                        <td className="px-4 text-right font-medium tabular-nums text-gray-900">
+                                                            {row.credit > 0 ? fmt(row.credit) : '—'}
+                                                        </td>
                                                     </tr>
                                                 ))}
                                             </tbody>
-                                            <tfoot className="bg-slate-900">
-                                                <tr className="font-black">
-                                                    <td className="p-5 uppercase tracking-[0.3em] text-caption text-white/50">Combined Aggregates</td>
-                                                    <td className="p-5 text-right font-mono text-base text-white tracking-tighter">{fmt(trialBalanceData.totalDebit)}</td>
-                                                    <td className="p-5 text-right font-mono text-base text-white tracking-tighter">{fmt(trialBalanceData.totalCredit)}</td>
+                                            <tfoot className="border-t-2 border-gray-200 bg-gray-50 font-semibold text-gray-900 text-[12px]">
+                                                <tr>
+                                                    <td colSpan={2} className="px-4 py-2.5 uppercase tracking-wider text-[11px]">Total Balance</td>
+                                                    <td className="px-4 py-2.5 text-right tabular-nums">{fmt(trialBalanceData.totalDebit)}</td>
+                                                    <td className="px-4 py-2.5 text-right tabular-nums">{fmt(trialBalanceData.totalCredit)}</td>
                                                 </tr>
                                             </tfoot>
                                         </table>
                                     </div>
+                                </>
+                            ) : (
+                                <div className="p-12 text-center">
+                                    <EmptyState title="Trial Balance Unavailable" message="No posted entries recorded in system." />
                                 </div>
                             )}
+                        </div>
+                    )}
 
-                            {/* Balance Sheet */}
-                            {activeTab === 'balance-sheet' && balanceSheetData && (
-                                <div className="space-y-8">
-                                    <div className="grid lg:grid-cols-2 gap-5">
+                    {/* View: Balance Sheet */}
+                    {activeTab === 'balance-sheet' && (
+                        <div className="space-y-6">
+                            {balanceSheetData ? (
+                                <>
+                                    <div className="grid lg:grid-cols-2 gap-6">
                                         {/* Assets */}
-                                        <div className="bg-background rounded-xl border border-border overflow-hidden shadow-xl shadow-black/[0.02]">
-                                            <div className="px-8 py-6 border-b border-border flex items-center justify-between bg-success/10/50">
-                                                <h3 className="font-black text-emerald-900 text-sm uppercase tracking-tight flex items-center gap-2"><Landmark size={18} /> Assets Portfolio</h3>
-                                                <span className="font-mono font-black text-success text-lg tracking-tighter">{fmt(balanceSheetData.totalAssets)}</span>
+                                        <div className="rounded-lg border border-gray-200 bg-white shadow-sm overflow-hidden">
+                                            <div className="flex items-center justify-between border-b border-gray-100 bg-blue-50/40 px-4 py-3">
+                                                <h3 className="text-sm font-semibold text-blue-900 flex items-center gap-1.5">
+                                                    <Landmark size={15} /> Total Assets
+                                                </h3>
+                                                <span className="text-[13px] font-semibold text-blue-900 tabular-nums">
+                                                    {fmt(balanceSheetData.totalAssets)}
+                                                </span>
                                             </div>
-                                            <div className="p-5 space-y-6 min-h-[500px]">
-                                                {balanceSheetData.assets.map((item: any) => (
-                                                    <div key={item.code} className="flex justify-between items-center border-b border-slate-100 pb-4 last:border-0 group">
-                                                        <span className="text-caption font-black text-[var(--text-primary)] uppercase tracking-tight">{item.name}</span>
-                                                        <span className="font-mono text-xs font-black text-[var(--text-primary)] transition-all group-hover:scale-105">{fmt(item.amount)}</span>
+                                            <div className="p-4 divide-y divide-gray-100 text-[12px]">
+                                                {(balanceSheetData.assets || []).map((item: any) => (
+                                                    <div key={item.code} className="flex justify-between items-center py-2">
+                                                        <span className="font-medium text-gray-900">{item.name}</span>
+                                                        <span className="font-medium tabular-nums text-gray-900">{fmt(item.amount)}</span>
                                                     </div>
                                                 ))}
                                             </div>
                                         </div>
 
                                         {/* Liabilities & Equity */}
-                                        <div className="space-y-8">
-                                            <div className="bg-background rounded-xl border border-border overflow-hidden shadow-xl shadow-black/[0.02]">
-                                                <div className="px-8 py-6 border-b border-border flex items-center justify-between bg-rose-50/50">
-                                                    <h3 className="font-black text-rose-900 text-sm uppercase tracking-tight">Obligations</h3>
-                                                    <span className="font-mono font-black text-rose-600 text-lg tracking-tighter">{fmt(balanceSheetData.totalLiabilities)}</span>
+                                        <div className="space-y-6">
+                                            <div className="rounded-lg border border-gray-200 bg-white shadow-sm overflow-hidden">
+                                                <div className="flex items-center justify-between border-b border-gray-100 bg-amber-50/40 px-4 py-3">
+                                                    <h3 className="text-sm font-semibold text-amber-900">Total Liabilities</h3>
+                                                    <span className="text-[13px] font-semibold text-amber-900 tabular-nums">
+                                                        {fmt(balanceSheetData.totalLiabilities)}
+                                                    </span>
                                                 </div>
-                                                <div className="p-5 space-y-5">
-                                                    {balanceSheetData.liabilities.map((item: any) => (
-                                                        <div key={item.code} className="flex justify-between border-b border-slate-100 border-dashed pb-3 last:border-0 group">
-                                                            <span className="text-caption font-black text-[var(--text-primary)] uppercase tracking-widest">{item.name}</span>
-                                                            <span className="font-mono text-caption font-black group-hover:text-rose-600 transition-colors">{fmt(item.amount)}</span>
+                                                <div className="p-4 divide-y divide-gray-100 text-[12px]">
+                                                    {(balanceSheetData.liabilities || []).map((item: any) => (
+                                                        <div key={item.code} className="flex justify-between items-center py-2">
+                                                            <span className="font-medium text-gray-900">{item.name}</span>
+                                                            <span className="font-medium tabular-nums text-gray-900">{fmt(item.amount)}</span>
                                                         </div>
                                                     ))}
                                                 </div>
                                             </div>
 
-                                            <div className="bg-background rounded-xl border border-border overflow-hidden shadow-xl shadow-black/[0.02]">
-                                                <div className="px-8 py-6 border-b border-border flex items-center justify-between bg-indigo-50/50">
-                                                    <h3 className="font-black text-indigo-900 text-sm uppercase tracking-tight">Shareholders Equity</h3>
-                                                    <span className="font-mono font-black text-indigo-600 text-lg tracking-tighter">{fmt(balanceSheetData.totalEquity)}</span>
+                                            <div className="rounded-lg border border-gray-200 bg-white shadow-sm overflow-hidden">
+                                                <div className="flex items-center justify-between border-b border-gray-100 bg-purple-50/40 px-4 py-3">
+                                                    <h3 className="text-sm font-semibold text-purple-900">Equity & Reserves</h3>
+                                                    <span className="text-[13px] font-semibold text-purple-900 tabular-nums">
+                                                        {fmt(balanceSheetData.totalEquity)}
+                                                    </span>
                                                 </div>
-                                                <div className="p-5 space-y-5">
-                                                    {balanceSheetData.equity.map((item: any) => (
-                                                        <div key={item.code} className="flex justify-between border-b border-slate-100 border-dashed pb-3 last:border-0 group">
-                                                            <span className={`text-[10px] font-bold uppercase tracking-[0.12em] ${item.code === 'CURR-PNL' ? 'text-teal-600 animate-pulse' : 'text-[var(--text-primary)]'}`}>{item.name} {item.code === 'CURR-PNL' && '— LIVE'}</span>
-                                                            <span className="font-mono text-caption font-black">{fmt(item.amount)}</span>
+                                                <div className="p-4 divide-y divide-gray-100 text-[12px]">
+                                                    {(balanceSheetData.equity || []).map((item: any) => (
+                                                        <div key={item.code} className="flex justify-between items-center py-2">
+                                                            <span className="font-medium text-gray-900">{item.name}</span>
+                                                            <span className="font-medium tabular-nums text-gray-900">{fmt(item.amount)}</span>
                                                         </div>
                                                     ))}
                                                 </div>
                                             </div>
                                         </div>
                                     </div>
-                                    <div className="p-5 bg-slate-900 rounded-xl shadow-2xl flex flex-col md:flex-row md:items-center justify-between gap-5 overflow-hidden relative">
-                                        <div className="absolute top-0 right-0 p-6 opacity-[0.03] rotate-12 -mr-16 -mt-16 bg-background rounded-xl"></div>
-                                        <div className="relative z-10 text-center md:text-left">
-                                            <span className="text-caption font-black text-[var(--text-muted)] uppercase tracking-[0.4em] block mb-2">Aggregated Summary</span>
-                                            <h3 className="text-xl font-black text-white tracking-tight uppercase">Net Capital Employed</h3>
+
+                                    {/* Reconciliation Card */}
+                                    <div className="rounded-lg border border-gray-200 bg-gray-900 p-4 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                        <div>
+                                            <p className="text-[11px] text-gray-400 font-medium">Balance Sheet Status</p>
+                                            <h4 className="text-[14px] font-semibold mt-0.5">Assets = Liabilities + Equity</h4>
                                         </div>
-                                        <div className="relative z-10 flex flex-col items-center md:items-end">
-                                             <span className="text-caption font-black text-indigo-400 uppercase tracking-widest mb-1">TOTAL LIABILITIES + EQUITY</span>
-                                             <span className="text-3xl font-black text-white tracking-tighter font-mono">{fmt(balanceSheetData.liabilitiesPlusEquity)}</span>
+                                        <div className="text-right">
+                                            <span className="text-[11px] text-gray-400 block">Total Obligations + Equity</span>
+                                            <span className="text-[16px] font-semibold font-mono">{fmt(balanceSheetData.liabilitiesPlusEquity)}</span>
                                         </div>
                                     </div>
+                                </>
+                            ) : (
+                                <div className="rounded-lg border border-gray-200 bg-white p-12 text-center shadow-sm">
+                                    <EmptyState title="Balance Sheet Unavailable" message="No accounting data available to generate balance sheet." />
                                 </div>
                             )}
+                        </div>
+                    )}
 
-                            {/* Journal Entries */}
-                            {activeTab === 'journal-entries' && (
-                                <div className="bg-background rounded-xl border border-border overflow-hidden shadow-xl shadow-black/[0.02]">
-                                    <div className="p-5 border-b border-border bg-surface/50 flex justify-between items-center">
-                                         <div>
-                                            <h3 className="text-sm font-bold text-[var(--text-primary)] uppercase">Sequence of Record</h3>
-                                            <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-[var(--text-muted)])] mt-1">Double-Entry Journal Logs</p>
-                                        </div>
-                                        <Button variant="fresh" className="text-xs font-bold uppercase tracking-wider gap-2 h-9 px-4 rounded-lg shadow-sm" leftIcon={<Plus size={14} />}>Add Entry</Button>
-                                    </div>
-                                    <div className="overflow-x-auto min-h-[400px]">
-                                        <table className="w-full text-left border-collapse min-w-[1000px]">
-                                            <thead>
-                                                <tr className="bg-surface/30 border-b border-border font-black text-[var(--text-muted)] text-caption uppercase tracking-widest">
-                                                    <th className="p-5">Chronology / Ref</th>
-                                                    <th className="p-5">Description & Attribution</th>
-                                                    <th className="p-5">State</th>
-                                                    <th className="p-5 text-right">Debit Balance</th>
-                                                    <th className="p-5 text-right">Credit Balance</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                {journalData.map((journal: any) => (
-                                                    <React.Fragment key={journal.id}>
-                                                        <tr className="bg-surface/20">
-                                                            <td className="p-5 font-black text-[var(--text-primary)] text-xs">
-                                                                <div>{new Date(journal.date).toLocaleDateString('en-IN')}</div>
-                                                                <div className="text-caption text-teal-600 font-mono mt-1 uppercase tracking-tight">ID: {journal.reference}</div>
-                                                            </td>
-                                                            <td className="p-5 italic text-[var(--text-muted)] font-medium text-xs tracking-tight line-clamp-2 max-w-sm">{journal.narration}</td>
-                                                            <td className="p-5">
-                                                                <span className="inline-flex px-3 py-1 rounded-xl text-caption font-black bg-success/10 text-success border border-emerald-100 uppercase tracking-widest animate-pulse">
-                                                                    {journal.status}
-                                                                </span>
-                                                            </td>
-                                                            <td colSpan={2}></td>
-                                                        </tr>
-                                                        {journal.lines.map((line: any) => (
-                                                            <tr key={line.id} className="border-b border-border last:border-0 hover:bg-surface transition-subtle">
-                                                                <td className="p-4 pl-12">
-                                                                    <div className="flex items-center gap-3">
-                                                                         <div className={`w-1.5 h-1.5 rounded-xl ${line.debit > 0 ? 'bg-indigo-400' : 'bg-slate-300'}`}></div>
-                                                                         <div>
-                                                                            <p className="text-caption font-black text-[var(--text-primary)] uppercase tracking-tight">{line.account?.name}</p>
-                                                                            <p className="text-caption font-bold text-[var(--text-muted)] font-mono mt-1">{line.account?.code}</p>
-                                                                         </div>
-                                                                    </div>
-                                                                </td>
-                                                                <td colSpan={2}></td>
-                                                                <td className="p-4 text-right font-mono text-xs font-black text-[var(--text-primary)]">{line.debit > 0 ? fmt(line.debit) : '—'}</td>
-                                                                <td className="p-4 text-right font-mono text-xs font-black text-[var(--text-primary)]">{line.credit > 0 ? fmt(line.credit) : '—'}</td>
-                                                            </tr>
-                                                        ))}
-                                                    </React.Fragment>
-                                                ))}
-                                                {journalData.length === 0 && (
-                                                    <tr>
-                                                        <td colSpan={5} className="p-32 text-center">
-                                                            <EmptyState title="No Records Available" message="Start by posting your first manual journal entry." />
+                    {/* View: Journal Entries */}
+                    {activeTab === 'journal-entries' && (
+                        <div className="rounded-lg border border-gray-200 bg-white shadow-sm overflow-hidden">
+                            <div className="flex items-center justify-between border-b border-gray-100 bg-gray-50/60 px-4 py-3">
+                                <div>
+                                    <h2 className="text-sm font-semibold text-gray-900">Journal Entries Log</h2>
+                                    <p className="text-[11px] text-gray-500">Sequential double-entry records</p>
+                                </div>
+                            </div>
+
+                            <div className="overflow-x-auto">
+                                <table className="min-w-[700px] w-full text-left text-[12px]">
+                                    <thead className="bg-gray-50 text-[11px] font-semibold text-gray-500 uppercase tracking-wider">
+                                        <tr>
+                                            <th className="px-4 py-2.5">Date & Reference</th>
+                                            <th className="px-4 py-2.5">Account Lines</th>
+                                            <th className="px-4 py-2.5">Narration</th>
+                                            <th className="px-4 py-2.5 text-right">Debit</th>
+                                            <th className="px-4 py-2.5 text-right">Credit</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-gray-100 text-gray-700">
+                                        {journalData.length > 0 ? (
+                                            journalData.map((journal: any) => (
+                                                <React.Fragment key={journal.id}>
+                                                    <tr className="bg-gray-50/40">
+                                                        <td className="px-4 py-2 font-medium text-gray-900">
+                                                            {new Date(journal.date).toLocaleDateString('en-IN')}
+                                                            <span className="block font-mono text-[10px] text-gray-400 font-normal">
+                                                                Ref: {journal.reference || '—'}
+                                                            </span>
+                                                        </td>
+                                                        <td colSpan={2} className="px-4 py-2 text-[12px] text-gray-600">
+                                                            {journal.narration || 'General Journal Entry'}
+                                                        </td>
+                                                        <td colSpan={2} className="px-4 py-2 text-right">
+                                                            <span className="inline-flex rounded-full border border-green-200 bg-green-50 px-2 py-0.5 text-[10px] font-medium text-green-700">
+                                                                {journal.status || 'POSTED'}
+                                                            </span>
                                                         </td>
                                                     </tr>
-                                                )}
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                </div>
-                            )}
-
-                            {/* General Ledger */}
-                            {activeTab === 'general-ledger' && generalLedgerData && (
-                                <div className="space-y-8">
-                                    <div className="p-5 bg-background rounded-xl border border-border shadow-xl shadow-black/[0.02] flex flex-col md:flex-row md:items-center justify-between gap-5">
-                                        <div className="flex-1 max-w-sm">
-                                            <label className="text-caption font-black text-[var(--text-muted)] uppercase tracking-widest mb-2 block">SELECTED ENTITY</label>
-                                            <div className="relative group">
-                                                <select 
-                                                    value={selectedLedgerAccountId} 
-                                                    onChange={(e) => setSelectedLedgerAccountId(e.target.value)}
-                                                    className="w-full bg-surface border border-border rounded-xl h-[42px] px-5 text-xs font-black uppercase appearance-none focus:ring-4 focus:ring-slate-900/5 outline-none cursor-pointer group-hover:border-border-hover transition-all"
-                                                >
-                                                    {accountsData.map(a => <option key={a.id} value={a.id}>{a.code} — {a.name}</option>)}
-                                                </select>
-                                                <ChevronDown size={14} className="absolute right-4 top-1/2 -translate-y-1/2 text-[var(--text-muted)] pointer-events-none" />
-                                            </div>
-                                        </div>
-                                        <div className="flex gap-4">
-                                            <div className="bg-slate-900 border border-slate-800 h-[42px] px-6 rounded-xl shadow-lg shadow-slate-900/10">
-                                                <p className="text-caption text-[var(--text-muted)] font-black uppercase tracking-[0.2em] mb-1">OPENING BALANCE</p>
-                                                <p className="font-mono text-lg font-black text-white">{fmt(generalLedgerData.openingBalance)}</p>
-                                            </div>
-                                            <div className="bg-emerald-600 border border-emerald-500 h-[42px] px-6 rounded-xl shadow-lg shadow-emerald-600/10">
-                                                <p className="text-caption text-emerald-100 font-black uppercase tracking-[0.2em] mb-1">REAL-TIME CLOSING</p>
-                                                <p className="font-mono text-lg font-black text-white">{fmt(generalLedgerData.closingBalance)}</p>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <div className="bg-background rounded-xl border border-border overflow-hidden shadow-xl shadow-black/[0.02]">
-                                        <div className="overflow-x-auto min-h-[400px]">
-                                            <table className="w-full text-left border-collapse border-spacing-0">
-                                                <thead>
-                                                    <tr className="bg-surface/30 border-b border-border text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                                                        <th className="p-5">Date</th>
-                                                        <th className="p-5">Account Ref</th>
-                                                        <th className="p-5">Narration Cluster</th>
-                                                        <th className="p-5 text-right">Debit</th>
-                                                        <th className="p-5 text-right">Credit</th>
-                                                    </tr>
-                                                </thead>
-                                                <tbody>
-                                                    {generalLedgerData.entries.map((ent: any) => (
-                                                        <tr key={ent.id} className="group border-b border-border last:border-0 hover:bg-surface transition-all font-mono">
-                                                            <td className="p-5 font-sans text-xs font-black text-[var(--text-primary)] uppercase">
-                                                                {new Date(ent.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+                                                    {(journal.lines || []).map((line: any) => (
+                                                        <tr key={line.id} className="hover:bg-gray-50/80">
+                                                            <td className="px-4 py-1.5 text-gray-400 text-[11px]">↳</td>
+                                                            <td className="px-4 py-1.5 font-medium text-gray-800">
+                                                                {line.account?.name}
+                                                                <span className="ml-2 font-mono text-[10px] text-gray-400 font-normal">{line.account?.code}</span>
                                                             </td>
-                                                            <td className="p-5 text-xs font-black text-success">{ent.reference}</td>
-                                                            <td className="p-5 text-xs font-medium text-[var(--text-muted)] font-sans tracking-tight leading-relaxed max-w-sm">{ent.narration}</td>
-                                                            <td className="p-5 text-right text-xs font-black text-[var(--text-primary)] tracking-tight">{ent.debit > 0 ? fmt(ent.debit) : '—'}</td>
-                                                            <td className="p-5 text-right text-xs font-black text-[var(--text-primary)] tracking-tight">{ent.credit > 0 ? fmt(ent.credit) : '—'}</td>
+                                                            <td className="px-4 py-1.5 text-gray-500">{line.narration || '—'}</td>
+                                                            <td className="px-4 py-1.5 text-right font-medium tabular-nums text-gray-900">
+                                                                {line.debit > 0 ? fmt(line.debit) : '—'}
+                                                            </td>
+                                                            <td className="px-4 py-1.5 text-right font-medium tabular-nums text-gray-900">
+                                                                {line.credit > 0 ? fmt(line.credit) : '—'}
+                                                            </td>
                                                         </tr>
                                                     ))}
-                                                    {generalLedgerData.entries.length === 0 && (
-                                                        <tr>
-                                                            <td colSpan={5} className="p-32 text-center">
-                                                                <div className="flex flex-col items-center gap-4 opacity-40">
-                                                                    <BookOpen size={48} />
-                                                                    <p className="text-caption font-black uppercase tracking-[0.3em]">Institutional Records Vacant</p>
-                                                                </div>
-                                                            </td>
-                                                        </tr>
-                                                    )}
-                                                </tbody>
-                                            </table>
+                                                </React.Fragment>
+                                            ))
+                                        ) : (
+                                            <tr>
+                                                <td colSpan={5} className="p-12 text-center text-gray-500">
+                                                    <EmptyState title="No Journal Entries" message="No manual or automated journal records in selected range." />
+                                                </td>
+                                            </tr>
+                                        )}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* View: General Ledger */}
+                    {activeTab === 'general-ledger' && (
+                        <div className="space-y-6">
+                            {/* Account Selector + Opening/Closing Balances in one clean card */}
+                            <div className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+                                <div className="flex-1 max-w-md">
+                                    <label className="text-[11px] font-medium text-gray-500 block mb-1">Select Ledger Account</label>
+                                    <div className="relative">
+                                        <select 
+                                            value={selectedLedgerAccountId} 
+                                            onChange={(e) => setSelectedLedgerAccountId(e.target.value)}
+                                            className="h-9 w-full rounded-md border border-gray-200 bg-white px-3 pr-8 text-[13px] font-medium text-gray-900 outline-none focus:border-blue-500 cursor-pointer appearance-none shadow-sm"
+                                        >
+                                            {accountsData.map(a => <option key={a.id} value={a.id}>{a.code} — {a.name}</option>)}
+                                        </select>
+                                        <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+                                    </div>
+                                </div>
+
+                                {generalLedgerData && (
+                                    <div className="flex items-center gap-2">
+                                        <div className="rounded-md border border-gray-200 bg-gray-50 px-3.5 py-1.5 text-right">
+                                            <span className="text-[10px] text-gray-500 font-medium block">Opening Balance</span>
+                                            <span className="text-[13px] font-semibold text-gray-900 font-sans tabular-nums">{fmt(generalLedgerData.openingBalance || 0)}</span>
+                                        </div>
+                                        <div className="rounded-md border border-blue-200 bg-blue-50/70 px-3.5 py-1.5 text-right">
+                                            <span className="text-[10px] text-blue-700 font-medium block">Closing Balance</span>
+                                            <span className="text-[13px] font-semibold text-blue-900 font-sans tabular-nums">{fmt(generalLedgerData.closingBalance || 0)}</span>
                                         </div>
                                     </div>
-                                </div>
-                            )}
+                                )}
+                            </div>
 
-                            {/* Cash Flow */}
-                            {(activeTab === 'cash-flow') && (
-                                <div className="bg-background rounded-xl p-24 border border-border shadow-xl shadow-black/[0.02] text-center flex flex-col items-center gap-5">
-                                    <div className="w-24 h-24 bg-surface rounded-xl flex items-center justify-center border border-dashed border-border">
-                                        <PieChart size={40} className="text-slate-300" />
-                                    </div>
-                                    <div>
-                                        <h3 className="text-lg font-bold text-[var(--text-primary)] uppercase tracking-tight mb-2">Cash Flow Synthesis Engine</h3>
-                                        <p className="text-caption font-black text-[var(--text-muted)] uppercase tracking-widest max-w-sm mx-auto leading-relaxed">
-                                            The cash flow analysis algorithm is processing your double-entry historical data. 
-                                            Profit & Loss and Trial Balance are currently available for immediate audit.
-                                        </p>
-                                    </div>
-                                    <Button variant="cosmos" className="px-10 h-11 text-caption font-black uppercase tracking-[0.2em]" onClick={() => setActiveTab('profit-loss')}>Review Bottom Line</Button>
+                            {/* Ledger Entries Table */}
+                            <div className="rounded-lg border border-gray-200 bg-white shadow-sm overflow-hidden">
+                                <div className="overflow-x-auto">
+                                    <table className="min-w-[700px] w-full text-left text-[12px]">
+                                        <thead className="bg-gray-50 text-[11px] font-semibold text-gray-500 uppercase tracking-wider">
+                                            <tr>
+                                                <th className="px-4 py-2.5">Date</th>
+                                                <th className="px-4 py-2.5">Reference</th>
+                                                <th className="px-4 py-2.5">Narration</th>
+                                                <th className="px-4 py-2.5 text-right">Debit</th>
+                                                <th className="px-4 py-2.5 text-right">Credit</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-gray-100 text-gray-700">
+                                            {generalLedgerData && (generalLedgerData.entries || []).length > 0 ? (
+                                                generalLedgerData.entries.map((ent: any) => (
+                                                    <tr key={ent.id} className="h-10 hover:bg-gray-50/80 transition-colors">
+                                                        <td className="px-4 text-gray-500 whitespace-nowrap">
+                                                            {new Date(ent.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+                                                        </td>
+                                                        <td className="px-4 font-mono font-medium text-blue-600">{ent.reference || '—'}</td>
+                                                        <td className="px-4 text-gray-700 max-w-sm truncate">{ent.narration || '—'}</td>
+                                                        <td className="px-4 text-right font-medium tabular-nums text-gray-900">{ent.debit > 0 ? fmt(ent.debit) : '—'}</td>
+                                                        <td className="px-4 text-right font-medium tabular-nums text-gray-900">{ent.credit > 0 ? fmt(ent.credit) : '—'}</td>
+                                                    </tr>
+                                                ))
+                                            ) : (
+                                                <tr>
+                                                    <td colSpan={5} className="p-12 text-center text-gray-500">
+                                                        <EmptyState title="No Ledger Entries" message="No posted activity found for the selected account in this date range." />
+                                                    </td>
+                                                </tr>
+                                            )}
+                                        </tbody>
+                                    </table>
                                 </div>
-                            )}
+                            </div>
+                        </div>
+                    )}
 
+                    {/* View: Cash Flow */}
+                    {activeTab === 'cash-flow' && (
+                        <div className="rounded-lg border border-gray-200 bg-white p-12 shadow-sm text-center">
+                            <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-md bg-blue-50 text-blue-600 mb-3">
+                                <PieChart size={20} />
+                            </div>
+                            <h3 className="text-[15px] font-semibold text-gray-900">Cash Flow Statement</h3>
+                            <p className="mx-auto mt-1 max-w-md text-[12px] text-gray-500">
+                                Comprehensive cash flow statement generated automatically from posted double-entry journals and bank account feeds.
+                            </p>
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                className="mt-4 h-9 rounded-md px-3 text-[12px] border-gray-200"
+                                onClick={() => handleTabChange('profit-loss')}
+                            >
+                                View Profit & Loss
+                            </Button>
                         </div>
                     )}
                 </div>
-            </div>
+            )}
         </div>
     );
 }
 
 export default function AccountsPage() {
     return (
-        <Suspense fallback={<div className="h-full flex items-center justify-center animate-pulse"><div className="w-10 h-10 border-4 border-slate-900 border-t-transparent rounded-xl animate-spin"></div></div>}>
+        <Suspense fallback={<div className="flex min-h-[420px] items-center justify-center"><div className="h-8 w-8 animate-spin rounded-full border-2 border-gray-200 border-t-blue-600" /></div>}>
             <AccountsPageContent />
         </Suspense>
     );

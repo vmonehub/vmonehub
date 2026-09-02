@@ -1,8 +1,6 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { GlassCard } from '@/components/ui/GlassCard';
 import { Button } from '@/components/ui/Button';
 import { useShop } from '@/context/ShopContext';
 import { getAuthClaimsFromStorage, getAuthTenantIdFromStorage, getTokenFromStorage } from '@/lib/auth/token';
@@ -11,10 +9,6 @@ import {
     ShieldCheck, 
     MapPin, 
     Plus, 
-    UserCog, 
-    ChevronDown, 
-    ChevronUp, 
-    Save, 
     Mail, 
     Phone, 
     CreditCard, 
@@ -24,7 +18,11 @@ import {
     Lock,
     Globe,
     RefreshCw,
-    Settings2
+    CheckCircle2,
+    AlertCircle,
+    Trash2,
+    Settings,
+    Edit3
 } from 'lucide-react';
 
 type TenantContactDetails = {
@@ -64,7 +62,6 @@ type Branch = {
     jurisdictionCity?: string | null;
 };
 
-
 type TenantUser = {
     id: string;
     email: string;
@@ -85,7 +82,7 @@ type Limits = {
     userLimit: number;
     branchLimit: number;
     invoiceLimit: number;
-    caLimit: number; // Added CA Limit
+    caLimit: number;
 };
 
 type QrPreference = 'INHERIT' | 'ENABLED' | 'DISABLED';
@@ -119,11 +116,9 @@ const toNullableQrFlag = (value: QrPreference): boolean | null => {
     return null;
 };
 
-const PREMIUM_INPUT_CLASS = 'w-full h-9 rounded-md border border-gray-300 bg-white px-3 text-[13px] text-gray-900 placeholder-gray-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/12 disabled:bg-gray-50 disabled:text-gray-500 disabled:cursor-not-allowed transition-all';
-const LABEL_CLASS = 'block mb-1.5 text-[12px] font-medium text-gray-700';
-const SECTION_HEADER_ICON_CLASS = 'w-8 h-8 rounded shrink-0 flex items-center justify-center border border-gray-200 bg-gray-50';
-const INPUT_CLASS = PREMIUM_INPUT_CLASS;
-const INPUT_STYLE = {};
+const INPUT_CLASS = 'w-full h-8 rounded-md border border-gray-200 bg-white px-3 text-[12px] text-gray-900 placeholder-gray-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600/10 disabled:bg-gray-50 disabled:text-gray-500 disabled:cursor-not-allowed transition-all';
+const SELECT_CLASS = 'w-full h-8 rounded-md border border-gray-200 bg-white px-2.5 text-[12px] text-gray-900 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600/10 disabled:bg-gray-50 disabled:text-gray-500 disabled:cursor-not-allowed transition-all';
+const LABEL_CLASS = 'block mb-1 text-[11px] font-medium text-gray-700';
 
 export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { tenantBankDetails?: TenantContactDetails }) {
     const { fetchShopDetails } = useShop();
@@ -132,6 +127,7 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
     const [actorRole, setActorRole] = useState<string>('');
     const [token, setToken] = useState<string>('');
 
+    const [activeSubTab, setActiveSubTab] = useState<'users' | 'branches'>('users');
     const [branches, setBranches] = useState<Branch[]>([]);
     const [users, setUsers] = useState<TenantUser[]>([]);
     const [limits, setLimits] = useState<Limits | null>(null);
@@ -147,16 +143,60 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
     const [showCreateCADialog, setShowCreateCADialog] = useState(false);
     const [savingUserActionId, setSavingUserActionId] = useState<string | null>(null);
     const [editingUserId, setEditingUserId] = useState<string | null>(null);
-    const [savingBranchConfigId, setSavingBranchConfigId] = useState<string | null>(null);
-    const [savingBranchContactId, setSavingBranchContactId] = useState<string | null>(null);
-    // Accordion: which branch is currently expanded (null = all collapsed)
-    const [expandedBranchId, setExpandedBranchId] = useState<string | null>(null);
-    // Per-branch local configuration edits (tax mode, upi, bank details)
-    const [branchConfigEdits, setBranchConfigEdits] = useState<Record<string, Partial<Branch>>>({});
-    // Per-branch editable contact fields (name, address, phone, email, gstin)
-    const [branchContactEdits, setBranchContactEdits] = useState<Record<string, {
-        name: string; address: string; phone: string; email: string; gstin: string;
+    const [editingBranchId, setEditingBranchId] = useState<string | null>(null);
+    const [savingBranchId, setSavingBranchId] = useState<string | null>(null);
+
+    const [branchEdits, setBranchEdits] = useState<Record<string, {
+        name: string;
+        address: string;
+        phone: string;
+        email: string;
+        gstin: string;
+        taxMode: 'GST' | 'NON_GST' | 'INHERIT';
+        nonGstBillingMode: 'CUSTOMER_OPTIONAL' | 'CUSTOMER_DISABLED';
+        upiId: string;
+        upiPayeeName: string;
+        upiQrPreference: QrPreference;
+        bankAccountName: string;
+        bankAccountNumber: string;
+        bankIFSC: string;
+        bankName: string;
+        bankBranch: string;
+        jurisdictionCity: string;
     }>>({});
+
+    const [userForm, setUserForm] = useState({
+        email: '',
+        password: '',
+        phone: '',
+        role: 'TENANT_USER' as 'TENANT_USER' | 'TENANT_ADMIN',
+        branchId: '',
+        permissions: ['INVOICES', 'INVENTORY', 'REPORTS'] as string[]
+    });
+
+    const [caForm, setCaForm] = useState({
+        email: '',
+        password: '',
+        phone: ''
+    });
+
+    const [userEditForm, setUserEditForm] = useState<{
+        email: string;
+        phone: string;
+        role: 'TENANT_USER' | 'TENANT_ADMIN' | 'TENANT_CA';
+        branchId: string;
+        password: string;
+        isActive: boolean;
+        permissions: string[];
+    }>({
+        email: '',
+        phone: '',
+        role: 'TENANT_USER',
+        branchId: '',
+        password: '',
+        isActive: true,
+        permissions: []
+    });
 
     const [branchForm, setBranchForm] = useState({
         name: '',
@@ -175,34 +215,15 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
         bankBranch: '',
     });
 
-    const [userForm, setUserForm] = useState({
-        email: '',
-        password: '',
-        phone: '',
-        role: 'TENANT_USER' as 'TENANT_ADMIN' | 'TENANT_USER' | 'TENANT_CA',
-        branchId: '',
-        permissions: [] as string[]
-    });
-    const [caForm, setCaForm] = useState({
-        email: '',
-        password: '',
-        phone: '',
-    });
-    const [userEditForm, setUserEditForm] = useState({
-        email: '',
-        phone: '',
-        password: '',
-        role: 'TENANT_USER' as 'TENANT_ADMIN' | 'TENANT_USER' | 'TENANT_CA',
-        branchId: '',
-        isActive: true,
-        permissions: [] as string[]
-    });
+    useEffect(() => {
+        const storedToken = getTokenFromStorage() || '';
+        const claims = getAuthClaimsFromStorage();
+        setTenantId(getAuthTenantIdFromStorage() || '');
+        setActorRole(String(claims?.role || ''));
+        setToken(storedToken);
+    }, []);
 
     const canManage = useMemo(() => isRoleAllowed(actorRole), [actorRole]);
-    const canCreateTenantAdmin = useMemo(
-        () => actorRole === 'SUPER_ADMIN' || actorRole === 'SALES_EXECUTIVE',
-        [actorRole],
-    );
 
     const authHeaders = (withJson = false) => ({
         ...(withJson ? { 'Content-Type': 'application/json' } : {}),
@@ -214,104 +235,35 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
         setMessage('');
     };
 
-    // Initialise per-branch contact edits whenever branches or tenant details load
     useEffect(() => {
-        setBranchContactEdits(prev => {
+        setBranchEdits(prev => {
             const next = { ...prev };
             branches.forEach(b => {
                 const existing = next[b.id];
                 if (!existing) {
-                    // First time seeing this branch - seed from branch data + tenant fallbacks for Main
                     next[b.id] = {
-                        name: b.name || (b.isMain ? tenantDetails?.name : '') || '',
+                        name: b.name || '',
                         address: b.address || '',
                         phone: b.phone || (b.isMain ? tenantDetails?.phone : '') || '',
                         email: b.email || (b.isMain ? tenantDetails?.email : '') || '',
                         gstin: b.gstin || (b.isMain ? tenantDetails?.gstin : '') || '',
-                    };
-                } else if (b.isMain) {
-                    // For Main Branch: backfill any empty contact fields from tenant details
-                    next[b.id] = {
-                        ...existing,
-                        phone: existing.phone || tenantDetails?.phone || '',
-                        email: existing.email || tenantDetails?.email || '',
-                        gstin: existing.gstin || tenantDetails?.gstin || '',
-                    };
-                }
-            });
-            return next;
-        });
-        // Also seed per-branch config local state
-        setBranchConfigEdits(prev => {
-            const next = { ...prev };
-            branches.forEach(b => {
-                if (!(b.id in next)) {
-                    next[b.id] = {
-                        taxMode: (b.taxMode as "GST" | "NON_GST" | null) ?? null,
-                        nonGstBillingMode: b.nonGstBillingMode || undefined,
-                        upiId: b.upiId || undefined,
-                        upiPayeeName: b.upiPayeeName || undefined,
-                        upiQrEnabled: b.upiQrEnabled ?? undefined,
-                        bankAccountName: b.bankAccountName || undefined,
-                        bankAccountNumber: b.bankAccountNumber || undefined,
-                        bankIFSC: b.bankIFSC || undefined,
-                        bankName: b.bankName || undefined,
-                        bankBranch: b.bankBranch || undefined,
-                        jurisdictionCity: b.jurisdictionCity || undefined,
+                        taxMode: (b.taxMode as any) || 'INHERIT',
+                        nonGstBillingMode: b.nonGstBillingMode || 'CUSTOMER_OPTIONAL',
+                        upiId: b.upiId || (b.isMain ? tenantDetails?.upiId : '') || '',
+                        upiPayeeName: b.upiPayeeName || (b.isMain ? tenantDetails?.upiPayeeName : '') || '',
+                        upiQrPreference: resolveQrPreference(b.upiQrEnabled),
+                        bankAccountName: b.bankAccountName || (b.isMain ? tenantDetails?.bankAccountName : '') || '',
+                        bankAccountNumber: b.bankAccountNumber || (b.isMain ? tenantDetails?.bankAccountNumber : '') || '',
+                        bankIFSC: b.bankIFSC || (b.isMain ? tenantDetails?.bankIFSC : '') || '',
+                        bankName: b.bankName || (b.isMain ? tenantDetails?.bankName : '') || '',
+                        bankBranch: b.bankBranch || (b.isMain ? tenantDetails?.bankBranch : '') || '',
+                        jurisdictionCity: b.jurisdictionCity || '',
                     };
                 }
             });
             return next;
-        });
-        // Auto-expand the Main Branch when branches first load
-        setExpandedBranchId(prev => {
-            if (prev) return prev; // keep user's choice if already set
-            const main = branches.find(b => b.isMain);
-            return main ? main.id : (branches[0]?.id || null);
         });
     }, [branches, tenantDetails]);
-
-
-    const handleSaveBranchContact = async (branch: Branch) => {
-        clearFlash();
-        if (!canManage) { setError('Only tenant admin can update branch settings.'); return; }
-        const edits = branchContactEdits[branch.id];
-        if (!edits) return;
-
-        const inputGstin = edits.gstin.trim().toUpperCase();
-        if (inputGstin && tenantDetails?.gstin) {
-            if (inputGstin !== tenantDetails.gstin.toUpperCase()) {
-                setError(`Branch GSTIN must match the main business GSTIN (${tenantDetails.gstin}).`);
-                return;
-            }
-        }
-
-        setSavingBranchContactId(branch.id);
-        try {
-            const res = await fetch(`${API_URL}/tenants/${tenantId}/branches/${branch.id}`, {
-                method: 'PATCH',
-                headers: authHeaders(true),
-                body: JSON.stringify({
-                    name: edits.name.trim() || branch.name,
-                    address: edits.address.trim() || null,
-                    phone: normalizePhone(edits.phone) || null,
-                    email: edits.email.trim().toLowerCase() || null,
-                    gstin: edits.gstin.trim().toUpperCase() || null,
-                }),
-            });
-            const payload = await res.json().catch(() => ({}));
-            if (!res.ok) {
-                const msg = Array.isArray(payload?.message) ? payload.message.join(', ') : payload?.message || 'Failed to save';
-                throw new Error(msg);
-            }
-            setMessage(`Saved contact details for ${edits.name || branch.name}`);
-            await loadData();
-        } catch (err: any) {
-            setError(err?.message || 'Failed to save branch contact details');
-        } finally {
-            setSavingBranchContactId(null);
-        }
-    };
 
     const loadData = async () => {
         if (!tenantId || !token) return;
@@ -320,313 +272,59 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
 
         try {
             const requests: Promise<Response>[] = [
-                fetch(`${API_URL}/tenants/${tenantId}/branches`, {
-                    headers: authHeaders(),
-                }),
-                fetch(`${API_URL}/subscriptions/${tenantId}/limits`, {
-                    headers: authHeaders(),
-                }),
+                fetch(`${API_URL}/tenants/${tenantId}/branches`, { headers: authHeaders() }),
+                fetch(`${API_URL}/subscriptions/${tenantId}/limits`, { headers: authHeaders() }),
             ];
 
             if (canManage) {
                 requests.push(
-                    fetch(`${API_URL}/tenants/${tenantId}/users`, {
-                        headers: authHeaders(),
-                    }),
+                    fetch(`${API_URL}/tenants/${tenantId}/users`, { headers: authHeaders() })
                 );
             }
 
             const responses = await Promise.all(requests);
             const [branchRes, limitsRes, usersRes] = responses;
 
-            if (!branchRes.ok) {
-                throw new Error('Failed to load branches');
+            if (branchRes.ok) {
+                const branchData = await branchRes.json();
+                setBranches(Array.isArray(branchData) ? branchData : []);
             }
-            const branchData = await branchRes.json();
-            setBranches(Array.isArray(branchData) ? branchData : []);
 
             if (limitsRes.ok) {
                 const limitsData = await limitsRes.json();
                 setLimits(limitsData);
-            } else {
-                setLimits(null);
             }
 
-            if (usersRes) {
-                if (usersRes.ok) {
-                    const usersData = await usersRes.json();
-                    setUsers(Array.isArray(usersData) ? usersData : []);
-                } else if (usersRes.status === 403) {
-                    setUsers([]);
-                } else {
-                    throw new Error('Failed to load users');
-                }
-            } else {
-                setUsers([]);
+            if (usersRes && usersRes.ok) {
+                const usersData = await usersRes.json();
+                setUsers(Array.isArray(usersData) ? usersData : []);
             }
         } catch (err: any) {
-            setError(err?.message || 'Failed to load tenant account data');
+            setError(err?.message || 'Failed to load team data');
         } finally {
             setLoading(false);
         }
     };
 
     useEffect(() => {
-        const storedToken = getTokenFromStorage() || '';
-        const claims = getAuthClaimsFromStorage();
-        setTenantId(getAuthTenantIdFromStorage() || '');
-        setActorRole(String(claims?.role || '').trim());
-        setToken(storedToken);
-    }, []);
-
-    useEffect(() => {
         loadData();
     }, [tenantId, token, canManage]);
-
-    useEffect(() => {
-        if (!showCreateBranchDialog && !showCreateUserDialog && !showCreateCADialog) return;
-        const onEsc = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') {
-                setShowCreateBranchDialog(false);
-                setShowCreateUserDialog(false);
-                setShowCreateCADialog(false);
-            }
-        };
-        window.addEventListener('keydown', onEsc);
-        return () => window.removeEventListener('keydown', onEsc);
-    }, [showCreateBranchDialog, showCreateUserDialog, showCreateCADialog]);
-
-    useEffect(() => {
-        if (!showCreateBranchDialog && !showCreateUserDialog && !showCreateCADialog) return;
-        const previousOverflow = document.body.style.overflow;
-        document.body.style.overflow = 'hidden';
-        return () => {
-            document.body.style.overflow = previousOverflow;
-        };
-    }, [showCreateBranchDialog, showCreateUserDialog, showCreateCADialog]);
-
-    const handleCreateBranch = async () => {
-        clearFlash();
-        if (!canManage) {
-            setError('Only tenant admin can create branches.');
-            return;
-        }
-
-        const name = branchForm.name.trim();
-        if (!name) {
-            setError('Branch name is required');
-            return;
-        }
-
-        if (branchForm.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(branchForm.email.trim())) {
-            setError('Please enter a valid email address for branch');
-            return;
-        }
-
-        if (branchForm.phone.trim()) {
-            const normalizedPhone = branchForm.phone.replace(/\D/g, '').slice(0, 10);
-            if (!/^[6-9]\d{9}$/.test(normalizedPhone)) {
-                setError('Please enter a valid 10-digit mobile number for branch');
-                return;
-            }
-        }
-
-        const inputGstin = branchForm.gstin.trim().toUpperCase();
-        if (inputGstin && tenantDetails?.gstin) {
-            if (inputGstin !== tenantDetails.gstin.toUpperCase()) {
-                setError(`Branch GSTIN must match the main business GSTIN (${tenantDetails.gstin}).`);
-                return;
-            }
-        }
-
-        setCreatingBranch(true);
-        try {
-            const res = await fetch(`${API_URL}/tenants/${tenantId}/branches`, {
-                method: 'POST',
-                headers: authHeaders(true),
-                body: JSON.stringify({
-                    name,
-                    code: sanitizeBranchCode(branchForm.code) || undefined,
-                    address: branchForm.address.trim() || undefined,
-                    phone: normalizePhone(branchForm.phone) || undefined,
-                    email: branchForm.email.trim().toLowerCase() || undefined,
-                    gstin: branchForm.gstin.trim().toUpperCase() || undefined,
-                    upiId: branchForm.upiId.trim().toLowerCase() || undefined,
-                    upiPayeeName: branchForm.upiPayeeName.trim() || undefined,
-                    upiQrEnabled: toNullableQrFlag(branchForm.upiQrPreference),
-                    bankAccountName: branchForm.bankAccountName.trim() || undefined,
-                    bankAccountNumber: branchForm.bankAccountNumber.trim() || undefined,
-                    bankIFSC: branchForm.bankIFSC.trim().toUpperCase() || undefined,
-                    bankName: branchForm.bankName.trim() || undefined,
-                    bankBranch: branchForm.bankBranch.trim() || undefined,
-                }),
-            });
-
-            const payload = await res.json().catch(() => ({}));
-            if (!res.ok) {
-                const msg = Array.isArray(payload?.message)
-                    ? payload.message.join(', ')
-                    : payload?.message || 'Failed to create branch';
-                throw new Error(msg);
-            }
-
-            setBranchForm({
-                name: '',
-                code: '',
-                address: '',
-                phone: '',
-                email: '',
-                gstin: '',
-                upiId: '',
-                upiPayeeName: '',
-                upiQrPreference: 'INHERIT',
-                bankAccountName: '',
-                bankAccountNumber: '',
-                bankIFSC: '',
-                bankName: '',
-                bankBranch: '',
-            });
-            setMessage('Branch created successfully');
-            setShowCreateBranchDialog(false);
-            await loadData();
-        } catch (err: any) {
-            setError(err?.message || 'Failed to create branch');
-        } finally {
-            setCreatingBranch(false);
-        }
-    };
-
-    const handleSaveBranchConfig = async (
-        branch: Branch,
-        updates: {
-            taxMode?: '' | 'GST' | 'NON_GST' | null;
-            nonGstBillingMode?: 'CUSTOMER_OPTIONAL' | 'CUSTOMER_DISABLED' | null;
-            upiId?: string | null;
-            upiPayeeName?: string | null;
-            upiQrEnabled?: boolean | null;
-            bankAccountName?: string | null;
-            bankAccountNumber?: string | null;
-            bankIFSC?: string | null;
-            bankName?: string | null;
-            bankBranch?: string | null;
-            jurisdictionCity?: string | null;
-        },
-    ) => {
-        clearFlash();
-        if (!canManage) {
-            setError('Only tenant admin can update branch settings.');
-            return;
-        }
-
-        setSavingBranchConfigId(branch.id);
-        try {
-            const res = await fetch(`${API_URL}/tenants/${tenantId}/branches/${branch.id}`, {
-                method: 'PATCH',
-                headers: authHeaders(true),
-                body: JSON.stringify({
-                    taxMode:
-                        updates.taxMode !== undefined
-                            ? (updates.taxMode || null)
-                            : branch.taxMode || null,
-                    nonGstBillingMode:
-                        updates.nonGstBillingMode || branch.nonGstBillingMode || 'CUSTOMER_OPTIONAL',
-                    upiId:
-                        updates.upiId !== undefined
-                            ? (updates.upiId?.trim().toLowerCase() || null)
-                            : branch.upiId || null,
-                    upiPayeeName:
-                        updates.upiPayeeName !== undefined
-                            ? (updates.upiPayeeName?.trim() || null)
-                            : branch.upiPayeeName || null,
-                    upiQrEnabled:
-                        updates.upiQrEnabled !== undefined
-                            ? updates.upiQrEnabled
-                            : (branch.upiQrEnabled ?? null),
-                    bankAccountName:
-                        updates.bankAccountName !== undefined
-                            ? (updates.bankAccountName?.trim() || null)
-                            : branch.bankAccountName || null,
-                    bankAccountNumber:
-                        updates.bankAccountNumber !== undefined
-                            ? (updates.bankAccountNumber?.trim() || null)
-                            : branch.bankAccountNumber || null,
-                    bankIFSC:
-                        updates.bankIFSC !== undefined
-                            ? (updates.bankIFSC?.trim().toUpperCase() || null)
-                            : branch.bankIFSC || null,
-                    bankName:
-                        updates.bankName !== undefined
-                            ? (updates.bankName?.trim() || null)
-                            : branch.bankName || null,
-                    bankBranch:
-                        updates.bankBranch !== undefined
-                            ? (updates.bankBranch?.trim() || null)
-                            : branch.bankBranch || null,
-                    jurisdictionCity:
-                        updates.jurisdictionCity !== undefined
-                            ? (updates.jurisdictionCity?.trim() || null)
-                            : branch.jurisdictionCity || null,
-                }),
-            });
-
-            const payload = await res.json().catch(() => ({}));
-            if (!res.ok) {
-                const msg = Array.isArray(payload?.message)
-                    ? payload.message.join(', ')
-                    : payload?.message || 'Failed to save branch tax settings';
-                throw new Error(msg);
-            }
-            setMessage(`Saved branch settings for ${branch.name}`);
-            await loadData();
-
-            // Clear local edits for this branch now that it's saved
-            setBranchConfigEdits(prev => {
-                const next = { ...prev };
-                delete next[branch.id];
-                return next;
-            });
-
-            // Trigger global shop context refresh to update billing mode immediately
-            if (fetchShopDetails) {
-                await fetchShopDetails();
-            }
-        } catch (err: any) {
-            setError(err?.message || 'Failed to save branch settings');
-        } finally {
-            setSavingBranchConfigId(null);
-        }
-    };
 
     const handleCreateUser = async () => {
         clearFlash();
         if (!canManage) {
-            setError('Only tenant admin can create users.');
+            setError('Only tenant admin can invite users.');
             return;
         }
 
         const email = userForm.email.trim().toLowerCase();
-        if (!email) {
-            setError('User email is required');
-            return;
-        }
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-            setError('Please enter a valid email address');
+        if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            setError('Please enter a valid email address.');
             return;
         }
 
-        if (userForm.phone.trim()) {
-            const normalizedPhone = userForm.phone.replace(/\D/g, '').slice(0, 10);
-            if (!/^[6-9]\d{9}$/.test(normalizedPhone)) {
-                setError('Please enter a valid 10-digit mobile number for user');
-                return;
-            }
-        }
         if (!userForm.password || userForm.password.length < 6) {
-            setError('User password must be at least 6 characters');
-            return;
-        }
-        if (userForm.role === 'TENANT_ADMIN' && !canCreateTenantAdmin) {
-            setError('Only super admin or sales executive can create tenant admins');
+            setError('Password must be at least 6 characters.');
             return;
         }
 
@@ -647,22 +345,20 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
 
             const payload = await res.json().catch(() => ({}));
             if (!res.ok) {
-                const msg = Array.isArray(payload?.message)
-                    ? payload.message.join(', ')
-                    : payload?.message || 'Failed to create user';
+                const msg = Array.isArray(payload?.message) ? payload.message.join(', ') : payload?.message || 'Failed to invite user';
                 throw new Error(msg);
             }
 
+            setMessage(`Invited user ${email} successfully as ${userForm.role === 'TENANT_ADMIN' ? 'Admin' : 'Standard User'}.`);
+            setShowCreateUserDialog(false);
             setUserForm({
                 email: '',
                 password: '',
                 phone: '',
-                role: "TENANT_USER",
-                permissions: [],
+                role: 'TENANT_USER',
                 branchId: '',
+                permissions: ['INVOICES', 'INVENTORY', 'REPORTS']
             });
-            setMessage('User created successfully');
-            setShowCreateUserDialog(false);
             await loadData();
         } catch (err: any) {
             setError(err?.message || 'Failed to create user');
@@ -674,29 +370,18 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
     const handleCreateCA = async () => {
         clearFlash();
         if (!canManage) {
-            setError('Only tenant admin can create CA users.');
+            setError('Only tenant admin can add CA accounts.');
             return;
         }
 
         const email = caForm.email.trim().toLowerCase();
-        if (!email) {
-            setError('CA email is required');
-            return;
-        }
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-            setError('Please enter a valid email address');
+        if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            setError('Please enter a valid email address.');
             return;
         }
 
-        if (caForm.phone.trim()) {
-            const normalizedPhone = caForm.phone.replace(/\D/g, '').slice(0, 10);
-            if (!/^[6-9]\d{9}$/.test(normalizedPhone)) {
-                setError('Please enter a valid 10-digit mobile number for CA user');
-                return;
-            }
-        }
         if (!caForm.password || caForm.password.length < 6) {
-            setError('Password must be at least 6 characters');
+            setError('Password must be at least 6 characters.');
             return;
         }
 
@@ -710,97 +395,123 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
                     password: caForm.password,
                     phone: normalizePhone(caForm.phone) || undefined,
                     role: 'TENANT_CA',
-                    branchId: undefined,
+                    permissions: ['REPORTS', 'GST', 'INVOICES']
                 }),
             });
 
             const payload = await res.json().catch(() => ({}));
             if (!res.ok) {
-                const msg = Array.isArray(payload?.message)
-                    ? payload.message.join(', ')
-                    : payload?.message || 'Failed to add CA account';
+                const msg = Array.isArray(payload?.message) ? payload.message.join(', ') : payload?.message || 'Failed to add CA account';
                 throw new Error(msg);
             }
 
-            setCaForm({
-                email: '',
-                password: '',
-                phone: '',
-            });
-            setMessage('CA account added successfully');
+            setMessage(`Auditor account ${email} created successfully.`);
             setShowCreateCADialog(false);
+            setCaForm({ email: '', password: '', phone: '' });
             await loadData();
         } catch (err: any) {
-            setError(err?.message || 'Failed to add CA account');
+            setError(err?.message || 'Failed to create CA account');
         } finally {
             setCreatingUser(false);
         }
     };
 
-    const formatLimit = (value: number | undefined) => {
-        if (typeof value !== 'number') return '-';
-        if (value >= 999999) return 'Unlimited';
-        return String(value);
-    };
+    const handleCreateBranch = async () => {
+        clearFlash();
+        if (!canManage) {
+            setError('Only tenant admin can create branches.');
+            return;
+        }
 
-    const canManageTargetUser = (user: TenantUser) => {
-        if (!canManage) return false;
-        if (actorRole === 'TENANT_ADMIN') return user.role === 'TENANT_USER';
-        return true;
+        if (!branchForm.name.trim()) {
+            setError('Branch name is required.');
+            return;
+        }
+
+        setCreatingBranch(true);
+        try {
+            const res = await fetch(`${API_URL}/tenants/${tenantId}/branches`, {
+                method: 'POST',
+                headers: authHeaders(true),
+                body: JSON.stringify({
+                    name: branchForm.name.trim(),
+                    code: branchForm.code ? sanitizeBranchCode(branchForm.code) : undefined,
+                    address: branchForm.address.trim() || undefined,
+                    phone: normalizePhone(branchForm.phone) || undefined,
+                    email: branchForm.email.trim().toLowerCase() || undefined,
+                    gstin: branchForm.gstin.trim().toUpperCase() || undefined,
+                    upiId: branchForm.upiId.trim().toLowerCase() || undefined,
+                    upiPayeeName: branchForm.upiPayeeName.trim() || undefined,
+                    upiQrEnabled: toNullableQrFlag(branchForm.upiQrPreference),
+                    bankAccountName: branchForm.bankAccountName.trim() || undefined,
+                    bankAccountNumber: branchForm.bankAccountNumber.trim() || undefined,
+                    bankIFSC: branchForm.bankIFSC.trim().toUpperCase() || undefined,
+                    bankName: branchForm.bankName.trim() || undefined,
+                    bankBranch: branchForm.bankBranch.trim() || undefined,
+                }),
+            });
+
+            const payload = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                const msg = Array.isArray(payload?.message) ? payload.message.join(', ') : payload?.message || 'Failed to create branch';
+                throw new Error(msg);
+            }
+
+            setMessage(`Branch ${branchForm.name} created successfully.`);
+            setShowCreateBranchDialog(false);
+            setBranchForm({
+                name: '',
+                code: '',
+                address: '',
+                phone: '',
+                email: '',
+                gstin: '',
+                upiId: '',
+                upiPayeeName: '',
+                upiQrPreference: 'INHERIT',
+                bankAccountName: '',
+                bankAccountNumber: '',
+                bankIFSC: '',
+                bankName: '',
+                bankBranch: '',
+            });
+            await loadData();
+        } catch (err: any) {
+            setError(err?.message || 'Failed to create branch');
+        } finally {
+            setCreatingBranch(false);
+        }
     };
 
     const startEditUser = (user: TenantUser) => {
         setEditingUserId(user.id);
         setUserEditForm({
-            email: user.email || '',
+            email: user.email,
             phone: user.phone || '',
-            password: '',
-            role: user.role === 'TENANT_ADMIN' ? 'TENANT_ADMIN' : user.role === 'TENANT_CA' ? 'TENANT_CA' : 'TENANT_USER',
+            role: (user.role as any) || 'TENANT_USER',
             branchId: user.branch?.id || '',
-            isActive: user.isActive !== false,
-            permissions: user.permissions || [],
-        });
-        clearFlash();
-    };
-
-    const cancelEditUser = () => {
-        setEditingUserId(null);
-        setUserEditForm({
-            email: '',
-            phone: '',
             password: '',
-            role: 'TENANT_USER',
-            branchId: '',
-            isActive: true,
-            permissions: []
+            isActive: user.isActive !== false,
+            permissions: user.permissions || ['INVOICES', 'INVENTORY', 'REPORTS']
         });
     };
 
     const handleSaveUserEdit = async (user: TenantUser) => {
         clearFlash();
-        if (!canManageTargetUser(user)) {
-            setError('Only tenant admin can update tenant user accounts.');
-            return;
-        }
-        const email = userEditForm.email.trim().toLowerCase();
-        if (!email) {
-            setError('User email is required');
-            return;
-        }
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-            setError('Please enter a valid email address');
+        const totalAdmins = users.filter(u => u.role === 'TENANT_ADMIN').length;
+        if (user.role === 'TENANT_ADMIN' && userEditForm.role !== 'TENANT_ADMIN' && totalAdmins <= 1) {
+            setError('Cannot demote the only Admin account for this business. Please promote another team member to Admin first.');
             return;
         }
 
         setSavingUserActionId(user.id);
         try {
-            const body: Record<string, unknown> = {
-                email,
+            const body: any = {
                 phone: normalizePhone(userEditForm.phone) || null,
                 role: userEditForm.role,
                 branchId: userEditForm.branchId || null,
                 isActive: Boolean(userEditForm.isActive),
-                permissions: userEditForm.role === 'TENANT_USER' ? userEditForm.permissions : []
+                permissions: userEditForm.role === 'TENANT_USER' ? userEditForm.permissions : ['REPORTS', 'INVOICES']
             };
             if (userEditForm.password.trim()) {
                 body.password = userEditForm.password.trim();
@@ -813,14 +524,12 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
             });
             const payload = await res.json().catch(() => ({}));
             if (!res.ok) {
-                const msg = Array.isArray(payload?.message)
-                    ? payload.message.join(', ')
-                    : payload?.message || 'Failed to update user';
+                const msg = Array.isArray(payload?.message) ? payload.message.join(', ') : payload?.message || 'Failed to update user';
                 throw new Error(msg);
             }
 
-            setMessage('User updated successfully');
-            cancelEditUser();
+            setMessage('User updated successfully.');
+            setEditingUserId(null);
             await loadData();
         } catch (err: any) {
             setError(err?.message || 'Failed to update user');
@@ -831,10 +540,6 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
 
     const handleToggleUserStatus = async (user: TenantUser) => {
         clearFlash();
-        if (!canManageTargetUser(user)) {
-            setError('Only tenant admin can pause or resume tenant users.');
-            return;
-        }
         const nextActive = !(user.isActive !== false);
         setSavingUserActionId(user.id);
         try {
@@ -843,17 +548,11 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
                 headers: authHeaders(true),
                 body: JSON.stringify({ isActive: nextActive }),
             });
-            const payload = await res.json().catch(() => ({}));
-            if (!res.ok) {
-                const msg = Array.isArray(payload?.message)
-                    ? payload.message.join(', ')
-                    : payload?.message || 'Failed to update user status';
-                throw new Error(msg);
-            }
-            setMessage(nextActive ? 'User resumed' : 'User paused');
+            if (!res.ok) throw new Error('Failed to toggle user status');
+            setMessage(nextActive ? 'User reactivated' : 'User paused');
             await loadData();
         } catch (err: any) {
-            setError(err?.message || 'Failed to update user status');
+            setError(err?.message || 'Failed to toggle status');
         } finally {
             setSavingUserActionId(null);
         }
@@ -861,12 +560,13 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
 
     const handleDeleteUser = async (user: TenantUser) => {
         clearFlash();
-        if (!canManageTargetUser(user)) {
-            setError('Only tenant admin can delete tenant users.');
+        const totalAdmins = users.filter(u => u.role === 'TENANT_ADMIN').length;
+        if (user.role === 'TENANT_ADMIN' && totalAdmins <= 1) {
+            setError('Cannot delete the only Admin account for this business. Please promote another team member to Admin before deleting this account.');
             return;
         }
-        const confirmed = window.confirm(`Delete user ${user.email}? This cannot be undone.`);
-        if (!confirmed) return;
+
+        if (!window.confirm(`Delete user ${user.email}? This cannot be undone.`)) return;
 
         setSavingUserActionId(user.id);
         try {
@@ -876,13 +576,11 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
             });
             const payload = await res.json().catch(() => ({}));
             if (!res.ok) {
-                const msg = Array.isArray(payload?.message)
-                    ? payload.message.join(', ')
-                    : payload?.message || 'Failed to delete user';
+                const msg = Array.isArray(payload?.message) ? payload.message.join(', ') : payload?.message || 'Failed to delete user';
                 throw new Error(msg);
             }
-            setMessage('User deleted successfully');
-            if (editingUserId === user.id) cancelEditUser();
+            setMessage('User removed successfully.');
+            if (editingUserId === user.id) setEditingUserId(null);
             await loadData();
         } catch (err: any) {
             setError(err?.message || 'Failed to delete user');
@@ -891,1023 +589,941 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
         }
     };
 
-    const getUsagePercent = (used: number, limit: number | undefined) => {
-        if (typeof limit !== 'number' || limit <= 0 || limit >= 999999) return null;
-        return Math.max(0, Math.min(100, Math.round((used / limit) * 100)));
+    const handleSaveFullBranch = async (branch: Branch) => {
+        clearFlash();
+        const edits = branchEdits[branch.id];
+        if (!edits) return;
+
+        setSavingBranchId(branch.id);
+        try {
+            const res = await fetch(`${API_URL}/tenants/${tenantId}/branches/${branch.id}`, {
+                method: 'PATCH',
+                headers: authHeaders(true),
+                body: JSON.stringify({
+                    name: edits.name.trim() || branch.name,
+                    address: edits.address.trim() || null,
+                    phone: normalizePhone(edits.phone) || null,
+                    email: edits.email.trim().toLowerCase() || null,
+                    gstin: edits.gstin.trim().toUpperCase() || null,
+                    taxMode: edits.taxMode === 'INHERIT' ? null : edits.taxMode,
+                    nonGstBillingMode: edits.nonGstBillingMode || 'CUSTOMER_OPTIONAL',
+                    upiId: edits.upiId.trim().toLowerCase() || null,
+                    upiPayeeName: edits.upiPayeeName.trim() || null,
+                    upiQrEnabled: toNullableQrFlag(edits.upiQrPreference),
+                    bankAccountName: edits.bankAccountName.trim() || null,
+                    bankAccountNumber: edits.bankAccountNumber.trim() || null,
+                    bankIFSC: edits.bankIFSC.trim().toUpperCase() || null,
+                    bankName: edits.bankName.trim() || null,
+                    bankBranch: edits.bankBranch.trim() || null,
+                    jurisdictionCity: edits.jurisdictionCity.trim() || null,
+                }),
+            });
+            const payload = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                const msg = Array.isArray(payload?.message) ? payload.message.join(', ') : payload?.message || 'Failed to save branch settings';
+                throw new Error(msg);
+            }
+            setMessage(`Branch ${edits.name || branch.name} configured successfully.`);
+            setEditingBranchId(null);
+            await loadData();
+            if (fetchShopDetails) await fetchShopDetails();
+        } catch (err: any) {
+            setError(err?.message || 'Failed to save branch configuration');
+        } finally {
+            setSavingBranchId(null);
+        }
     };
 
-    const branchUsagePercent = getUsagePercent(branches.length, limits?.branchLimit);
-    
     const regularUsers = users.filter(u => u.role !== 'TENANT_CA');
     const caUsers = users.filter(u => u.role === 'TENANT_CA');
-    
-    const userUsagePercent = canManage ? getUsagePercent(regularUsers.length, limits?.userLimit) : null;
-    const caUsagePercent = canManage ? getUsagePercent(caUsers.length, limits?.caLimit) : null;
+    const activeBranchToConfigure = branches.find(b => b.id === editingBranchId);
 
-    const getUserInitials = (email: string) => {
-        const trimmed = String(email || '').trim().toUpperCase();
-        if (!trimmed) return 'U';
-        return trimmed.slice(0, 2);
+    const formatLimit = (limit: number | undefined) => {
+        if (limit === undefined || limit === null) return '-';
+        if (limit >= 999999) return 'Unlimited';
+        return limit;
     };
-    const getBranchInitials = (name: string) => {
-        const words = String(name || '').trim().split(/\s+/).filter(Boolean);
-        if (!words.length) return 'BR';
-        if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
-        return `${words[0][0]}${words[1][0]}`.toUpperCase();
-    };
-    const getRoleLabel = (role: string) => role.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
-    const getRoleStyle = (role: string) => {
-        if (role === 'TENANT_ADMIN') {
-            return {
-                borderColor: 'rgba(16,185,129,0.35)',
-                color: '#059669',
-                backgroundColor: 'rgba(16,185,129,0.12)',
-            };
-        }
-        if (role === 'TENANT_CA') {
-            return {
-                borderColor: 'rgba(168,85,247,0.35)',
-                color: '#9333ea',
-                backgroundColor: 'rgba(168,85,247,0.12)',
-            };
-        }
-        return {
-            borderColor: 'rgba(59,130,246,0.35)',
-            color: '#2563eb',
-            backgroundColor: 'rgba(59,130,246,0.12)',
-        };
-    };
-
-    if (!tenantId) {
-        return (
-            <GlassCard variant="fresh">
-                <p className="text-sm text-muted">
-                    Tenant context not found. Please login again.
-                </p>
-            </GlassCard>
-        );
-    }
 
     return (
-        <section className="space-y-4">
-            <GlassCard variant="fresh" className="relative overflow-hidden p-0">
-                <div
-                    className="absolute inset-0 pointer-events-none"
-                    style={{
-                        background: 'linear-gradient(110deg, color-mix(in srgb, var(--primary) 14%, transparent) 0%, transparent 55%), radial-gradient(circle at 85% 12%, color-mix(in srgb, var(--primary) 22%, transparent), transparent 45%)'
-                    }}
-                />
-                <div className="relative space-y-4 p-4 md:p-5">
-                    <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-                        <div>
-                            <p className="text-[12px] font-medium text-gray-500" style={{ color: 'var(--text-muted)' }}>
-                                
-                            </p>
-                            <h2 className="mt-1 text-[15px] font-semibold text-gray-900" style={{ color: 'var(--text-primary)' }}>
-                                Users & Permissions
-                            </h2>
-                            <p className="mt-1 text-sm" style={{ color: 'var(--text-secondary)' }}>
-                                Manage your branches and user access roles across your organization.
-                            </p>
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <span
-                                className="rounded-full border px-3 py-1 text-[12px] font-semibold"
-                                style={{
-                                    borderColor: canManage ? 'rgba(16,185,129,0.35)' : 'rgba(245,158,11,0.35)',
-                                    color: canManage ? '#059669' : '#d97706',
-                                    backgroundColor: canManage ? 'rgba(16,185,129,0.1)' : 'rgba(245,158,11,0.1)',
-                                }}
-                            >
-                                {canManage ? 'Admin Access' : 'Read Only'}
-                            </span>
-                            <Button type="button" variant="ghost" size="sm" onClick={loadData} disabled={loading}>
-                                {loading ? 'Refreshing...' : 'Refresh'}
-                            </Button>
-                        </div>
+        <div className="space-y-6">
+            {/* 1. Top KPI Metrics */}
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
+                    <span className="text-[12px] font-medium text-gray-500">Active Team Members</span>
+                    <div className="flex items-baseline gap-1.5">
+                        <span className="text-[20px] font-semibold text-gray-900 font-sans tabular-nums">
+                            {regularUsers.length}
+                        </span>
+                        <span className="text-[12px] text-gray-400 font-normal">/ {formatLimit(limits?.userLimit)}</span>
                     </div>
-
-                    <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-                        <div
-                            className="rounded-md border px-4 py-3"
-                            style={{
-                                borderColor: 'var(--glass-border)',
-                                
-                            }}
-                        >
-                            <p className="text-[12px] font-medium text-gray-500" style={{ color: 'var(--text-muted)' }}>Branches</p>
-                            <p className="mt-1 text-xl font-semibold" style={{ color: 'var(--text-primary)' }}>
-                                {branches.length} <span className="text-sm font-medium" style={{ color: 'var(--text-muted)' }}>/ {formatLimit(limits?.branchLimit)}</span>
-                            </p>
-                            {branchUsagePercent !== null && (
-                                <div className="mt-3 h-1.5 rounded-full bg-black/5 overflow-hidden">
-                                    <div
-                                        className="h-full rounded-full transition-all"
-                                        style={{ width: `${branchUsagePercent}%`, backgroundColor: 'var(--primary)' }}
-                                    />
-                                </div>
-                            )}
-                        </div>
-                        <div className="p-4 rounded-lg border border-gray-200 bg-white flex-1">
-                            <div className="flex items-center justify-between mb-4">
-                                <div>
-                                    <h4 className="text-[12px] font-semibold text-gray-900 text-muted mb-1">Scale Thresholds</h4>
-                                    <p className="text-[13px] font-semibold text-gray-900">Active Personnel Allocation</p>
-                                </div>
-                                <ShieldCheck className="text-slate-300" size={20} />
-                            </div>
-                            
-                            <div className="grid grid-cols-2 gap-4">
-                                <div className="space-y-1">
-                                    <p className="text-2xl font-semibold text-gray-900">
-                                        {canManage ? (users.length - caUsers.length) : '-'} <span className="text-xs text-muted">/ {formatLimit(limits?.userLimit)}</span>
-                                    </p>
-                                    <p className="text-[12px] font-medium text-gray-500">Global Users</p>
-                                </div>
-                                <div className="space-y-1 border-l border-gray-200 pl-4">
-                                    <p className="text-2xl font-semibold text-gray-900">
-                                        {canManage ? caUsers.length : '-'} <span className="text-xs text-muted">/ {formatLimit(limits?.caLimit)}</span>
-                                    </p>
-                                    <p className="text-[12px] font-medium text-gray-500">Auditor Access</p>
-                                </div>
-                            </div>
-                            
-                            {userUsagePercent !== null && (
-                                <div className="mt-4 h-1.5 rounded-full bg-slate-100 overflow-hidden">
-                                    <div
-                                        className="h-full rounded-full bg-slate-900 transition-all"
-                                        style={{ width: `${userUsagePercent}%` }}
-                                    />
-                                </div>
-                            )}
-                        </div>
-                        <div className="p-4 rounded-lg border border-gray-200 bg-white flex-1">
-                             <div className="flex items-center justify-between mb-4">
-                                <div>
-                                    <h4 className="text-[12px] font-semibold text-gray-900 text-muted mb-1">Operational Cap</h4>
-                                    <p className="text-[13px] font-semibold text-gray-900">Transaction Persistence</p>
-                                </div>
-                                <Settings2 className="text-slate-300" size={20} />
-                            </div>
-                            <p className="text-2xl font-semibold text-gray-900">
-                                {formatLimit(limits?.invoiceLimit)}
-                            </p>
-                            <p className="mt-2 text-[12px] font-medium text-gray-500">
-                                Plan snapshot inheritance active
-                            </p>
-                        </div>
-                    </div>
+                    <span className="text-[11px] text-gray-400">Seats allocated</span>
                 </div>
-            </GlassCard>
+                <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
+                    <span className="text-[12px] font-medium text-gray-500">Auditor (CA) Accounts</span>
+                    <div className="flex items-baseline gap-1.5">
+                        <span className="text-[20px] font-semibold text-violet-700 font-sans tabular-nums">
+                            {caUsers.length}
+                        </span>
+                        <span className="text-[12px] text-gray-400 font-normal">/ {formatLimit(limits?.caLimit)}</span>
+                    </div>
+                    <span className="text-[11px] text-gray-400">Read-only tax sync</span>
+                </div>
+                <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
+                    <span className="text-[12px] font-medium text-gray-500">Branch Locations</span>
+                    <div className="flex items-baseline gap-1.5">
+                        <span className="text-[20px] font-semibold text-blue-700 font-sans tabular-nums">
+                            {branches.length}
+                        </span>
+                        <span className="text-[12px] text-gray-400 font-normal">/ {formatLimit(limits?.branchLimit)}</span>
+                    </div>
+                    <span className="text-[11px] text-gray-400">Active operational hubs</span>
+                </div>
+                <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
+                    <span className="text-[12px] font-medium text-gray-500">Invoice Capacity</span>
+                    <span className="text-[20px] font-semibold text-emerald-600 font-sans tabular-nums">
+                        {formatLimit(limits?.invoiceLimit)}
+                    </span>
+                    <span className="text-[11px] text-gray-400">Monthly quota allocation</span>
+                </div>
+            </div>
 
-            {(error || message) && !showCreateBranchDialog && !showCreateUserDialog && !showCreateCADialog && (
-                <div className={`rounded-md border px-4 py-3 text-sm animate-fade-in flex items-center gap-2 ${error ? 'border-red-500/35 bg-red-500/10 text-danger' : 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700'}`}>
-                    {!error && <span>✓</span>}
+            {/* Flash Messages */}
+            {(error || message) && (
+                <div className={`rounded-lg border p-3 text-[12px] flex items-center gap-2 ${error ? 'border-red-200 bg-red-50 text-red-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}`}>
+                    {error ? <AlertCircle size={14} className="shrink-0" /> : <CheckCircle2 size={14} className="shrink-0" />}
                     <span>{error || message}</span>
                 </div>
             )}
 
-            {!canManage && (
-                <div className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-700">
-                    You can view branch usage. Creating or updating users/branches requires tenant admin access.
+            {/* 2. Sub Tabs & Actions */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-gray-200 pb-3">
+                <div className="inline-flex rounded-lg bg-gray-100 p-1 border border-gray-200">
+                    <button
+                        type="button"
+                        onClick={() => setActiveSubTab('users')}
+                        className={`text-[12px] px-3.5 py-1.5 rounded-md font-medium transition-all ${
+                            activeSubTab === 'users'
+                                ? 'bg-white text-blue-700 font-semibold shadow-sm border border-gray-200/80'
+                                : 'text-gray-600 hover:text-gray-900'
+                        }`}
+                    >
+                        Team Members ({users.length})
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setActiveSubTab('branches')}
+                        className={`text-[12px] px-3.5 py-1.5 rounded-md font-medium transition-all ${
+                            activeSubTab === 'branches'
+                                ? 'bg-white text-blue-700 font-semibold shadow-sm border border-gray-200/80'
+                                : 'text-gray-600 hover:text-gray-900'
+                        }`}
+                    >
+                        Branches &amp; Outlets ({branches.length})
+                    </button>
+                </div>
+
+                {canManage && (
+                    <div className="flex items-center gap-2">
+                        {activeSubTab === 'users' ? (
+                            <>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => { clearFlash(); setShowCreateCADialog(true); }}
+                                    className="h-8 text-[12px] border-violet-200 bg-violet-50 text-violet-700 hover:bg-violet-100 shadow-sm"
+                                    leftIcon={<ShieldCheck size={13} />}
+                                >
+                                    + Add Auditor (CA)
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="fresh"
+                                    size="sm"
+                                    onClick={() => { clearFlash(); setShowCreateUserDialog(true); }}
+                                    className="h-8 text-[12px] !bg-blue-600 hover:!bg-blue-700 text-white font-medium shadow-sm"
+                                    leftIcon={<UserPlus size={13} />}
+                                >
+                                    + Invite User
+                                </Button>
+                            </>
+                        ) : (
+                            <Button
+                                type="button"
+                                variant="fresh"
+                                size="sm"
+                                onClick={() => { clearFlash(); setShowCreateBranchDialog(true); }}
+                                className="h-8 text-[12px] !bg-blue-600 hover:!bg-blue-700 text-white font-medium shadow-sm"
+                                leftIcon={<Plus size={13} />}
+                            >
+                                + Add Branch
+                            </Button>
+                        )}
+                    </div>
+                )}
+            </div>
+
+            {/* 3. Table Views */}
+            {activeSubTab === 'users' && (
+                <div className="rounded-lg border border-gray-200 bg-white overflow-hidden shadow-sm">
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse text-[12px]">
+                            <thead className="bg-gray-50/80 uppercase text-[11px] font-semibold text-gray-500 border-b border-gray-200">
+                                <tr>
+                                    <th className="px-4 py-2.5">User Identity</th>
+                                    <th className="px-4 py-2.5">Contact</th>
+                                    <th className="px-4 py-2.5">Role</th>
+                                    <th className="px-4 py-2.5">Assigned Branch</th>
+                                    <th className="px-4 py-2.5">Status</th>
+                                    <th className="px-4 py-2.5 text-right">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-gray-100">
+                                {users.length === 0 ? (
+                                    <tr>
+                                        <td colSpan={6} className="px-4 py-8 text-center text-gray-400 text-[12px]">
+                                            {loading ? 'Loading team accounts...' : 'No users found in this organization.'}
+                                        </td>
+                                    </tr>
+                                ) : (
+                                    users.map((user) => {
+                                        const isPaused = user.isActive === false;
+                                        const isCA = user.role === 'TENANT_CA';
+                                        const isAdmin = user.role === 'TENANT_ADMIN';
+
+                                        return (
+                                            <tr key={user.id} className="h-11 hover:bg-gray-50/80 transition-colors">
+                                                <td className="px-4 py-2 font-medium text-gray-900">
+                                                    <div className="flex items-center gap-2.5">
+                                                        <div className={`w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-semibold shrink-0 ${
+                                                            isAdmin ? 'bg-blue-100 text-blue-700' : isCA ? 'bg-violet-100 text-violet-700' : 'bg-gray-100 text-gray-700'
+                                                        }`}>
+                                                            {user.email.slice(0, 2).toUpperCase()}
+                                                        </div>
+                                                        <span className="truncate max-w-[200px]">{user.email}</span>
+                                                    </div>
+                                                </td>
+                                                <td className="px-4 py-2 text-gray-600">
+                                                    {user.phone ? `+91 ${user.phone}` : <span className="text-gray-400">-</span>}
+                                                </td>
+                                                <td className="px-4 py-2">
+                                                    <span className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium border ${
+                                                        isAdmin ? 'bg-blue-50 text-blue-700 border-blue-200' : isCA ? 'bg-violet-50 text-violet-700 border-violet-200' : 'bg-gray-50 text-gray-700 border-gray-200'
+                                                    }`}>
+                                                        {isAdmin ? 'Admin' : isCA ? 'Auditor CA' : 'Standard User'}
+                                                    </span>
+                                                </td>
+                                                <td className="px-4 py-2 text-gray-600">
+                                                    {user.branch?.name || <span className="text-gray-500 font-normal">All Outlets (Main)</span>}
+                                                </td>
+                                                <td className="px-4 py-2">
+                                                    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium ${
+                                                        isPaused ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                                    }`}>
+                                                        <span className={`w-1.5 h-1.5 rounded-full ${isPaused ? 'bg-amber-500' : 'bg-emerald-500'}`} />
+                                                        {isPaused ? 'Paused' : 'Active'}
+                                                    </span>
+                                                </td>
+                                                <td className="px-4 py-2 text-right">
+                                                    {canManage && (
+                                                        <div className="flex items-center justify-end gap-1.5">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => startEditUser(user)}
+                                                                className="h-7 px-2 text-[11px] border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 rounded transition-colors"
+                                                            >
+                                                                Edit
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleToggleUserStatus(user)}
+                                                                disabled={savingUserActionId === user.id}
+                                                                className={`h-7 px-2 text-[11px] border rounded transition-colors ${
+                                                                    isPaused ? 'border-emerald-200 text-emerald-700 hover:bg-emerald-50' : 'border-amber-200 text-amber-700 hover:bg-amber-50'
+                                                                }`}
+                                                            >
+                                                                {isPaused ? 'Resume' : 'Pause'}
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleDeleteUser(user)}
+                                                                disabled={savingUserActionId === user.id}
+                                                                title="Delete account"
+                                                                className="h-7 px-1.5 text-red-600 hover:bg-red-50 rounded transition-colors"
+                                                            >
+                                                                <Trash2 size={13} />
+                                                            </button>
+                                                        </div>
+                                                    )}
+                                                </td>
+                                            </tr>
+                                        );
+                                    })
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             )}
 
-            <GlassCard variant="fresh" className="p-4 md:p-5">
-                <div className="space-y-5">
-                    <div className="rounded-md border px-3 py-2.5 text-xs" style={{ borderColor: 'var(--glass-border)', backgroundColor: 'var(--glass-bg)', color: 'var(--text-muted)' }}>
-                        Branch and user changes are applied instantly once you click <span className="font-semibold">Create</span> or <span className="font-semibold">Save</span>.
-                    </div>
-
-                    <div className="flex flex-col gap-6">
-                        <div className="p-4 rounded-lg border border-border-hover/40 bg-slate-100/40 space-y-6 shadow-inner">
-                            <div className="flex items-center justify-between">
-                                <div className="flex items-center gap-3">
-                                    <div className={`${SECTION_HEADER_ICON_CLASS} bg-indigo-50 text-indigo-600 border-indigo-100`}>
-                                        <MapPin size={18} />
-                                    </div>
-                                    <div>
-                                        <h3 className="text-[15px] font-semibold text-gray-900">Branch Matrix</h3>
-                                        <p className="text-[13px] text-gray-500 mt-1">Configure operational geo-segments</p>
-                                    </div>
-                                </div>
-                                {canManage && (
-                                    <Button
-                                        variant="fresh"
-                                        onClick={() => {
-                                            clearFlash();
-                                            setShowCreateBranchDialog(true);
-                                        }}
-                                        className="bg-slate-900 text-white rounded-md text-[12px] font-semibold text-gray-900 px-6"
-                                    >
-                                        + Add Branch
-                                    </Button>
-                                )}
-                            </div>
-                            <div className="space-y-2.5 max-h-[34rem] overflow-auto pr-1.5 scroll-wrapper">
-                                {branches.map((branch) => {
-                                    // seed contact + UPI fallbacks for Main Branch
-                                    const initialPhone = branch.phone || (branch.isMain ? tenantDetails?.phone : '') || '';
-                                    const initialEmail = branch.email || (branch.isMain ? tenantDetails?.email : '') || '';
-                                    const initialGstin = branch.gstin || (branch.isMain ? tenantDetails?.gstin : '') || '';
-
-                                    const contactEdit = branchContactEdits[branch.id] || {
-                                        name: branch.name,
-                                        address: branch.address || '',
-                                        phone: initialPhone,
-                                        email: initialEmail,
-                                        gstin: initialGstin,
-                                    };
-                                    const effectiveBankAccountName = branch.bankAccountName || (branch.isMain ? tenantDetails?.bankAccountName : '') || '';
-                                    const effectiveBankAccountNumber = branch.bankAccountNumber || (branch.isMain ? tenantDetails?.bankAccountNumber : '') || '';
-                                    const effectiveBankIFSC = branch.bankIFSC || (branch.isMain ? tenantDetails?.bankIFSC : '') || '';
-                                    const effectiveBankName = branch.bankName || (branch.isMain ? tenantDetails?.bankName : '') || '';
-                                    const effectiveBankBranch = branch.bankBranch || (branch.isMain ? tenantDetails?.bankBranch : '') || '';
-                                    const effectiveUpiId = branch.upiId || (branch.isMain ? tenantDetails?.upiId : '') || '';
-                                    const effectiveUpiPayeeName = branch.upiPayeeName || (branch.isMain ? tenantDetails?.upiPayeeName : '') || '';
-
-                                    const isSavingContact = savingBranchContactId === branch.id;
-                                    const isSavingConfig = savingBranchConfigId === branch.id;
-                                    const isExpanded = expandedBranchId === branch.id;
-                                    // local config edits
-                                    const configEdit = branchConfigEdits[branch.id] || {};
-                                    const localTaxMode = configEdit.taxMode ?? (branch.taxMode || '');
-                                    const localNonGstBillingMode = configEdit.nonGstBillingMode ?? (branch.nonGstBillingMode || 'CUSTOMER_OPTIONAL');
-                                    const tenantDefaultTaxMode = tenantDetails?.defaultTaxMode || 'GST';
-                                    const resolvedTaxModeForEdit = (localTaxMode || tenantDefaultTaxMode) as 'GST' | 'NON_GST';
-                                    const localUpiId = configEdit.upiId ?? (branch.upiId || (branch.isMain ? tenantDetails?.upiId : '') || '');
-                                    const localUpiPayeeName = configEdit.upiPayeeName ?? (branch.upiPayeeName || (branch.isMain ? tenantDetails?.upiPayeeName : '') || '');
-                                    const taxModeLabel = localTaxMode || (branch.isMain ? tenantDefaultTaxMode : 'INHERIT');
-                                    const taxModeTone = taxModeLabel === 'NON_GST'
-                                        ? { borderColor: 'rgba(245,158,11,0.35)', color: '#b45309', backgroundColor: 'rgba(245,158,11,0.12)' }
-                                        : taxModeLabel === 'GST'
-                                            ? { borderColor: 'rgba(59,130,246,0.35)', color: '#1d4ed8', backgroundColor: 'rgba(59,130,246,0.12)' }
-                                            : { borderColor: 'var(--glass-border)', color: 'var(--text-muted)', backgroundColor: 'var(--card-bg)' };
-
-                                    return (
-                                        <div
-                                            key={branch.id}
-                                            className="rounded-lg border border-border text-xs overflow-hidden shadow-md hover:shadow-xl hover:-translate-y-0.5 transition-all duration-300"
-                                            style={{
-                                                borderLeft: branch.isMain ? '4px solid #1e293b' : '1px solid #e2e8f0',
-                                                background: 'white',
-                                            }}
-                                        >
-                                            <button
-                                                type="button"
-                                                className="w-full flex items-center justify-between gap-4 px-6 py-5 text-left transition-colors"
-                                                onClick={() => setExpandedBranchId(isExpanded ? null : branch.id)}
-                                            >
-                                                <div className="flex items-center gap-4 min-w-0">
-                                                    <div className="h-10 w-10 rounded-md bg-blue-50 text-blue-700 flex items-center justify-center font-medium shrink-0">
-                                                        {getBranchInitials(branch.name)}
+            {activeSubTab === 'branches' && (
+                <div className="rounded-lg border border-gray-200 bg-white overflow-hidden shadow-sm">
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse text-[12px]">
+                            <thead className="bg-gray-50/80 uppercase text-[11px] font-semibold text-gray-500 border-b border-gray-200">
+                                <tr>
+                                    <th className="px-4 py-2.5">Branch Location</th>
+                                    <th className="px-4 py-2.5">Code</th>
+                                    <th className="px-4 py-2.5">Type</th>
+                                    <th className="px-4 py-2.5">GSTIN</th>
+                                    <th className="px-4 py-2.5">Phone / Email</th>
+                                    <th className="px-4 py-2.5 text-right">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-gray-100">
+                                {branches.length === 0 ? (
+                                    <tr>
+                                        <td colSpan={6} className="px-4 py-8 text-center text-gray-400 text-[12px]">
+                                            {loading ? 'Loading branch data...' : 'No branch locations configured.'}
+                                        </td>
+                                    </tr>
+                                ) : (
+                                    branches.map((branch) => {
+                                        return (
+                                            <tr key={branch.id} className="h-11 hover:bg-gray-50/80 transition-colors">
+                                                <td className="px-4 py-2 font-medium text-gray-900">
+                                                    <div className="flex items-center gap-2">
+                                                        <MapPin size={13} className="text-gray-400" />
+                                                        <span>{branch.name}</span>
                                                     </div>
-                                                    <div className="min-w-0">
-                                                        <div className="flex items-center gap-2 flex-wrap mb-1">
-                                                            <h4 className="text-[15px] font-semibold text-gray-900 truncate">
-                                                                {branch.name}
-                                                            </h4>
-                                                            {branch.isMain && (
-                                                                <span className="text-[11px] px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-medium">
-                                                                    Main
-                                                                </span>
-                                                            )}
-                                                            <span className={`text-[11px] px-2 py-0.5 rounded font-medium border ${taxModeLabel === 'NON_GST' ? 'bg-amber-50 text-amber-600 border-amber-100' : 'bg-indigo-50 text-indigo-600 border-indigo-100'}`}>
-                                                                {taxModeLabel}
-                                                            </span>
-                                                        </div>
-                                                        <p className="text-[12px] font-bold text-muted   flex items-center gap-2">
-                                                            ID: {branch.code || 'NULL_PTR'} <span className="w-1 h-1 rounded-full bg-slate-200" /> {contactEdit.email || 'NO_MAIL_SYNC'}
-                                                        </p>
-                                                    </div>
-                                                </div>
-                                                <div className={`w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center text-slate-300 transition-transform duration-300 ${isExpanded ? 'rotate-180' : ''}`}>
-                                                    <RefreshCw size={14} className={isSavingConfig || isSavingContact ? 'animate-spin' : ''} />
-                                                </div>
-                                            </button>
-
-                                            {/* ── Expandable body ── */}
-                                            {isExpanded && (
-                                                <div className="px-6 pb-6 space-y-6">
-                                                    <div className="p-4 rounded-[20px] bg-white border border-gray-200 space-y-4">
-                                                        <h5 className="text-[12px] font-semibold text-gray-900 text-foreground border-b border-gray-200 pb-2 flex items-center gap-2">
-                                                            <Globe size={12} /> Contact Intelligence
-                                                        </h5>
-                                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                                            <div className="md:col-span-2">
-                                                                <label className={LABEL_CLASS}>Branch Identity</label>
-                                                                <input value={contactEdit.name} onChange={e => setBranchContactEdits(prev => ({ ...prev, [branch.id]: { ...contactEdit, name: e.target.value } }))} disabled={isSavingContact || !canManage} className={PREMIUM_INPUT_CLASS} />
-                                                            </div>
-                                                            <div>
-                                                                <label className={LABEL_CLASS}>Phone Number</label>
-                                                                <input value={contactEdit.phone} onChange={e => setBranchContactEdits(prev => ({ ...prev, [branch.id]: { ...contactEdit, phone: e.target.value.replace(/\D/g, '').slice(0, 10) } }))} disabled={isSavingContact || !canManage} placeholder="Phone" className={PREMIUM_INPUT_CLASS} />
-                                                            </div>
-                                                            <div>
-                                                                <label className={LABEL_CLASS}>Email Address</label>
-                                                                <input value={contactEdit.email} onChange={e => setBranchContactEdits(prev => ({ ...prev, [branch.id]: { ...contactEdit, email: e.target.value } }))} disabled={isSavingContact || !canManage} placeholder="Email" className={PREMIUM_INPUT_CLASS} />
-                                                            </div>
-                                                            <div>
-                                                                <label className={LABEL_CLASS}>Fiscal Identifier (GSTIN)</label>
-                                                                <input value={contactEdit.gstin} onChange={e => setBranchContactEdits(prev => ({ ...prev, [branch.id]: { ...contactEdit, gstin: e.target.value.toUpperCase() } }))} disabled={isSavingContact || !canManage} placeholder="GSTIN" className={PREMIUM_INPUT_CLASS} />
-                                                            </div>
-                                                            <div className="md:col-span-2">
-                                                                <label className={LABEL_CLASS}>Geospatial Address</label>
-                                                                <input value={contactEdit.address} onChange={e => setBranchContactEdits(prev => ({ ...prev, [branch.id]: { ...contactEdit, address: e.target.value } }))} disabled={isSavingContact || !canManage} placeholder="Street, City" className={PREMIUM_INPUT_CLASS} />
-                                                            </div>
-                                                        </div>
-                                                        {canManage && (
-                                                            <div className="pt-2">
-                                                                <Button onClick={() => handleSaveBranchContact(branch)} disabled={isSavingContact} className="w-full h-10 bg-slate-900 text-white rounded-md text-[12px] font-semibold text-gray-900 shadow-lg shadow-black/5 hover:scale-[1.02] active:scale-[0.98] transition-all">
-                                                                    {isSavingContact ? 'SYNCING...' : 'COMMIT CONTACT'}
-                                                                </Button>
-                                                            </div>
-                                                        )}
-                                                    </div>
-
-                                                    {/* ── Fiscal Overrides ── */}
-
-
-                                                        <div className="p-4 rounded-[20px] bg-white border border-gray-200 space-y-6">
-                                                        <h5 className="text-[12px] font-semibold text-gray-900 text-foreground border-b border-gray-200 pb-2 flex items-center gap-2">
-                                                            <CreditCard size={12} /> Fiscal Matrix Overrides
-                                                        </h5>
-                                                        
-                                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                                            <div>
-                                                                <label className={LABEL_CLASS}>Segment Tax Protocol</label>
-                                                                <select
-                                                                    value={localTaxMode || 'INHERIT'}
-                                                                    onChange={(e) => {
-                                                                        const value = e.target.value as 'INHERIT' | 'GST' | 'NON_GST';
-                                                                        setBranchConfigEdits(prev => ({
-                                                                            ...prev,
-                                                                            [branch.id]: {
-                                                                                ...configEdit,
-                                                                                taxMode: value === 'INHERIT' ? null : value,
-                                                                            },
-                                                                        }));
-                                                                    }}
-                                                                    disabled={isSavingConfig || !canManage}
-                                                                    className={PREMIUM_INPUT_CLASS}
-                                                                >
-                                                                    <option value="INHERIT">Inherit Strategy ({tenantDefaultTaxMode})</option>
-                                                                    <option value="GST">GST Protocol</option>
-                                                                    <option value="NON_GST">Non-GST Registry</option>
-                                                                </select>
-                                                            </div>
-
-                                                            {resolvedTaxModeForEdit === 'NON_GST' && (
-                                                                <div>
-                                                                    <label className={LABEL_CLASS}>Non-GST Flow Logic</label>
-                                                                    <select
-                                                                        value={localNonGstBillingMode}
-                                                                        onChange={(e) => {
-                                                                            const value = e.target.value as 'CUSTOMER_OPTIONAL' | 'CUSTOMER_DISABLED';
-                                                                            setBranchConfigEdits(prev => ({
-                                                                                ...prev,
-                                                                                [branch.id]: {
-                                                                                    ...configEdit,
-                                                                                    nonGstBillingMode: value,
-                                                                                },
-                                                                            }));
-                                                                        }}
-                                                                        disabled={isSavingConfig || !canManage}
-                                                                        className={PREMIUM_INPUT_CLASS}
-                                                                    >
-                                                                        <option value="CUSTOMER_OPTIONAL">Client Selection Enabled</option>
-                                                                        <option value="CUSTOMER_DISABLED">Anonymized Flow</option>
-                                                                    </select>
-                                                                </div>
-                                                            )}
-                                                        </div>
-
-                                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                                            <div>
-                                                                <label className={LABEL_CLASS}>UPI Signature (ID)</label>
-                                                                <input value={localUpiId} placeholder="branch@upi" onChange={(e) => setBranchConfigEdits(prev => ({ ...prev, [branch.id]: { ...configEdit, upiId: e.target.value } }))} disabled={isSavingConfig || !canManage} className={PREMIUM_INPUT_CLASS} />
-                                                            </div>
-                                                            <div>
-                                                                <label className={LABEL_CLASS}>Payee Identity</label>
-                                                                <input value={localUpiPayeeName} placeholder="Payee name" onChange={(e) => setBranchConfigEdits(prev => ({ ...prev, [branch.id]: { ...configEdit, upiPayeeName: e.target.value } }))} disabled={isSavingConfig || !canManage} className={PREMIUM_INPUT_CLASS} />
-                                                            </div>
-                                                        </div>
-
-                                                        <div className="p-4 rounded-md bg-background border border-gray-200 grid grid-cols-1 md:grid-cols-2 gap-4">
-                                                            <div className="md:col-span-2">
-                                                                <label className={LABEL_CLASS}>UPI QR Code on Invoices</label>
-                                                                <select defaultValue={resolveQrPreference(branch.upiQrEnabled)} onChange={(e) => handleSaveBranchConfig(branch, { upiQrEnabled: toNullableQrFlag(e.target.value as QrPreference) } as any)} disabled={isSavingConfig || !canManage} className={PREMIUM_INPUT_CLASS}>
-                                                                    <option value="INHERIT">Inherit Root Policy</option>
-                                                                    <option value="ENABLED">Force Persistent QR</option>
-                                                                    <option value="DISABLED">Suppress Interface QR</option>
-                                                                </select>
-                                                            </div>
-                                                            <div>
-                                                                <label className={LABEL_CLASS}>Account Holder Name</label>
-                                                                <input defaultValue={effectiveBankAccountName} placeholder="Name" onBlur={(e) => handleSaveBranchConfig(branch, { bankAccountName: e.target.value } as any)} disabled={isSavingConfig || !canManage} className={PREMIUM_INPUT_CLASS} />
-                                                            </div>
-                                                            <div>
-                                                                <label className={LABEL_CLASS}>Account Number</label>
-                                                                <input defaultValue={effectiveBankAccountNumber} placeholder="Number" onBlur={(e) => handleSaveBranchConfig(branch, { bankAccountNumber: e.target.value } as any)} disabled={isSavingConfig || !canManage} className={PREMIUM_INPUT_CLASS} />
-                                                            </div>
-                                                            <div>
-                                                                <label className={LABEL_CLASS}>IFSC Code</label>
-                                                                <input defaultValue={effectiveBankIFSC} placeholder="IFSC" onBlur={(e) => handleSaveBranchConfig(branch, { bankIFSC: e.target.value } as any)} disabled={isSavingConfig || !canManage} className={PREMIUM_INPUT_CLASS} />
-                                                            </div>
-                                                            <div>
-                                                                <label className={LABEL_CLASS}>Bank Name</label>
-                                                                <input defaultValue={effectiveBankName} placeholder="Bank" onBlur={(e) => handleSaveBranchConfig(branch, { bankName: e.target.value } as any)} disabled={isSavingConfig || !canManage} className={PREMIUM_INPUT_CLASS} />
-                                                            </div>
-                                                            <div className="md:col-span-2">
-                                                                <label className={LABEL_CLASS}>Legal Jurisdiction (City)</label>
-                                                                <input defaultValue={branch.jurisdictionCity || ''} placeholder="City" onBlur={(e) => handleSaveBranchConfig(branch, { jurisdictionCity: e.target.value } as any)} disabled={isSavingConfig || !canManage} className={PREMIUM_INPUT_CLASS} />
-                                                            </div>
-                                                        </div>
-
-                                                        {canManage && (
-                                                            <div className="pt-2">
-                                                                <Button onClick={() => handleSaveBranchConfig(branch, configEdit)} disabled={isSavingConfig} className="w-full h-10 bg-slate-900 text-white rounded-md text-[12px] font-semibold text-gray-900 shadow-lg shadow-black/5">
-                                                                    {isSavingConfig ? 'Saving...' : 'Save Settings'}
-                                                                </Button>
-                                                            </div>
-                                                        )}
-                                                    </div>
-                                                </div>
-                                            )}
-                                        </div>
-                                    );
-                                })}
-
-                                {!branches.length && (
-                                    <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                                        No branches found.
-                                    </p>
-                                )}
-                            </div>
-
-                        </div>
-
-                        <div className="p-4 rounded-lg border border-border-hover/40 bg-slate-100/40 space-y-6 shadow-inner">
-                            <div className="flex items-center justify-between">
-                                <div className="flex items-center gap-3">
-                                    <div className={`${SECTION_HEADER_ICON_CLASS} bg-violet-50 text-violet-600 border-violet-100`}>
-                                        <Users size={18} />
-                                    </div>
-                                    <div>
-                                        <h3 className="text-[15px] font-semibold text-gray-900">Users & Permissions</h3>
-                                        <p className="text-[13px] text-gray-500 mt-1">Manage user access and roles</p>
-                                    </div>
-                                </div>
-                                {canManage && (
-                                    <div className="flex gap-2">
-                                        <Button
-                                            variant="ghost"
-                                            size="sm"
-                                            disabled={!limits?.caLimit || limits.caLimit === 0 || caUsers.length >= limits.caLimit}
-                                            onClick={() => {
-                                                clearFlash();
-                                                setShowCreateCADialog(true);
-                                            }}
-                                            className="rounded-md text-[12px] font-semibold text-gray-900 px-4 border border-gray-200"
-                                        >
-                                            + CA
-                                        </Button>
-                                        <Button
-                                            variant="fresh"
-                                            size="sm"
-                                            onClick={() => {
-                                                clearFlash();
-                                                setShowCreateUserDialog(true);
-                                            }}
-                                            className="bg-slate-900 text-white rounded-md text-[12px] font-semibold text-gray-900 px-6 shadow-lg shadow-black/5"
-                                        >
-                                            + Invite User
-                                        </Button>
-                                    </div>
-                                )}
-                            </div>
-                            <div className="space-y-2.5 max-h-[24rem] overflow-auto pr-1.5 scroll-wrapper">
-                                {canManage && users.map((user) => {
-                                    const roleStyle = getRoleStyle(user.role);
-                                    const isPaused = user.isActive === false;
-                                    return (
-                                        <div
-                                            key={user.id}
-                                            className="rounded-lg border border-border p-4 bg-background shadow-sm hover:shadow-md transition-all duration-300"
-                                        >
-                                            <div className="flex items-start justify-between gap-4">
-                                                <div className="flex items-center gap-4 min-w-0">
-                                                    <div className="h-10 w-10 rounded-md bg-indigo-50 text-indigo-700 flex items-center justify-center font-medium shrink-0">
-                                                        {getUserInitials(user.email)}
-                                                    </div>
-                                                    <div className="min-w-0">
-                                                        <h4 className="text-[15px] font-semibold text-gray-900 truncate mb-1">
-                                                            {user.email}
-                                                        </h4>
-                                                        <p className="text-[12px] font-bold text-muted   flex items-center gap-2">
-                                                            {user.phone ? `+91 ${user.phone}` : 'NO_VOICE_LINK'} <span className="w-1 h-1 rounded-full bg-slate-200" /> {user.branch?.name || 'ROOT_SEGMENT'}
-                                                        </p>
-                                                    </div>
-                                                </div>
-                                                <span className={`text-[11px] px-2 py-0.5 rounded font-medium border ${user.role === 'TENANT_ADMIN' ? 'bg-blue-50 text-blue-700 border-blue-200' : user.role === 'TENANT_CA' ? 'bg-violet-50 text-violet-600 border-violet-100' : 'bg-surface text-slate-600 border-gray-200'}`}>
-                                                    {getRoleLabel(user.role)}
-                                                </span>
-                                            </div>
-
-                                            <div className="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-4 border-t border-slate-50 pt-4">
-                                                <div className="p-3 rounded-lg bg-white border border-gray-200">
-                                                    <p className="text-[12px] font-semibold text-gray-900 text-muted mb-1">Segment</p>
-                                                    <p className="text-[12px] font-medium text-foreground   truncate">
-                                                        {user.branch?.name || 'Main Branch'}
-                                                    </p>
-                                                </div>
-                                                <div className="p-3 rounded-lg bg-white border border-gray-200">
-                                                    <p className="text-[12px] font-semibold text-gray-900 text-muted mb-1">Pulse</p>
-                                                    <p className={`text-[12px] font-medium   ${isPaused ? 'text-amber-600' : 'text-success'}`}>
-                                                        {isPaused ? 'Paused' : 'Active'}
-                                                    </p>
-                                                </div>
-                                                <div className="p-3 rounded-lg bg-white border border-gray-200">
-                                                    <p className="text-[12px] font-semibold text-gray-900 text-muted mb-1">Audit</p>
-                                                    <p className={`text-[12px] font-medium   ${user.isVerified ? 'text-success' : 'text-muted'}`}>
-                                                        {user.isVerified ? 'Verified' : 'Pending'}
-                                                    </p>
-                                                </div>
-                                            </div>
-
-                                            {canManageTargetUser(user) && (
-                                                <div className="mt-6 flex flex-wrap gap-2">
-                                                    <Button variant="ghost" onClick={() => startEditUser(user)} disabled={savingUserActionId === user.id} className="h-9 px-4 rounded-md border border-gray-200 text-[12px] font-semibold text-gray-900">
-                                                        Reconfigure
-                                                    </Button>
-                                                    <Button variant="ghost" onClick={() => handleToggleUserStatus(user)} disabled={savingUserActionId === user.id} className={`h-9 px-4 rounded-md border text-[12px] font-semibold text-gray-900 ${isPaused ? 'border-emerald-100 text-success' : 'border-amber-100 text-amber-600'}`}>
-                                                        {isPaused ? 'Resume' : 'Suspend'}
-                                                    </Button>
-                                                    <Button variant="ghost" onClick={() => handleDeleteUser(user)} disabled={savingUserActionId === user.id} className="h-9 px-4 rounded-md border border-rose-100 text-rose-600 text-[12px] font-semibold text-gray-900">
-                                                        Purge
-                                                    </Button>
-                                                </div>
-                                            )}
-
-                                            {editingUserId === user.id && (
-                                                <div className="mt-3 rounded-md border p-3 space-y-2.5" style={{ borderColor: 'var(--glass-border)', backgroundColor: 'var(--card-bg)' }}>
-                                                    <div className="text-[12px] font-semibold  tracking-[0.12em]" style={{ color: 'var(--text-muted)' }}>
-                                                        Edit User Profile
-                                                    </div>
-                                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                                                        <input
-                                                            value={userEditForm.email}
-                                                            onChange={(e) => setUserEditForm((prev) => ({ ...prev, email: e.target.value }))}
-                                                            placeholder="Email"
-                                                            className={INPUT_CLASS}
-                                                            style={INPUT_STYLE}
-                                                        />
-                                                        <input
-                                                            value={userEditForm.phone}
-                                                            onChange={(e) => setUserEditForm((prev) => ({ ...prev, phone: e.target.value.replace(/\D/g, '').slice(0, 10) }))}
-                                                            placeholder="Phone"
-                                                            className={INPUT_CLASS}
-                                                            style={INPUT_STYLE}
-                                                        />
-                                                        <select
-                                                            value={userEditForm.role}
-                                                            onChange={(e) =>
-                                                                setUserEditForm((prev) => ({
-                                                                    ...prev,
-                                                                    role: e.target.value as 'TENANT_USER' | 'TENANT_ADMIN' | 'TENANT_CA',
-                                                                }))
-                                                            }
-                                                            className={INPUT_CLASS}
-                                                            style={INPUT_STYLE}
+                                                </td>
+                                                <td className="px-4 py-2 font-mono text-[11px] text-gray-600">
+                                                    {branch.code || '-'}
+                                                </td>
+                                                <td className="px-4 py-2">
+                                                    <span className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium border ${
+                                                        branch.isMain ? 'bg-blue-50 text-blue-700 border-blue-200' : 'bg-gray-50 text-gray-700 border-gray-200'
+                                                    }`}>
+                                                        {branch.isMain ? 'Main Headquarter' : 'Outlet'}
+                                                    </span>
+                                                </td>
+                                                <td className="px-4 py-2 font-mono text-[11px] text-gray-600">
+                                                    {branch.gstin || tenantDetails?.gstin || '-'}
+                                                </td>
+                                                <td className="px-4 py-2 text-gray-600">
+                                                    {branch.phone || branch.email || '-'}
+                                                </td>
+                                                <td className="px-4 py-2 text-right">
+                                                    {canManage && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setEditingBranchId(branch.id)}
+                                                            className="h-7 px-2.5 text-[11px] border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 rounded transition-colors font-medium"
                                                         >
-                                                            <option value="TENANT_USER">Tenant User</option>
-                                                            {limits?.caLimit && limits.caLimit > 0 ? (
-                                                                <option 
-                                                                    value="TENANT_CA" 
-                                                                    disabled={user.role !== 'TENANT_CA' && caUsers.length >= limits.caLimit}
-                                                                >
-                                                                    CA Account (Read Only) {user.role !== 'TENANT_CA' && caUsers.length >= limits.caLimit ? '(Limit Reached)' : ''}
-                                                                </option>
-                                                            ) : (
-                                                                <option value="TENANT_CA" disabled>CA Account (Upgrade Plan)</option>
-                                                            )}
-                                                            {canCreateTenantAdmin && <option value="TENANT_ADMIN">Tenant Admin</option>}
-                                                        </select>
-                                                        <select
-                                                            value={userEditForm.branchId}
-                                                            onChange={(e) => setUserEditForm((prev) => ({ ...prev, branchId: e.target.value }))}
-                                                            className={INPUT_CLASS}
-                                                            style={INPUT_STYLE}
-                                                        >
-                                                            <option value="">System Default (Main Branch)</option>
-                                                            {branches.map((branch) => (
-                                                                <option key={branch.id} value={branch.id}>
-                                                                    {branch.name} ({branch.code})
-                                                                </option>
-                                                            ))}
-                                                        </select>
-                                                        <input
-                                                            type="password"
-                                                            value={userEditForm.password}
-                                                            onChange={(e) => setUserEditForm((prev) => ({ ...prev, password: e.target.value }))}
-                                                            placeholder="New password (optional)"
-                                                            className={`${INPUT_CLASS} md:col-span-2`}
-                                                            style={INPUT_STYLE}
-                                                        />
-                                                    </div>
-                                                    
-                                                    {userEditForm.role === 'TENANT_USER' && (
-                                                        <div className="mt-4 p-4 rounded-md border border-slate-200 bg-slate-50/50">
-                                                            <label className="block text-[12px] font-semibold text-gray-900 text-slate-500 mb-3">Modular Access Permissions</label>
-                                                            <div className="flex flex-wrap gap-4">
-                                                                {['INVOICES', 'INVENTORY', 'REPORTS', 'SETTINGS'].map((perm) => (
-                                                                    <label key={perm} className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
-                                                                        <input
-                                                                            type="checkbox"
-                                                                            checked={userEditForm.permissions.includes(perm)}
-                                                                            onChange={(e) => {
-                                                                                const checked = e.target.checked;
-                                                                                setUserEditForm(prev => ({
-                                                                                    ...prev,
-                                                                                    permissions: checked
-                                                                                        ? [...prev.permissions, perm]
-                                                                                        : prev.permissions.filter(p => p !== perm)
-                                                                                }));
-                                                                            }}
-                                                                            className="rounded border-slate-300 text-slate-900 focus:ring-slate-900"
-                                                                        />
-                                                                        {perm.charAt(0) + perm.slice(1).toLowerCase()}
-                                                                    </label>
-                                                                ))}
-                                                            </div>
-                                                        </div>
+                                                            Configure
+                                                        </button>
                                                     )}
-
-                                                    <div className="flex items-center justify-between mt-6">
-                                                        <label className="flex items-center gap-2 text-[12px]" style={{ color: 'var(--text-secondary)' }}>
-                                                            <input
-                                                                type="checkbox"
-                                                                checked={userEditForm.isActive}
-                                                                onChange={(e) => setUserEditForm((prev) => ({ ...prev, isActive: e.target.checked }))}
-                                                            />
-                                                            Active user
-                                                        </label>
-                                                        <div className="flex gap-2">
-                                                            <button
-                                                                type="button"
-                                                                onClick={cancelEditUser}
-                                                                className="px-2.5 py-1.5 rounded-lg border text-[12px]"
-                                                                style={{ borderColor: 'var(--glass-border)', color: 'var(--text-secondary)' }}
-                                                            >
-                                                                Cancel
-                                                            </button>
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => handleSaveUserEdit(user)}
-                                                                disabled={savingUserActionId === user.id}
-                                                                className="px-2.5 py-1.5 rounded-lg border text-[12px] font-semibold"
-                                                                style={{ borderColor: 'var(--primary)', color: 'var(--primary)' }}
-                                                            >
-                                                                {savingUserActionId === user.id ? 'Saving...' : 'Save'}
-                                                            </button>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            )}
-                                        </div>
-                                    );
-                                })}
-                                {!canManage && (
-                                    <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                                        User list is visible only for tenant admin.
-                                    </p>
+                                                </td>
+                                            </tr>
+                                        );
+                                    })
                                 )}
-                                {canManage && !users.length && (
-                                    <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                                        No tenant users found.
-                                    </p>
-                                )}
-                            </div>
-
-                        </div>
+                            </tbody>
+                        </table>
                     </div>
                 </div>
-            </GlassCard>
+            )}
 
-            {canManage && showCreateBranchDialog && typeof window !== 'undefined' && createPortal(
-                <div
-                    className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4 animate-in fade-in duration-300"
-                    onClick={() => { setShowCreateBranchDialog(false); clearFlash(); }}
-                >
-                    <div
-                        className="w-full max-w-xl rounded-lg border border-gray-200 bg-background shadow-2xl shadow-black/10 overflow-hidden"
-                        onClick={(e) => e.stopPropagation()}
-                    >
-                        <div className="flex items-center justify-between border-b border-gray-200 px-8 py-6 bg-white">
-                            <div className="flex items-center gap-4">
-                                <div className="w-12 h-12 rounded-lg bg-slate-900 flex items-center justify-center text-white shadow-lg shadow-black/10">
-                                    <MapPin size={24} />
-                                </div>
-                                <div>
-                                    <h4 className="text-[18px] font-semibold text-gray-900">Add Branch</h4>
-                                    <p className="text-[13px] text-gray-500 mt-1">Create a new branch for your organization</p>
-                                </div>
+            {/* Configure Branch Modal */}
+            {editingBranchId && activeBranchToConfigure && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4 animate-fade-in">
+                    <div className="w-full max-w-2xl rounded-lg border border-gray-200 bg-white shadow-xl overflow-hidden animate-scale-in">
+                        <div className="flex items-center justify-between border-b border-gray-200 px-5 py-3.5 bg-gray-50/50">
+                            <div>
+                                <h3 className="text-[14px] font-semibold text-gray-900">
+                                    Configure Outlet: {activeBranchToConfigure.name}
+                                </h3>
+                                <p className="text-[11px] text-gray-500">
+                                    Code: {activeBranchToConfigure.code} {activeBranchToConfigure.isMain ? '(Main Headquarter)' : '(Satellite Outlet)'}
+                                </p>
                             </div>
-                            <button
-                                type="button"
-                                onClick={() => { setShowCreateBranchDialog(false); clearFlash(); }}
-                                className="w-10 h-10 rounded-full border border-gray-200 flex items-center justify-center text-muted hover:text-foreground hover:bg-surface transition-all"
-                            >
-                                <X size={20} />
+                            <button onClick={() => setEditingBranchId(null)} className="text-gray-400 hover:text-gray-700 p-1">
+                                <X size={16} />
                             </button>
                         </div>
-
-                        <div className="p-4 space-y-8 max-h-[70vh] overflow-y-auto scroll-wrapper">
-                            {(error || message) && (
-                                <div className={`rounded-[20px] border px-6 py-4 text-[12px] font-semibold text-gray-900 animate-in slide-in-from-top-2 duration-300 flex items-center gap-3 ${error ? 'border-rose-100 bg-rose-50 text-rose-600' : 'border-emerald-100 bg-success/10 text-emerald-700'}`}>
-                                    <div className={`w-6 h-6 rounded-lg flex items-center justify-center ${error ? 'bg-rose-100' : 'bg-emerald-100'}`}>
-                                        {error ? '!' : '✓'}
+                        <div className="p-5 space-y-5 max-h-[75vh] overflow-y-auto">
+                            {/* Section 1: Contact */}
+                            <div className="space-y-3">
+                                <span className="text-[12px] font-semibold text-gray-900 block border-b border-gray-100 pb-1">
+                                    1. Location Contact &amp; Identity
+                                </span>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div>
+                                        <label className={LABEL_CLASS}>Branch Display Name</label>
+                                        <input
+                                            value={branchEdits[activeBranchToConfigure.id]?.name || ''}
+                                            onChange={e => setBranchEdits(prev => ({
+                                                ...prev,
+                                                [activeBranchToConfigure.id]: {
+                                                    ...prev[activeBranchToConfigure.id],
+                                                    name: e.target.value
+                                                }
+                                            }))}
+                                            className={INPUT_CLASS}
+                                        />
                                     </div>
-                                    {error || message}
+                                    <div>
+                                        <label className={LABEL_CLASS}>Contact Phone Number</label>
+                                        <input
+                                            value={branchEdits[activeBranchToConfigure.id]?.phone || ''}
+                                            onChange={e => setBranchEdits(prev => ({
+                                                ...prev,
+                                                [activeBranchToConfigure.id]: {
+                                                    ...prev[activeBranchToConfigure.id],
+                                                    phone: e.target.value.replace(/\D/g, '').slice(0, 10)
+                                                }
+                                            }))}
+                                            placeholder="10 Digits"
+                                            className={INPUT_CLASS}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className={LABEL_CLASS}>Contact Email Address</label>
+                                        <input
+                                            value={branchEdits[activeBranchToConfigure.id]?.email || ''}
+                                            onChange={e => setBranchEdits(prev => ({
+                                                ...prev,
+                                                [activeBranchToConfigure.id]: {
+                                                    ...prev[activeBranchToConfigure.id],
+                                                    email: e.target.value
+                                                }
+                                            }))}
+                                            placeholder="branch@domain.com"
+                                            className={INPUT_CLASS}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className={LABEL_CLASS}>Registered GSTIN</label>
+                                        <input
+                                            value={branchEdits[activeBranchToConfigure.id]?.gstin || ''}
+                                            onChange={e => setBranchEdits(prev => ({
+                                                ...prev,
+                                                [activeBranchToConfigure.id]: {
+                                                    ...prev[activeBranchToConfigure.id],
+                                                    gstin: e.target.value.toUpperCase()
+                                                }
+                                            }))}
+                                            placeholder="15-character GSTIN"
+                                            className={`${INPUT_CLASS} font-mono`}
+                                        />
+                                    </div>
+                                    <div className="sm:col-span-2">
+                                        <label className={LABEL_CLASS}>Geographical Street Address</label>
+                                        <input
+                                            value={branchEdits[activeBranchToConfigure.id]?.address || ''}
+                                            onChange={e => setBranchEdits(prev => ({
+                                                ...prev,
+                                                [activeBranchToConfigure.id]: {
+                                                    ...prev[activeBranchToConfigure.id],
+                                                    address: e.target.value
+                                                }
+                                            }))}
+                                            placeholder="Street, City, State"
+                                            className={INPUT_CLASS}
+                                        />
+                                    </div>
                                 </div>
-                            )}
+                            </div>
 
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                <div className="md:col-span-2">
-                                    <label className={LABEL_CLASS}>Branch Name *</label>
-                                    <input value={branchForm.name} onChange={(e) => setBranchForm((prev) => ({ ...prev, name: e.target.value }))} placeholder="Eg: Chennai Hub" className={PREMIUM_INPUT_CLASS} />
-                                </div>
-
-                                <div>
-                                    <label className={LABEL_CLASS}>Branch Code</label>
-                                    <input value={branchForm.code} onChange={(e) => setBranchForm((prev) => ({ ...prev, code: sanitizeBranchCode(e.target.value) }))} placeholder="Eg: CHN01" className={PREMIUM_INPUT_CLASS} />
-                                </div>
-                                <div>
-                                    <label className={LABEL_CLASS}>Phone Number</label>
-                                    <input value={branchForm.phone} onChange={(e) => setBranchForm((prev) => ({ ...prev, phone: e.target.value.replace(/\D/g, '').slice(0, 10) }))} placeholder="10 Digits" className={PREMIUM_INPUT_CLASS} />
-                                </div>
-                                <div>
-                                    <label className={LABEL_CLASS}>Email Address</label>
-                                    <input value={branchForm.email} onChange={(e) => setBranchForm((prev) => ({ ...prev, email: e.target.value }))} placeholder="branch@corp.com" className={PREMIUM_INPUT_CLASS} />
-                                </div>
-                                <div>
-                                    <label className={LABEL_CLASS}>Fiscal Identifier (GSTIN)</label>
-                                    <input value={branchForm.gstin} onChange={(e) => setBranchForm((prev) => ({ ...prev, gstin: e.target.value.toUpperCase() }))} placeholder="GSTIN" className={PREMIUM_INPUT_CLASS} />
-                                </div>
-
-                                <div className="md:col-span-2 p-4 rounded-lg bg-white border border-gray-200 space-y-6">
-                                    <h5 className="text-[12px] font-semibold text-gray-900 text-foreground flex items-center gap-2">
-                                        <CreditCard size={14} /> Settlement Matrix
-                                    </h5>
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            {/* Section 2: Fiscal */}
+                            <div className="space-y-3 pt-2">
+                                <span className="text-[12px] font-semibold text-gray-900 block border-b border-gray-100 pb-1">
+                                    2. Fiscal Strategy &amp; Tax Protocol
+                                </span>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div>
+                                        <label className={LABEL_CLASS}>Segment Tax Protocol</label>
+                                        <select
+                                            value={branchEdits[activeBranchToConfigure.id]?.taxMode || 'INHERIT'}
+                                            onChange={e => setBranchEdits(prev => ({
+                                                ...prev,
+                                                [activeBranchToConfigure.id]: {
+                                                    ...prev[activeBranchToConfigure.id],
+                                                    taxMode: e.target.value as any
+                                                }
+                                            }))}
+                                            className={SELECT_CLASS}
+                                        >
+                                            <option value="INHERIT">Inherit Root Policy ({tenantDetails?.defaultTaxMode || 'GST'})</option>
+                                            <option value="GST">GST Tax Regime Active</option>
+                                            <option value="NON_GST">Non-GST Retail Protocol</option>
+                                        </select>
+                                    </div>
+                                    {branchEdits[activeBranchToConfigure.id]?.taxMode === 'NON_GST' && (
                                         <div>
-                                            <label className={LABEL_CLASS}>UPI Signature (ID)</label>
-                                            <input value={branchForm.upiId} onChange={(e) => setBranchForm((prev) => ({ ...prev, upiId: e.target.value }))} placeholder="branch@upi" className={PREMIUM_INPUT_CLASS} />
-                                        </div>
-                                        <div>
-                                            <label className={LABEL_CLASS}>Payee Identity</label>
-                                            <input value={branchForm.upiPayeeName} onChange={(e) => setBranchForm((prev) => ({ ...prev, upiPayeeName: e.target.value }))} placeholder="Payee name" className={PREMIUM_INPUT_CLASS} />
-                                        </div>
-                                        <div>
-                                            <label className={LABEL_CLASS}>UPI QR Code</label>
-                                            <select value={branchForm.upiQrPreference} onChange={(e) => setBranchForm((prev) => ({ ...prev, upiQrPreference: e.target.value as QrPreference }))} className={PREMIUM_INPUT_CLASS}>
-                                                <option value="INHERIT">Inherit Root Policy</option>
-                                                <option value="ENABLED">Enabled</option>
-                                                <option value="DISABLED">Disabled</option>
+                                            <label className={LABEL_CLASS}>Non-GST Flow Logic</label>
+                                            <select
+                                                value={branchEdits[activeBranchToConfigure.id]?.nonGstBillingMode || 'CUSTOMER_OPTIONAL'}
+                                                onChange={e => setBranchEdits(prev => ({
+                                                    ...prev,
+                                                    [activeBranchToConfigure.id]: {
+                                                        ...prev[activeBranchToConfigure.id],
+                                                        nonGstBillingMode: e.target.value as any
+                                                    }
+                                                }))}
+                                                className={SELECT_CLASS}
+                                            >
+                                                <option value="CUSTOMER_OPTIONAL">Client Selection Enabled</option>
+                                                <option value="CUSTOMER_DISABLED">Anonymized Flow</option>
                                             </select>
                                         </div>
-                                        <div>
-                                            <label className={LABEL_CLASS}>Account Holder Name</label>
-                                            <input value={branchForm.bankAccountName} onChange={(e) => setBranchForm((prev) => ({ ...prev, bankAccountName: e.target.value }))} placeholder="Account holder" className={PREMIUM_INPUT_CLASS} />
-                                        </div>
-                                        <div>
-                                            <label className={LABEL_CLASS}>Account Number</label>
-                                            <input value={branchForm.bankAccountNumber} onChange={(e) => setBranchForm((prev) => ({ ...prev, bankAccountNumber: e.target.value }))} placeholder="Number" className={PREMIUM_INPUT_CLASS} />
-                                        </div>
-                                        <div>
-                                            <label className={LABEL_CLASS}>IFSC Code</label>
-                                            <input value={branchForm.bankIFSC} onChange={(e) => setBranchForm((prev) => ({ ...prev, bankIFSC: e.target.value.toUpperCase() }))} placeholder="IFSC" className={PREMIUM_INPUT_CLASS} />
-                                        </div>
+                                    )}
+                                </div>
+                            </div>
+
+                            {/* Section 3: Settlement */}
+                            <div className="space-y-3 pt-2">
+                                <span className="text-[12px] font-semibold text-gray-900 block border-b border-gray-100 pb-1">
+                                    3. Payment Settlement &amp; Bank Details
+                                </span>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div>
+                                        <label className={LABEL_CLASS}>Branch UPI ID (VPA)</label>
+                                        <input
+                                            value={branchEdits[activeBranchToConfigure.id]?.upiId || ''}
+                                            onChange={e => setBranchEdits(prev => ({
+                                                ...prev,
+                                                [activeBranchToConfigure.id]: {
+                                                    ...prev[activeBranchToConfigure.id],
+                                                    upiId: e.target.value
+                                                }
+                                            }))}
+                                            placeholder="branch@upi"
+                                            className={INPUT_CLASS}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className={LABEL_CLASS}>UPI Payee Name</label>
+                                        <input
+                                            value={branchEdits[activeBranchToConfigure.id]?.upiPayeeName || ''}
+                                            onChange={e => setBranchEdits(prev => ({
+                                                ...prev,
+                                                [activeBranchToConfigure.id]: {
+                                                    ...prev[activeBranchToConfigure.id],
+                                                    upiPayeeName: e.target.value
+                                                }
+                                            }))}
+                                            placeholder="Payee Name"
+                                            className={INPUT_CLASS}
+                                        />
+                                    </div>
+                                    <div className="sm:col-span-2">
+                                        <label className={LABEL_CLASS}>Invoice Dynamic QR Code</label>
+                                        <select
+                                            value={branchEdits[activeBranchToConfigure.id]?.upiQrPreference || 'INHERIT'}
+                                            onChange={e => setBranchEdits(prev => ({
+                                                ...prev,
+                                                [activeBranchToConfigure.id]: {
+                                                    ...prev[activeBranchToConfigure.id],
+                                                    upiQrPreference: e.target.value as any
+                                                }
+                                            }))}
+                                            className={SELECT_CLASS}
+                                        >
+                                            <option value="INHERIT">Inherit Root Policy</option>
+                                            <option value="ENABLED">Always Display QR on Invoices</option>
+                                            <option value="DISABLED">Suppress QR on Invoices</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className={LABEL_CLASS}>Account Holder Name</label>
+                                        <input
+                                            value={branchEdits[activeBranchToConfigure.id]?.bankAccountName || ''}
+                                            onChange={e => setBranchEdits(prev => ({
+                                                ...prev,
+                                                [activeBranchToConfigure.id]: {
+                                                    ...prev[activeBranchToConfigure.id],
+                                                    bankAccountName: e.target.value
+                                                }
+                                            }))}
+                                            placeholder="Name"
+                                            className={INPUT_CLASS}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className={LABEL_CLASS}>Bank Name</label>
+                                        <input
+                                            value={branchEdits[activeBranchToConfigure.id]?.bankName || ''}
+                                            onChange={e => setBranchEdits(prev => ({
+                                                ...prev,
+                                                [activeBranchToConfigure.id]: {
+                                                    ...prev[activeBranchToConfigure.id],
+                                                    bankName: e.target.value
+                                                }
+                                            }))}
+                                            placeholder="Bank Name"
+                                            className={INPUT_CLASS}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className={LABEL_CLASS}>Account Number</label>
+                                        <input
+                                            value={branchEdits[activeBranchToConfigure.id]?.bankAccountNumber || ''}
+                                            onChange={e => setBranchEdits(prev => ({
+                                                ...prev,
+                                                [activeBranchToConfigure.id]: {
+                                                    ...prev[activeBranchToConfigure.id],
+                                                    bankAccountNumber: e.target.value
+                                                }
+                                            }))}
+                                            placeholder="Account Number"
+                                            className={INPUT_CLASS}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className={LABEL_CLASS}>IFSC Code</label>
+                                        <input
+                                            value={branchEdits[activeBranchToConfigure.id]?.bankIFSC || ''}
+                                            onChange={e => setBranchEdits(prev => ({
+                                                ...prev,
+                                                [activeBranchToConfigure.id]: {
+                                                    ...prev[activeBranchToConfigure.id],
+                                                    bankIFSC: e.target.value.toUpperCase()
+                                                }
+                                            }))}
+                                            placeholder="IFSC"
+                                            className={`${INPUT_CLASS} font-mono`}
+                                        />
+                                    </div>
+                                    <div className="sm:col-span-2">
+                                        <label className={LABEL_CLASS}>Legal Jurisdiction String</label>
+                                        <input
+                                            value={branchEdits[activeBranchToConfigure.id]?.jurisdictionCity || ''}
+                                            onChange={e => setBranchEdits(prev => ({
+                                                ...prev,
+                                                [activeBranchToConfigure.id]: {
+                                                    ...prev[activeBranchToConfigure.id],
+                                                    jurisdictionCity: e.target.value
+                                                }
+                                            }))}
+                                            placeholder="Subject to [City] jurisdiction"
+                                            className={INPUT_CLASS}
+                                        />
                                     </div>
                                 </div>
-
-                                <div className="md:col-span-2">
-                                    <label className={LABEL_CLASS}>Address</label>
-                                    <input value={branchForm.address} onChange={(e) => setBranchForm((prev) => ({ ...prev, address: e.target.value }))} placeholder="Street, Hub" className={PREMIUM_INPUT_CLASS} />
-                                </div>
                             </div>
                         </div>
-
-                        <div className="p-4 border-t border-gray-200 flex items-center justify-end gap-3 bg-white">
-                            <Button
-                                type="button"
-                                variant="ghost"
-                                onClick={() => { setShowCreateBranchDialog(false); clearFlash(); }}
-                                className="h-9 px-4 rounded-md text-[13px] font-medium text-gray-700 border border-gray-300 hover:bg-gray-50"
-                            >
+                        <div className="flex items-center justify-end gap-2 border-t border-gray-200 px-5 py-3 bg-gray-50/50">
+                            <Button variant="outline" size="sm" onClick={() => setEditingBranchId(null)} className="h-8 text-[12px]">
                                 Cancel
                             </Button>
                             <Button
-                                type="button"
                                 variant="fresh"
-                                onClick={handleCreateBranch}
-                                disabled={creatingBranch}
-                                className="h-12 px-10 bg-slate-900 text-white rounded-md text-[12px] font-semibold text-gray-900 shadow-xl shadow-black/10 hover:scale-[1.02] active:scale-[0.98] transition-all"
+                                size="sm"
+                                onClick={() => handleSaveFullBranch(activeBranchToConfigure)}
+                                disabled={savingBranchId === activeBranchToConfigure.id}
+                                className="h-8 text-[12px] !bg-blue-600 hover:!bg-blue-700 text-white font-medium shadow-sm"
                             >
-                                {creatingBranch ? 'Saving...' : 'Create Branch'}
+                                {savingBranchId === activeBranchToConfigure.id ? 'Saving...' : 'Save Configuration'}
                             </Button>
                         </div>
                     </div>
                 </div>
-            , document.body)}
+            )}
 
-            {canManage && showCreateCADialog && typeof window !== 'undefined' && createPortal(
-                <div
-                    className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4 animate-in fade-in duration-300"
-                    onClick={() => { setShowCreateCADialog(false); clearFlash(); }}
-                >
-                    <div
-                        className="w-full max-w-md rounded-lg border border-gray-200 bg-background shadow-2xl shadow-black/10 overflow-hidden"
-                        onClick={(e) => e.stopPropagation()}
-                    >
-                        <div className="flex items-center justify-between border-b border-gray-200 px-8 py-6 bg-white">
-                            <div className="flex items-center gap-4">
-                                <div className="w-12 h-12 rounded-lg bg-violet-600 flex items-center justify-center text-white shadow-lg shadow-violet-200">
-                                    <ShieldCheck size={24} />
-                                </div>
-                                <div>
-                                    <h4 className="text-[18px] font-semibold text-gray-900">Add Auditor</h4>
-                                    <p className="text-[13px] text-gray-500 mt-1">Provision read-only CA access</p>
-                                </div>
+            {/* Edit User Modal */}
+            {editingUserId && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4 animate-fade-in">
+                    <div className="w-full max-w-lg rounded-lg border border-gray-200 bg-white shadow-xl overflow-hidden animate-scale-in">
+                        <div className="flex items-center justify-between border-b border-gray-200 px-5 py-3.5 bg-gray-50/50">
+                            <div>
+                                <h3 className="text-[14px] font-semibold text-gray-900">Reconfigure User Access</h3>
+                                <p className="text-[11px] text-gray-500">Update roles, branch assignments, and module access permissions.</p>
                             </div>
-                            <button
-                                type="button"
-                                onClick={() => { setShowCreateCADialog(false); clearFlash(); }}
-                                className="w-10 h-10 rounded-full border border-gray-200 flex items-center justify-center text-muted hover:text-foreground transition-all"
-                            >
-                                <X size={20} />
+                            <button onClick={() => setEditingUserId(null)} className="text-gray-400 hover:text-gray-700 p-1">
+                                <X size={16} />
                             </button>
                         </div>
-
-                        <div className="p-4 space-y-6">
-                            {(error || message) && (
-                                <div className={`rounded-lg border px-6 py-4 text-[12px] font-semibold text-gray-900 flex items-center gap-3 ${error ? 'border-rose-100 bg-rose-50 text-rose-600' : 'border-emerald-100 bg-success/10 text-emerald-700'}`}>
-                                    {error ? '!' : '✓'} {error || message}
-                                </div>
-                            )}
-
-                            <div className="space-y-4">
-                                <div>
-                                    <label className={LABEL_CLASS}>Email Address *</label>
-                                    <input value={caForm.email} onChange={(e) => setCaForm((prev) => ({ ...prev, email: e.target.value }))} placeholder="ca@firm.com" className={PREMIUM_INPUT_CLASS} />
-                                </div>
-                                <div>
-                                    <label className={LABEL_CLASS}>Password *</label>
-                                    <input type="password" value={caForm.password} onChange={(e) => setCaForm((prev) => ({ ...prev, password: e.target.value }))} placeholder="Min. 6 characters" className={PREMIUM_INPUT_CLASS} />
+                        <div className="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div className="sm:col-span-2">
+                                    <label className={LABEL_CLASS}>Email Address</label>
+                                    <input value={userEditForm.email} disabled className={INPUT_CLASS} />
                                 </div>
                                 <div>
                                     <label className={LABEL_CLASS}>Phone Number</label>
-                                    <input value={caForm.phone} onChange={(e) => setCaForm((prev) => ({ ...prev, phone: e.target.value.replace(/\D/g, '').slice(0, 10) }))} placeholder="Phone number" className={PREMIUM_INPUT_CLASS} />
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="p-4 border-t border-gray-200 flex items-center justify-end gap-3 bg-white">
-                            <Button
-                                type="button"
-                                variant="ghost"
-                                onClick={() => { setShowCreateCADialog(false); clearFlash(); }}
-                                className="h-9 px-4 rounded-md text-[13px] font-medium text-gray-700 border border-gray-300 hover:bg-gray-50"
-                            >
-                                Cancel
-                            </Button>
-                            <Button
-                                type="button"
-                                variant="fresh"
-                                onClick={handleCreateCA}
-                                disabled={creatingUser}
-                                className="h-9 px-4 bg-blue-600 text-white rounded-md text-[13px] font-medium hover:bg-blue-700"
-                            >
-                                {creatingUser ? 'Saving...' : 'Create CA Account'}
-                            </Button>
-                        </div>
-                    </div>
-                </div>
-            , document.body)}
-
-            {canManage && showCreateUserDialog && typeof window !== 'undefined' && createPortal(
-                <div
-                    className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4 animate-in fade-in duration-300"
-                    onClick={() => { setShowCreateUserDialog(false); clearFlash(); }}
-                >
-                    <div
-                        className="w-full max-w-md rounded-lg border border-gray-200 bg-background shadow-2xl shadow-black/10 overflow-hidden"
-                        onClick={(e) => e.stopPropagation()}
-                    >
-                        <div className="flex items-center justify-between border-b border-gray-200 px-8 py-6 bg-white">
-                            <div className="flex items-center gap-4">
-                                <div className="w-12 h-12 rounded-lg bg-indigo-600 flex items-center justify-center text-white shadow-lg shadow-indigo-200">
-                                    <UserPlus size={24} />
+                                    <input value={userEditForm.phone} onChange={e => setUserEditForm(prev => ({ ...prev, phone: e.target.value.replace(/\D/g, '').slice(0, 10) }))} placeholder="10 Digits" className={INPUT_CLASS} />
                                 </div>
                                 <div>
-                                    <h4 className="text-[18px] font-semibold text-gray-900">Invite User</h4>
-                                    <p className="text-[13px] text-gray-500 mt-1">Send an email invitation to join your workspace</p>
-                                </div>
-                            </div>
-                            <button
-                                type="button"
-                                onClick={() => { setShowCreateUserDialog(false); clearFlash(); }}
-                                className="w-10 h-10 rounded-full border border-gray-200 flex items-center justify-center text-muted hover:text-foreground transition-all"
-                            >
-                                <X size={20} />
-                            </button>
-                        </div>
-
-                        <div className="p-4 space-y-6">
-                            {(error || message) && (
-                                <div className={`rounded-lg border px-6 py-4 text-[12px] font-semibold text-gray-900 flex items-center gap-3 ${error ? 'border-rose-100 bg-rose-50 text-rose-600' : 'border-emerald-100 bg-success/10 text-emerald-700'}`}>
-                                    {error ? '!' : '✓'} {error || message}
-                                </div>
-                            )}
-
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                <div className="md:col-span-2">
-                                    <label className={LABEL_CLASS}>Email Address *</label>
-                                    <input value={userForm.email} onChange={(e) => setUserForm((prev) => ({ ...prev, email: e.target.value }))} placeholder="staff@corp.com" className={PREMIUM_INPUT_CLASS} />
-                                </div>
-                                <div>
-                                    <label className={LABEL_CLASS}>Password *</label>
-                                    <input type="password" value={userForm.password} onChange={(e) => setUserForm((prev) => ({ ...prev, password: e.target.value }))} placeholder="Min. 6 characters" className={PREMIUM_INPUT_CLASS} />
-                                </div>
-                                <div>
-                                    <label className={LABEL_CLASS}>Phone Number</label>
-                                    <input value={userForm.phone} onChange={(e) => setUserForm((prev) => ({ ...prev, phone: e.target.value.replace(/\D/g, '').slice(0, 10) }))} placeholder="Phone number" className={PREMIUM_INPUT_CLASS} />
-                                </div>
-                                <div>
-                                    <label className={LABEL_CLASS}>User Role</label>
-                                    <select value={userForm.role} onChange={(e) => setUserForm((prev) => ({ ...prev, role: e.target.value as any }))} className={PREMIUM_INPUT_CLASS}>
+                                    <label className={LABEL_CLASS}>Role Assignment</label>
+                                    <select value={userEditForm.role} onChange={e => setUserEditForm(prev => ({ ...prev, role: e.target.value as any }))} className={SELECT_CLASS}>
+                                        <option value="TENANT_ADMIN">Tenant Admin</option>
                                         <option value="TENANT_USER">Standard User</option>
-                                        {canCreateTenantAdmin && <option value="TENANT_ADMIN">Admin</option>}
+                                        <option value="TENANT_CA">Auditor (CA Read-Only)</option>
                                     </select>
                                 </div>
                                 <div>
-                                    <label className={LABEL_CLASS}>Branch</label>
-                                    <select value={userForm.branchId} onChange={(e) => setUserForm((prev) => ({ ...prev, branchId: e.target.value }))} className={PREMIUM_INPUT_CLASS}>
-                                        <option value="">Root Configuration (Main)</option>
-                                        {branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name} ({branch.code})</option>)}
+                                    <label className={LABEL_CLASS}>Branch Segment</label>
+                                    <select value={userEditForm.branchId} onChange={e => setUserEditForm(prev => ({ ...prev, branchId: e.target.value }))} className={SELECT_CLASS}>
+                                        <option value="">All Outlets (Main)</option>
+                                        {branches.map(b => (
+                                            <option key={b.id} value={b.id}>{b.name} ({b.code})</option>
+                                        ))}
                                     </select>
+                                </div>
+                                <div>
+                                    <label className={LABEL_CLASS}>Reset Password (Optional)</label>
+                                    <input type="password" value={userEditForm.password} onChange={e => setUserEditForm(prev => ({ ...prev, password: e.target.value }))} placeholder="New password" className={INPUT_CLASS} />
                                 </div>
                             </div>
 
-                            {userForm.role === 'TENANT_USER' && (
-                                <div className="p-4 rounded-md border border-slate-200 bg-slate-50/50">
-                                    <label className="block text-[12px] font-semibold text-gray-900 text-slate-500 mb-3">Modular Access Permissions</label>
-                                    <div className="flex flex-wrap gap-4">
-                                        {['INVOICES', 'INVENTORY', 'REPORTS', 'SETTINGS'].map((perm) => (
-                                            <label key={perm} className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                            {userEditForm.role === 'TENANT_USER' && (
+                                <div className="rounded-lg border border-gray-200 bg-gray-50/50 p-3 space-y-2">
+                                    <label className="text-[11px] font-semibold text-gray-700 block">Modular Feature Permissions</label>
+                                    <div className="grid grid-cols-2 gap-2">
+                                        {[
+                                            { id: 'INVOICES', label: 'Billing & Invoices' },
+                                            { id: 'INVENTORY', label: 'Inventory & Stock' },
+                                            { id: 'REPORTS', label: 'Financial Reports' },
+                                            { id: 'SETTINGS', label: 'Store Settings' }
+                                        ].map(perm => (
+                                            <label key={perm.id} className="flex items-center gap-2 text-[12px] text-gray-700 cursor-pointer">
                                                 <input
                                                     type="checkbox"
-                                                    checked={userForm.permissions.includes(perm)}
-                                                    onChange={(e) => {
+                                                    checked={userEditForm.permissions.includes(perm.id)}
+                                                    onChange={e => {
                                                         const checked = e.target.checked;
-                                                        setUserForm(prev => ({
+                                                        setUserEditForm(prev => ({
                                                             ...prev,
-                                                            permissions: checked
-                                                                ? [...prev.permissions, perm]
-                                                                : prev.permissions.filter(p => p !== perm)
+                                                            permissions: checked ? [...prev.permissions, perm.id] : prev.permissions.filter(p => p !== perm.id)
                                                         }));
                                                     }}
-                                                    className="rounded border-slate-300 text-slate-900 focus:ring-slate-900"
+                                                    className="h-3.5 w-3.5 rounded border-gray-300 text-blue-600 focus:ring-blue-600"
                                                 />
-                                                {perm.charAt(0) + perm.slice(1).toLowerCase()}
+                                                <span>{perm.label}</span>
                                             </label>
                                         ))}
                                     </div>
                                 </div>
                             )}
                         </div>
-
-                        <div className="p-4 border-t border-gray-200 flex items-center justify-end gap-3 bg-white">
-                            <Button
-                                type="button"
-                                variant="ghost"
-                                onClick={() => { setShowCreateUserDialog(false); clearFlash(); }}
-                                className="h-9 px-4 rounded-md text-[13px] font-medium text-gray-700 border border-gray-300 hover:bg-gray-50"
-                            >
+                        <div className="flex items-center justify-end gap-2 border-t border-gray-200 px-5 py-3 bg-gray-50/50">
+                            <Button variant="outline" size="sm" onClick={() => setEditingUserId(null)} className="h-8 text-[12px]">
                                 Cancel
                             </Button>
                             <Button
-                                type="button"
                                 variant="fresh"
-                                onClick={handleCreateUser}
-                                disabled={creatingUser}
-                                className="h-9 px-4 bg-blue-600 text-white rounded-md text-[13px] font-medium hover:bg-blue-700"
+                                size="sm"
+                                onClick={() => {
+                                    const targetUser = users.find(u => u.id === editingUserId);
+                                    if (targetUser) handleSaveUserEdit(targetUser);
+                                }}
+                                disabled={!!savingUserActionId}
+                                className="h-8 text-[12px] !bg-blue-600 hover:!bg-blue-700 text-white font-medium shadow-sm"
                             >
-                                {creatingUser ? 'INVITING...' : 'Send Invite'}
+                                {savingUserActionId ? 'Saving...' : 'Save Permissions'}
                             </Button>
                         </div>
                     </div>
                 </div>
-            , document.body)}
-        </section>
+            )}
+
+            {/* Invite User Modal */}
+            {showCreateUserDialog && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4 animate-fade-in">
+                    <div className="w-full max-w-lg rounded-lg border border-gray-200 bg-white shadow-xl overflow-hidden animate-scale-in">
+                        <div className="flex items-center justify-between border-b border-gray-200 px-5 py-3.5 bg-gray-50/50">
+                            <div>
+                                <h3 className="text-[14px] font-semibold text-gray-900">Invite Team Member</h3>
+                                <p className="text-[11px] text-gray-500">Provision a new account for staff or store operators.</p>
+                            </div>
+                            <button onClick={() => setShowCreateUserDialog(false)} className="text-gray-400 hover:text-gray-700 p-1">
+                                <X size={16} />
+                            </button>
+                        </div>
+                        <div className="p-5 space-y-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div className="sm:col-span-2">
+                                    <label className={LABEL_CLASS}>Email Address *</label>
+                                    <input value={userForm.email} onChange={e => setUserForm(prev => ({ ...prev, email: e.target.value }))} placeholder="user@domain.com" className={INPUT_CLASS} />
+                                </div>
+                                <div>
+                                    <label className={LABEL_CLASS}>Initial Password *</label>
+                                    <input type="password" value={userForm.password} onChange={e => setUserForm(prev => ({ ...prev, password: e.target.value }))} placeholder="Min 6 characters" className={INPUT_CLASS} />
+                                </div>
+                                <div>
+                                    <label className={LABEL_CLASS}>Phone Number</label>
+                                    <input value={userForm.phone} onChange={e => setUserForm(prev => ({ ...prev, phone: e.target.value.replace(/\D/g, '').slice(0, 10) }))} placeholder="10 Digits" className={INPUT_CLASS} />
+                                </div>
+                                <div>
+                                    <label className={LABEL_CLASS}>Role Assignment</label>
+                                    <select value={userForm.role} onChange={e => setUserForm(prev => ({ ...prev, role: e.target.value as any }))} className={SELECT_CLASS}>
+                                        <option value="TENANT_USER">Standard User</option>
+                                        <option value="TENANT_ADMIN">Tenant Admin</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label className={LABEL_CLASS}>Branch Segment</label>
+                                    <select value={userForm.branchId} onChange={e => setUserForm(prev => ({ ...prev, branchId: e.target.value }))} className={SELECT_CLASS}>
+                                        <option value="">All Outlets (Main)</option>
+                                        {branches.map(b => (
+                                            <option key={b.id} value={b.id}>{b.name} ({b.code})</option>
+                                        ))}
+                                    </select>
+                                </div>
+                            </div>
+
+                            {userForm.role === 'TENANT_USER' && (
+                                <div className="rounded-lg border border-gray-200 bg-gray-50/50 p-3 space-y-2">
+                                    <label className="text-[11px] font-semibold text-gray-700 block">Modular Feature Permissions</label>
+                                    <div className="grid grid-cols-2 gap-2">
+                                        {[
+                                            { id: 'INVOICES', label: 'Billing & Invoices' },
+                                            { id: 'INVENTORY', label: 'Inventory & Stock' },
+                                            { id: 'REPORTS', label: 'Financial Reports' },
+                                            { id: 'SETTINGS', label: 'Store Settings' }
+                                        ].map(perm => (
+                                            <label key={perm.id} className="flex items-center gap-2 text-[12px] text-gray-700 cursor-pointer">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={userForm.permissions.includes(perm.id)}
+                                                    onChange={e => {
+                                                        const checked = e.target.checked;
+                                                        setUserForm(prev => ({
+                                                            ...prev,
+                                                            permissions: checked ? [...prev.permissions, perm.id] : prev.permissions.filter(p => p !== perm.id)
+                                                        }));
+                                                    }}
+                                                    className="h-3.5 w-3.5 rounded border-gray-300 text-blue-600 focus:ring-blue-600"
+                                                />
+                                                <span>{perm.label}</span>
+                                            </label>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                        <div className="flex items-center justify-end gap-2 border-t border-gray-200 px-5 py-3 bg-gray-50/50">
+                            <Button variant="outline" size="sm" onClick={() => setShowCreateUserDialog(false)} className="h-8 text-[12px]">
+                                Cancel
+                            </Button>
+                            <Button
+                                variant="fresh"
+                                size="sm"
+                                onClick={handleCreateUser}
+                                disabled={creatingUser}
+                                className="h-8 text-[12px] !bg-blue-600 hover:!bg-blue-700 text-white font-medium shadow-sm"
+                            >
+                                {creatingUser ? 'Creating...' : 'Invite Member'}
+                            </Button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Add CA Modal */}
+            {showCreateCADialog && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4 animate-fade-in">
+                    <div className="w-full max-w-md rounded-lg border border-gray-200 bg-white shadow-xl overflow-hidden animate-scale-in">
+                        <div className="flex items-center justify-between border-b border-gray-200 px-5 py-3.5 bg-gray-50/50">
+                            <div>
+                                <h3 className="text-[14px] font-semibold text-gray-900">Provision Auditor (CA) Access</h3>
+                                <p className="text-[11px] text-gray-500">Provide read-only audit &amp; GST compliance reporting access.</p>
+                            </div>
+                            <button onClick={() => setShowCreateCADialog(false)} className="text-gray-400 hover:text-gray-700 p-1">
+                                <X size={16} />
+                            </button>
+                        </div>
+                        <div className="p-5 space-y-3">
+                            <div>
+                                <label className={LABEL_CLASS}>Auditor Email *</label>
+                                <input value={caForm.email} onChange={e => setCaForm(prev => ({ ...prev, email: e.target.value }))} placeholder="ca@firm.com" className={INPUT_CLASS} />
+                            </div>
+                            <div>
+                                <label className={LABEL_CLASS}>Initial Password *</label>
+                                <input type="password" value={caForm.password} onChange={e => setCaForm(prev => ({ ...prev, password: e.target.value }))} placeholder="Min 6 characters" className={INPUT_CLASS} />
+                            </div>
+                            <div>
+                                <label className={LABEL_CLASS}>Phone Number</label>
+                                <input value={caForm.phone} onChange={e => setCaForm(prev => ({ ...prev, phone: e.target.value.replace(/\D/g, '').slice(0, 10) }))} placeholder="10 Digits" className={INPUT_CLASS} />
+                            </div>
+                        </div>
+                        <div className="flex items-center justify-end gap-2 border-t border-gray-200 px-5 py-3 bg-gray-50/50">
+                            <Button variant="outline" size="sm" onClick={() => setShowCreateCADialog(false)} className="h-8 text-[12px]">
+                                Cancel
+                            </Button>
+                            <Button
+                                variant="fresh"
+                                size="sm"
+                                onClick={handleCreateCA}
+                                disabled={creatingUser}
+                                className="h-8 text-[12px] !bg-violet-600 hover:!bg-violet-700 text-white font-medium shadow-sm"
+                            >
+                                {creatingUser ? 'Creating...' : 'Provision CA Account'}
+                            </Button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Add Branch Modal */}
+            {showCreateBranchDialog && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4 animate-fade-in">
+                    <div className="w-full max-w-xl rounded-lg border border-gray-200 bg-white shadow-xl overflow-hidden animate-scale-in">
+                        <div className="flex items-center justify-between border-b border-gray-200 px-5 py-3.5 bg-gray-50/50">
+                            <div>
+                                <h3 className="text-[14px] font-semibold text-gray-900">Add Operational Branch</h3>
+                                <p className="text-[11px] text-gray-500">Configure regional store location or satellite counter.</p>
+                            </div>
+                            <button onClick={() => setShowCreateBranchDialog(false)} className="text-gray-400 hover:text-gray-700 p-1">
+                                <X size={16} />
+                            </button>
+                        </div>
+                        <div className="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div className="sm:col-span-2">
+                                    <label className={LABEL_CLASS}>Branch Location Name *</label>
+                                    <input value={branchForm.name} onChange={e => setBranchForm(prev => ({ ...prev, name: e.target.value }))} placeholder="e.g. South Counter" className={INPUT_CLASS} />
+                                </div>
+                                <div>
+                                    <label className={LABEL_CLASS}>Branch Code</label>
+                                    <input value={branchForm.code} onChange={e => setBranchForm(prev => ({ ...prev, code: sanitizeBranchCode(e.target.value) }))} placeholder="e.g. BLR-01" className={INPUT_CLASS} />
+                                </div>
+                                <div>
+                                    <label className={LABEL_CLASS}>Phone Number</label>
+                                    <input value={branchForm.phone} onChange={e => setBranchForm(prev => ({ ...prev, phone: e.target.value.replace(/\D/g, '').slice(0, 10) }))} placeholder="10 Digits" className={INPUT_CLASS} />
+                                </div>
+                                <div>
+                                    <label className={LABEL_CLASS}>Contact Email</label>
+                                    <input value={branchForm.email} onChange={e => setBranchForm(prev => ({ ...prev, email: e.target.value }))} placeholder="branch@corp.com" className={INPUT_CLASS} />
+                                </div>
+                                <div>
+                                    <label className={LABEL_CLASS}>Branch GSTIN</label>
+                                    <input value={branchForm.gstin} onChange={e => setBranchForm(prev => ({ ...prev, gstin: e.target.value.toUpperCase() }))} placeholder="15 Digits" className={INPUT_CLASS} />
+                                </div>
+                                <div className="sm:col-span-2">
+                                    <label className={LABEL_CLASS}>Address</label>
+                                    <input value={branchForm.address} onChange={e => setBranchForm(prev => ({ ...prev, address: e.target.value }))} placeholder="Street, City, State" className={INPUT_CLASS} />
+                                </div>
+                            </div>
+                        </div>
+                        <div className="flex items-center justify-end gap-2 border-t border-gray-200 px-5 py-3 bg-gray-50/50">
+                            <Button variant="outline" size="sm" onClick={() => setShowCreateBranchDialog(false)} className="h-8 text-[12px]">
+                                Cancel
+                            </Button>
+                            <Button
+                                variant="fresh"
+                                size="sm"
+                                onClick={handleCreateBranch}
+                                disabled={creatingBranch}
+                                className="h-8 text-[12px] !bg-blue-600 hover:!bg-blue-700 text-white font-medium shadow-sm"
+                            >
+                                {creatingBranch ? 'Creating...' : 'Create Branch'}
+                            </Button>
+                        </div>
+                    </div>
+                </div>
+            )}
+        </div>
     );
 }

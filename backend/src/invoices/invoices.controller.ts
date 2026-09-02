@@ -13,6 +13,7 @@ import {
   UseInterceptors,
   Query,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { UserRole } from '@prisma/client';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
@@ -36,6 +37,35 @@ const ALLOWED_ATTACHMENT_EXTENSIONS = new Set([
   '.xls',
   '.xlsx',
 ]);
+
+/** Maps file extension to its expected magic bytes (hex prefix). */
+const MAGIC_BYTES: Record<string, Buffer> = {
+  '.pdf': Buffer.from([0x25, 0x50, 0x44, 0x46]), // %PDF
+  '.png': Buffer.from([0x89, 0x50, 0x4e, 0x47]), // .PNG
+  '.jpg': Buffer.from([0xff, 0xd8, 0xff]),         // JFIF / EXIF
+  '.jpeg': Buffer.from([0xff, 0xd8, 0xff]),
+  '.webp': Buffer.from([0x52, 0x49, 0x46, 0x46]), // RIFF (WebP container)
+};
+
+/**
+ * Validates that an uploaded file's actual content matches the declared extension.
+ * Throws BadRequestException if the content-type doesn't match magic bytes.
+ * Only validates extensions that have a known magic signature; others are accepted as-is.
+ */
+function validateFileMagicBytes(
+  buffer: Buffer,
+  extension: string,
+): void {
+  const expectedMagic = MAGIC_BYTES[extension.toLowerCase()];
+  if (!expectedMagic) return; // No magic byte check for this type (doc, xlsx, txt, csv)
+
+  const fileMagic = buffer.slice(0, expectedMagic.length);
+  if (!fileMagic.equals(expectedMagic)) {
+    throw new BadRequestException(
+      `File content does not match its extension (${extension}). Upload rejected to prevent malicious files.`,
+    );
+  }
+}
 
 const invoiceAttachmentUploadConfig = {
   storage: memoryStorage(),
@@ -62,9 +92,8 @@ const generatedInvoiceUploadConfig = {
   storage: memoryStorage(),
   fileFilter: (_req, file, callback) => {
     const extension = extname(String(file.originalname || '')).toLowerCase();
-    const isPdf =
-      extension === '.pdf' ||
-      String(file.mimetype || '').toLowerCase() === 'application/pdf';
+    const mimeType = String(file.mimetype || '').toLowerCase();
+    const isPdf = extension === '.pdf' || mimeType === 'application/pdf';
     if (isPdf) {
       callback(null, true);
       return;
@@ -87,6 +116,8 @@ const generatedInvoiceUploadConfig = {
 export class InvoicesController {
   constructor(private readonly invoicesService: InvoicesService) {}
 
+  // Invoice create: 20 per minute — prevents bulk invoice flooding.
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
   @Post()
   @UseGuards(RolesGuard)
   @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
@@ -96,6 +127,8 @@ export class InvoicesController {
   }
 
   @Post('branch-stock/availability')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
   getBranchStockAvailability(@Body() body: any, @Request() req) {
     const tenantId = req.user.tenantId;
     return this.invoicesService.getBranchStockAvailability(
@@ -105,6 +138,8 @@ export class InvoicesController {
   }
 
   @Post('branch-stock/routing')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
   getRoutingDecision(@Body() body: any, @Request() req) {
     const tenantId = req.user.tenantId;
     return this.invoicesService.getInvoiceRoutingDecision(
@@ -127,6 +162,8 @@ export class InvoicesController {
   }
 
   @Get('stock-transfers')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
   listStockTransfers(@Request() req) {
     const tenantId = req.user.tenantId;
     return this.invoicesService.listStockTransfers(tenantId, req.query || {});
@@ -222,7 +259,15 @@ export class InvoicesController {
     @Request() req,
   ) {
     const tenantId = req.user.tenantId;
-    return this.invoicesService.uploadInvoiceAttachments(tenantId, files || []);
+    const validFiles = (files || []).filter(Boolean);
+
+    // Validate each file's actual content against its declared extension.
+    for (const file of validFiles) {
+      const ext = extname(String(file.originalname || '')).toLowerCase();
+      validateFileMagicBytes(file.buffer, ext);
+    }
+
+    return this.invoicesService.uploadInvoiceAttachments(tenantId, validFiles);
   }
 
   @Post(':id/generated/upload')
@@ -237,6 +282,8 @@ export class InvoicesController {
     if (!file) {
       throw new BadRequestException('Generated invoice PDF is required.');
     }
+    // Validate actual PDF magic bytes — blocks renamed non-PDF files.
+    validateFileMagicBytes(file.buffer, '.pdf');
     const tenantId = req.user.tenantId;
     return this.invoicesService.uploadGeneratedInvoiceFile(
       tenantId,

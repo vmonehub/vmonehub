@@ -57,6 +57,35 @@ export class AuthService {
     return String(tenantId || '').trim();
   }
 
+  /**
+   * Validates password strength. Throws BadRequestException with a clear
+   * message if the password does not meet the minimum security requirements.
+   *
+   * Rules:
+   *  - Minimum 8 characters
+   *  - At least 1 uppercase letter
+   *  - At least 1 lowercase letter
+   *  - At least 1 digit
+   *  - At least 1 special character (e.g. @$!%*?&#)
+   */
+  private validatePasswordStrength(password: string): void {
+    const pw = String(password || '');
+    const errors: string[] = [];
+
+    if (pw.length < 8) errors.push('at least 8 characters');
+    if (!/[A-Z]/.test(pw)) errors.push('at least 1 uppercase letter');
+    if (!/[a-z]/.test(pw)) errors.push('at least 1 lowercase letter');
+    if (!/[0-9]/.test(pw)) errors.push('at least 1 number');
+    if (!/[@$!%*?&#^()\-_=+\[\]{};:'",.<>/?|`~\\]/.test(pw)) errors.push('at least 1 special character');
+
+    if (errors.length > 0) {
+      throw new BadRequestException(
+        `Password must contain: ${errors.join(', ')}.`,
+      );
+    }
+  }
+
+
   private resolvePortalAppAccess(role: UserRole): string[] {
     if (role === UserRole.SUPER_ADMIN) {
       return ['admin-panel', 'sales-panel', 'vmbillx', 'vmtaskx', 'mobile'];
@@ -444,6 +473,13 @@ export class AuthService {
       .trim()
       .toLowerCase();
 
+    if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      throw new BadRequestException('A valid email address is required.');
+    }
+
+    // Enforce strong password on all new registrations.
+    this.validatePasswordStrength(data.password);
+
     const existing = await this.prisma.user.findFirst({
       where: {
         email: {
@@ -453,9 +489,10 @@ export class AuthService {
       },
     });
     if (existing) {
-      throw new UnauthorizedException('User already exists');
+      // Return a generic message to avoid user enumeration.
+      throw new BadRequestException('Registration failed. Please check your details and try again.');
     }
-    const hash = await bcrypt.hash(data.password, 10);
+    const hash = await bcrypt.hash(data.password, 12); // cost factor 12 for production strength
     const user = await this.prisma.user.create({
       data: {
         email: normalizedEmail,
@@ -559,7 +596,12 @@ export class AuthService {
     });
 
     if (!user) {
-      throw new BadRequestException('Email ID not found.');
+      // Security: Do not reveal that the email does not exist to prevent enumeration
+      return {
+        success: true,
+        message:
+          'If an account with that email exists, a password reset link has been sent.',
+      };
     }
 
     const resetToken = crypto.randomBytes(32).toString('hex');
@@ -592,11 +634,8 @@ export class AuthService {
   }
 
   async resetPassword(token: string, newPassword: string) {
-    if (!newPassword || newPassword.length < 8) {
-      throw new BadRequestException(
-        'New password must be at least 8 characters',
-      );
-    }
+    // Enforce password strength at reset time too.
+    this.validatePasswordStrength(newPassword);
 
     const user = await this.prisma.user.findFirst({
       where: {

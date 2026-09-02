@@ -68,11 +68,11 @@ const emptyForm: FormState = {
     clearWhatsappToken: false,
 };
 
-const INPUT_CLASS = 'w-full h-9 rounded-md border border-gray-300 bg-white px-3 text-[13px] text-gray-900 placeholder-gray-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/12 disabled:bg-gray-50 disabled:text-gray-500 disabled:cursor-not-allowed transition-all';
-const SELECT_CLASS = 'w-full h-9 rounded-md border border-gray-300 bg-white px-3 text-[13px] text-gray-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/12 disabled:bg-gray-50 disabled:text-gray-500 disabled:cursor-not-allowed transition-all';
-const LABEL_CLASS = 'block mb-1.5 text-[12px] font-medium text-gray-700';
-const SECTION_CARD_CLASS = 'bg-white rounded-lg border border-gray-200 overflow-hidden';
-const SECTION_BODY_CLASS = 'p-6 space-y-6';
+const INPUT_CLASS = 'w-full h-8 rounded-md border border-gray-200 bg-white px-3 text-[12px] text-gray-900 placeholder-gray-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600/10 disabled:bg-gray-50 disabled:text-gray-500 disabled:cursor-not-allowed transition-all';
+const SELECT_CLASS = 'w-full h-8 rounded-md border border-gray-200 bg-white px-2.5 text-[12px] text-gray-900 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600/10 disabled:bg-gray-50 disabled:text-gray-500 disabled:cursor-not-allowed transition-all';
+const LABEL_CLASS = 'block mb-1 text-[11px] font-medium text-gray-700';
+const SECTION_CARD_CLASS = 'bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden';
+const SECTION_BODY_CLASS = 'p-5 space-y-4';
 
 export function TenantMessagingConfigManager() {
     const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';

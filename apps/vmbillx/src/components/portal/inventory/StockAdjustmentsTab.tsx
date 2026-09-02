@@ -1,10 +1,8 @@
 'use client';
 import { useState, useEffect } from 'react';
-import { GlassTable } from '@/components/ui/GlassTable';
 import { Button } from '@/components/ui/Button';
-import { Search, RotateCcw, CheckCircle, X, Upload } from 'lucide-react';
+import { Search, RotateCcw, CheckCircle, X, Upload, Plus, Layers } from 'lucide-react';
 import { PortalModal } from '@/components/ui/PortalModal';
-import { GlassCard } from '@/components/ui/GlassCard';
 import { useSystemState } from '@/context/SystemStateContext';
 import { EmptyState } from '@/components/system-states/EmptyState';
 
@@ -131,7 +129,7 @@ export default function StockAdjustmentsTab() {
     };
 
     const filteredAdjustments = adjustments.filter(adj =>
-        adj.item.name.toLowerCase().includes(search.toLowerCase()) ||
+        (adj.item?.name || '').toLowerCase().includes(search.toLowerCase()) ||
         (adj.reason && adj.reason.toLowerCase().includes(search.toLowerCase())) ||
         (adj.referenceNo && adj.referenceNo.toLowerCase().includes(search.toLowerCase()))
     );
@@ -144,10 +142,10 @@ export default function StockAdjustmentsTab() {
         };
         const rows = dataset.map((adj) => [
             new Date(adj.adjustedAt).toLocaleDateString(),
-            escapeCsv(adj.item.name),
+            escapeCsv(adj.item?.name || ''),
             adj.type,
             adj.quantity,
-            adj.item.unit,
+            adj.item?.unit || 'PCS',
             escapeCsv(adj.reason || ''),
             escapeCsv(adj.referenceNo || ''),
         ]);
@@ -164,257 +162,231 @@ export default function StockAdjustmentsTab() {
         URL.revokeObjectURL(url);
     };
 
-    const handleExportSelected = () => {
-        if (selectedIds.length === 0) return;
-        const selected = filteredAdjustments.filter(adj => selectedIds.includes(adj.id));
-        handleExportAdjustments(selected);
-    };
-
-    const toggleSelectAll = () => {
-        const filteredIds = filteredAdjustments.map(adj => adj.id);
-        const allFilteredSelected = filteredIds.length > 0 && filteredIds.every(id => selectedIds.includes(id));
-        if (allFilteredSelected) {
-            setSelectedIds(prev => prev.filter(id => !filteredIds.includes(id)));
-        } else {
-            setSelectedIds(prev => Array.from(new Set([...prev, ...filteredIds])));
+    const getTypeBadge = (type: string) => {
+        switch (type) {
+            case 'ADDITION':
+                return <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/60">+ Addition</span>;
+            case 'SUBTRACTION':
+                return <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200/60">- Subtraction</span>;
+            case 'DAMAGE':
+                return <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-red-50 text-red-700 border border-red-200/60">Damage / Waste</span>;
+            case 'RETURN':
+                return <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200/60">Return</span>;
+            case 'SET_ABSOLUTE':
+                return <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-200/60">Physical Count</span>;
+            default:
+                return <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-gray-50 text-gray-600 border border-gray-200">{type}</span>;
         }
     };
-
-    const columns = [
-        {
-            header: "",
-            accessorKey: "id" as const,
-            className: "w-10",
-            render: (row: StockAdjustment) => (
-                <input
-                    type="checkbox"
-                    checked={selectedIds.includes(row.id)}
-                    onChange={(e) => {
-                        if (e.target.checked) {
-                            setSelectedIds(prev => [...prev, row.id]);
-                        } else {
-                            setSelectedIds(prev => prev.filter(id => id !== row.id));
-                        }
-                    }}
-                    className="w-4 h-4 accent-emerald-600 rounded cursor-pointer"
-                />
-            )
-        },
-        {
-            header: "Date",
-            render: (row: StockAdjustment) => new Date(row.adjustedAt).toLocaleDateString()
-        },
-        {
-            header: "Product",
-            render: (row: StockAdjustment) => (
-                <div className="font-bold text-foreground">{row.item.name}</div>
-            )
-        },
-        {
-            header: "Type",
-            render: (row: StockAdjustment) => {
-                const colors: Record<string, string> = {
-                    ADDITION: 'bg-success/10 text-success',
-                    SUBTRACTION: 'bg-danger/10 text-danger',
-                    SET_ABSOLUTE: 'bg-primary/10 text-primary',
-                    DAMAGE: 'bg-amber-50 text-amber-600',
-                    RETURN: 'bg-purple-50 text-purple-600'
-                };
-                return (
-                    <span className={`px-2 py-1 rounded-full text-caption font-bold uppercase ${colors[row.type]}`}>
-                        {row.type.replace('_', ' ')}
-                    </span>
-                );
-            }
-        },
-        {
-            header: "Quantity",
-            render: (row: StockAdjustment) => (
-                <span className="font-bold">
-                    {row.type === 'ADDITION' ? '+' : row.type === 'SUBTRACTION' || row.type === 'DAMAGE' ? '-' : ''}
-                    {row.quantity} {row.item.unit}
-                </span>
-            )
-        },
-        {
-            header: "Reason",
-            accessorKey: "reason" as const,
-            render: (row: StockAdjustment) => <span className="text-sm text-muted">{row.reason || '-'}</span>
-        },
-        {
-            header: "Ref #",
-            accessorKey: "referenceNo" as const,
-            render: (row: StockAdjustment) => <span className="text-xs font-mono text-muted">{row.referenceNo || '-'}</span>
-        }
-    ];
 
     return (
-        <div className="space-y-6">
-            <div className="flex flex-col md:flex-row justify-between gap-4 items-start md:items-center">
-                <div className="flex items-center gap-3 w-full">
-                    <div className="relative flex-1 max-w-md w-full">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" size={18} />
-                        <input
-                            type="text"
-                            placeholder="Search adjustment history..."
-                            className="w-full pl-12 pr-4 py-2 bg-surface border border-border rounded-xl focus:ring-2 focus:ring-emerald-500/20 outline-none transition-all"
-                            value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                        />
-                    </div>
-                    {filteredAdjustments.length > 0 && (
-                        <button
-                            onClick={toggleSelectAll}
-                            className="text-xs font-bold text-success hover:text-emerald-700 transition-colors whitespace-nowrap"
-                        >
-                            {filteredAdjustments.length > 0 && filteredAdjustments.every(adj => selectedIds.includes(adj.id)) ? 'DESELECT ALL' : 'SELECT ALL'}
-                        </button>
-                    )}
+        <div className="space-y-4">
+            {/* Header banner / controls */}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gray-200 bg-white p-3 shadow-sm">
+                <div className="relative flex-1 min-w-[240px] max-w-md">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={14} />
+                    <input
+                        type="text"
+                        placeholder="Search adjustments by product, reason, reference..."
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                        className="w-full pl-9 pr-3 h-8 bg-gray-50/50 border border-gray-200 rounded-md text-[12px] text-gray-900 placeholder:text-gray-400 focus:bg-white focus:border-blue-500 outline-none transition-colors"
+                    />
                 </div>
+
                 <div className="flex items-center gap-2">
-                    {selectedIds.length > 0 && (
-                        <Button
-                            variant="outline"
-                            onClick={handleExportSelected}
-                            className="h-11 min-w-[170px] whitespace-nowrap border-emerald-200 text-emerald-700 hover:bg-success/10"
-                            leftIcon={<Upload size={16} />}
-                        >
-                            Export Selected
-                        </Button>
-                    )}
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-8 rounded-md px-3 text-[12px] border-gray-200 bg-white text-gray-700 hover:bg-gray-50 shadow-sm"
+                        leftIcon={<Upload size={12} />}
+                        onClick={() => handleExportAdjustments()}
+                    >
+                        Export CSV
+                    </Button>
                     <Button
                         variant="fresh"
+                        size="sm"
+                        className="h-8 rounded-md !bg-blue-600 px-3.5 text-[12px] font-medium text-white hover:!bg-blue-700 shadow-sm"
+                        leftIcon={<Plus size={13} />}
                         onClick={() => setShowAdd(true)}
-                        className="h-11 min-w-[170px] whitespace-nowrap bg-emerald-600 hover:bg-emerald-700 text-white shadow-md"
-                        leftIcon={<RotateCcw size={18} />}
                     >
                         New Adjustment
                     </Button>
                 </div>
             </div>
 
+            {/* Table */}
             {loading ? (
-                <div className="flex items-center justify-center p-20">
-                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-emerald-600"></div>
+                <div className="flex items-center justify-center p-16 rounded-lg border border-gray-200 bg-white">
+                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
                 </div>
             ) : filteredAdjustments.length === 0 ? (
-                <EmptyState
-                    title={search ? "No matching history" : "No adjustments recorded"}
-                    message={search ? "Try a different search term." : "Track manual stock updates, damages, or returns here."}
-                />
-            ) : (
-                <GlassCard className="overflow-hidden border-none shadow-xl">
-                    <GlassTable
-                        variant="fresh"
-                        data={filteredAdjustments}
-                        columns={columns}
+                <div className="p-8 rounded-lg border border-gray-200 bg-white">
+                    <EmptyState
+                        title={search ? "No matching adjustments" : "No stock adjustments recorded"}
+                        message={search ? "Try adjusting your search criteria." : "Record stock increases, damages, write-offs or physical inventory reconciliations."}
+                        action={!search ? <Button variant="primary" onClick={() => setShowAdd(true)}>+ New Adjustment</Button> : undefined}
                     />
-                </GlassCard>
+                </div>
+            ) : (
+                <div className="rounded-lg border border-gray-200 bg-white shadow-sm overflow-hidden">
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse">
+                            <thead>
+                                <tr className="bg-gray-50/80 border-b border-gray-200 text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+                                    <th className="px-3 py-2.5">Date</th>
+                                    <th className="px-3 py-2.5">Product Name</th>
+                                    <th className="px-3 py-2.5">Adjustment Type</th>
+                                    <th className="px-3 py-2.5 text-right">Adjusted Qty</th>
+                                    <th className="px-3 py-2.5">Reason</th>
+                                    <th className="px-3 py-2.5">Reference #</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-gray-100 text-[12px] text-gray-700">
+                                {filteredAdjustments.map((adj) => (
+                                    <tr key={adj.id} className="h-10 hover:bg-gray-50/80 transition-colors">
+                                        <td className="px-3 py-2 text-gray-500 tabular-nums">
+                                            {new Date(adj.adjustedAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+                                        </td>
+                                        <td className="px-3 py-2 font-medium text-gray-900">
+                                            {adj.item?.name || 'Unknown Item'}
+                                        </td>
+                                        <td className="px-3 py-2">
+                                            {getTypeBadge(adj.type)}
+                                        </td>
+                                        <td className="px-3 py-2 text-right font-semibold tabular-nums text-gray-900">
+                                            {adj.type === 'SUBTRACTION' || adj.type === 'DAMAGE' ? `-${adj.quantity}` : `+${adj.quantity}`}
+                                            <span className="text-[10px] text-gray-400 uppercase ml-1">{adj.item?.unit || 'PCS'}</span>
+                                        </td>
+                                        <td className="px-3 py-2 text-gray-600 max-w-[200px] truncate">
+                                            {adj.reason || '-'}
+                                        </td>
+                                        <td className="px-3 py-2 font-mono text-[11px] text-gray-500">
+                                            {adj.referenceNo || '-'}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
             )}
 
+            {/* Adjustment Modal */}
             <PortalModal isOpen={showAdd} onClose={() => setShowAdd(false)}>
-                <div className="w-full max-w-lg mx-auto">
-                    <GlassCard variant="fresh" className="shadow-2xl border-none">
-                        <div className="px-6 py-4 border-b border-border flex justify-between items-center">
-                            <h2 className="font-bold text-lg">Stock Adjustment</h2>
-                            <button onClick={() => setShowAdd(false)} className="text-muted hover:text-danger">
-                                <X size={20} />
+                <div className="relative w-full max-w-lg my-auto p-4">
+                    <div className="bg-white rounded-xl shadow-2xl border border-gray-200 overflow-hidden flex flex-col max-h-[90vh]">
+                        <div className="px-5 py-3.5 border-b border-gray-200 flex justify-between items-center bg-gray-50/50">
+                            <h3 className="font-semibold text-[14px] text-gray-900 flex items-center gap-2">
+                                <Layers size={16} className="text-blue-600" />
+                                Record Stock Adjustment
+                            </h3>
+                            <button onClick={() => setShowAdd(false)} className="text-gray-400 hover:text-gray-600">
+                                <X size={18} />
                             </button>
                         </div>
 
-                        <div className="p-6 space-y-4">
-                            <div className="space-y-2">
-                                <label className="text-xs font-bold text-muted uppercase">Product</label>
+                        <div className="p-5 space-y-4 text-[12px] overflow-y-auto">
+                            <div>
+                                <label className="block text-[11px] font-medium text-gray-500 mb-1">Select Product *</label>
                                 <select
-                                    className="w-full p-3 rounded-xl border border-border bg-surface text-foreground outline-none focus:ring-2 focus:ring-emerald-500/20"
+                                    className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500"
                                     value={formData.itemId}
-                                    onChange={e => setFormData({ ...formData, itemId: e.target.value })}
+                                    onChange={(e) => setFormData({ ...formData, itemId: e.target.value })}
                                 >
-                                    <option value="">Select Product...</option>
-                                    {products.map(p => (
-                                        <option key={p.id} value={p.id}>{p.name} (Stock: {p.stock} {p.unit})</option>
+                                    <option value="">-- Choose Product --</option>
+                                    {products.map((p) => (
+                                        <option key={p.id} value={p.id}>
+                                            {p.name} (Stock: {p.stock} {p.unit || 'PCS'})
+                                        </option>
                                     ))}
                                 </select>
                             </div>
 
-                            <div className="grid grid-cols-2 gap-4">
-                                <div className="space-y-2">
-                                    <label className="text-xs font-bold text-muted uppercase">Adjustment Type</label>
+                            <div className="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label className="block text-[11px] font-medium text-gray-500 mb-1">Adjustment Type *</label>
                                     <select
-                                        className="w-full p-3 rounded-xl border border-border bg-surface text-foreground outline-none focus:ring-2 focus:ring-emerald-500/20"
+                                        className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500"
                                         value={formData.type}
-                                        onChange={e => setFormData({ ...formData, type: e.target.value as any })}
+                                        onChange={(e) => setFormData({ ...formData, type: e.target.value })}
                                     >
                                         <option value="ADDITION">Addition (+)</option>
                                         <option value="SUBTRACTION">Subtraction (-)</option>
-                                        <option value="SET_ABSOLUTE">Set Absolute (=)</option>
-                                        <option value="DAMAGE">Damage (-)</option>
-                                        <option value="RETURN">Customer Return (+)</option>
+                                        <option value="DAMAGE">Damage / Breakage (-)</option>
+                                        <option value="RETURN">Sales Return (+)</option>
+                                        <option value="SET_ABSOLUTE">Set Absolute Qty</option>
                                     </select>
                                 </div>
-                                <div className="space-y-2">
-                                    <label className="text-xs font-bold text-muted uppercase">Quantity</label>
+                                <div>
+                                    <label className="block text-[11px] font-medium text-gray-500 mb-1">Quantity *</label>
                                     <input
                                         type="number"
-                                        className="w-full p-3 rounded-xl border border-border bg-surface text-foreground outline-none focus:ring-2 focus:ring-emerald-500/20"
+                                        step="any"
                                         placeholder="0.00"
+                                        className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500"
                                         value={formData.quantity}
-                                        onChange={e => setFormData({ ...formData, quantity: e.target.value })}
+                                        onChange={(e) => setFormData({ ...formData, quantity: e.target.value })}
                                     />
                                 </div>
                             </div>
 
-                            <div className="grid grid-cols-2 gap-4">
-                                <div className="space-y-2">
-                                    <label className="text-xs font-bold text-muted uppercase">Reference #</label>
-                                    <input
-                                        type="text"
-                                        className="w-full p-3 rounded-xl border border-border bg-surface text-foreground outline-none focus:ring-2 focus:ring-emerald-500/20"
-                                        placeholder="Ref No."
-                                        value={formData.referenceNo}
-                                        onChange={e => setFormData({ ...formData, referenceNo: e.target.value })}
-                                    />
-                                </div>
-                                <div className="space-y-2">
-                                    <label className="text-xs font-bold text-muted uppercase">Date</label>
+                            <div className="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label className="block text-[11px] font-medium text-gray-500 mb-1">Date</label>
                                     <input
                                         type="date"
-                                        className="w-full p-3 rounded-xl border border-border bg-surface text-foreground outline-none focus:ring-2 focus:ring-emerald-500/20"
+                                        className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500"
                                         value={formData.adjustedAt}
-                                        onChange={e => setFormData({ ...formData, adjustedAt: e.target.value })}
+                                        onChange={(e) => setFormData({ ...formData, adjustedAt: e.target.value })}
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-[11px] font-medium text-gray-500 mb-1">Reference No.</label>
+                                    <input
+                                        type="text"
+                                        placeholder="Ex: AUDIT-2026-01"
+                                        className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500"
+                                        value={formData.referenceNo}
+                                        onChange={(e) => setFormData({ ...formData, referenceNo: e.target.value })}
                                     />
                                 </div>
                             </div>
 
-                            <div className="space-y-2">
-                                <label className="text-xs font-bold text-muted uppercase">Reason / Remarks</label>
+                            <div>
+                                <label className="block text-[11px] font-medium text-gray-500 mb-1">Reason / Notes</label>
                                 <textarea
-                                    className="w-full p-3 rounded-xl border border-border bg-surface text-foreground outline-none focus:ring-2 focus:ring-emerald-500/20 h-24 resize-none"
-                                    placeholder="Brief explanation for adjustment..."
+                                    rows={2}
+                                    placeholder="Explain reason for adjustment..."
+                                    className="w-full p-2.5 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500"
                                     value={formData.reason}
-                                    onChange={e => setFormData({ ...formData, reason: e.target.value })}
+                                    onChange={(e) => setFormData({ ...formData, reason: e.target.value })}
                                 />
                             </div>
                         </div>
 
-                        <div className="px-6 py-4 bg-surface border-t border-border flex justify-end gap-3">
-                            <button
+                        <div className="px-5 py-3 border-t border-gray-200 bg-gray-50/50 flex justify-end gap-2">
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                className="h-8 text-[12px]"
                                 onClick={() => setShowAdd(false)}
-                                className="px-4 py-2 text-sm font-bold text-muted hover:text-foreground transition-colors"
                             >
                                 Cancel
-                            </button>
+                            </Button>
                             <Button
-                                variant="primary"
-                                onClick={handleSaveAdjustment}
-                                leftIcon={isSubmitting ? undefined : <CheckCircle size={18} />}
+                                variant="fresh"
+                                size="sm"
+                                className="h-8 !bg-blue-600 text-white hover:!bg-blue-700 text-[12px]"
                                 disabled={isSubmitting}
-                                loading={isSubmitting}
+                                onClick={handleSaveAdjustment}
+                                leftIcon={<CheckCircle size={13} />}
                             >
-                                {isSubmitting ? 'Submitting...' : 'Submit Adjustment'}
+                                {isSubmitting ? 'Saving...' : 'Save Adjustment'}
                             </Button>
                         </div>
-                    </GlassCard>
+                    </div>
                 </div>
             </PortalModal>
         </div>

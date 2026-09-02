@@ -1,9 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowDownCircle, ArrowUpCircle, Filter, Search } from 'lucide-react';
-import { GlassCard } from '@/components/ui/GlassCard';
-import { GlassTable } from '@/components/ui/GlassTable';
+import { ArrowDownCircle, ArrowUpCircle, Filter, Search, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/system-states/EmptyState';
 import { appNotify } from '@/lib/appDialog';
@@ -27,7 +25,7 @@ const DEFAULT_FILTERS: FlowFilters = {
 const formatDate = (value: unknown) => {
     const date = new Date(String(value || ''));
     if (Number.isNaN(date.getTime())) return '-';
-    return date.toLocaleString('en-IN');
+    return date.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 };
 
 const formatQty = (value: unknown) =>
@@ -37,7 +35,7 @@ const formatQty = (value: unknown) =>
     });
 
 const formatMoney = (value: unknown) =>
-    `₹ ${Number(value || 0).toLocaleString('en-IN', {
+    `₹${Number(value || 0).toLocaleString('en-IN', {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
     })}`;
@@ -56,15 +54,15 @@ const sourceLabel = (source: string) => {
 const sourceBadgeClass = (source: string) => {
     const key = String(source || '').toUpperCase();
     if (key === 'PURCHASE' || key === 'SALES_RETURN' || key === 'INVOICE_CANCELLATION') {
-        return 'bg-emerald-100 text-emerald-700';
+        return 'bg-emerald-50 text-emerald-700 border border-emerald-200/60';
     }
     if (key === 'SALE' || key === 'PURCHASE_RETURN') {
-        return 'bg-rose-100 text-rose-700';
+        return 'bg-rose-50 text-rose-700 border border-rose-200/60';
     }
     if (key === 'ADJUSTMENT') {
-        return 'bg-blue-100 text-blue-700';
+        return 'bg-blue-50 text-blue-700 border border-blue-200/60';
     }
-    return 'bg-slate-100 text-foreground';
+    return 'bg-gray-50 text-gray-700 border border-gray-200';
 };
 
 export default function InventoryFlowTab() {
@@ -94,7 +92,7 @@ export default function InventoryFlowTab() {
                 throw new Error('Failed to load inventory items');
             }
             const payload = await res.json().catch(() => []);
-            setItems(Array.isArray(payload) ? payload : []);
+            setItems(Array.isArray(payload) ? payload : (payload.items || []));
         } catch (error: any) {
             appNotify(String(error?.message || 'Failed to load items.'), 'error');
         } finally {
@@ -171,58 +169,61 @@ export default function InventoryFlowTab() {
     );
 
     return (
-        <div className="space-y-5">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                <GlassCard className="p-4">
-                    <div className="text-caption uppercase tracking-wider text-muted">Inward Qty</div>
-                    <div className="mt-1 text-xl font-bold text-success">
-                        {formatQty(summary?.totalIn || 0)}
-                    </div>
-                </GlassCard>
-                <GlassCard className="p-4">
-                    <div className="text-caption uppercase tracking-wider text-muted">Outward Qty</div>
-                    <div className="mt-1 text-xl font-bold text-rose-600">
-                        {formatQty(summary?.totalOut || 0)}
-                    </div>
-                </GlassCard>
-                <GlassCard className="p-4">
-                    <div className="text-caption uppercase tracking-wider text-muted">Net Movement</div>
-                    <div className={`mt-1 text-xl font-bold ${netMovement >= 0 ? 'text-success' : 'text-rose-600'}`}>
+        <div className="space-y-4">
+            {/* 1. KPI Cards */}
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
+                    <span className="text-[12px] font-medium text-gray-500">Inward Stock Qty</span>
+                    <span className="text-[20px] font-semibold text-emerald-600 font-sans tabular-nums">
+                        +{formatQty(summary?.totalIn || 0)}
+                    </span>
+                    <span className="text-[11px] text-gray-400">Purchases & Returns In</span>
+                </div>
+                <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
+                    <span className="text-[12px] font-medium text-gray-500">Outward Stock Qty</span>
+                    <span className="text-[20px] font-semibold text-rose-600 font-sans tabular-nums">
+                        -{formatQty(summary?.totalOut || 0)}
+                    </span>
+                    <span className="text-[11px] text-gray-400">Sales & Dispatches</span>
+                </div>
+                <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
+                    <span className="text-[12px] font-medium text-gray-500">Net Movement</span>
+                    <span className={`text-[20px] font-semibold font-sans tabular-nums ${netMovement >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
                         {netMovement >= 0 ? '+' : ''}{formatQty(netMovement)}
-                    </div>
-                </GlassCard>
-                <GlassCard className="p-4">
-                    <div className="text-caption uppercase tracking-wider text-muted">Records</div>
-                    <div className="mt-1 text-xl font-bold text-foreground">
+                    </span>
+                    <span className="text-[11px] text-gray-400">Period net change</span>
+                </div>
+                <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
+                    <span className="text-[12px] font-medium text-gray-500">Total Movements</span>
+                    <span className="text-[20px] font-semibold text-gray-900 font-sans tabular-nums">
                         {totalRecords}
-                    </div>
-                    {selectedItem && (
-                        <div className="text-caption text-muted mt-1">
-                            Current Stock: {formatQty(selectedItem.currentStock)} {selectedItem.unit || ''}
-                        </div>
-                    )}
-                </GlassCard>
+                    </span>
+                    <span className="text-[11px] text-gray-400">
+                        {selectedItem ? `Item stock: ${formatQty(selectedItem.currentStock)}` : 'Recorded entries'}
+                    </span>
+                </div>
             </div>
 
-            <div className="bg-background border border-border rounded-xl p-3 space-y-3">
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-12 gap-3">
-                    <div className="relative md:col-span-2 xl:col-span-3">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" size={16} />
+            {/* 2. Filters Toolbar */}
+            <div className="rounded-lg border border-gray-200 bg-white p-3 shadow-sm space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2 text-[12px]">
+                    <div className="relative sm:col-span-2 lg:col-span-3">
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={14} />
                         <input
                             value={draftFilters.search}
                             onChange={(e) => setDraftFilters((prev) => ({ ...prev, search: e.target.value }))}
                             placeholder="Search item, ref no, note..."
-                            className="w-full pl-10 pr-3 py-2 rounded-lg bg-surface text-sm border border-border text-foreground outline-none focus:ring-2 focus:ring-primary"
+                            className="w-full pl-9 pr-3 h-8 bg-gray-50/50 border border-gray-200 rounded-md text-[12px] text-gray-900 placeholder:text-gray-400 focus:bg-white focus:border-blue-500 outline-none transition-colors"
                         />
                     </div>
 
                     <select
                         value={draftFilters.itemId}
                         onChange={(e) => setDraftFilters((prev) => ({ ...prev, itemId: e.target.value }))}
-                        className="md:col-span-1 xl:col-span-3 px-3 py-2 rounded-lg bg-surface border border-border text-sm text-foreground"
+                        className="sm:col-span-1 lg:col-span-3 px-2.5 h-8 bg-white border border-gray-200 rounded-md text-[12px] text-gray-900 outline-none focus:border-blue-500"
                         disabled={itemsLoading}
                     >
-                        <option value="">All Materials</option>
+                        <option value="">All Catalog Products</option>
                         {items.map((item) => (
                             <option key={item.id} value={item.id}>
                                 {item.name}{item.sku ? ` (${item.sku})` : ''}
@@ -233,174 +234,159 @@ export default function InventoryFlowTab() {
                     <select
                         value={draftFilters.source}
                         onChange={(e) => setDraftFilters((prev) => ({ ...prev, source: e.target.value }))}
-                        className="md:col-span-1 xl:col-span-2 px-3 py-2 rounded-lg bg-surface border border-border text-sm text-foreground"
+                        className="sm:col-span-1 lg:col-span-2 px-2.5 h-8 bg-white border border-gray-200 rounded-md text-[12px] text-gray-900 outline-none focus:border-blue-500"
                     >
                         <option value="ALL">All Sources</option>
-                        <option value="PURCHASE">Purchase</option>
-                        <option value="SALE">Sales</option>
+                        <option value="PURCHASE">Purchase In</option>
+                        <option value="SALE">Sales Out</option>
                         <option value="SALES_RETURN">Sales Return</option>
                         <option value="PURCHASE_RETURN">Purchase Return</option>
                         <option value="INVOICE_CANCELLATION">Invoice Cancel</option>
-                        <option value="ADJUSTMENT">Adjustment</option>
+                        <option value="ADJUSTMENT">Stock Adjustment</option>
                     </select>
 
                     <input
                         type="date"
                         value={draftFilters.startDate}
                         onChange={(e) => setDraftFilters((prev) => ({ ...prev, startDate: e.target.value }))}
-                        className="md:col-span-1 xl:col-span-2 px-3 py-2 rounded-lg bg-surface border border-border text-sm text-foreground"
+                        className="sm:col-span-1 lg:col-span-2 px-2.5 h-8 bg-white border border-gray-200 rounded-md text-[12px] text-gray-900 outline-none focus:border-blue-500 [color-scheme:light]"
                     />
                     <input
                         type="date"
                         value={draftFilters.endDate}
                         onChange={(e) => setDraftFilters((prev) => ({ ...prev, endDate: e.target.value }))}
-                        className="md:col-span-1 xl:col-span-2 px-3 py-2 rounded-lg bg-surface border border-border text-sm text-foreground"
+                        className="sm:col-span-1 lg:col-span-2 px-2.5 h-8 bg-white border border-gray-200 rounded-md text-[12px] text-gray-900 outline-none focus:border-blue-500 [color-scheme:light]"
                     />
                 </div>
-                <div className="flex flex-wrap items-center justify-end gap-2">
-                    <Button variant="ghost" onClick={clearFilters}>Clear</Button>
-                    <Button variant="fresh" leftIcon={<Filter size={15} />} onClick={applyFilters}>
-                        Apply
+
+                <div className="flex items-center justify-end gap-2 pt-1 border-t border-gray-100">
+                    <Button variant="outline" size="sm" className="h-7 text-[11px] px-3" onClick={clearFilters}>
+                        Reset
+                    </Button>
+                    <Button variant="fresh" size="sm" className="h-7 !bg-blue-600 text-white hover:!bg-blue-700 text-[11px] px-3.5" leftIcon={<Filter size={12} />} onClick={applyFilters}>
+                        Apply Filters
                     </Button>
                 </div>
             </div>
 
+            {/* 3. Table */}
             {loading ? (
-                <div className="flex items-center justify-center p-20">
-                    <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-primary" />
+                <div className="flex items-center justify-center p-16 rounded-lg border border-gray-200 bg-white">
+                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600" />
                 </div>
             ) : rows.length === 0 ? (
-                <EmptyState
-                    title="No Stock Flow Records"
-                    message="No purchase/sales/returns/adjustment movement found for the selected filters."
-                />
-            ) : (
-                <GlassCard className="overflow-hidden border-none shadow-xl">
-                    <GlassTable
-                        variant="fresh"
-                        data={rows}
-                        columns={[
-                            {
-                                header: 'Date',
-                                render: (row: any) => (
-                                    <span className="text-xs text-muted">{formatDate(row.date)}</span>
-                                ),
-                            },
-                            {
-                                header: 'Material',
-                                render: (row: any) => (
-                                    <div className="text-xs">
-                                        <div className="font-bold text-foreground">{row.itemName || '-'}</div>
-                                        <div className="text-muted font-mono">{row.itemSku || '-'}</div>
-                                    </div>
-                                ),
-                            },
-                            {
-                                header: 'Source',
-                                render: (row: any) => (
-                                    <span className={`px-2 py-0.5 rounded text-caption font-bold uppercase ${sourceBadgeClass(row.source)}`}>
-                                        {sourceLabel(row.source)}
-                                    </span>
-                                ),
-                            },
-                            {
-                                header: 'Direction',
-                                render: (row: any) => (
-                                    <div className="flex items-center gap-1 text-xs font-bold">
-                                        {row.direction === 'IN' ? (
-                                            <>
-                                                <ArrowDownCircle size={14} className="text-success" />
-                                                <span className="text-success">In</span>
-                                            </>
-                                        ) : row.direction === 'OUT' ? (
-                                            <>
-                                                <ArrowUpCircle size={14} className="text-rose-600" />
-                                                <span className="text-rose-600">Out</span>
-                                            </>
-                                        ) : (
-                                            <span className="text-primary">Set</span>
-                                        )}
-                                    </div>
-                                ),
-                            },
-                            {
-                                header: 'Qty',
-                                className: 'text-right',
-                                render: (row: any) => (
-                                    <div className="text-right text-xs font-semibold">
-                                        {row.direction === 'SET' ? (
-                                            <span className="text-primary">Set to {formatQty(row.setQuantity || 0)}</span>
-                                        ) : (
-                                            <span className={row.direction === 'IN' ? 'text-success' : 'text-rose-600'}>
-                                                {row.direction === 'IN' ? '+' : '-'}{formatQty(row.quantity || 0)} {row.itemUnit || ''}
-                                            </span>
-                                        )}
-                                    </div>
-                                ),
-                            },
-                            {
-                                header: 'Unit Price',
-                                className: 'text-right',
-                                render: (row: any) => (
-                                    <span className="text-xs">{row.unitPrice ? formatMoney(row.unitPrice) : '-'}</span>
-                                ),
-                            },
-                            {
-                                header: 'Amount',
-                                className: 'text-right',
-                                render: (row: any) => (
-                                    <span className="text-xs font-semibold text-foreground">{row.amount ? formatMoney(row.amount) : '-'}</span>
-                                ),
-                            },
-                            {
-                                header: 'Reference',
-                                render: (row: any) => (
-                                    <div className="text-xs">
-                                        <div className="font-mono font-bold text-foreground">{row.referenceNo || '-'}</div>
-                                        <div className="text-muted">{row.status || '-'}</div>
-                                    </div>
-                                ),
-                            },
-                            {
-                                header: 'Party',
-                                render: (row: any) => (
-                                    <span className="text-xs text-muted">{row.partyName || '-'}</span>
-                                ),
-                            },
-                            {
-                                header: 'Note',
-                                render: (row: any) => (
-                                    <span className="text-xs text-muted max-w-[240px] inline-block truncate" title={row.note || '-'}>
-                                        {row.note || '-'}
-                                    </span>
-                                ),
-                            },
-                        ]}
+                <div className="p-8 rounded-lg border border-gray-200 bg-white">
+                    <EmptyState
+                        title="No stock movements found"
+                        message="No purchases, sales, or adjustments matched your current filter criteria."
                     />
-                </GlassCard>
-            )}
+                </div>
+            ) : (
+                <div className="rounded-lg border border-gray-200 bg-white shadow-sm overflow-hidden">
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse">
+                            <thead>
+                                <tr className="bg-gray-50/80 border-b border-gray-200 text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+                                    <th className="px-3 py-2.5">Date</th>
+                                    <th className="px-3 py-2.5">Product & SKU</th>
+                                    <th className="px-3 py-2.5">Voucher Type</th>
+                                    <th className="px-3 py-2.5">Flow</th>
+                                    <th className="px-3 py-2.5 text-right">Movement Qty</th>
+                                    <th className="px-3 py-2.5 text-right">Unit Rate</th>
+                                    <th className="px-3 py-2.5 text-right">Total Amount</th>
+                                    <th className="px-3 py-2.5">Reference #</th>
+                                    <th className="px-3 py-2.5">Party / Customer</th>
+                                    <th className="px-3 py-2.5">Notes</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-gray-100 text-[12px] text-gray-700">
+                                {rows.map((row) => (
+                                    <tr key={row.id || Math.random()} className="h-10 hover:bg-gray-50/80 transition-colors">
+                                        <td className="px-3 py-2 text-gray-500 tabular-nums">
+                                            {formatDate(row.date)}
+                                        </td>
+                                        <td className="px-3 py-2 font-medium text-gray-900 max-w-[200px] truncate">
+                                            <div>{row.itemName || '-'}</div>
+                                            {row.itemSku && <div className="text-[10px] text-gray-400 font-mono">{row.itemSku}</div>}
+                                        </td>
+                                        <td className="px-3 py-2">
+                                            <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${sourceBadgeClass(row.source)}`}>
+                                                {sourceLabel(row.source)}
+                                            </span>
+                                        </td>
+                                        <td className="px-3 py-2">
+                                            {row.direction === 'IN' ? (
+                                                <span className="inline-flex items-center gap-1 font-semibold text-emerald-600 text-[11px]">
+                                                    <ArrowDownCircle size={13} /> In
+                                                </span>
+                                            ) : row.direction === 'OUT' ? (
+                                                <span className="inline-flex items-center gap-1 font-semibold text-rose-600 text-[11px]">
+                                                    <ArrowUpCircle size={13} /> Out
+                                                </span>
+                                            ) : (
+                                                <span className="font-semibold text-blue-600 text-[11px]">Set</span>
+                                            )}
+                                        </td>
+                                        <td className="px-3 py-2 text-right font-semibold tabular-nums">
+                                            {row.direction === 'SET' ? (
+                                                <span className="text-blue-600">{formatQty(row.setQuantity || 0)}</span>
+                                            ) : (
+                                                <span className={row.direction === 'IN' ? 'text-emerald-600' : 'text-rose-600'}>
+                                                    {row.direction === 'IN' ? '+' : '-'}{formatQty(row.quantity || 0)} <span className="text-[10px] text-gray-400 uppercase font-normal">{row.itemUnit || ''}</span>
+                                                </span>
+                                            )}
+                                        </td>
+                                        <td className="px-3 py-2 text-right text-gray-600 tabular-nums">
+                                            {row.unitPrice ? formatMoney(row.unitPrice) : '-'}
+                                        </td>
+                                        <td className="px-3 py-2 text-right font-medium text-gray-900 tabular-nums">
+                                            {row.amount ? formatMoney(row.amount) : '-'}
+                                        </td>
+                                        <td className="px-3 py-2 font-mono text-[11px] text-gray-600">
+                                            {row.referenceNo || '-'}
+                                        </td>
+                                        <td className="px-3 py-2 text-gray-700 max-w-[160px] truncate">
+                                            {row.partyName || '-'}
+                                        </td>
+                                        <td className="px-3 py-2 text-gray-500 text-[11px] max-w-[180px] truncate" title={row.note || ''}>
+                                            {row.note || '-'}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
 
-            <div className="flex items-center justify-between">
-                <div className="text-xs text-muted">
-                    Page {page} of {totalPages}
+                    {/* Pagination */}
+                    <div className="flex items-center justify-between px-4 py-3 bg-white border-t border-gray-200 text-[12px] text-gray-500">
+                        <span>
+                            Page {page} of {Math.max(1, totalPages)} ({totalRecords} records)
+                        </span>
+                        <div className="flex items-center gap-2">
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                className="h-7 text-[11px] px-2.5"
+                                onClick={() => setPage((prev) => Math.max(1, prev - 1))}
+                                disabled={loading || page <= 1}
+                                leftIcon={<ChevronLeft size={13} />}
+                            >
+                                Previous
+                            </Button>
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                className="h-7 text-[11px] px-2.5"
+                                onClick={() => setPage((prev) => Math.min(totalPages, prev + 1))}
+                                disabled={loading || page >= totalPages}
+                                rightIcon={<ChevronRight size={13} />}
+                            >
+                                Next
+                            </Button>
+                        </div>
+                    </div>
                 </div>
-                <div className="flex items-center gap-2">
-                    <Button
-                        variant="ghost"
-                        onClick={() => setPage((prev) => Math.max(1, prev - 1))}
-                        disabled={loading || page <= 1}
-                    >
-                        Previous
-                    </Button>
-                    <Button
-                        variant="ghost"
-                        onClick={() => setPage((prev) => Math.min(totalPages, prev + 1))}
-                        disabled={loading || page >= totalPages}
-                    >
-                        Next
-                    </Button>
-                </div>
-            </div>
+            )}
         </div>
     );
 }

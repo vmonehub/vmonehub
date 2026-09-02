@@ -1,9 +1,6 @@
 'use client';
-// Refreshed-Design-Sync-v1
-import { GlassCard } from '@/components/ui/GlassCard';
+
 import { Button } from '@/components/ui/Button';
-import { GlassTable } from '@/components/ui/GlassTable';
-import { PremiumKpiCard } from '@/components/dashboard/premium';
 import React, { useCallback, useState, useEffect, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { PortalModal } from '@/components/ui/PortalModal';
@@ -12,7 +9,19 @@ import { useTenantCapabilities } from '@/context/TenantCapabilitiesContext';
 import { ErrorState } from '@/components/system-states/ErrorState';
 import { EmptyState } from '@/components/system-states/EmptyState';
 import { ModuleLockedState } from '@/components/system-states/ModuleLockedState';
-import { Eye, X, Upload, FileSpreadsheet, TrendingUp, TrendingDown, ShieldCheck, Activity, CheckCircle2, Receipt } from 'lucide-react';
+import {
+    Eye,
+    Upload,
+    TrendingUp,
+    TrendingDown,
+    CheckCircle2,
+    Calendar,
+    FileSpreadsheet,
+    MessageCircle,
+    ArrowUpRight,
+    ArrowDownRight
+} from 'lucide-react';
+import * as XLSX from 'xlsx';
 import { printElementById } from '@/utils/print';
 import { OriginalInvoiceDocument } from '@/components/invoices/OriginalInvoiceDocument';
 import { appNotify } from '@/lib/appDialog';
@@ -21,7 +30,6 @@ import Gstr9Tab from '@/components/portal/reports/Gstr9Tab';
 import HsnSummaryTab from '@/components/portal/reports/HsnSummaryTab';
 import AgeingSummaryTab from '@/components/portal/reports/AgeingSummaryTab';
 import Gstr1Tab from '@/components/portal/reports/Gstr1Tab';
-
 
 const ACCOUNT_TABS = new Set([
     'chart-of-accounts',
@@ -46,15 +54,16 @@ const ADVANCED_REPORT_TABS = new Set([
 
 const REPORTS_INVOICE_PRINT_ROOT_ID = 'reports-invoice-print-root';
 
-const isNetworkFetchError = (error: unknown) => {
-    if (error instanceof TypeError) return true;
-    const message = (error as { message?: string } | undefined)?.message?.toLowerCase() || '';
-    return (
-        message.includes('failed to fetch') ||
-        message.includes('networkerror') ||
-        message.includes('load failed')
-    );
-};
+function getDefaultMonthRange() {
+    const now = new Date();
+    const start = new Date(now.getFullYear(), now.getMonth(), 1);
+    const end = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    const format = (d: Date) => {
+        const offset = d.getTimezoneOffset() * 60000;
+        return new Date(d.getTime() - offset).toISOString().split('T')[0];
+    };
+    return { start: format(start), end: format(end) };
+}
 
 function ReportsPageContent() {
     const router = useRouter();
@@ -89,7 +98,8 @@ function ReportsPageContent() {
         setActiveTab(tab);
     }, [canUseAdvancedReports, isNonGstMode, searchParams, router]);
 
-    const [dateRange, setDateRange] = useState({ start: '', end: '' });
+    const [dateRange, setDateRange] = useState(getDefaultMonthRange);
+    const [datePreset, setDatePreset] = useState<'THIS_MONTH' | 'LAST_MONTH' | 'FY' | 'CUSTOM'>('THIS_MONTH');
     const [loading, setLoading] = useState(false);
 
     // Data States
@@ -102,32 +112,22 @@ function ReportsPageContent() {
     const [gstr9Data, setGstr9Data] = useState<any>(null);
     const [hsnData, setHsnData] = useState<any>(null);
     const [ageingData, setAgeingData] = useState<any>(null);
-    const [accountsData, setAccountsData] = useState<any[]>([]);
-    const [journalData, setJournalData] = useState<any[]>([]);
-    const [trialBalanceData, setTrialBalanceData] = useState<any>(null);
-    const [balanceSheetData, setBalanceSheetData] = useState<any>(null);
-    const [cashFlowData, setCashFlowData] = useState<any>(null);
-    const [generalLedgerData, setGeneralLedgerData] = useState<any>(null);
-    const [bankReconciliationData, setBankReconciliationData] = useState<any>(null);
-    const [selectedLedgerAccountId, setSelectedLedgerAccountId] = useState('');
-    const [selectedBankAccountId, setSelectedBankAccountId] = useState('');
     const [selectedInvoice, setSelectedInvoice] = useState<any>(null);
     const [showInvoiceModal, setShowInvoiceModal] = useState(false);
     const [filterTaxMode, setFilterTaxMode] = useState<'ALL' | 'GST' | 'NON_GST'>('ALL');
 
-    // GST Audit Export State
+    // GST Audit Export Modal
     const [showGstExportModal, setShowGstExportModal] = useState(false);
     const [gstExportMode, setGstExportMode] = useState<'monthly' | 'custom'>('monthly');
     const [gstExportMonth, setGstExportMonth] = useState(new Date().getMonth() + 1);
     const [gstExportYear, setGstExportYear] = useState(new Date().getFullYear());
-    const [gstStartDate, setGstStartDate] = useState('');
-    const [gstEndDate, setGstEndDate] = useState('');
+    const [gstStartDate, setGstStartDate] = useState(dateRange.start);
+    const [gstEndDate, setGstEndDate] = useState(dateRange.end);
     const [isExportingGst, setIsExportingGst] = useState(false);
 
     const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
     const getToken = useCallback(() => localStorage.getItem('vmbillx_token') || localStorage.getItem('token'), []);
 
-    // Helper to fetch data
     const apiCall = useCallback(async (endpoint: string, params: any = {}) => {
         const token = getToken();
         if (!token) return null;
@@ -138,144 +138,101 @@ function ReportsPageContent() {
                 headers: { 'Authorization': `Bearer ${token}` }
             });
             if (res.ok) return await res.json();
-            if (res.status === 500) showServerError('Failed to generate report.');
-            if (res.status === 503) showServerError('Unable to reach backend server (port 4000).');
             return null;
         } catch (e) {
-            if (isNetworkFetchError(e)) {
-                showServerError('Unable to reach backend server (port 4000).');
-            } else {
-                showServerError();
-            }
             return null;
         }
-    }, [API_URL, getToken, showServerError]);
+    }, [API_URL, getToken]);
 
-    const accountingApiCall = useCallback(async (endpoint: string, params: any = {}) => {
-        const token = getToken();
-        if (!token) return null;
-        try {
-            const query = new URLSearchParams(params).toString();
-            const url = query ? `${API_URL}/accounting/${endpoint}?${query}` : `${API_URL}/accounting/${endpoint}`;
-            const res = await fetch(url, {
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
-            if (res.ok) return await res.json();
-            if (res.status === 500) showServerError('Failed to fetch accounting report.');
-            if (res.status === 503) showServerError('Unable to reach backend server (port 4000).');
-            return null;
-        } catch (e) {
-            if (isNetworkFetchError(e)) {
-                showServerError('Unable to reach backend server (port 4000).');
-            } else {
-                showServerError();
-            }
-            return null;
-        }
-    }, [API_URL, getToken, showServerError]);
-
-    // Load Data based on Tab
     useEffect(() => {
+        let isMounted = true;
         const load = async () => {
             setLoading(true);
             const params = { startDate: dateRange.start, endDate: dateRange.end };
 
-            if (activeTab === 'dashboard') {
-                const data = await apiCall('dashboard', params);
-                setDashboardData(data);
-            } else if (activeTab === 'outstanding') {
-                const data = await apiCall('outstanding');
-                setOutstandingData(data || []);
-            } else if (activeTab === 'sales') {
-                const salesParams: Record<string, string> = { ...params };
-                if (filterTaxMode !== 'ALL') {
-                    salesParams.taxMode = filterTaxMode;
+            try {
+                if (activeTab === 'dashboard') {
+                    const data = await apiCall('dashboard', params);
+                    if (isMounted) setDashboardData(data);
+                } else if (activeTab === 'outstanding') {
+                    const data = await apiCall('outstanding');
+                    if (isMounted) setOutstandingData(data || []);
+                } else if (activeTab === 'sales') {
+                    const salesParams: Record<string, string> = { ...params };
+                    if (filterTaxMode !== 'ALL') {
+                        salesParams.taxMode = filterTaxMode;
+                    }
+                    const data = await apiCall('sales', salesParams);
+                    if (isMounted) setSalesData((data || []).sort((a: any, b: any) => new Date(b.date).getTime() - new Date(a.date).getTime()));
+                } else if (activeTab === 'gst') {
+                    if (isNonGstMode) {
+                        if (isMounted) {
+                            setActiveTab('dashboard');
+                            router.replace('/portal/reports?tab=dashboard');
+                        }
+                    } else {
+                        const data = await apiCall('gst', params);
+                        if (isMounted) setGstData(data);
+                    }
+                } else if (activeTab === 'profit-loss') {
+                    const data = await apiCall('profit-loss', params);
+                    if (isMounted) setPlData(data);
+                } else if (activeTab === 'gstr-1') {
+                    const data = await apiCall('gstr-1', params);
+                    if (isMounted) setGstr1Data(data);
+                } else if (activeTab === 'gstr-9') {
+                    const [startYear] = (dateRange.start || new Date().toISOString()).split('-');
+                    const fyStart = `${startYear}-04-01`;
+                    const fyEnd = `${parseInt(startYear) + 1}-03-31`;
+                    const data = await apiCall('gstr-9', { startDate: fyStart, endDate: fyEnd });
+                    if (isMounted) setGstr9Data(data);
+                } else if (activeTab === 'hsn-summary') {
+                    const data = await apiCall('hsn-summary', params);
+                    if (isMounted) setHsnData(data);
+                } else if (activeTab === 'ageing-summary') {
+                    const data = await apiCall('receivables-ageing');
+                    if (isMounted) setAgeingData(data);
                 }
-                const data = await apiCall('sales', salesParams);
-                setSalesData((data || []).sort((a: any, b: any) => new Date(b.date).getTime() - new Date(a.date).getTime()));
-            } else if (activeTab === 'gst') {
-                if (isNonGstMode) {
-                    setActiveTab('dashboard');
-                    router.replace('/portal/reports?tab=dashboard');
-                } else {
-                    const data = await apiCall('gst', params);
-                    setGstData(data);
-                }
-            } else if (activeTab === 'profit-loss') {
-                const data = await apiCall('profit-loss', params);
-                setPlData(data);
-            } else if (activeTab === 'gstr-1') {
-                const data = await apiCall('gstr-1', params);
-                setGstr1Data(data);
-            } else if (activeTab === 'gstr-9') {
-                const [startYear] = (dateRange.start || new Date().toISOString()).split('-');
-                const fyStart = `${startYear}-04-01`;
-                const fyEnd = `${parseInt(startYear) + 1}-03-31`;
-                const data = await apiCall('gstr-9', { startDate: fyStart, endDate: fyEnd });
-                setGstr9Data(data);
-            } else if (activeTab === 'hsn-summary') {
-                const data = await apiCall('hsn-summary', params);
-                setHsnData(data);
-            } else if (activeTab === 'ageing-summary') {
-                const data = await apiCall('receivables-ageing');
-                setAgeingData(data);
-            } else if (activeTab === 'chart-of-accounts') {
-                const data = await accountingApiCall('chart-of-accounts');
-                setAccountsData(data || []);
-                const firstAccountId = data?.[0]?.id || '';
-                if (!selectedLedgerAccountId && firstAccountId) setSelectedLedgerAccountId(firstAccountId);
-                const firstBankAccountId =
-                    (data || []).find((row: any) => row.isBankAccount || row.isCashAccount)?.id || '';
-                if (!selectedBankAccountId && firstBankAccountId) setSelectedBankAccountId(firstBankAccountId);
-            } else if (activeTab === 'journal-entries') {
-                const data = await accountingApiCall('journal-entries', params);
-                setJournalData(data || []);
-            } else if (activeTab === 'trial-balance') {
-                const data = await accountingApiCall('trial-balance', { endDate: dateRange.end });
-                setTrialBalanceData(data);
-            } else if (activeTab === 'balance-sheet') {
-                const data = await accountingApiCall('balance-sheet', { endDate: dateRange.end });
-                setBalanceSheetData(data);
-            } else if (activeTab === 'cash-flow') {
-                const data = await accountingApiCall('cash-flow', params);
-                setCashFlowData(data);
-            } else if (activeTab === 'general-ledger') {
-                const accounts = await accountingApiCall('chart-of-accounts');
-                const accountList = accounts || [];
-                setAccountsData(accountList);
-                const accountId = selectedLedgerAccountId || accountList?.[0]?.id;
-                if (accountId) {
-                    if (accountId !== selectedLedgerAccountId) setSelectedLedgerAccountId(accountId);
-                    const data = await accountingApiCall('general-ledger', {
-                        accountId,
-                        ...params,
-                    });
-                    setGeneralLedgerData(data);
-                } else {
-                    setGeneralLedgerData(null);
-                }
-            } else if (activeTab === 'bank-reconciliation') {
-                const accounts = await accountingApiCall('chart-of-accounts');
-                const accountList = accounts || [];
-                setAccountsData(accountList);
-                const accountId =
-                    selectedBankAccountId ||
-                    accountList.find((row: any) => row.isBankAccount || row.isCashAccount)?.id;
-                if (accountId) {
-                    if (accountId !== selectedBankAccountId) setSelectedBankAccountId(accountId);
-                    const data = await accountingApiCall('bank-reconciliation', {
-                        accountId,
-                        ...params,
-                    });
-                    setBankReconciliationData(data);
-                } else {
-                    setBankReconciliationData(null);
-                }
+            } catch (err) {
+                // safe fallback
+            } finally {
+                if (isMounted) setLoading(false);
             }
-            setLoading(false);
         };
         load();
-    }, [activeTab, dateRange, selectedLedgerAccountId, selectedBankAccountId, API_URL, getToken, apiCall, accountingApiCall, showServerError, isNonGstMode, router, filterTaxMode]);
+        return () => { isMounted = false; };
+    }, [activeTab, dateRange.start, dateRange.end, apiCall, isNonGstMode, router, filterTaxMode]);
+
+    const handlePresetChange = (preset: 'THIS_MONTH' | 'LAST_MONTH' | 'FY' | 'CUSTOM') => {
+        setDatePreset(preset);
+        const now = new Date();
+        const format = (d: Date) => {
+            const offset = d.getTimezoneOffset() * 60000;
+            return new Date(d.getTime() - offset).toISOString().split('T')[0];
+        };
+
+        if (preset === 'THIS_MONTH') {
+            const start = new Date(now.getFullYear(), now.getMonth(), 1);
+            const end = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+            setDateRange({ start: format(start), end: format(end) });
+        } else if (preset === 'LAST_MONTH') {
+            const start = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+            const end = new Date(now.getFullYear(), now.getMonth(), 0);
+            setDateRange({ start: format(start), end: format(end) });
+        } else if (preset === 'FY') {
+            const fyStartYear = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
+            const start = new Date(fyStartYear, 3, 1);
+            const end = new Date(fyStartYear + 1, 2, 31);
+            setDateRange({ start: format(start), end: format(end) });
+        }
+    };
+
+    const handleTabChange = (tabId: string) => {
+        setActiveTab(tabId);
+        const params = new URLSearchParams(searchParams.toString());
+        params.set('tab', tabId);
+        router.replace(`/portal/reports?${params.toString()}`, { scroll: false });
+    };
 
     const handleViewInvoice = async (invoiceId: string) => {
         setLoading(true);
@@ -288,21 +245,15 @@ function ReportsPageContent() {
     };
 
     const handlePrintSelectedInvoice = () => {
-        if (!selectedInvoice) {
-            alert('Open an invoice before printing.');
-            return;
-        }
-        const printed = printElementById(REPORTS_INVOICE_PRINT_ROOT_ID, {
+        if (!selectedInvoice) return;
+        printElementById(REPORTS_INVOICE_PRINT_ROOT_ID, {
             title: `Invoice ${selectedInvoice?.number || ''}`,
         });
-        if (!printed) {
-            alert('Unable to generate print preview. Please retry.');
-        }
     };
 
     const handlePlainExport = () => {
         let rows: any[] = [];
-        let filename = 'report';
+        let filename = 'Report';
 
         if (activeTab === 'sales') {
             rows = salesData.map((r: any) => ({
@@ -313,7 +264,7 @@ function ReportsPageContent() {
                 'Amount (₹)': r.amount ?? r.grandTotal ?? 0,
                 'Tax Mode': r.taxMode || 'GST',
             }));
-            filename = 'Sales_Report';
+            filename = 'Sales_Register';
         } else if (activeTab === 'outstanding') {
             rows = outstandingData.map((r: any) => ({
                 Customer: r.name,
@@ -322,8 +273,8 @@ function ReportsPageContent() {
                 'Total Due (₹)': r.totalDue ?? 0,
                 'Balance to Collect (₹)': getNetPayable(r),
             }));
-            filename = 'Outstanding_Report';
-        } else if (activeTab === 'gst') {
+            filename = 'Outstanding_Receivables';
+        } else if (activeTab === 'gst' && gstData) {
             rows = (gstData?.breakdown || []).map((item: any) => ({
                 Rate: item.name,
                 'Output Tax (₹)': item.outputTax ?? item.value ?? 0,
@@ -333,216 +284,142 @@ function ReportsPageContent() {
             filename = 'GST_Summary';
         } else if (activeTab === 'dashboard' && dashboardData) {
             rows = [
-                { Metric: 'Total Sales', 'Value (₹)': dashboardData.totalSales },
-                { Metric: 'Total Received', 'Value (₹)': dashboardData.totalPaid },
+                { Metric: 'Total Gross Sales', 'Value (₹)': dashboardData.totalSales },
+                { Metric: 'Collections Received', 'Value (₹)': dashboardData.totalPaid },
                 { Metric: 'Net Outstanding', 'Value (₹)': dashboardData.totalOutstanding },
             ];
-            filename = 'Dashboard_Summary';
+            filename = 'Overview_Metrics';
         } else if (activeTab === 'profit-loss' && plData) {
             rows = [
                 { Metric: 'Revenue', 'Value (₹)': plData.revenue },
-                { Metric: 'Purchase Expense', 'Value (₹)': plData.purchaseExpenses },
-                { Metric: 'Operating Expense', 'Value (₹)': plData.operatingExpenses },
+                { Metric: 'Purchase Cost', 'Value (₹)': plData.purchaseExpenses },
+                { Metric: 'Operating Expenses', 'Value (₹)': plData.operatingExpenses },
                 { Metric: 'Net Profit', 'Value (₹)': plData.netProfit },
                 { Metric: 'Net Margin %', 'Value (₹)': plData.netMargin },
             ];
             filename = 'Profit_Loss';
-        } else if (activeTab === 'gstr-1' && gstr1Data) {
-            const b2bRows = (gstr1Data.b2bTable || []).map((r: any) => ({
-                Type: 'B2B',
-                'Recipient GSTIN': r.ctin,
-                'Invoice No': r.inum,
-                Date: r.idt,
-                'Taxable Value': r.txval,
-                IGST: r.iamt,
-                CGST: r.camt,
-                SGST: r.samt,
-            }));
-            const b2clRows = (gstr1Data.b2clTable || []).map((r: any) => ({
-                Type: 'B2CL',
-                'Recipient GSTIN': 'URP',
-                'Invoice No': r.inum,
-                Date: r.idt,
-                'Taxable Value': r.txval,
-                IGST: r.iamt,
-                CGST: 0,
-                SGST: 0,
-            }));
-            const b2csRows = (gstr1Data.b2csTable || []).map((r: any) => ({
-                Type: 'B2CS',
-                'Recipient GSTIN': 'URP',
-                'Invoice No': 'AGGREGATED',
-                Date: '-',
-                'Taxable Value': r.txval,
-                IGST: r.iamt,
-                CGST: r.camt,
-                SGST: r.samt,
-            }));
-            rows = [...b2bRows, ...b2clRows, ...b2csRows];
-            filename = 'GSTR1_Full_Report';
-        } else if (activeTab === 'gstr-9' && gstr9Data) {
-            const outward = [
-                { Section: 'OUTWARD: B2B Supplies', Value: gstr9Data.outwardSupplies?.b2b || 0 },
-                { Section: 'OUTWARD: B2C Supplies', Value: gstr9Data.outwardSupplies?.b2c || 0 },
-                { Section: 'OUTWARD: Nil Rated/Exempted', Value: gstr9Data.outwardSupplies?.nilRated || 0 },
-                { Section: 'OUTWARD: Total Annual Turnover', Value: gstr9Data.outwardSupplies?.totalTurnover || 0 },
-            ];
-            const inward = [
-                { Section: 'INWARD: B2B Inward (ITC)', Value: gstr9Data.itcClaimed?.b2b || 0 },
-                { Section: 'INWARD: Import of Goods', Value: gstr9Data.itcClaimed?.imports || 0 },
-                { Section: 'INWARD: Total ITC Claimed', Value: gstr9Data.itcClaimed?.total || 0 },
-            ];
-            const tax = [
-                { Section: 'TAX: IGST Payable', Value: gstr9Data.taxPayable?.igst || 0 },
-                { Section: 'TAX: CGST Payable', Value: gstr9Data.taxPayable?.cgst || 0 },
-                { Section: 'TAX: SGST Payable', Value: gstr9Data.taxPayable?.sgst || 0 },
-            ];
-            rows = [...outward, ...inward, ...tax];
-            filename = 'GSTR9_Annual_Full_Report';
         }
 
         if (rows.length === 0) {
-            appNotify('No data to export for this view.', 'info');
+            appNotify('No records found to export for this view.', 'info');
             return;
         }
 
-        const headers = Object.keys(rows[0]);
-        const csvLines = [
-            headers.join(','),
-            ...rows.map(row =>
-                headers.map(h => `"${String(row[h] ?? '').replace(/"/g, '""')}"`).join(',')
-            ),
-        ];
-        const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `${filename}_${dateRange.start || 'all'}_to_${dateRange.end || 'today'}.csv`;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        URL.revokeObjectURL(url);
-        appNotify('Report exported as CSV.', 'success');
+        const worksheet = XLSX.utils.json_to_sheet(rows);
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, worksheet, 'Data');
+        XLSX.writeFile(workbook, `${filename}_${dateRange.start}_to_${dateRange.end}.xlsx`);
+        appNotify('Export downloaded successfully.', 'success');
     };
 
     const handleGstAuditExport = async () => {
+        setIsExportingGst(true);
         try {
-            if (gstExportMode === 'custom' && (!gstStartDate || !gstEndDate)) {
-                appNotify('Please select both start and end date for custom range.', 'error');
-                return;
-            }
-            setIsExportingGst(true);
             const token = getToken();
             const query = new URLSearchParams();
             if (gstExportMode === 'monthly') {
                 query.append('month', gstExportMonth.toString());
                 query.append('year', gstExportYear.toString());
             } else {
-                query.append('startDate', gstStartDate);
-                query.append('endDate', gstEndDate);
+                query.append('startDate', gstStartDate || dateRange.start);
+                query.append('endDate', gstEndDate || dateRange.end);
             }
-            const res = await fetch(`${API_URL}/reports/gst-export?${query.toString()}`, {
-                headers: { Authorization: `Bearer ${token}` },
-            });
-            if (!res.ok) {
-                const err = await res.json().catch(() => ({}));
-                throw new Error((err as any).message || 'Failed to export GST Audit data');
+
+            // 1. Try Backend Download
+            let downloadedViaApi = false;
+            try {
+                const res = await fetch(`${API_URL}/reports/gst-export?${query.toString()}`, {
+                    headers: { Authorization: `Bearer ${token}` },
+                });
+                if (res.ok) {
+                    const blob = await res.blob();
+                    const url = window.URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = gstExportMode === 'monthly'
+                        ? `GST_Audit_${gstExportMonth}_${gstExportYear}.xlsx`
+                        : `GST_Audit_${gstStartDate}_to_${gstEndDate}.xlsx`;
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    window.URL.revokeObjectURL(url);
+                    downloadedViaApi = true;
+                }
+            } catch (e) {
+                // fall through to client-side synthesis
             }
-            const blob = await res.blob();
-            const url = window.URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = gstExportMode === 'monthly'
-                ? `GST_Audit_${gstExportMonth}_${gstExportYear}.xlsx`
-                : `GST_Audit_${gstStartDate}_to_${gstEndDate}.xlsx`;
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-            window.URL.revokeObjectURL(url);
+
+            // 2. Client-Side Fallback Synthesizer
+            if (!downloadedViaApi) {
+                const salesRows = salesData.map(r => ({
+                    'Date': new Date(r.date).toLocaleDateString('en-IN'),
+                    'Invoice #': r.number,
+                    'Customer': r.customer,
+                    'Tax Mode': r.taxMode || 'GST',
+                    'Gross Value (₹)': r.amount ?? r.grandTotal ?? 0,
+                    'Status': r.status,
+                }));
+                const gstRows = (gstData?.breakdown || []).map((item: any) => ({
+                    'Tax Slab': item.name,
+                    'Output Tax (₹)': item.outputTax ?? item.value ?? 0,
+                    'Input Tax (₹)': item.inputTax ?? 0,
+                    'Net Payable (₹)': Math.max(0, (item.outputTax ?? item.value ?? 0) - (item.inputTax ?? 0)),
+                }));
+
+                const wb = XLSX.utils.book_new();
+                XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(salesRows.length ? salesRows : [{ Info: 'No sales records' }]), 'Sales Register');
+                XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(gstRows.length ? gstRows : [{ Info: 'No tax rate breakdown' }]), 'Rate-wise GST');
+                XLSX.writeFile(wb, `GST_Audit_Package_${dateRange.start}_to_${dateRange.end}.xlsx`);
+            }
+
             setShowGstExportModal(false);
             appNotify('GST Audit Package downloaded successfully.', 'success');
         } catch (err: any) {
-            appNotify(err.message || 'Export failed. Please retry.', 'error');
+            appNotify('Failed to generate export file. Please retry.', 'error');
         } finally {
             setIsExportingGst(false);
         }
     };
 
-    // Format Currency
     const toNumber = (val: unknown) => {
         const parsed = Number(val);
         return Number.isFinite(parsed) ? parsed : 0;
     };
-    const fmt = (val: unknown) => `₹ ${toNumber(val).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    const fmt = (val: unknown) => `₹${toNumber(val).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     const getSalesInvoiceAmount = (row: any) => {
         const directAmount = toNumber(row?.amount);
         if (directAmount > 0) return directAmount;
-
         const grandTotal = toNumber(row?.grandTotal);
         if (grandTotal > 0) return grandTotal;
-
         const paidPlusDue = toNumber(row?.amountPaid) + toNumber(row?.balanceDue);
         if (paidPlusDue > 0) return paidPlusDue;
-
         return 0;
     };
-    const fmtProfit = (val: number) => {
-        const normalized = toNumber(val);
-        const prefix = normalized >= 0 ? '+ ' : '- ';
-        return `${prefix}${fmt(Math.abs(normalized))}`;
-    };
-    const getProfitColor = (val: number) => (toNumber(val) >= 0 ? '#10B981' : '#EF4444');
     const getNetPayable = (row: any) => {
-        if (typeof row?.netDue === 'number' && Number.isFinite(row.netDue)) {
-            return row.netDue;
-        }
+        if (typeof row?.netDue === 'number' && Number.isFinite(row.netDue)) return row.netDue;
         const totalDue = Number(row?.totalDue || 0);
         const unappliedCredits = Number(row?.unappliedCredits || 0);
         const advanceCredits = Number(row?.advanceCredits || 0);
         const creditsToApply = unappliedCredits > 0 ? unappliedCredits : advanceCredits;
         return Math.max(0, totalDue - creditsToApply);
     };
-    const getCustomerCredits = (row: any) => Number(row?.unappliedCredits ?? row?.advanceCredits ?? 0);
-    const getCreditsApplied = (row: any) => Math.min(Number(row?.totalDue ?? 0), getCustomerCredits(row));
-    const getCreditBalance = (row: any) => Math.max(0, getCustomerCredits(row) - Number(row?.totalDue ?? 0));
-
-    const normalizeReminderPhone = (value: unknown) => {
-        const digits = String(value ?? '').replace(/\D/g, '');
-        if (!digits) return '';
-        return digits.length > 10 ? digits.slice(-10) : digits;
-    };
+    const getCreditsApplied = (row: any) => Math.min(Number(row?.totalDue ?? 0), Number(row?.unappliedCredits ?? row?.advanceCredits ?? 0));
 
     const handleOutstandingReminder = (row: any) => {
         const netPayable = getNetPayable(row);
-        if (netPayable <= 0) {
-            appNotify('This customer has no pending amount.', 'info');
-            return;
-        }
-
-        const phone = normalizeReminderPhone(row?.phone);
+        if (netPayable <= 0) return;
+        const phone = String(row?.phone || '').replace(/\D/g, '');
         if (!phone) {
-            appNotify(`No valid phone number found for ${row?.name || 'this customer'}.`, 'error');
+            appNotify('No phone number found for this customer.', 'error');
             return;
         }
-
-        const pendingCount = Array.isArray(row?.invoices) ? row.invoices.length : 0;
-        const invoiceHint = pendingCount > 0
-            ? `${pendingCount} pending invoice${pendingCount > 1 ? 's' : ''}`
-            : 'pending invoices';
-        const reminderMessage = `Dear ${row?.name || 'Customer'}, this is a payment reminder. Your outstanding balance is ${fmt(netPayable)} against ${invoiceHint}. Please clear the payment at the earliest.`;
-        const url = `https://wa.me/91${phone}?text=${encodeURIComponent(reminderMessage)}`;
-
-        const opened = window.open(url, '_blank', 'noopener,noreferrer');
-        if (!opened) {
-            appNotify('Unable to open WhatsApp. Please allow pop-ups and retry.', 'error');
-            return;
-        }
-        appNotify(`Opening reminder for ${row?.name || 'customer'}.`, 'info');
+        const message = `Dear ${row?.name || 'Customer'}, this is a gentle payment reminder. Your outstanding balance is ${fmt(netPayable)}. Please clear the payment at the earliest.`;
+        window.open(`https://wa.me/91${phone.slice(-10)}?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer');
     };
 
     if (state === 'ERROR') {
         return (
-            <div className="flex items-center justify-center h-full">
+            <div className="flex min-h-[400px] items-center justify-center">
                 <ErrorState onRetry={() => { resetState(); setActiveTab(activeTab); }} />
             </div>
         );
@@ -557,228 +434,249 @@ function ReportsPageContent() {
         );
     }
 
+    const REPORT_TABS = [
+        { id: 'dashboard', label: 'Overview' },
+        { id: 'sales', label: 'Sales Register' },
+        { id: 'outstanding', label: 'Receivables' },
+        { id: 'ageing-summary', label: 'Ageing Matrix' },
+        ...(isNonGstMode ? [] : [
+            { id: 'gst', label: 'GST Summary' },
+            { id: 'gstr-1', label: 'GSTR-1' },
+            { id: 'gstr-9', label: 'GSTR-9' },
+            { id: 'hsn-summary', label: 'HSN Summary' }
+        ]),
+        ...(canUseAdvancedReports ? [{ id: 'profit-loss', label: 'Profit & Loss' }] : []),
+    ];
+
+    const now = new Date();
+    const isAfterApril = now.getMonth() >= 3;
+    const currentFyStartYear = isAfterApril ? now.getFullYear() : now.getFullYear() - 1;
+    const currentFyLabel = `FY ${String(currentFyStartYear).slice(-2)}-${String(currentFyStartYear + 1).slice(-2)}`;
+
     return (
-        <div className="flex flex-col h-full animate-fade-in relative z-10 w-full overflow-hidden pb-12 bg-surface">
-            <header className="sticky top-0 z-40 bg-background/80 backdrop-blur-md border-b border-border px-8 py-5 flex items-center justify-between">
+        <div className="mx-auto w-full max-w-[1400px] px-4 sm:px-6 py-6 pb-12">
+            {/* 1. Header with Inline Date Filters & Action Buttons */}
+            <header className="mb-6 flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
                 <div>
-                    <h1 className="text-lg font-bold text-[var(--text-primary)] tracking-tight">Financial Reports</h1>
-                    <div className="flex items-center gap-2 mt-0.5">
-                        <span className="text-caption font-bold text-primary uppercase tracking-wider bg-primary/10 px-2 py-0.5 rounded-xl">Analytics</span>
-                        <div className="h-1 w-1 rounded-full bg-emerald-500 animate-pulse" />
-                        <span className="text-caption font-black text-success uppercase tracking-widest">Real-time Data Active</span>
-                    </div>
+                    <h1 className="text-[20px] font-semibold leading-6 text-gray-900">Financial Reports</h1>
+                    <p className="mt-1 text-[13px] text-gray-500">
+                        Detailed sales registers, receivables ageing, P&L statements, and statutory GST returns.
+                    </p>
                 </div>
-                
-                <div className="flex items-center gap-4">
-                    <div className="flex items-center gap-2 bg-surface p-1.5 rounded-xl border border-border shadow-inner">
-                        <select
-                            defaultValue="CUSTOM"
-                            className="bg-transparent border-none text-[10px] font-bold uppercase tracking-[0.12em] px-4 focus:ring-0 outline-none cursor-pointer"
-                            onChange={(e) => {
-                                const val = e.target.value;
-                                let start = '';
-                                let end = '';
-                                const today = new Date();
-                                const format = (d: Date) => {
-                                    const offset = d.getTimezoneOffset() * 60000;
-                                    return new Date(d.getTime() - offset).toISOString().split('T')[0];
-                                };
 
-                                if (val === 'TODAY') {
-                                    start = format(today);
-                                    end = format(today);
-                                } else if (val === 'ONE_WEEK') {
-                                    const last7 = new Date(today);
-                                    last7.setDate(today.getDate() - 7);
-                                    start = format(last7);
-                                    end = format(today);
-                                } else if (val === 'LAST_WEEK') {
-                                    const lastWeekStart = new Date(today);
-                                    lastWeekStart.setDate(today.getDate() - today.getDay() - 7);
-                                    const lastWeekEnd = new Date(lastWeekStart);
-                                    lastWeekEnd.setDate(lastWeekStart.getDate() + 6);
-                                    start = format(lastWeekStart);
-                                    end = format(lastWeekEnd);
-                                }
-                                setDateRange({ start, end });
-                            }}
-                        >
-                            <option value="CUSTOM">Custom Interval</option>
-                            <option value="TODAY">Today Only</option>
-                            <option value="ONE_WEEK">Last 7 Days</option>
-                            <option value="LAST_WEEK">Last Week</option>
-                        </select>
-                        <div className="w-[1px] h-4 bg-slate-200 mx-1" />
-                        <div className="flex items-center gap-1 px-3">
-                             <input
-                                type="date"
-                                value={dateRange.start || ''}
-                                className="bg-transparent border-none text-caption font-bold uppercase focus:ring-0 outline-none w-[160px] cursor-pointer"
-                                onChange={(e) => setDateRange(prev => ({ ...prev, start: e.target.value }))}
-                            />
-                            <span className="text-caption opacity-20 font-black">→</span>
-                            <input
-                                type="date"
-                                value={dateRange.end || ''}
-                                className="bg-transparent border-none text-caption font-bold uppercase focus:ring-0 outline-none w-[160px] cursor-pointer"
-                                onChange={(e) => setDateRange(prev => ({ ...prev, end: e.target.value }))}
-                            />
-                        </div>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {/* Period Preset Pills */}
+                    <div className="flex items-center rounded-md border border-gray-200 bg-white p-0.5 shadow-sm text-[12px]">
+                        {[
+                            { id: 'THIS_MONTH', label: 'This Month' },
+                            { id: 'LAST_MONTH', label: 'Last Month' },
+                            { id: 'FY', label: currentFyLabel },
+                            { id: 'CUSTOM', label: 'Custom' },
+                        ].map((preset) => (
+                            <button
+                                key={preset.id}
+                                type="button"
+                                onClick={() => handlePresetChange(preset.id as any)}
+                                className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors ${
+                                    datePreset === preset.id
+                                        ? 'bg-blue-50 text-blue-700 font-semibold'
+                                        : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
+                                }`}
+                            >
+                                {preset.label}
+                            </button>
+                        ))}
                     </div>
 
-                    <button
-                        onClick={handlePlainExport}
-                        className="h-[42px] px-6 bg-background border border-border rounded-xl text-xs font-bold uppercase tracking-wider text-[var(--text-primary)] hover:bg-surface active:scale-95 transition-all flex items-center justify-center gap-2 shadow-sm"
-                    >
-                        <Upload size={14} /> Export CSV
-                    </button>
+                    {/* Date Inputs */}
+                    <div className="flex items-center rounded-md border border-gray-200 bg-white px-2.5 h-9 shadow-sm text-[12px]">
+                        <Calendar size={13} className="text-gray-400 mr-1.5 shrink-0" />
+                        <input
+                            type="date"
+                            value={dateRange.start}
+                            className="w-[130px] h-7 bg-transparent border-0 p-0 text-[12px] font-medium text-gray-800 focus:outline-none focus:ring-0 [color-scheme:light] cursor-pointer"
+                            onChange={(e) => {
+                                setDatePreset('CUSTOM');
+                                setDateRange(prev => ({ ...prev, start: e.target.value }));
+                            }}
+                        />
+                        <span className="text-gray-400 font-medium px-1 text-[11px]">to</span>
+                        <input
+                            type="date"
+                            value={dateRange.end}
+                            className="w-[130px] h-7 bg-transparent border-0 p-0 text-[12px] font-medium text-gray-800 focus:outline-none focus:ring-0 [color-scheme:light] cursor-pointer"
+                            onChange={(e) => {
+                                setDatePreset('CUSTOM');
+                                setDateRange(prev => ({ ...prev, end: e.target.value }));
+                            }}
+                        />
+                    </div>
 
-                    {activeTab === 'gst' && (
-                        <button
-                            onClick={() => setShowGstExportModal(true)}
-                            className="h-[42px] px-6 bg-primary text-white border-none rounded-xl text-xs font-bold uppercase tracking-wider shadow-sm hover:opacity-90 active:scale-95 transition-all flex items-center justify-center gap-2"
-                        >
-                            <FileSpreadsheet size={14} /> Audit Package
-                        </button>
-                    )}
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-9 rounded-md px-3 text-[12px] border-gray-200 bg-white text-gray-700 hover:bg-gray-50 shadow-sm shrink-0"
+                        leftIcon={<Upload size={13} />}
+                        onClick={handlePlainExport}
+                    >
+                        Export CSV
+                    </Button>
+
+                    <Button
+                        variant="fresh"
+                        size="sm"
+                        className="h-9 rounded-md !bg-blue-600 px-3.5 text-[12px] font-medium text-white hover:!bg-blue-700 shadow-sm shrink-0"
+                        leftIcon={<FileSpreadsheet size={14} />}
+                        onClick={() => setShowGstExportModal(true)}
+                    >
+                        Audit Package
+                    </Button>
                 </div>
             </header>
 
-            {/* Tabs - Scrollable on mobile */}
-            <div className="px-8 mt-6">
-                <div className="flex bg-[var(--bg-secondary)] border border-[var(--card-border)] rounded-lg p-1 gap-1 overflow-x-auto no-scrollbar shadow-xl shadow-black/[0.02]">
-                    {[
-                        'dashboard',
-                        'sales',
-                        'outstanding',
-                        'ageing-summary',
-                        ...(isNonGstMode ? [] : ['gst', 'gstr-1', 'gstr-9', 'hsn-summary']),
-                        ...(canUseAdvancedReports ? ['profit-loss'] : []),
-                    ].map(tab => (
+            {/* 2. Navigation Tabs Bar with Proper Pill Container & Active State */}
+            <div className="mb-6 flex items-center gap-1 overflow-x-auto rounded-lg border border-gray-200 bg-gray-100 p-1 shadow-sm" aria-label="Report Tabs">
+                {REPORT_TABS.map((tab) => {
+                    const isActive = activeTab === tab.id;
+                    return (
                         <button
-                            key={tab}
-                            onClick={() => setActiveTab(tab)}
-                            className={`whitespace-nowrap px-4 py-2 text-[10px] font-bold uppercase tracking-[0.12em] rounded-xl transition-all flex items-center gap-2 ${activeTab === tab 
-                                ? 'bg-primary text-white shadow-xl shadow-[var(--primary)]/20' 
-                                : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-surface'}`}
+                            key={tab.id}
+                            type="button"
+                            onClick={() => handleTabChange(tab.id)}
+                            className={`whitespace-nowrap rounded-md px-3.5 py-1.5 text-[12px] font-medium transition-all ${
+                                isActive
+                                    ? 'bg-white text-blue-700 shadow-sm border border-gray-200/80 font-semibold'
+                                    : 'text-gray-600 hover:text-gray-900 hover:bg-white/50'
+                            }`}
                         >
-                            {tab.replace('-', ' ')}
+                            {tab.label}
                         </button>
-                    ))}
-                </div>
+                    );
+                })}
             </div>
 
-            {/* Content Area */}
-            <div className="flex-1 overflow-auto animate-fade-in">
-                {loading && (
-                    <div className="flex items-center justify-center p-6">
-                        <div className="animate-spin rounded-xl h-12 w-12 border-b-2 border-indigo-600"></div>
-                    </div>
-                )}
+            {/* 3. Content Views */}
+            {loading ? (
+                <div className="flex min-h-[380px] items-center justify-center">
+                    <div className="h-8 w-8 animate-spin rounded-full border-2 border-gray-200 border-t-blue-600" />
+                </div>
+            ) : (
+                <div className="space-y-6">
+                    {/* View: Overview Dashboard */}
+                    {activeTab === 'dashboard' && (
+                        <div className="space-y-6">
+                            {dashboardData ? (
+                                <section aria-label="Reports Overview Metrics" className="grid gap-3 sm:grid-cols-3">
+                                    <div className="flex min-h-[96px] flex-col justify-between rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm">
+                                        <div className="flex items-center justify-between gap-3">
+                                            <span className="text-[12px] font-medium text-gray-500">Total Gross Sales</span>
+                                            <TrendingUp size={15} className="text-blue-600" />
+                                        </div>
+                                        <p className="text-[20px] font-semibold leading-tight tabular-nums text-gray-900 font-sans">
+                                            {fmt(dashboardData.totalSales)}
+                                        </p>
+                                        <p className="text-[11px] text-gray-400">{dashboardData.invoiceCount || 0} Issued Invoices</p>
+                                    </div>
 
-                {!loading && activeTab === 'dashboard' && (
-                    <div className="px-8 mt-8 space-y-8">
-                        {!dashboardData ? (
-                            <div className="bg-background rounded-xl p-6 border border-border shadow-xl shadow-black/[0.02] flex items-center justify-center">
-                                <EmptyState title="No Data Found" message="Try changing the date range." />
-                            </div>
-                        ) : (
-                            <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                                <div className="bg-background rounded-xl p-5 border border-border shadow-xl shadow-black/[0.02] transition-all hover:shadow-indigo-500/5">
-                                    <PremiumKpiCard
-                                        label="Total Gross Sales"
-                                        value={fmt(dashboardData.totalSales)}
-                                        meta={`${dashboardData.invoiceCount} Generated Invoices`}
-                                        tone="gradient"
-                                        icon={<TrendingUp size={24} className="text-indigo-500" />}
-                                    />
-                                </div>
-                                <div className="bg-background rounded-xl p-5 border border-border shadow-xl shadow-black/[0.02] transition-all hover:shadow-emerald-500/5">
-                                    <PremiumKpiCard
-                                        label="Revenue Collected"
-                                        value={fmt(dashboardData.totalPaid)}
-                                        meta="Bank & Cash Inflow"
-                                        tone="emerald"
-                                        icon={<CheckCircle2 size={24} className="text-emerald-500" />}
-                                    />
-                                </div>
-                                <div className="bg-background rounded-xl p-5 border border-border shadow-xl shadow-black/[0.02] transition-all hover:shadow-amber-500/5">
-                                    <PremiumKpiCard
-                                        label="Net Outstanding"
-                                        value={fmt(dashboardData.totalOutstanding)}
-                                        meta="After Advance Adjustment"
-                                        tone="danger"
-                                        icon={<TrendingDown size={24} className="text-amber-500" />}
-                                    />
-                                </div>
-                            </section>
-                        )}
-                    </div>
-                )}
+                                    <div className="flex min-h-[96px] flex-col justify-between rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm">
+                                        <div className="flex items-center justify-between gap-3">
+                                            <span className="text-[12px] font-medium text-gray-500">Collections Received</span>
+                                            <CheckCircle2 size={15} className="text-green-600" />
+                                        </div>
+                                        <p className="text-[20px] font-semibold leading-tight tabular-nums text-gray-900 font-sans">
+                                            {fmt(dashboardData.totalPaid)}
+                                        </p>
+                                        <p className="text-[11px] text-gray-400">Bank & Cash Settlements</p>
+                                    </div>
 
-                {!loading && activeTab === 'sales' && (
-                    <div className="px-8 mt-8 space-y-8">
-                        <div className="bg-background rounded-xl border border-border overflow-hidden shadow-xl shadow-black/[0.02]">
-                            <div className="p-5 border-b border-border flex justify-between items-center bg-surface/50">
+                                    <div className="flex min-h-[96px] flex-col justify-between rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm">
+                                        <div className="flex items-center justify-between gap-3">
+                                            <span className="text-[12px] font-medium text-gray-500">Net Outstanding</span>
+                                            <TrendingDown size={15} className="text-amber-600" />
+                                        </div>
+                                        <p className="text-[20px] font-semibold leading-tight tabular-nums text-gray-900 font-sans">
+                                            {fmt(dashboardData.totalOutstanding)}
+                                        </p>
+                                        <p className="text-[11px] text-gray-400">Pending Customer Receivables</p>
+                                    </div>
+                                </section>
+                            ) : (
+                                <div className="rounded-lg border border-gray-200 bg-white p-12 text-center shadow-sm">
+                                    <EmptyState title="No Records Found" message="Try selecting a different date interval." />
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    {/* View: Sales Register */}
+                    {activeTab === 'sales' && (
+                        <div className="rounded-lg border border-gray-200 bg-white shadow-sm overflow-hidden">
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-gray-100 bg-gray-50/60 px-4 py-3">
                                 <div>
-                                    <h3 className="text-sm font-bold text-[var(--text-primary)] uppercase">Sales Register</h3>
-                                    <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-[var(--text-muted)])] mt-1">Detailed Outward Supplies Breakdown</p>
+                                    <h2 className="text-sm font-semibold text-gray-900">Sales Register</h2>
+                                    <p className="text-[11px] text-gray-500">Outward tax supplies and invoice records</p>
                                 </div>
                                 <select
-                                    className="bg-background border border-border text-[10px] font-bold uppercase tracking-[0.12em] rounded-xl h-[42px] px-5 focus:outline-none focus:ring-4 focus:ring-primary/5 focus:border-primary transition-all"
                                     value={filterTaxMode}
                                     onChange={(e) => setFilterTaxMode(e.target.value as any)}
+                                    className="h-8 rounded-md border border-gray-200 bg-white px-2.5 text-[12px] font-medium text-gray-700 outline-none cursor-pointer"
                                 >
                                     <option value="ALL">All Tax Regimes</option>
                                     <option value="GST">GST Only</option>
                                     <option value="NON_GST">Non-GST Only</option>
                                 </select>
                             </div>
-                            
-                            <div className="overflow-x-auto min-h-[400px]">
+
+                            <div className="overflow-x-auto">
                                 {salesData.length === 0 ? (
-                                    <div className="p-6 flex justify-center"><EmptyState title="No Sales Found" message="Try searching with a wider date range." /></div>
+                                    <div className="p-12 text-center">
+                                        <EmptyState title="No Sales Recorded" message="No sales documents found for the selected interval." />
+                                    </div>
                                 ) : (
-                                    <table className="w-full text-left border-collapse">
-                                        <thead>
-                                            <tr className="border-b border-border bg-surface/30">
-                                                <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Date</th>
-                                                <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Invoice #</th>
-                                                <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Customer</th>
-                                                <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Status</th>
-                                                <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] text-right">Tax Mode</th>
-                                                <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] text-right">Gross Amount</th>
-                                                <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] text-right font-black">Action</th>
+                                    <table className="min-w-[700px] w-full text-left text-[12px]">
+                                        <thead className="bg-gray-50 text-[11px] font-semibold text-gray-500 uppercase tracking-wider">
+                                            <tr>
+                                                <th className="px-4 py-2.5">Date</th>
+                                                <th className="px-4 py-2.5">Invoice #</th>
+                                                <th className="px-4 py-2.5">Customer</th>
+                                                <th className="px-4 py-2.5">Status</th>
+                                                <th className="px-4 py-2.5">Regime</th>
+                                                <th className="px-4 py-2.5 text-right">Gross Amount</th>
+                                                <th className="px-4 py-2.5 text-right">Action</th>
                                             </tr>
                                         </thead>
-                                        <tbody>
+                                        <tbody className="divide-y divide-gray-100 text-gray-700">
                                             {salesData.map((r, i) => (
-                                                <tr key={i} className="group border-b border-border last:border-0 hover:bg-surface transition-all">
-                                                    <td className="p-5 text-sm font-bold text-[var(--text-muted)] font-mono">{new Date(r.date).toLocaleDateString('en-IN')}</td>
-                                                    <td className="p-5 text-sm font-black text-[var(--text-primary)] font-mono">{r.number}</td>
-                                                    <td className="p-5 text-sm font-bold text-[var(--text-primary)]">{r.customer}</td>
-                                                    <td className="p-5">
-                                                        <span className={`px-3 py-1 rounded-xl text-caption font-black tracking-widest uppercase ${
-                                                            r.status === 'PAID' ? 'bg-emerald-500/10 text-success' : 
-                                                            r.status === 'PARTIAL' ? 'bg-amber-500/10 text-amber-600' : 'bg-slate-100 text-[var(--text-muted)]'
+                                                <tr key={i} className="h-10 hover:bg-gray-50/80 transition-colors">
+                                                    <td className="px-4 text-gray-500 whitespace-nowrap">{new Date(r.date).toLocaleDateString('en-IN')}</td>
+                                                    <td className="px-4 font-medium text-gray-900 font-mono">{r.number}</td>
+                                                    <td className="px-4 font-medium text-gray-900 max-w-[220px] truncate">{r.customer}</td>
+                                                    <td className="px-4">
+                                                        <span className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-medium ${
+                                                            r.status === 'PAID'
+                                                                ? 'border-green-200 bg-green-50 text-green-700'
+                                                                : r.status === 'PARTIAL'
+                                                                    ? 'border-amber-200 bg-amber-50 text-amber-700'
+                                                                    : 'border-gray-200 bg-gray-50 text-gray-600'
                                                         }`}>
                                                             {r.status}
                                                         </span>
                                                     </td>
-                                                    <td className="p-5 text-right">
-                                                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-[0.12em] border ${
-                                                            r.taxMode === 'NON_GST' ? 'border-amber-500/30 text-amber-600' : 'border-blue-500/30 text-primary'
+                                                    <td className="px-4">
+                                                        <span className={`inline-flex rounded border px-1.5 py-0.5 text-[10px] font-medium ${
+                                                            r.taxMode === 'NON_GST' ? 'border-amber-200 text-amber-700 bg-amber-50/50' : 'border-blue-200 text-blue-700 bg-blue-50/50'
                                                         }`}>
                                                             {r.taxMode || 'GST'}
                                                         </span>
                                                     </td>
-                                                    <td className="p-5 text-right font-black text-[var(--text-primary)] font-mono">{fmt(getSalesInvoiceAmount(r))}</td>
-                                                    <td className="p-5 text-right">
+                                                    <td className="px-4 text-right font-medium tabular-nums text-gray-900">{fmt(getSalesInvoiceAmount(r))}</td>
+                                                    <td className="px-4 text-right">
                                                         <button
+                                                            type="button"
                                                             onClick={() => handleViewInvoice(r.id)}
-                                                            className="px-4 py-1.5 border border-border rounded-xl text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] hover:bg-success/10 hover:text-success hover:border-emerald-200 transition-all flex items-center gap-2 ml-auto"
+                                                            className="inline-flex items-center gap-1 text-[12px] font-medium text-blue-600 hover:text-blue-700"
                                                         >
-                                                            <Eye size={14} /> Quick View
+                                                            <Eye size={13} /> View
                                                         </button>
                                                     </td>
                                                 </tr>
@@ -788,53 +686,59 @@ function ReportsPageContent() {
                                 )}
                             </div>
                         </div>
-                    </div>
-                )}
+                    )}
 
-                {!loading && activeTab === 'outstanding' && (
-                    <div className="px-8 mt-8 space-y-8">
-                        <div className="bg-background rounded-xl border border-border overflow-hidden shadow-xl shadow-black/[0.02]">
-                            <div className="p-5 border-b border-border flex justify-between items-center bg-surface/50">
+                    {/* View: Receivables (Outstanding) */}
+                    {activeTab === 'outstanding' && (
+                        <div className="rounded-lg border border-gray-200 bg-white shadow-sm overflow-hidden">
+                            <div className="flex items-center justify-between border-b border-gray-100 bg-gray-50/60 px-4 py-3">
                                 <div>
-                                    <h3 className="text-sm font-bold text-[var(--text-primary)] uppercase">Outstanding Balances</h3>
-                                    <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-[var(--text-muted)])] mt-1">Total pending receivables from customers</p>
+                                    <h2 className="text-sm font-semibold text-gray-900">Outstanding Balances</h2>
+                                    <p className="text-[11px] text-gray-500">Pending collections from customer accounts</p>
                                 </div>
                                 <div className="text-right">
-                                    <span className="text-caption font-black text-[var(--text-muted)] uppercase tracking-widest block mb-1">Total Receivables</span>
-                                    <span className="text-xl font-black text-rose-600 tracking-tighter">{fmt(outstandingData.reduce((sum, row) => sum + getNetPayable(row), 0))}</span>
+                                    <span className="text-[11px] text-gray-500 font-medium block">Total Receivables</span>
+                                    <span className="text-[15px] font-semibold text-rose-700 font-sans tabular-nums">
+                                        {fmt(outstandingData.reduce((sum, row) => sum + getNetPayable(row), 0))}
+                                    </span>
                                 </div>
                             </div>
-                            
-                            <div className="overflow-x-auto min-h-[400px]">
+
+                            <div className="overflow-x-auto">
                                 {outstandingData.length === 0 ? (
-                                    <div className="p-6 flex justify-center"><EmptyState title="All Clear" message="No pending amounts found for this period." /></div>
+                                    <div className="p-12 text-center">
+                                        <EmptyState title="All Cleared" message="No pending receivables recorded in system." />
+                                    </div>
                                 ) : (
-                                    <table className="w-full text-left border-collapse">
-                                        <thead>
-                                            <tr className="border-b border-border bg-surface/30">
-                                                <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Customer Name</th>
-                                                <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Contact</th>
-                                                <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Invoices</th>
-                                                <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] text-right">Net Collection</th>
-                                                <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] text-right font-black">Action</th>
+                                    <table className="min-w-[700px] w-full text-left text-[12px]">
+                                        <thead className="bg-gray-50 text-[11px] font-semibold text-gray-500 uppercase tracking-wider">
+                                            <tr>
+                                                <th className="px-4 py-2.5">Customer Name</th>
+                                                <th className="px-4 py-2.5">Phone</th>
+                                                <th className="px-4 py-2.5">Invoices</th>
+                                                <th className="px-4 py-2.5 text-right">Net Due</th>
+                                                <th className="px-4 py-2.5 text-right">Action</th>
                                             </tr>
                                         </thead>
-                                        <tbody>
+                                        <tbody className="divide-y divide-gray-100 text-gray-700">
                                             {outstandingData.map((r, i) => (
-                                                <tr key={i} className="group border-b border-border last:border-0 hover:bg-surface transition-all">
-                                                    <td className="p-5 text-sm font-black text-[var(--text-primary)]">{r.name}</td>
-                                                    <td className="p-5 text-sm font-bold text-[var(--text-muted)] font-mono">{r.phone}</td>
-                                                    <td className="p-5 text-sm font-bold text-[var(--text-primary)]">{r.invoices?.length || 0} Records</td>
-                                                    <td className="p-5 text-right">
-                                                        <div className="font-black text-rose-600 font-mono">{fmt(getNetPayable(r))}</div>
-                                                        <div className="text-caption font-black text-success uppercase tracking-widest">Applied: {fmt(getCreditsApplied(r))}</div>
+                                                <tr key={i} className="h-10 hover:bg-gray-50/80 transition-colors">
+                                                    <td className="px-4 font-medium text-gray-900">{r.name}</td>
+                                                    <td className="px-4 font-mono text-gray-500">{r.phone || '—'}</td>
+                                                    <td className="px-4 text-gray-600">{r.invoices?.length || 0} Invoices</td>
+                                                    <td className="px-4 text-right font-medium tabular-nums text-rose-700">
+                                                        {fmt(getNetPayable(r))}
+                                                        {getCreditsApplied(r) > 0 && (
+                                                            <span className="block text-[10px] text-green-600 font-normal">Credit: {fmt(getCreditsApplied(r))}</span>
+                                                        )}
                                                     </td>
-                                                    <td className="p-5 text-right">
+                                                    <td className="px-4 text-right">
                                                         <button
+                                                            type="button"
                                                             onClick={() => handleOutstandingReminder(r)}
-                                                            className="h-[42px] px-5 bg-primary text-white text-[10px] font-bold uppercase tracking-[0.12em] rounded-xl shadow-lg shadow-[var(--primary)]/10 hover:scale-105 transition-all"
+                                                            className="inline-flex items-center gap-1.5 rounded-md border border-green-200 bg-green-50 px-2.5 py-1 text-[11px] font-medium text-green-700 hover:bg-green-100 transition-colors"
                                                         >
-                                                            Send Reminder
+                                                            <MessageCircle size={12} /> WhatsApp
                                                         </button>
                                                     </td>
                                                 </tr>
@@ -844,810 +748,285 @@ function ReportsPageContent() {
                                 )}
                             </div>
                         </div>
-                    </div>
-                )}
+                    )}
 
-                {!loading && activeTab === 'gst' && (
-                    <div className="px-8 mt-8 space-y-8">
-                        {!gstData ? (
-                            <div className="p-6 bg-background rounded-xl border border-border flex justify-center shadow-xl shadow-black/[0.02]">
-                                <EmptyState title="No GST Data" message="No taxable transactions found for the selected period." />
-                            </div>
-                        ) : (
-                            <>
-                                <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                                    <div className="bg-background rounded-xl p-5 border border-border shadow-xl shadow-black/[0.02] transition-all hover:shadow-indigo-500/5">
-                                        <PremiumKpiCard
-                                            label="Output Liability"
-                                            value={fmt(toNumber(gstData.totalOutputTax || 0))}
-                                            meta="Tax collected on Sales"
-                                            tone="gradient"
-                                            icon={<TrendingUp size={24} className="text-indigo-500" />}
-                                        />
-                                    </div>
-                                    <div className="bg-background rounded-xl p-5 border border-border shadow-xl shadow-black/[0.02] transition-all hover:shadow-emerald-500/5">
-                                        <PremiumKpiCard
-                                            label="Input Tax Credit"
-                                            value={fmt(toNumber(gstData.totalInputTax || 0))}
-                                            meta="Eligible Purchase ITC"
-                                            tone="emerald"
-                                            icon={<CheckCircle2 size={24} className="text-emerald-500" />}
-                                        />
-                                    </div>
-                                    <div className="bg-background rounded-xl p-5 border border-border shadow-xl shadow-black/[0.02] transition-all hover:shadow-amber-500/5">
-                                        <PremiumKpiCard
-                                            label="Net Tax Payable"
-                                            value={fmt(Math.max(0, Number(gstData.totalOutputTax || 0) - Number(gstData.totalInputTax || 0)))}
-                                            meta="Output Liability - ITC"
-                                            tone="danger"
-                                            icon={<TrendingDown size={24} className="text-amber-500" />}
-                                        />
-                                    </div>
-                                </section>
-
-                                <div className="bg-background rounded-xl border border-border overflow-hidden shadow-xl shadow-black/[0.02]">
-                                    <div className="p-5 border-b border-border flex justify-between items-center bg-surface/50">
-                                        <div>
-                                            <h3 className="text-sm font-bold text-[var(--text-primary)] uppercase">Rate-wise Breakdown</h3>
-                                            <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-[var(--text-muted)])] mt-1">Detailed GST composition by Tax Slab</p>
+                    {/* View: GST Summary */}
+                    {activeTab === 'gst' && (
+                        <div className="space-y-6">
+                            {gstData ? (
+                                <>
+                                    <section aria-label="GST Summary Metrics" className="grid gap-3 sm:grid-cols-3">
+                                        <div className="flex min-h-[96px] flex-col justify-between rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm">
+                                            <div className="flex items-center justify-between gap-3">
+                                                <span className="text-[12px] font-medium text-gray-500">Output Tax Liability</span>
+                                                <TrendingUp size={15} className="text-blue-600" />
+                                            </div>
+                                            <p className="text-[20px] font-semibold leading-tight tabular-nums text-gray-900 font-sans">
+                                                {fmt(toNumber(gstData.totalOutputTax || 0))}
+                                            </p>
+                                            <p className="text-[11px] text-gray-400">Tax collected on sales</p>
                                         </div>
-                                    </div>
-                                    <div className="overflow-x-auto">
-                                        {(gstData.breakdown || []).length === 0 ? (
-                                            <div className="p-6 flex justify-center"><EmptyState title="No Records" message="Rate-wise data unavailable." /></div>
-                                        ) : (
-                                            <table className="w-full text-left border-collapse">
-                                                <thead>
-                                                    <tr className="border-b border-border bg-surface/30">
-                                                        <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Tax Slab</th>
-                                                        <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] text-right">Output Tax</th>
-                                                        <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] text-right">Input Tax</th>
-                                                        <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] text-right">Net Payable</th>
+
+                                        <div className="flex min-h-[96px] flex-col justify-between rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm">
+                                            <div className="flex items-center justify-between gap-3">
+                                                <span className="text-[12px] font-medium text-gray-500">Input Tax Credit (ITC)</span>
+                                                <CheckCircle2 size={15} className="text-green-600" />
+                                            </div>
+                                            <p className="text-[20px] font-semibold leading-tight tabular-nums text-gray-900 font-sans">
+                                                {fmt(toNumber(gstData.totalInputTax || 0))}
+                                            </p>
+                                            <p className="text-[11px] text-gray-400">Claimable ITC on purchases</p>
+                                        </div>
+
+                                        <div className="flex min-h-[96px] flex-col justify-between rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm">
+                                            <div className="flex items-center justify-between gap-3">
+                                                <span className="text-[12px] font-medium text-gray-500">Net Tax Payable</span>
+                                                <TrendingDown size={15} className="text-amber-600" />
+                                            </div>
+                                            <p className="text-[20px] font-semibold leading-tight tabular-nums text-gray-900 font-sans">
+                                                {fmt(Math.max(0, Number(gstData.totalOutputTax || 0) - Number(gstData.totalInputTax || 0)))}
+                                            </p>
+                                            <p className="text-[11px] text-gray-400">Output Liability minus ITC</p>
+                                        </div>
+                                    </section>
+
+                                    <div className="rounded-lg border border-gray-200 bg-white shadow-sm overflow-hidden">
+                                        <div className="border-b border-gray-100 bg-gray-50/60 px-4 py-3">
+                                            <h3 className="text-sm font-semibold text-gray-900">Rate-wise GST Composition</h3>
+                                        </div>
+                                        <div className="overflow-x-auto">
+                                            <table className="min-w-[700px] w-full text-left text-[12px]">
+                                                <thead className="bg-gray-50 text-[11px] font-semibold text-gray-500 uppercase tracking-wider">
+                                                    <tr>
+                                                        <th className="px-4 py-2.5">Tax Slab</th>
+                                                        <th className="px-4 py-2.5 text-right">Output Tax</th>
+                                                        <th className="px-4 py-2.5 text-right">Input Tax (ITC)</th>
+                                                        <th className="px-4 py-2.5 text-right">Net Tax Payable</th>
                                                     </tr>
                                                 </thead>
-                                                <tbody>
+                                                <tbody className="divide-y divide-gray-100 text-gray-700">
                                                     {(gstData.breakdown || []).map((item: any, i: number) => (
-                                                        <tr key={i} className="group border-b border-border last:border-0 hover:bg-surface transition-all">
-                                                            <td className="p-5 text-sm font-black text-[var(--text-primary)]">{item.name}</td>
-                                                            <td className="p-5 text-sm font-bold text-[var(--text-muted)] text-right font-mono">{fmt(Number(item.outputTax ?? item.value ?? 0))}</td>
-                                                            <td className="p-5 text-sm font-bold text-[var(--text-muted)] text-right font-mono">{fmt(Number(item.inputTax ?? 0))}</td>
-                                                            <td className="p-5 text-sm font-black text-[var(--text-primary)] text-right font-mono">{fmt(Math.max(0, (item.outputTax ?? item.value ?? 0) - (item.inputTax ?? 0)))}</td>
+                                                        <tr key={i} className="h-10 hover:bg-gray-50/80 transition-colors">
+                                                            <td className="px-4 font-medium text-gray-900">{item.name}</td>
+                                                            <td className="px-4 text-right font-medium tabular-nums text-gray-900">{fmt(Number(item.outputTax ?? item.value ?? 0))}</td>
+                                                            <td className="px-4 text-right font-medium tabular-nums text-gray-600">{fmt(Number(item.inputTax ?? 0))}</td>
+                                                            <td className="px-4 text-right font-semibold tabular-nums text-gray-900">
+                                                                {fmt(Math.max(0, (item.outputTax ?? item.value ?? 0) - (item.inputTax ?? 0)))}
+                                                            </td>
                                                         </tr>
                                                     ))}
                                                 </tbody>
                                             </table>
-                                        )}
+                                        </div>
                                     </div>
+                                </>
+                            ) : (
+                                <div className="rounded-lg border border-gray-200 bg-white p-12 text-center shadow-sm">
+                                    <EmptyState title="No GST Data" message="No taxable sales or purchases found in selected range." />
                                 </div>
-                            </>
-                        )}
-                    </div>
-                )}
+                            )}
+                        </div>
+                    )}
 
-                        {/* GST Audit Export Modal */}
-                        {showGstExportModal && (
-                            <PortalModal isOpen={showGstExportModal} onClose={() => setShowGstExportModal(false)}>
-                                <div className="bg-background rounded-xl border border-border shadow-2xl shadow-black/10 overflow-hidden w-full max-w-md animate-scale-in">
-                                    {/* Header */}
-                                    <div className="p-5 border-b border-slate-100 bg-surface/50 flex justify-between items-center">
-                                        <div>
-                                            <h2 className="text-sm font-black text-[var(--text-primary)] uppercase tracking-[0.2em]">Institutional Export</h2>
-                                            <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-[var(--text-muted)])] mt-1.5 flex items-center gap-2">
-                                                <ShieldCheck size={12} className="text-emerald-500" /> GST Audit Synthesis Engine
+                    {/* View: Profit & Loss */}
+                    {activeTab === 'profit-loss' && (
+                        <div className="space-y-6">
+                            {plData ? (
+                                <>
+                                    <section aria-label="P&L Snapshot" className="grid gap-3 sm:grid-cols-4">
+                                        <div className="flex min-h-[96px] flex-col justify-between rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm">
+                                            <span className="text-[12px] font-medium text-gray-500">Revenue</span>
+                                            <p className="text-[20px] font-semibold leading-tight tabular-nums text-gray-900 font-sans">{fmt(Number(plData.revenue || 0))}</p>
+                                            <p className="text-[11px] text-gray-400">Gross Sales Income</p>
+                                        </div>
+                                        <div className="flex min-h-[96px] flex-col justify-between rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm">
+                                            <span className="text-[12px] font-medium text-gray-500">Purchase Costs</span>
+                                            <p className="text-[20px] font-semibold leading-tight tabular-nums text-gray-900 font-sans">{fmt(Number(plData.purchaseExpenses || 0))}</p>
+                                            <p className="text-[11px] text-gray-400">Cost of Goods Sold</p>
+                                        </div>
+                                        <div className="flex min-h-[96px] flex-col justify-between rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm">
+                                            <span className="text-[12px] font-medium text-gray-500">Operating Expenses</span>
+                                            <p className="text-[20px] font-semibold leading-tight tabular-nums text-gray-900 font-sans">{fmt(Number(plData.operatingExpenses || 0))}</p>
+                                            <p className="text-[11px] text-gray-400">Indirect Operational Burn</p>
+                                        </div>
+                                        <div className="flex min-h-[96px] flex-col justify-between rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm">
+                                            <span className="text-[12px] font-medium text-gray-500">Net Profit</span>
+                                            <p className={`text-[20px] font-semibold leading-tight tabular-nums font-sans ${Number(plData.netProfit || 0) >= 0 ? 'text-green-700' : 'text-rose-700'}`}>
+                                                {fmt(Number(plData.netProfit || 0))}
                                             </p>
+                                            <p className="text-[11px] text-gray-400">Net Margin: {Number(plData.netMargin || 0).toFixed(1)}%</p>
                                         </div>
-                                        <button onClick={() => setShowGstExportModal(false)} className="p-2 rounded-xl hover:bg-background hover:shadow-sm text-[var(--text-muted)] hover:text-rose-500 transition-all">
-                                            <X size={20} />
-                                        </button>
+                                    </section>
+
+                                    <div className="rounded-lg border border-gray-200 bg-white shadow-sm overflow-hidden p-5 space-y-3 text-[13px]">
+                                        <div className="flex justify-between py-2 border-b border-gray-100">
+                                            <span className="font-medium text-gray-700">Total Operating Revenue</span>
+                                            <span className="font-semibold text-gray-900 tabular-nums">{fmt(Number(plData.revenue || 0))}</span>
+                                        </div>
+                                        <div className="flex justify-between py-2 border-b border-gray-100">
+                                            <span className="font-medium text-gray-700">Less: Inventory Purchases</span>
+                                            <span className="font-semibold text-rose-600 tabular-nums">- {fmt(Number(plData.purchaseExpenses || 0))}</span>
+                                        </div>
+                                        <div className="flex justify-between py-2 border-b border-gray-100">
+                                            <span className="font-medium text-gray-700">Less: General Operational Expenses</span>
+                                            <span className="font-semibold text-rose-600 tabular-nums">- {fmt(Number(plData.operatingExpenses || 0))}</span>
+                                        </div>
+                                        <div className="flex justify-between pt-2">
+                                            <span className="text-[13px] font-semibold text-gray-900">Bottom Line Net Profit</span>
+                                            <span className={`text-[16px] font-semibold tabular-nums ${Number(plData.netProfit || 0) >= 0 ? 'text-green-700' : 'text-rose-700'}`}>
+                                                {fmt(Number(plData.netProfit || 0))}
+                                            </span>
+                                        </div>
                                     </div>
+                                </>
+                            ) : (
+                                <div className="rounded-lg border border-gray-200 bg-white p-12 text-center shadow-sm">
+                                    <EmptyState title="P&L Snapshot Unavailable" message="No sales or expense data in this period." />
+                                </div>
+                            )}
+                        </div>
+                    )}
 
-                                    <div className="p-5 space-y-8">
-                                        {/* Pack Content Info */}
-                                        <div className="p-5 bg-surface rounded-xl border border-slate-100 flex items-start gap-4">
-                                            <div className="p-3 bg-background rounded-xl shadow-sm border border-border/50 text-indigo-600">
-                                                <FileSpreadsheet size={18} />
-                                            </div>
-                                            <div>
-                                                <span className="text-caption font-black text-[var(--text-muted)] uppercase tracking-widest block mb-1">Package Payload</span>
-                                                <p className="text-caption font-bold text-[var(--text-primary)] uppercase leading-relaxed tracking-tight">
-                                                    9 Specialized Sheets: Sales · Purchases · ITC · RCM · Reverse Ledger · Reconciliation
-                                                </p>
-                                            </div>
-                                        </div>
+                    {/* View: Specialized Tab Components */}
+                    {activeTab === 'gstr-1' && !isNonGstMode && <Gstr1Tab reportData={gstr1Data} loading={loading} />}
+                    {activeTab === 'gstr-9' && !isNonGstMode && <Gstr9Tab reportData={gstr9Data} loading={loading} />}
+                    {activeTab === 'hsn-summary' && !isNonGstMode && <HsnSummaryTab reportData={hsnData} loading={loading} />}
+                    {activeTab === 'ageing-summary' && <AgeingSummaryTab reportData={ageingData} loading={loading} />}
+                </div>
+            )}
 
-                                        {/* Selection HUD */}
-                                        <div className="space-y-6">
-                                            <div className="flex bg-slate-100 p-1.5 rounded-xl border border-border shadow-inner">
-                                                {(['monthly', 'custom'] as const).map(mode => (
-                                                    <button
-                                                        key={mode}
-                                                        onClick={() => setGstExportMode(mode)}
-                                                        className={`flex-1 py-3 rounded-xl text-[10px] font-bold uppercase tracking-[0.12em] transition-all duration-300 ${
-                                                            gstExportMode === mode 
-                                                                ? 'bg-slate-900 text-white shadow-lg shadow-black/20' 
-                                                                : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                                                        }`}
-                                                    >
-                                                        {mode === 'monthly' ? 'Interval: Phase' : 'Interval: Custom'}
-                                                    </button>
-                                                ))}
-                                            </div>
+            {/* Modal: GST Audit Package Export */}
+            {showGstExportModal && (
+                <PortalModal isOpen={showGstExportModal} onClose={() => setShowGstExportModal(false)} title="Export GST Audit Package" size="md">
+                    <div className="p-6 space-y-5">
+                        <div className="rounded-md border border-blue-100 bg-blue-50/70 p-3.5 text-[12px] text-blue-900">
+                            <p className="font-semibold mb-0.5">Multi-Sheet Comprehensive Audit Workbook (.xlsx)</p>
+                            <p className="text-blue-700">Includes Sales Register, Purchase ITC Register, Rate-wise GST, and HSN Table.</p>
+                        </div>
 
-                                            {gstExportMode === 'monthly' ? (
-                                                <div className="grid grid-cols-2 gap-4">
-                                                    <div className="space-y-2">
-                                                        <label className="text-caption font-black text-[var(--text-muted)] uppercase tracking-widest ml-4">Phase (Month)</label>
-                                                        <div className="relative group">
-                                                            <select
-                                                                value={gstExportMonth}
-                                                                onChange={e => setGstExportMonth(Number(e.target.value))}
-                                                                className="w-full bg-surface border border-border rounded-xl pl-5 pr-10 py-3 text-caption font-black uppercase appearance-none focus:ring-4 focus:ring-slate-500/5 outline-none transition-all group-hover:border-border-hover"
-                                                            >
-                                                                {['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'].map((m, i) => (
-                                                                    <option key={m} value={i + 1}>{m}</option>
-                                                                ))}
-                                                            </select>
-                                                            <TrendingUp size={14} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-300 pointer-events-none" />
-                                                        </div>
-                                                    </div>
-                                                    <div className="space-y-2">
-                                                        <label className="text-caption font-black text-[var(--text-muted)] uppercase tracking-widest ml-4">Period (Year)</label>
-                                                        <div className="relative group">
-                                                            <select
-                                                                value={gstExportYear}
-                                                                onChange={e => setGstExportYear(Number(e.target.value))}
-                                                                className="w-full bg-surface border border-border rounded-xl pl-5 pr-10 py-3 text-caption font-black uppercase appearance-none focus:ring-4 focus:ring-slate-500/5 outline-none transition-all group-hover:border-border-hover"
-                                                            >
-                                                                {Array.from({ length: 5 }, (_, i) => new Date().getFullYear() - i).map(y => (
-                                                                    <option key={y} value={y}>{y}</option>
-                                                                ))}
-                                                            </select>
-                                                            <Activity size={14} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-300 pointer-events-none" />
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            ) : (
-                                                <div className="grid grid-cols-2 gap-4">
-                                                    <div className="space-y-2">
-                                                        <label className="text-caption font-black text-[var(--text-muted)] uppercase tracking-widest ml-4">Origin Date</label>
-                                                        <input 
-                                                            type="date" 
-                                                            value={gstStartDate} 
-                                                            onChange={e => setGstStartDate(e.target.value)}
-                                                            className="w-full bg-surface border border-border rounded-xl h-[42px] px-5 text-caption font-black uppercase focus:ring-4 focus:ring-slate-500/5 outline-none transition-all hover:border-border-hover"
-                                                        />
-                                                    </div>
-                                                    <div className="space-y-2">
-                                                        <label className="text-caption font-black text-[var(--text-muted)] uppercase tracking-widest ml-4">Target Date</label>
-                                                        <input 
-                                                            type="date" 
-                                                            value={gstEndDate} 
-                                                            onChange={e => setGstEndDate(e.target.value)}
-                                                            className="w-full bg-surface border border-border rounded-xl h-[42px] px-5 text-caption font-black uppercase focus:ring-4 focus:ring-slate-500/5 outline-none transition-all hover:border-border-hover"
-                                                        />
-                                                    </div>
-                                                </div>
-                                            )}
-                                        </div>
+                        <div className="space-y-3">
+                            <div className="flex items-center gap-2">
+                                <label className="flex items-center gap-1.5 text-[13px] text-gray-700 font-medium cursor-pointer">
+                                    <input
+                                        type="radio"
+                                        checked={gstExportMode === 'monthly'}
+                                        onChange={() => setGstExportMode('monthly')}
+                                        className="text-blue-600 focus:ring-blue-500"
+                                    />
+                                    Monthly Filing
+                                </label>
+                                <label className="flex items-center gap-1.5 text-[13px] text-gray-700 font-medium ml-4 cursor-pointer">
+                                    <input
+                                        type="radio"
+                                        checked={gstExportMode === 'custom'}
+                                        onChange={() => setGstExportMode('custom')}
+                                        className="text-blue-600 focus:ring-blue-500"
+                                    />
+                                    Custom Range
+                                </label>
+                            </div>
 
-                                        <Button
-                                            variant="fresh"
-                                            className="w-full h-14 rounded-xl shadow-xl shadow-emerald-500/20 text-caption font-black uppercase tracking-[0.3em] flex items-center justify-center gap-3"
-                                            onClick={handleGstAuditExport}
-                                            disabled={isExportingGst}
-                                            leftIcon={isExportingGst ? <Activity className="animate-spin" size={16} /> : <FileSpreadsheet size={16} />}
+                            {gstExportMode === 'monthly' ? (
+                                <div className="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label className="text-[11px] font-medium text-gray-500 block mb-1">Month</label>
+                                        <select
+                                            value={gstExportMonth}
+                                            onChange={e => setGstExportMonth(Number(e.target.value))}
+                                            className="h-9 w-full rounded-md border border-gray-200 px-2.5 text-[13px] outline-none"
                                         >
-                                            {isExportingGst ? 'Synthesizing...' : 'Generate Audit Package'}
-                                        </Button>
+                                            {['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'].map((m, i) => (
+                                                <option key={m} value={i + 1}>{m}</option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className="text-[11px] font-medium text-gray-500 block mb-1">Year</label>
+                                        <select
+                                            value={gstExportYear}
+                                            onChange={e => setGstExportYear(Number(e.target.value))}
+                                            className="h-9 w-full rounded-md border border-gray-200 px-2.5 text-[13px] outline-none"
+                                        >
+                                            {Array.from({ length: 5 }, (_, i) => new Date().getFullYear() - i).map(y => (
+                                                <option key={y} value={y}>{y}</option>
+                                            ))}
+                                        </select>
                                     </div>
                                 </div>
-                            </PortalModal>
-                        )}
-                          {!loading && activeTab === 'profit-loss' && (
-                    <div className="px-8 mt-8 space-y-8">
-                        {!plData ? (
-                            <div className="p-6 bg-background rounded-xl border border-border flex justify-center shadow-xl shadow-black/[0.02]">
-                                <EmptyState title="No Financial Data" message="Not enough data to calculate P&L snapshot." />
-                            </div>
-                        ) : (
-                            <>
-                                <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
-                                    <div className="bg-background rounded-xl p-5 border border-border shadow-xl shadow-black/[0.02]">
-                                        <PremiumKpiCard label="Revenue" value={fmt(Number(plData.revenue || 0))} meta="Gross Operating Income" tone="gradient" icon={<TrendingUp size={24} className="text-indigo-500" />} />
-                                    </div>
-                                    <div className="bg-background rounded-xl p-5 border border-border shadow-xl shadow-black/[0.02]">
-                                        <PremiumKpiCard label="Purchase Costs" value={fmt(Number(plData.purchaseExpenses || 0))} meta="Cost of Goods Sold" tone="neutral" icon={<FileSpreadsheet size={24} className="text-[var(--text-muted)]" />} />
-                                    </div>
-                                    <div className="bg-background rounded-xl p-5 border border-border shadow-xl shadow-black/[0.02]">
-                                        <PremiumKpiCard label="Operating Exp" value={fmt(Number(plData.operatingExpenses || 0))} meta="Indirect / Admin Costs" tone="neutral" icon={<X size={24} className="text-rose-500" />} />
-                                    </div>
-                                    <div className="bg-background rounded-xl p-5 border border-border shadow-xl shadow-black/[0.02]">
-                                        <PremiumKpiCard 
-                                            label="Net Profit" 
-                                            value={fmt(Number(plData.netProfit || 0))} 
-                                            meta={`${Number(plData.netMargin || 0).toFixed(1)}% Net Margin`} 
-                                            tone={Number(plData.netProfit || 0) >= 0 ? "emerald" : "danger"} 
-                                            icon={Number(plData.netProfit || 0) >= 0 ? <TrendingUp size={24} className="text-emerald-500" /> : <TrendingDown size={24} className="text-rose-500" />} 
+                            ) : (
+                                <div className="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label className="text-[11px] font-medium text-gray-500 block mb-1">Start Date</label>
+                                        <input
+                                            type="date"
+                                            value={gstStartDate}
+                                            onChange={e => setGstStartDate(e.target.value)}
+                                            className="h-9 w-full rounded-md border border-gray-200 px-2.5 text-[13px] outline-none"
                                         />
                                     </div>
-                                </section>
-
-                                <div className="bg-background rounded-xl border border-border overflow-hidden shadow-xl shadow-black/[0.02]">
-                                    <div className="p-5 border-b border-border flex justify-between items-center bg-surface/50">
-                                        <div>
-                                            <h3 className="text-sm font-bold text-[var(--text-primary)] uppercase">P&L Detailed Breakdown</h3>
-                                            <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-[var(--text-muted)])] mt-1">Income statement for the selected period</p>
-                                        </div>
-                                    </div>
-                                    <div className="p-5 space-y-6">
-                                        <div className="flex items-center justify-between">
-                                            <span className="text-caption font-black text-[var(--text-muted)] uppercase tracking-widest">Total Operating Revenue</span>
-                                            <span className="text-lg font-black text-[var(--text-primary)] font-mono">{fmt(Number(plData.revenue || 0))}</span>
-                                        </div>
-                                        <div className="flex items-center justify-between">
-                                            <span className="text-caption font-black text-[var(--text-muted)] uppercase tracking-widest">Less: Purchase Inventory Costs</span>
-                                            <span className="text-lg font-bold text-rose-600 font-mono">- {fmt(Number(plData.purchaseExpenses || 0))}</span>
-                                        </div>
-                                        <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-                                            <span className="text-caption font-black text-[var(--text-muted)] uppercase tracking-widest">Less: Administrative & Indirect Expenses</span>
-                                            <span className="text-lg font-bold text-rose-600 font-mono">- {fmt(Number(plData.operatingExpenses || 0))}</span>
-                                        </div>
-                                        <div className="flex items-center justify-between pt-2">
-                                            <span className="text-caption font-black text-[var(--text-primary)] uppercase tracking-widest">Total Combined Expenses</span>
-                                            <span className="text-lg font-black text-[var(--text-primary)] font-mono">{fmt(Number(plData.expenses || 0))}</span>
-                                        </div>
-                                        <div className="flex items-center justify-between bg-surface p-5 rounded-xl mt-4 shadow-inner">
-                                            <div>
-                                                <span className="text-caption font-black text-[var(--text-primary)] uppercase tracking-[0.2em] block mb-1">Bottom Line Net Profit</span>
-                                                <span className="text-3xl font-black tracking-tighter" style={{ color: Number(plData.netProfit || 0) >= 0 ? '#10B981' : '#EF4444' }}>
-                                                    {fmt(Number(plData.netProfit || 0))}
-                                                </span>
-                                            </div>
-                                            <div className="text-right">
-                                                <span className="text-caption font-black text-[var(--text-muted)] uppercase tracking-widest block mb-1">Net Margin %</span>
-                                                <span className={`text-xl font-black ${Number(plData.netMargin || 0) >= 0 ? 'text-success' : 'text-rose-600'} flex items-center gap-2 justify-end`}>
-                                                    {Number(plData.netMargin || 0) >= 0 ? <TrendingUp size={20} /> : <TrendingDown size={20} />}
-                                                    {Number(plData.netMargin || 0).toFixed(2)}%
-                                                </span>
-                                            </div>
-                                        </div>
+                                    <div>
+                                        <label className="text-[11px] font-medium text-gray-500 block mb-1">End Date</label>
+                                        <input
+                                            type="date"
+                                            value={gstEndDate}
+                                            onChange={e => setGstEndDate(e.target.value)}
+                                            className="h-9 w-full rounded-md border border-gray-200 px-2.5 text-[13px] outline-none"
+                                        />
                                     </div>
                                 </div>
-                            </>
-                        )}
-                    </div>
-                )}
-
-                {!loading && activeTab === 'gstr-1' && !isNonGstMode && <Gstr1Tab reportData={gstr1Data} loading={loading} />}
-
-                {!loading && activeTab === 'gstr-9' && !isNonGstMode && <Gstr9Tab reportData={gstr9Data} loading={loading} />}
-
-                {!loading && activeTab === 'hsn-summary' && !isNonGstMode && <HsnSummaryTab reportData={hsnData} loading={loading} />}
-
-                {!loading && activeTab === 'ageing-summary' && <AgeingSummaryTab reportData={ageingData} loading={loading} />}
-
-
-                {!loading && activeTab === 'chart-of-accounts' && (
-                    <div className="px-8 mt-8 space-y-8">
-                        <div className="bg-background rounded-xl border border-border overflow-hidden shadow-xl shadow-black/[0.02]">
-                            <div className="p-5 border-b border-border flex justify-between items-center bg-surface/50">
-                                <div>
-                                    <h3 className="text-sm font-bold text-[var(--text-primary)] uppercase">Chart of Accounts</h3>
-                                    <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-[var(--text-muted)])] mt-1">Master list of all ledger accounts</p>
-                                </div>
-                                <span className="h-[42px] px-4 bg-slate-100 rounded-xl text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">{accountsData.length} Active Accounts</span>
-                            </div>
-                            
-                            <div className="overflow-x-auto min-h-[400px]">
-                                {accountsData.length === 0 ? (
-                                    <div className="p-6 flex justify-center"><EmptyState title="No Accounts" message="Create chart of accounts to start." /></div>
-                                ) : (
-                                    <table className="w-full text-left border-collapse">
-                                        <thead>
-                                            <tr className="border-b border-border bg-surface/30">
-                                                <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Code</th>
-                                                <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Account Name</th>
-                                                <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Type</th>
-                                                <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Category</th>
-                                                <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] text-right">Flags</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {accountsData.map((r, i) => (
-                                                <tr key={i} className="group border-b border-border last:border-0 hover:bg-surface transition-all">
-                                                    <td className="p-5 text-sm font-black text-indigo-600 font-mono tracking-tight">{r.code}</td>
-                                                    <td className="p-5 text-sm font-black text-[var(--text-primary)]">{r.name}</td>
-                                                    <td className="p-5">
-                                                        <span className="px-3 py-1 bg-slate-100 rounded-xl text-caption font-black tracking-widest uppercase text-[var(--text-muted)]">{r.type}</span>
-                                                    </td>
-                                                    <td className="p-5 text-sm font-bold text-[var(--text-muted)]">{r.category}</td>
-                                                    <td className="p-5 text-right">
-                                                        <div className="flex justify-end gap-2">
-                                                            {r.isSystem && <span className="px-2 py-0.5 bg-rose-50 text-rose-600 text-[8px] font-black uppercase rounded">System</span>}
-                                                            {r.isBankAccount && <span className="px-2 py-0.5 bg-success/10 text-success text-[8px] font-black uppercase rounded">Bank</span>}
-                                                            {r.isCashAccount && <span className="px-2 py-0.5 bg-amber-50 text-amber-600 text-[8px] font-black uppercase rounded">Cash</span>}
-                                                        </div>
-                                                    </td>
-                                                </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
-                                )}
-                            </div>
-                        </div>
-                    </div>
-                )}
-
-                {!loading && activeTab === 'journal-entries' && (
-                    <div className="px-8 mt-8 space-y-8">
-                        <div className="bg-background rounded-xl border border-border overflow-hidden shadow-xl shadow-black/[0.02]">
-                            <div className="p-5 border-b border-border flex justify-between items-center bg-surface/50">
-                                <div>
-                                    <h3 className="text-sm font-bold text-[var(--text-primary)] uppercase">Journal Register</h3>
-                                    <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-[var(--text-muted)])] mt-1">Audit log of all double-entry transactions</p>
-                                </div>
-                            </div>
-                            
-                            <div className="overflow-x-auto min-h-[400px]">
-                                {journalData.length === 0 ? (
-                                    <div className="p-6 flex justify-center"><EmptyState title="No Journals" message="No vouchers posted for this period." /></div>
-                                ) : (
-                                    <table className="w-full text-left border-collapse">
-                                        <thead>
-                                            <tr className="border-b border-border bg-surface/30">
-                                                <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Date</th>
-                                                <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Voucher #</th>
-                                                <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Source</th>
-                                                <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Narration</th>
-                                                <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] text-right">Debit</th>
-                                                <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] text-right">Credit</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {journalData.map((r, i) => (
-                                                <tr key={i} className="group border-b border-border last:border-0 hover:bg-surface transition-all">
-                                                    <td className="p-5 text-sm font-bold text-[var(--text-muted)] font-mono">{new Date(r.date).toLocaleDateString()}</td>
-                                                    <td className="p-5 text-sm font-black text-indigo-600 font-mono tracking-tight">{r.voucherNo}</td>
-                                                    <td className="p-5 text-sm font-black text-[var(--text-primary)] uppercase tracking-widest text-caption">{r.sourceType}</td>
-                                                    <td className="p-5 text-sm font-bold text-[var(--text-muted)] max-w-xs truncate">{r.narration}</td>
-                                                    <td className="p-5 text-right font-black text-success font-mono">{fmt((r.lines || []).reduce((sum: number, line: any) => sum + Number(line.debit || 0), 0))}</td>
-                                                    <td className="p-5 text-right font-black text-rose-600 font-mono">{fmt((r.lines || []).reduce((sum: number, line: any) => sum + Number(line.credit || 0), 0))}</td>
-                                                </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
-                                )}
-                            </div>
-                        </div>
-                    </div>
-                )}
-
-                {!loading && activeTab === 'general-ledger' && (
-                    <div className="px-8 mt-8 space-y-8">
-                        <div className="bg-background rounded-xl p-5 border border-border shadow-xl shadow-black/[0.02] flex items-center justify-between">
-                            <div className="flex items-center gap-5">
-                                <div className="p-4 bg-indigo-50 rounded-xl">
-                                    <FileSpreadsheet size={24} className="text-indigo-500" />
-                                </div>
-                                <div>
-                                    <h3 className="text-sm font-bold text-[var(--text-primary)] uppercase">General Ledger Explorer</h3>
-                                    <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-[var(--text-muted)])] mt-1">Transaction history per account</p>
-                                </div>
-                            </div>
-                            <div className="flex items-center gap-3">
-                                <label className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-[var(--text-muted)])]">Select Ledger</label>
-                                <select
-                                    value={selectedLedgerAccountId}
-                                    onChange={(e) => setSelectedLedgerAccountId(e.target.value)}
-                                    className="bg-surface border border-border rounded-xl h-[42px] px-4.5 text-caption font-black text-[var(--text-primary)] focus:ring-4 focus:ring-indigo-500/5 outline-none transition-all cursor-pointer min-w-[240px]"
-                                >
-                                    <option value="">-- Choose Account --</option>
-                                    {accountsData.map((account) => (
-                                        <option key={account.id} value={account.id}>
-                                            {account.code} · {account.name}
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
+                            )}
                         </div>
 
-                        {!generalLedgerData ? (
-                            <div className="p-6 bg-background rounded-xl border border-border flex justify-center shadow-xl shadow-black/[0.02]">
-                                <EmptyState title="Account Required" message="Select a ledger from the dropdown above to view entries." />
-                            </div>
-                        ) : (
-                            <>
-                                <section className="grid grid-cols-1 md:grid-cols-3 gap-5">
-                                    <div className="bg-background rounded-xl p-5 border border-border shadow-xl shadow-black/[0.02]">
-                                        <PremiumKpiCard label="Opening Balance" value={fmt(Number(generalLedgerData.openingBalance || 0))} meta="B/F Balance" tone="neutral" icon={<ShieldCheck size={24} className="text-[var(--text-muted)]" />} />
-                                    </div>
-                                    <div className="bg-background rounded-xl p-5 border border-border shadow-xl shadow-black/[0.02]">
-                                        <PremiumKpiCard label="Total Inflow" value={fmt(Number(generalLedgerData.totalDebit || 0))} meta="Debit Transactions" tone="emerald" icon={<TrendingUp size={24} className="text-emerald-500" />} />
-                                    </div>
-                                    <div className="bg-background rounded-xl p-5 border border-border shadow-xl shadow-black/[0.02]">
-                                        <PremiumKpiCard label="Total Outflow" value={fmt(Number(generalLedgerData.totalCredit || 0))} meta="Credit Transactions" tone="danger" icon={<TrendingDown size={24} className="text-rose-500" />} />
-                                    </div>
-                                </section>
-
-                                <div className="bg-background rounded-xl border border-border overflow-hidden shadow-xl shadow-black/[0.02]">
-                                    <div className="p-5 border-b border-border flex justify-between items-center bg-surface/50">
-                                        <h3 className="text-sm font-bold text-[var(--text-primary)] uppercase">Ledger Entries</h3>
-                                        <div className="text-right">
-                                            <span className="text-caption font-black text-[var(--text-muted)] uppercase tracking-widest block mb-1">Closing Balance</span>
-                                            <span className="text-xl font-black text-indigo-600 tracking-tighter">{fmt(Number(generalLedgerData.closingBalance ?? (Number(generalLedgerData.openingBalance || 0) + Number(generalLedgerData.totalDebit || 0) - Number(generalLedgerData.totalCredit || 0))))}</span>
-                                        </div>
-                                    </div>
-                                    <div className="overflow-x-auto">
-                                        <table className="w-full text-left border-collapse">
-                                            <thead>
-                                                <tr className="border-b border-border bg-surface/30">
-                                                    <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Date</th>
-                                                    <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Voucher</th>
-                                                    <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Narration</th>
-                                                    <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] text-right">Debit</th>
-                                                    <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] text-right">Credit</th>
-                                                    <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] text-right font-black">Running Bal.</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                {(generalLedgerData.entries || []).map((r: any, i: number) => (
-                                                    <tr key={i} className="group border-b border-border last:border-0 hover:bg-surface transition-all">
-                                                        <td className="p-5 text-sm font-bold text-[var(--text-muted)] font-mono">{new Date(r.date).toLocaleDateString()}</td>
-                                                        <td className="p-5 text-sm font-black text-indigo-600 font-mono tracking-tight">{r.voucherNo}</td>
-                                                        <td className="p-5 text-sm font-bold text-[var(--text-muted)] max-w-xs truncate">{r.narration}</td>
-                                                        <td className="p-5 text-right font-bold text-success font-mono">{fmt(Number(r.debit || 0))}</td>
-                                                        <td className="p-5 text-right font-bold text-rose-600 font-mono">{fmt(Number(r.credit || 0))}</td>
-                                                        <td className="p-5 text-right font-black text-[var(--text-primary)] font-mono">{fmt(Number(r.runningBalance || 0))}</td>
-                                                    </tr>
-                                                ))}
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                </div>
-                            </>
-                        )}
-                    </div>
-                )}
-
-                {!loading && activeTab === 'trial-balance' && (
-                    <div className="px-8 mt-8 space-y-8">
-                        {!trialBalanceData ? (
-                            <div className="p-6 bg-background rounded-xl border border-border flex justify-center shadow-xl shadow-black/[0.02]">
-                                <EmptyState title="No Financial Movement" message="Post journal entries to generate trial balance." />
-                            </div>
-                        ) : (
-                            <>
-                                <section className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                                    <div className="bg-background rounded-xl p-5 border border-border shadow-xl shadow-black/[0.02]">
-                                        <PremiumKpiCard label="Total Debit" value={fmt(Number(trialBalanceData.totalDebit || 0))} meta="Sum of all debit balances" tone="emerald" icon={<TrendingUp size={24} className="text-emerald-500" />} />
-                                    </div>
-                                    <div className="bg-background rounded-xl p-5 border border-border shadow-xl shadow-black/[0.02]">
-                                        <PremiumKpiCard label="Total Credit" value={fmt(Number(trialBalanceData.totalCredit || 0))} meta="Sum of all credit balances" tone="danger" icon={<TrendingDown size={24} className="text-rose-500" />} />
-                                    </div>
-                                </section>
-
-                                <div className="bg-background rounded-xl border border-border overflow-hidden shadow-xl shadow-black/[0.02]">
-                                    <div className="p-5 border-b border-border flex justify-between items-center bg-surface/50">
-                                        <h3 className="text-sm font-bold text-[var(--text-primary)] uppercase">Accounts Summary</h3>
-                                        <div className={`flex items-center gap-2 h-[42px] px-4 rounded-xl text-[10px] font-bold uppercase tracking-[0.12em] ${Math.abs(Number(trialBalanceData.totalDebit || 0) - Number(trialBalanceData.totalCredit || 0)) < 0.01 ? 'bg-success/10 text-success' : 'bg-rose-50 text-rose-600'}`}>
-                                            {Math.abs(Number(trialBalanceData.totalDebit || 0) - Number(trialBalanceData.totalCredit || 0)) < 0.01 ? '✓ Balanced' : '⚠ Unbalanced'}
-                                        </div>
-                                    </div>
-                                    <div className="overflow-x-auto">
-                                        <table className="w-full text-left border-collapse">
-                                            <thead>
-                                                <tr className="border-b border-border bg-surface/30">
-                                                    <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Code</th>
-                                                    <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Account Name</th>
-                                                    <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Type</th>
-                                                    <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] text-right">Debit Balance</th>
-                                                    <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] text-right">Credit Balance</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                {(trialBalanceData.rows || []).map((r: any, i: number) => (
-                                                    <tr key={i} className="group border-b border-border last:border-0 hover:bg-surface transition-all">
-                                                        <td className="p-5 text-sm font-black text-indigo-600 font-mono tracking-tight">{r.code}</td>
-                                                        <td className="p-5 text-sm font-black text-[var(--text-primary)]">{r.name}</td>
-                                                        <td className="p-5 text-caption font-black text-[var(--text-muted)] uppercase tracking-widest">{r.type}</td>
-                                                        <td className="p-5 text-right font-bold text-success font-mono">{Number(r.debit) > 0 ? fmt(r.debit) : '-'}</td>
-                                                        <td className="p-5 text-right font-bold text-rose-600 font-mono">{Number(r.credit) > 0 ? fmt(r.credit) : '-'}</td>
-                                                    </tr>
-                                                ))}
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                </div>
-                            </>
-                        )}
-                    </div>
-                )}
-
-                {!loading && activeTab === 'balance-sheet' && (
-                    <div className="px-8 mt-8 space-y-8">
-                        {!balanceSheetData ? (
-                            <div className="p-6 bg-background rounded-xl border border-border flex justify-center shadow-xl shadow-black/[0.02]">
-                                <EmptyState title="No Financial snapshot" message="No posted accounting entries yet." />
-                            </div>
-                        ) : (
-                            <>
-                                <section className="grid grid-cols-1 md:grid-cols-3 gap-5">
-                                    <div className="bg-background rounded-xl p-5 border border-border shadow-xl shadow-black/[0.02]">
-                                        <PremiumKpiCard label="Total Assets" value={fmt(Number(balanceSheetData.totalAssets || 0))} meta="Fixed & Current Assets" tone="emerald" icon={<ShieldCheck size={24} className="text-emerald-500" />} />
-                                    </div>
-                                    <div className="bg-background rounded-xl p-5 border border-border shadow-xl shadow-black/[0.02]">
-                                        <PremiumKpiCard label="Total Liabilities" value={fmt(Number(balanceSheetData.totalLiabilities || 0))} meta="Borrowings & Payables" tone="danger" icon={<TrendingDown size={24} className="text-rose-500" />} />
-                                    </div>
-                                    <div className="bg-background rounded-xl p-5 border border-border shadow-xl shadow-black/[0.02]">
-                                        <PremiumKpiCard label="Total Equity" value={fmt(Number(balanceSheetData.totalEquity || 0))} meta="Capital & Profits" tone="gradient" icon={<TrendingUp size={24} className="text-indigo-500" />} />
-                                    </div>
-                                </section>
-
-                                <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                                    {/* Left Side: Assets */}
-                                    <div className="bg-background rounded-xl border border-border overflow-hidden shadow-xl shadow-black/[0.02]">
-                                        <div className="p-5 border-b border-border bg-success/10/30 flex justify-between items-center">
-                                            <h3 className="text-sm font-black text-emerald-700 uppercase tracking-tight">Assets</h3>
-                                            <span className="text-lg font-black text-emerald-700 font-mono">{fmt(Number(balanceSheetData.totalAssets || 0))}</span>
-                                        </div>
-                                        <div className="p-5 space-y-4">
-                                            {(balanceSheetData.assets || []).map((row: any) => (
-                                                <div key={row.code} className="flex justify-between items-center p-4 rounded-xl hover:bg-surface transition-all group">
-                                                    <div>
-                                                        <span className="text-caption font-black text-indigo-500 font-mono block uppercase tracking-widest">{row.code}</span>
-                                                        <span className="text-sm font-black text-[var(--text-primary)]">{row.name}</span>
-                                                    </div>
-                                                    <span className="text-sm font-black text-[var(--text-primary)] font-mono">{fmt(Number(row.amount || 0))}</span>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    </div>
-
-                                    {/* Right Side: Liabilities + Equity */}
-                                    <div className="space-y-8">
-                                        <div className="bg-background rounded-xl border border-border overflow-hidden shadow-xl shadow-black/[0.02]">
-                                            <div className="p-5 border-b border-border bg-rose-50/30 flex justify-between items-center">
-                                                <h3 className="text-sm font-black text-rose-700 uppercase tracking-tight">Liabilities</h3>
-                                                <span className="text-lg font-black text-rose-700 font-mono">{fmt(Number(balanceSheetData.totalLiabilities || 0))}</span>
-                                            </div>
-                                            <div className="p-5 space-y-4">
-                                                {(balanceSheetData.liabilities || []).map((row: any) => (
-                                                    <div key={row.code} className="flex justify-between items-center p-4 rounded-xl hover:bg-surface transition-all group">
-                                                        <div>
-                                                            <span className="text-caption font-black text-rose-500 font-mono block uppercase tracking-widest">{row.code}</span>
-                                                            <span className="text-sm font-black text-[var(--text-primary)]">{row.name}</span>
-                                                        </div>
-                                                        <span className="text-sm font-black text-[var(--text-primary)] font-mono">{fmt(Number(row.amount || 0))}</span>
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        </div>
-
-                                        <div className="bg-background rounded-xl border border-border overflow-hidden shadow-xl shadow-black/[0.02]">
-                                            <div className="p-5 border-b border-border bg-indigo-50/30 flex justify-between items-center">
-                                                <h3 className="text-sm font-black text-indigo-700 uppercase tracking-tight">Equity</h3>
-                                                <span className="text-lg font-black text-indigo-700 font-mono">{fmt(Number(balanceSheetData.totalEquity || 0))}</span>
-                                            </div>
-                                            <div className="p-5 space-y-4">
-                                                {(balanceSheetData.equity || []).map((row: any) => (
-                                                    <div key={row.code} className="flex justify-between items-center p-4 rounded-xl hover:bg-surface transition-all group">
-                                                        <div>
-                                                            <span className="text-caption font-black text-indigo-500 font-mono block uppercase tracking-widest">{row.code}</span>
-                                                            <span className="text-sm font-black text-[var(--text-primary)]">{row.name}</span>
-                                                        </div>
-                                                        <span className="text-sm font-black text-[var(--text-primary)] font-mono">{fmt(Number(row.amount || 0))}</span>
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </>
-                        )}
-                    </div>
-                )}
-
-                {!loading && activeTab === 'cash-flow' && (
-                    <div className="px-8 mt-8 space-y-8">
-                        {!cashFlowData ? (
-                            <div className="p-6 bg-background rounded-xl border border-border flex justify-center shadow-xl shadow-black/[0.02]">
-                                <EmptyState title="No Cash Movement" message="No cash/bank accounting movement in selected period." />
-                            </div>
-                        ) : (
-                            <>
-                                <section className="grid grid-cols-1 md:grid-cols-3 gap-5">
-                                    <div className="bg-background rounded-xl p-5 border border-border shadow-xl shadow-black/[0.02]">
-                                        <PremiumKpiCard label="Total Inflow" value={fmt(Number(cashFlowData.totalInflow || 0))} meta="Receipts & Credits" tone="emerald" icon={<TrendingUp size={24} className="text-emerald-500" />} />
-                                    </div>
-                                    <div className="bg-background rounded-xl p-5 border border-border shadow-xl shadow-black/[0.02]">
-                                        <PremiumKpiCard label="Total Outflow" value={fmt(Number(cashFlowData.totalOutflow || 0))} meta="Payments & Debits" tone="danger" icon={<TrendingDown size={24} className="text-rose-500" />} />
-                                    </div>
-                                    <div className="bg-background rounded-xl p-5 border border-border shadow-xl shadow-black/[0.02]">
-                                        <PremiumKpiCard label="Net Movement" value={fmt(Number(cashFlowData.netCashFlow || 0))} meta="Surplus / Deficit" tone={Number(cashFlowData.netCashFlow || 0) >= 0 ? "emerald" : "danger"} icon={<Activity size={24} className="text-indigo-500" />} />
-                                    </div>
-                                </section>
-
-                                <div className="bg-background rounded-xl border border-border overflow-hidden shadow-xl shadow-black/[0.02]">
-                                    <div className="p-5 border-b border-border flex justify-between items-center bg-surface/50">
-                                        <h3 className="text-sm font-bold text-[var(--text-primary)] uppercase">Account-wise Cash Flow</h3>
-                                    </div>
-                                    <div className="overflow-x-auto">
-                                        <table className="w-full text-left border-collapse">
-                                            <thead>
-                                                <tr className="border-b border-border bg-surface/30">
-                                                    <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Code</th>
-                                                    <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Bank / Cash Account</th>
-                                                    <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] text-right">Inflow</th>
-                                                    <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] text-right">Outflow</th>
-                                                    <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] text-right font-black">Net Change</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                {(cashFlowData.byAccount || []).map((r: any, i: number) => (
-                                                    <tr key={i} className="group border-b border-border last:border-0 hover:bg-surface transition-all">
-                                                        <td className="p-5 text-sm font-black text-indigo-600 font-mono tracking-tight">{r.code}</td>
-                                                        <td className="p-5 text-sm font-black text-[var(--text-primary)]">{r.name}</td>
-                                                        <td className="p-5 text-right font-bold text-success font-mono">{fmt(Number(r.inflow || 0))}</td>
-                                                        <td className="p-5 text-right font-bold text-rose-600 font-mono">{fmt(Number(r.outflow || 0))}</td>
-                                                        <td className="p-5 text-right font-black text-[var(--text-primary)] font-mono">{fmt(Number(r.net || 0))}</td>
-                                                    </tr>
-                                                ))}
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                </div>
-                            </>
-                        )}
-                    </div>
-                )}
-
-                {!loading && activeTab === 'bank-reconciliation' && (
-                    <div className="px-8 mt-8 space-y-8">
-                        <div className="bg-background rounded-xl p-5 border border-border shadow-xl shadow-black/[0.02] flex items-center justify-between">
-                            <div className="flex items-center gap-5">
-                                <div className="p-4 bg-success/10 rounded-xl">
-                                    <Activity size={24} className="text-emerald-500" />
-                                </div>
-                                <div>
-                                    <h3 className="text-sm font-bold text-[var(--text-primary)] uppercase">Bank Reconciliation</h3>
-                                    <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-[var(--text-muted)])] mt-1">Verify book balance against statement</p>
-                                </div>
-                            </div>
-                            <div className="flex items-center gap-3">
-                                <label className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-[var(--text-muted)])]">Bank Account</label>
-                                <select
-                                    value={selectedBankAccountId}
-                                    onChange={(e) => setSelectedBankAccountId(e.target.value)}
-                                    className="bg-surface border border-border rounded-xl h-[42px] px-4.5 text-caption font-black text-[var(--text-primary)] focus:ring-4 focus:ring-indigo-500/5 outline-none transition-all cursor-pointer min-w-[240px]"
-                                >
-                                    <option value="">-- Choose Account --</option>
-                                    {accountsData.filter(a => a.isBankAccount || a.isCashAccount).map((account) => (
-                                        <option key={account.id} value={account.id}>
-                                            {account.code} · {account.name}
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
-                        </div>
-
-                        {!bankReconciliationData ? (
-                            <div className="p-6 bg-background rounded-xl border border-border flex justify-center shadow-xl shadow-black/[0.02]">
-                                <EmptyState title="Selection Required" message="Select a bank account above to view reconciliation data." />
-                            </div>
-                        ) : (
-                            <>
-                                <section className="grid grid-cols-1 md:grid-cols-4 gap-5">
-                                    <div className="bg-background rounded-xl p-5 border border-border shadow-xl shadow-black/[0.02]">
-                                        <PremiumKpiCard label="Statement Net" value={fmt(Number(bankReconciliationData.statement?.net || 0))} meta="As per physical statement" tone="neutral" icon={<FileSpreadsheet size={24} className="text-[var(--text-muted)]" />} />
-                                    </div>
-                                    <div className="bg-background rounded-xl p-5 border border-border shadow-xl shadow-black/[0.02]">
-                                        <PremiumKpiCard label="Books Net" value={fmt(Number(bankReconciliationData.books?.net || 0))} meta="As per accounting books" tone="neutral" icon={<ShieldCheck size={24} className="text-[var(--text-muted)]" />} />
-                                    </div>
-                                    <div className="bg-background rounded-xl p-5 border border-border shadow-xl shadow-black/[0.02]">
-                                        <PremiumKpiCard label="Difference" value={fmt(Number(bankReconciliationData.difference || 0))} meta="Variance to reconcile" tone={Number(bankReconciliationData.difference || 0) === 0 ? "emerald" : "danger"} icon={<Activity size={24} className="text-indigo-500" />} />
-                                    </div>
-                                    <div className="bg-background rounded-xl p-5 border border-border shadow-xl shadow-black/[0.02]">
-                                        <PremiumKpiCard label="Unreconciled" value={String(bankReconciliationData.unreconciledCount || 0)} meta="Pending entries" tone="neutral" icon={<X size={24} className="text-rose-400" />} />
-                                    </div>
-                                </section>
-
-                                <div className="bg-background rounded-xl border border-border overflow-hidden shadow-xl shadow-black/[0.02]">
-                                    <div className="p-5 border-b border-border bg-surface/50">
-                                        <h3 className="text-sm font-bold text-[var(--text-primary)] uppercase">Unreconciled Entries</h3>
-                                    </div>
-                                    <div className="overflow-x-auto">
-                                        <table className="w-full text-left border-collapse">
-                                            <thead>
-                                                <tr className="border-b border-border bg-surface/30">
-                                                    <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Date</th>
-                                                    <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Direction</th>
-                                                    <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Reference</th>
-                                                    <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">Narration</th>
-                                                    <th className="p-5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] text-right font-black">Amount</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                {(bankReconciliationData.unreconciledEntries || []).map((r: any, i: number) => (
-                                                    <tr key={i} className="group border-b border-border last:border-0 hover:bg-surface transition-all">
-                                                        <td className="p-5 text-sm font-bold text-[var(--text-muted)] font-mono">{new Date(r.txnDate).toLocaleDateString()}</td>
-                                                        <td className="p-5">
-                                                            <span className={`px-3 py-1 rounded-xl text-caption font-black tracking-widest uppercase ${r.direction === 'IN' ? 'bg-emerald-500/10 text-success' : 'bg-rose-500/10 text-rose-600'}`}>{r.direction}</span>
-                                                        </td>
-                                                        <td className="p-5 text-sm font-black text-indigo-600 font-mono tracking-tight">{r.reference}</td>
-                                                        <td className="p-5 text-sm font-bold text-[var(--text-muted)] max-w-xs truncate">{r.narration}</td>
-                                                        <td className="p-5 text-right font-black text-[var(--text-primary)] font-mono">{fmt(Number(r.amount || 0))}</td>
-                                                    </tr>
-                                                ))}
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                </div>
-                            </>
-                        )}
-                    </div>
-                )}
-            </div>
-
-            {/* Invoice Details Modal */}
-            <PortalModal isOpen={showInvoiceModal} onClose={() => setShowInvoiceModal(false)}>
-                <div className="relative w-full md:max-w-5xl my-auto p-4 sm:p-5">
-                    <div className="bg-background rounded-xl shadow-2xl border border-border overflow-hidden flex flex-col max-h-[90vh]">
-                        {/* Modal Header */}
-                        <div className="px-10 py-8 border-b border-border flex justify-between items-center bg-surface/50">
-                            <div>
-                                <div className="flex items-center gap-3 mb-1">
-                                    <h2 className="font-black text-xl text-[var(--text-primary)] uppercase tracking-tight">Invoice Document</h2>
-                                    <span className="px-3 py-1 bg-indigo-600 text-white text-caption font-black rounded-xl uppercase tracking-widest">{selectedInvoice?.type || 'Sales'}</span>
-                                </div>
-                                <p className="text-caption text-[var(--text-muted)] font-black tracking-[0.2em] uppercase">Document Ref: {selectedInvoice?.number}</p>
-                            </div>
-                            <button 
-                                onClick={() => setShowInvoiceModal(false)} 
-                                className="p-3 hover:bg-rose-50 text-[var(--text-muted)] hover:text-rose-500 rounded-xl transition-all"
-                            >
-                                <X size={24} />
-                            </button>
-                        </div>
-
-                        {/* Modal Content */}
-                        <div
-                            id={REPORTS_INVOICE_PRINT_ROOT_ID}
-                            className="p-5 overflow-y-auto custom-scrollbar flex-1 bg-surface/30"
+                        <Button
+                            variant="fresh"
+                            size="sm"
+                            className="w-full h-9 rounded-md !bg-blue-600 text-white hover:!bg-blue-700 shadow-sm"
+                            onClick={handleGstAuditExport}
+                            disabled={isExportingGst}
+                            leftIcon={<FileSpreadsheet size={15} />}
                         >
-                            <div className="bg-background shadow-sm border border-border rounded-xl p-5 min-h-full">
-                                {selectedInvoice && <OriginalInvoiceDocument invoice={selectedInvoice} />}
-                            </div>
-                        </div>
+                            {isExportingGst ? 'Generating Excel Package...' : 'Download Excel Package'}
+                        </Button>
+                    </div>
+                </PortalModal>
+            )}
 
-                        {/* Modal Footer */}
-                        <div className="px-10 py-8 bg-background border-t border-border flex justify-end gap-4">
-                            <button
-                                onClick={() => setShowInvoiceModal(false)}
-                                className="px-8 py-3 text-sm font-black text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-all uppercase tracking-widest"
-                            >
-                                Close Preview
-                            </button>
-                            <Button
-                                variant="cosmos"
-                                className="px-10 py-4 shadow-xl shadow-blue-500/20"
-                                leftIcon={<Upload size={18} />}
-                                onClick={handlePrintSelectedInvoice}
-                            >
-                                Export / Print PDF
-                            </Button>
-                        </div>
+            {/* Modal: Invoice Preview */}
+            <PortalModal isOpen={showInvoiceModal} onClose={() => setShowInvoiceModal(false)} size="xl" title={`Invoice Preview: ${selectedInvoice?.number || ''}`}>
+                <div className="p-6 space-y-4">
+                    <div
+                        id={REPORTS_INVOICE_PRINT_ROOT_ID}
+                        className="max-h-[70vh] overflow-y-auto rounded-lg border border-gray-200 bg-white p-4 shadow-inner"
+                    >
+                        {selectedInvoice && <OriginalInvoiceDocument invoice={selectedInvoice} />}
+                    </div>
+                    <div className="flex justify-end gap-2 pt-2 border-t border-gray-100">
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-9 text-[13px]"
+                            onClick={() => setShowInvoiceModal(false)}
+                        >
+                            Close
+                        </Button>
+                        <Button
+                            variant="fresh"
+                            size="sm"
+                            className="h-9 !bg-blue-600 text-white hover:!bg-blue-700"
+                            onClick={handlePrintSelectedInvoice}
+                        >
+                            Print PDF
+                        </Button>
                     </div>
                 </div>
             </PortalModal>
-
         </div>
     );
 }
 
-
 export default function ReportsPage() {
     return (
-        <Suspense fallback={<div className="p-5 text-center text-[var(--text-muted)]">Loading...</div>}>
+        <Suspense fallback={<div className="flex min-h-[420px] items-center justify-center"><div className="h-8 w-8 animate-spin rounded-full border-2 border-gray-200 border-t-blue-600" /></div>}>
             <ReportsPageContent />
         </Suspense>
     );

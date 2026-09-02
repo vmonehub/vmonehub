@@ -1,14 +1,26 @@
+'use client';
 import Link from 'next/link';
 import Image from 'next/image';
+import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { MarketingNavbar } from '@/components/layout/MarketingNavbar';
 import { MarketingFooter } from '@/components/layout/MarketingFooter';
+import MarketingAuthModal from '@/components/auth/MarketingAuthModal';
+
 export default function Home() {
+  const [authMode, setAuthMode] = useState<'login' | 'register' | null>(null);
+
   return (
     <div className="theme-light min-h-[100dvh] flex flex-col bg-gradient-to-br from-teal-50 via-white to-emerald-50 text-slate-900">
-      <MarketingNavbar />
-
+      <MarketingNavbar onLogin={() => setAuthMode('login')} onRegister={() => setAuthMode('register')} />
+      {authMode && (
+        <MarketingAuthModal
+          mode={authMode}
+          setMode={(m) => setAuthMode(m as any)}
+          onClose={() => setAuthMode(null)}
+        />
+      )}
 
 
       {/* ── Hero ──────────────────────────────────────────────────── */}
@@ -39,14 +51,13 @@ export default function Home() {
               </p>
 
               <div className="flex flex-col sm:flex-row gap-4 justify-center mb-16">
-                <Link href="/auth/login">
-                  <Button
-                    className="text-lg px-10 py-4 h-auto shadow-xl shadow-teal-200/60 font-bold tracking-wide"
-                    variant="cosmos"
-                  >
-                    Start for Free — No Credit Card
-                  </Button>
-                </Link>
+                <Button
+                  onClick={() => setAuthMode('register')}
+                  className="text-lg px-10 py-4 h-auto shadow-xl shadow-teal-200/60 font-bold tracking-wide"
+                  variant="cosmos"
+                >
+                  Start for Free — No Credit Card
+                </Button>
                 <Link href="/features">
                   <Button className="text-lg px-8 py-4 h-auto font-semibold" variant="outline">
                     Explore Features →
@@ -159,11 +170,9 @@ export default function Home() {
             </div>
             
             <div className="text-center mt-12">
-               <Link href="/auth/login">
-                  <Button className="text-base px-8 py-3 h-auto font-semibold" variant="fresh">
-                    Experience it yourself →
-                  </Button>
-                </Link>
+               <Button onClick={() => setAuthMode('register')} className="text-base px-8 py-3 h-auto font-semibold" variant="fresh">
+                 Experience it yourself →
+               </Button>
             </div>
           </div>
         </section>
@@ -201,11 +210,9 @@ export default function Home() {
               ))}
             </div>
             <div className="text-center mt-12">
-              <Link href="/auth/login">
-                <button className="cta-white-btn">
-                  Create Free Account →
-                </button>
-              </Link>
+              <button onClick={() => setAuthMode('register')} className="cta-white-btn">
+                Create Free Account →
+              </button>
             </div>
           </div>
         </section>
@@ -267,11 +274,9 @@ export default function Home() {
               Start today — no setup cost, no complexity, no long-term contract.
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
-              <Link href="/auth/login">
-                <Button className="text-lg px-10 py-4 h-auto font-bold shadow-xl shadow-teal-200/50" variant="cosmos">
-                  Get Started Free
-                </Button>
-              </Link>
+              <Button onClick={() => setAuthMode('register')} className="text-lg px-10 py-4 h-auto font-bold shadow-xl shadow-teal-200/50" variant="cosmos">
+                Get Started Free
+              </Button>
               <a href="https://www.vmonehub.com">
                 <Button className="text-lg px-8 py-4 h-auto font-semibold" variant="outline">
                   Explore VMOneHub

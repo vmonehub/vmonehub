@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma, TaxMode } from '@prisma/client';
+import * as XLSX from 'xlsx';
 import { PrismaService } from '../prisma/prisma.service';
 import { resolveTaxModeContext } from '../common/config/tax-mode.config';
 
@@ -1834,4 +1835,479 @@ export class ReportsService {
     };
   }
 
+  async exportGstAuditPackage(
+    tenantId: string,
+    options: {
+      month?: number;
+      year?: number;
+      startDate?: string;
+      endDate?: string;
+    },
+  ): Promise<Buffer> {
+    let startDate: Date;
+    let endDate: Date;
+
+    if (options.month && options.year) {
+      startDate = new Date(options.year, options.month - 1, 1, 0, 0, 0, 0);
+      endDate = new Date(options.year, options.month, 0, 23, 59, 59, 999);
+    } else if (options.startDate && options.endDate) {
+      startDate = new Date(`${options.startDate}T00:00:00.000Z`);
+      endDate = new Date(`${options.endDate}T23:59:59.999Z`);
+    } else {
+      const now = new Date();
+      startDate = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
+      endDate = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
+    }
+
+    const [invoices, purchases, creditNotes] = await Promise.all([
+      this.prisma.invoice.findMany({
+        where: {
+          tenantId,
+          date: { gte: startDate, lte: endDate },
+          status: { notIn: ['DRAFT', 'QUOTATION', 'CANCELLED'] },
+        },
+        include: {
+          customer: { select: { name: true, gstin: true } },
+          items: true,
+        },
+        orderBy: { date: 'asc' },
+      }),
+      this.prisma.purchase.findMany({
+        where: {
+          tenantId,
+          date: { gte: startDate, lte: endDate },
+        },
+        include: {
+          supplier: { select: { name: true, gstin: true } },
+          items: true,
+        },
+        orderBy: { date: 'asc' },
+      }),
+      this.prisma.creditNote.findMany({
+        where: {
+          tenantId,
+          date: { gte: startDate, lte: endDate },
+          status: { notIn: ['CANCELLED'] },
+        },
+        include: {
+          customer: { select: { name: true, gstin: true } },
+        },
+        orderBy: { date: 'asc' },
+      }),
+    ]);
+
+    // 1. Sales Register Sheet
+    const salesSheet = invoices.map((inv) => ({
+      'Invoice Date': inv.date.toISOString().split('T')[0],
+      'Invoice Number': inv.number,
+      'Customer Name': inv.customer?.name || 'Walk-in Customer',
+      'Customer GSTIN': inv.customer?.gstin || 'URP',
+      'Place of Supply': inv.placeOfSupply || '',
+      'Taxable Value (₹)': Number(inv.subtotal || 0),
+      'CGST (₹)': Number(inv.cgstTotal || 0),
+      'SGST (₹)': Number(inv.sgstTotal || 0),
+      'IGST (₹)': Number(inv.igstTotal || 0),
+      'Total Amount (₹)': Number(inv.grandTotal || 0),
+      'Payment Status': inv.paymentStatus || inv.status,
+    }));
+
+    // 2. Purchase Register Sheet
+    const purchasesSheet = purchases.map((p) => ({
+      'Bill Date': p.date.toISOString().split('T')[0],
+      'Bill Number': p.invoiceNo,
+      'Supplier Name': p.supplier?.name || 'Vendor',
+      'Supplier GSTIN': p.supplier?.gstin || p.supplierGstinSnapshot || 'URP',
+      'Taxable Value (₹)': Number(p.subtotal || 0),
+      'CGST (₹)': Number(p.cgst || 0),
+      'SGST (₹)': Number(p.sgst || 0),
+      'IGST (₹)': Number(p.igst || 0),
+      'Total Amount (₹)': Number(p.totalAmount || 0),
+      'Payment Status': p.status,
+    }));
+
+    // 3. ITC Summary Sheet
+    const totalInputCgst = purchases.reduce((s, p) => s + Number(p.cgst || 0), 0);
+    const totalInputSgst = purchases.reduce((s, p) => s + Number(p.sgst || 0), 0);
+    const totalInputIgst = purchases.reduce((s, p) => s + Number(p.igst || 0), 0);
+    const itcSheet = [
+      { 'Tax Head': 'Central Tax (CGST)', 'Eligible ITC (₹)': this.roundMoney(totalInputCgst), 'Status': 'Available' },
+      { 'Tax Head': 'State Tax (SGST)', 'Eligible ITC (₹)': this.roundMoney(totalInputSgst), 'Status': 'Available' },
+      { 'Tax Head': 'Integrated Tax (IGST)', 'Eligible ITC (₹)': this.roundMoney(totalInputIgst), 'Status': 'Available' },
+      { 'Tax Head': 'Total Eligible ITC', 'Eligible ITC (₹)': this.roundMoney(totalInputCgst + totalInputSgst + totalInputIgst), 'Status': 'Claimable' },
+    ];
+
+    // 4. Rate-wise GST Breakdown
+    const rateMap = new Map<number, { outputTax: number; inputTax: number; taxable: number }>();
+    for (const inv of invoices) {
+      for (const item of inv.items) {
+        const rate = Number(item.taxRate || 0);
+        const curr = rateMap.get(rate) || { outputTax: 0, inputTax: 0, taxable: 0 };
+        const tax = Number(item.cgst || 0) + Number(item.sgst || 0) + Number(item.igst || 0);
+        curr.outputTax += tax;
+        curr.taxable += Number(item.total || 0) - tax;
+        rateMap.set(rate, curr);
+      }
+    }
+    for (const p of purchases) {
+      for (const item of p.items) {
+        const rate = Number(item.taxRate || 0);
+        const curr = rateMap.get(rate) || { outputTax: 0, inputTax: 0, taxable: 0 };
+        curr.inputTax += Number(item.taxAmount || 0);
+        rateMap.set(rate, curr);
+      }
+    }
+    const rateWiseSheet = Array.from(rateMap.entries()).map(([rate, val]) => ({
+      'Tax Slab': `${rate}% GST`,
+      'Taxable Value (₹)': this.roundMoney(val.taxable),
+      'Output Tax Liability (₹)': this.roundMoney(val.outputTax),
+      'Input Tax Credit (₹)': this.roundMoney(val.inputTax),
+      'Net Tax Payable (₹)': this.roundMoney(Math.max(0, val.outputTax - val.inputTax)),
+    }));
+
+    // 5. HSN Summary Sheet
+    const hsnMap = new Map<string, { desc: string; qty: number; uqc: string; taxable: number; igst: number; cgst: number; sgst: number; tax: number }>();
+    for (const inv of invoices) {
+      for (const item of inv.items) {
+        const code = item.hsnCode || 'N/A';
+        const curr = hsnMap.get(code) || { desc: item.description || '', qty: 0, uqc: item.unit || 'NOS', taxable: 0, igst: 0, cgst: 0, sgst: 0, tax: 0 };
+        curr.qty += Number(item.quantity || 0);
+        const tax = Number(item.cgst || 0) + Number(item.sgst || 0) + Number(item.igst || 0);
+        curr.taxable += Number(item.total || 0) - tax;
+        curr.cgst += Number(item.cgst || 0);
+        curr.sgst += Number(item.sgst || 0);
+        curr.igst += Number(item.igst || 0);
+        curr.tax += tax;
+        hsnMap.set(code, curr);
+      }
+    }
+    const hsnSheet = Array.from(hsnMap.entries()).map(([code, val]) => ({
+      'HSN / SAC': code,
+      'Description': val.desc,
+      'Total Quantity': val.qty,
+      'UQC': val.uqc,
+      'Taxable Value (₹)': this.roundMoney(val.taxable),
+      'CGST (₹)': this.roundMoney(val.cgst),
+      'SGST (₹)': this.roundMoney(val.sgst),
+      'IGST (₹)': this.roundMoney(val.igst),
+      'Total Tax (₹)': this.roundMoney(val.tax),
+      'Gross Total (₹)': this.roundMoney(val.taxable + val.tax),
+    }));
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(salesSheet.length ? salesSheet : [{ Info: 'No sales records' }]), 'Sales Register');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(purchasesSheet.length ? purchasesSheet : [{ Info: 'No purchase records' }]), 'Purchase Register');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(itcSheet), 'ITC Claim Summary');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rateWiseSheet.length ? rateWiseSheet : [{ Info: 'No tax slab data' }]), 'Rate-wise GST');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(hsnSheet.length ? hsnSheet : [{ Info: 'No HSN data' }]), 'HSN Summary');
+
+    return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+  }
+
+  async getReceivablesAgeingReport(tenantId: string) {
+    const invoices = await this.prisma.invoice.findMany({
+      where: {
+        tenantId,
+        status: { in: ['UNPAID', 'PARTIAL', 'OVERDUE', 'ISSUED'] },
+        balanceDue: { gt: 0 },
+      },
+      include: {
+        customer: { select: { id: true, name: true, phone: true } },
+      },
+    });
+
+    const now = new Date();
+    const customerMap = new Map<
+      string,
+      {
+        customerName: string;
+        phone: string;
+        current: number;
+        bucket0_30: number;
+        bucket31_60: number;
+        bucket61_90: number;
+        bucket90Plus: number;
+        total: number;
+        isHighRisk: boolean;
+      }
+    >();
+
+    for (const inv of invoices) {
+      const custId = inv.customerId || inv.customer?.id || 'UNASSIGNED';
+      const custName = inv.customer?.name || 'Walk-in Customer';
+      const custPhone = inv.customer?.phone || '';
+      const balance = Number(inv.balanceDue || 0);
+      if (balance <= 0) continue;
+
+      const dueDate = inv.dueDate ? new Date(inv.dueDate) : new Date(inv.date);
+      const daysOverdue = Math.floor((now.getTime() - dueDate.getTime()) / (1000 * 60 * 60 * 24));
+
+      const curr = customerMap.get(custId) || {
+        customerName: custName,
+        phone: custPhone,
+        current: 0,
+        bucket0_30: 0,
+        bucket31_60: 0,
+        bucket61_90: 0,
+        bucket90Plus: 0,
+        total: 0,
+        isHighRisk: false,
+      };
+
+      if (daysOverdue <= 0) {
+        curr.current += balance;
+      } else if (daysOverdue <= 30) {
+        curr.bucket0_30 += balance;
+      } else if (daysOverdue <= 60) {
+        curr.bucket31_60 += balance;
+      } else if (daysOverdue <= 90) {
+        curr.bucket61_90 += balance;
+      } else {
+        curr.bucket90Plus += balance;
+      }
+
+      curr.total += balance;
+      if (curr.bucket61_90 > 0 || curr.bucket90Plus > 0) {
+        curr.isHighRisk = true;
+      }
+      customerMap.set(custId, curr);
+    }
+
+    return Array.from(customerMap.values()).map((row) => ({
+      customerName: row.customerName,
+      phone: row.phone,
+      current: this.roundMoney(row.current),
+      bucket0_30: this.roundMoney(row.bucket0_30),
+      bucket31_60: this.roundMoney(row.bucket31_60),
+      bucket61_90: this.roundMoney(row.bucket61_90),
+      bucket90Plus: this.roundMoney(row.bucket90Plus),
+      total: this.roundMoney(row.total),
+      isHighRisk: row.isHighRisk,
+    }));
+  }
+
+  async getGstr1Report(tenantId: string, start?: string, end?: string) {
+    const startDate = start ? new Date(`${start}T00:00:00.000Z`) : undefined;
+    const endDate = end ? new Date(`${end}T23:59:59.999Z`) : undefined;
+
+    const invoices = await this.prisma.invoice.findMany({
+      where: {
+        tenantId,
+        ...(startDate && endDate ? { date: { gte: startDate, lte: endDate } } : {}),
+        status: { notIn: ['DRAFT', 'QUOTATION', 'CANCELLED'] },
+        taxMode: 'GST',
+      },
+      include: {
+        customer: { select: { name: true, gstin: true } },
+      },
+      orderBy: { date: 'asc' },
+    });
+
+    const b2bTable: any[] = [];
+    const b2clTable: any[] = [];
+    const b2csTable: any[] = [];
+
+    let b2bCount = 0, b2bTaxable = 0, b2bTax = 0;
+    let b2clCount = 0, b2clTaxable = 0, b2clTax = 0;
+    let b2csCount = 0, b2csTaxable = 0, b2csTax = 0;
+
+    for (const inv of invoices) {
+      const gstin = inv.customer?.gstin?.trim() || '';
+      const isRegistered = gstin.length === 15;
+      const taxable = Number(inv.subtotal || 0);
+      const total = Number(inv.grandTotal || 0);
+      const igst = Number(inv.igstTotal || 0);
+      const cgst = Number(inv.cgstTotal || 0);
+      const sgst = Number(inv.sgstTotal || 0);
+      const tax = igst + cgst + sgst;
+
+      if (isRegistered) {
+        b2bCount++;
+        b2bTaxable += taxable;
+        b2bTax += tax;
+        b2bTable.push({
+          ctin: gstin,
+          inum: inv.number,
+          idt: inv.date.toISOString().split('T')[0],
+          txval: taxable,
+          iamt: igst,
+          camt: cgst,
+          samt: sgst,
+        });
+      } else if (igst > 0 && total > 250000) {
+        b2clCount++;
+        b2clTaxable += taxable;
+        b2clTax += tax;
+        b2clTable.push({
+          inum: inv.number,
+          idt: inv.date.toISOString().split('T')[0],
+          txval: taxable,
+          iamt: igst,
+        });
+      } else {
+        b2csCount++;
+        b2csTaxable += taxable;
+        b2csTax += tax;
+        b2csTable.push({
+          inum: inv.number,
+          idt: inv.date.toISOString().split('T')[0],
+          txval: taxable,
+          iamt: igst,
+          camt: cgst,
+          samt: sgst,
+        });
+      }
+    }
+
+    return {
+      summary: {
+        b2b: { count: b2bCount, taxable: this.roundMoney(b2bTaxable), tax: this.roundMoney(b2bTax) },
+        b2cl: { count: b2clCount, taxable: this.roundMoney(b2clTaxable), tax: this.roundMoney(b2clTax) },
+        b2cs: { count: b2csCount, taxable: this.roundMoney(b2csTaxable), tax: this.roundMoney(b2csTax) },
+      },
+      b2bTable,
+      b2clTable,
+      b2csTable,
+    };
+  }
+
+  async getGstr9Report(tenantId: string, start?: string, end?: string) {
+    const startDate = start ? new Date(`${start}T00:00:00.000Z`) : undefined;
+    const endDate = end ? new Date(`${end}T23:59:59.999Z`) : undefined;
+
+    const [invoices, purchases] = await Promise.all([
+      this.prisma.invoice.findMany({
+        where: {
+          tenantId,
+          ...(startDate && endDate ? { date: { gte: startDate, lte: endDate } } : {}),
+          status: { notIn: ['DRAFT', 'QUOTATION', 'CANCELLED'] },
+          taxMode: 'GST',
+        },
+        include: { customer: { select: { gstin: true } } },
+      }),
+      this.prisma.purchase.findMany({
+        where: {
+          tenantId,
+          ...(startDate && endDate ? { date: { gte: startDate, lte: endDate } } : {}),
+        },
+      }),
+    ]);
+
+    let b2bTurnover = 0;
+    let b2cTurnover = 0;
+    let totalOutputTax = 0;
+
+    for (const inv of invoices) {
+      const taxable = Number(inv.subtotal || 0);
+      const tax = Number(inv.taxTotal || 0);
+      totalOutputTax += tax;
+      if (inv.customer?.gstin?.length === 15) {
+        b2bTurnover += taxable;
+      } else {
+        b2cTurnover += taxable;
+      }
+    }
+
+    const itcCgst = purchases.reduce((s, p) => s + Number(p.cgst || 0), 0);
+    const itcSgst = purchases.reduce((s, p) => s + Number(p.sgst || 0), 0);
+    const itcIgst = purchases.reduce((s, p) => s + Number(p.igst || 0), 0);
+    const itcTotal = itcCgst + itcSgst + itcIgst;
+
+    return {
+      outwardSupplies: {
+        b2b: this.roundMoney(b2bTurnover),
+        b2c: this.roundMoney(b2cTurnover),
+        exports: 0,
+        nilRated: 0,
+        totalTurnover: this.roundMoney(b2bTurnover + b2cTurnover),
+        totalTax: this.roundMoney(totalOutputTax),
+      },
+      itcClaimed: {
+        b2b: this.roundMoney(itcTotal),
+        imports: 0,
+        cgst: this.roundMoney(itcCgst),
+        sgst: this.roundMoney(itcSgst),
+        igst: this.roundMoney(itcIgst),
+        total: this.roundMoney(itcTotal),
+      },
+      liability: {
+        totalPayable: this.roundMoney(totalOutputTax),
+        netCashPayable: this.roundMoney(Math.max(0, totalOutputTax - itcTotal)),
+      },
+      taxPayable: {
+        cgst: this.roundMoney(invoices.reduce((s, inv) => s + Number(inv.cgstTotal || 0), 0)),
+        sgst: this.roundMoney(invoices.reduce((s, inv) => s + Number(inv.sgstTotal || 0), 0)),
+        igst: this.roundMoney(invoices.reduce((s, inv) => s + Number(inv.igstTotal || 0), 0)),
+      },
+    };
+  }
+
+  async getHsnSummaryReport(tenantId: string, start?: string, end?: string) {
+    const startDate = start ? new Date(`${start}T00:00:00.000Z`) : undefined;
+    const endDate = end ? new Date(`${end}T23:59:59.999Z`) : undefined;
+
+    const invoices = await this.prisma.invoice.findMany({
+      where: {
+        tenantId,
+        ...(startDate && endDate ? { date: { gte: startDate, lte: endDate } } : {}),
+        status: { notIn: ['DRAFT', 'QUOTATION', 'CANCELLED'] },
+      },
+      include: { items: true },
+    });
+
+    const hsnMap = new Map<
+      string,
+      {
+        hsnCode: string;
+        description: string;
+        totalQty: number;
+        uqc: string;
+        taxableValue: number;
+        igstAmount: number;
+        cgstAmount: number;
+        sgstAmount: number;
+        totalTaxAmount: number;
+      }
+    >();
+
+    for (const inv of invoices) {
+      for (const item of inv.items) {
+        const code = item.hsnCode || 'N/A';
+        const curr = hsnMap.get(code) || {
+          hsnCode: code,
+          description: item.description || 'General Supplies',
+          totalQty: 0,
+          uqc: item.unit || 'NOS',
+          taxableValue: 0,
+          igstAmount: 0,
+          cgstAmount: 0,
+          sgstAmount: 0,
+          totalTaxAmount: 0,
+        };
+
+        const tax = Number(item.cgst || 0) + Number(item.sgst || 0) + Number(item.igst || 0);
+        curr.totalQty += Number(item.quantity || 0);
+        curr.taxableValue += Number(item.total || 0) - tax;
+        curr.cgstAmount += Number(item.cgst || 0);
+        curr.sgstAmount += Number(item.sgst || 0);
+        curr.igstAmount += Number(item.igst || 0);
+        curr.totalTaxAmount += tax;
+
+        hsnMap.set(code, curr);
+      }
+    }
+
+    return Array.from(hsnMap.values()).map((row) => ({
+      hsnCode: row.hsnCode,
+      description: row.description,
+      totalQty: row.totalQty,
+      uqc: row.uqc,
+      taxableValue: this.roundMoney(row.taxableValue),
+      igstAmount: this.roundMoney(row.igstAmount),
+      cgstAmount: this.roundMoney(row.cgstAmount),
+      sgstAmount: this.roundMoney(row.sgstAmount),
+      totalTaxAmount: this.roundMoney(row.totalTaxAmount),
+    }));
+  }
+
 }
+

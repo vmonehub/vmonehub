@@ -80,6 +80,7 @@ export class TenantAccountsController {
       actorRole: req.user?.role,
       actorUserId: req.user?.id,
       allowAdminCreation:
+        req.user?.role === UserRole.TENANT_ADMIN ||
         req.user?.role === UserRole.SUPER_ADMIN ||
         req.user?.role === UserRole.SALES_EXECUTIVE,
     });

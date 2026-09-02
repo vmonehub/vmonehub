@@ -8,10 +8,47 @@ export class GstService {
     constructor(private prisma: PrismaService) {}
 
     async reconcileGstr2b(tenantId: string, portalInvoices: any[]) {
+        if (!portalInvoices || portalInvoices.length === 0) {
+            return { summary: { totalPortalInvoices: 0, matchedCount: 0, mismatchedCount: 0, missingCount: 0 }, details: { matches: [], mismatches: [], missingInPurchases: [] } };
+        }
+
+        // Extract the unique supplier GSTINs and date range from the portal payload
+        // to avoid loading ALL purchases into memory (OOM risk for large tenants).
+        const supplierGstins = [...new Set(
+            portalInvoices.map(p => p.ctin || p.supplierGstin).filter(Boolean)
+        )];
+
+        // Derive the date range from portal invoices so the DB query is bounded.
+        const portalDates = portalInvoices
+            .map(p => new Date(p.dt || p.invoiceDate))
+            .filter(d => !isNaN(d.getTime()));
+        const minDate = portalDates.length > 0 ? new Date(Math.min(...portalDates.map(d => d.getTime()))) : undefined;
+        const maxDate = portalDates.length > 0 ? new Date(Math.max(...portalDates.map(d => d.getTime()))) : undefined;
+
+        // Pull only the purchases in the relevant date/GSTIN window (max 2000 records).
         const purchases = await this.prisma.purchase.findMany({
-            where: { tenantId },
-            include: { supplier: true }
+            where: {
+                tenantId,
+                ...(supplierGstins.length > 0 ? {
+                    OR: [
+                        { supplierGstinSnapshot: { in: supplierGstins } },
+                        { supplier: { gstin: { in: supplierGstins } } },
+                    ]
+                } : {}),
+                ...(minDate && maxDate ? {
+                    date: { gte: minDate, lte: maxDate }
+                } : {}),
+            },
+            include: { supplier: true },
+            take: 2000, // Safety cap — reconcile in date-bounded batches for very large datasets
+            orderBy: { date: 'asc' },
         });
+
+        // Build an in-memory lookup map for O(1) matching per portal invoice.
+        const purchaseByInvoiceNo = new Map<string, typeof purchases[0]>();
+        for (const p of purchases) {
+            if (p.invoiceNo) purchaseByInvoiceNo.set(p.invoiceNo, p);
+        }
 
         const results: {
             matches: any[],
@@ -28,12 +65,15 @@ export class GstService {
             const invNo = pInv.inum || pInv.invoiceNumber;
             const portalVal = new Decimal(pInv.val || pInv.taxableValue || 0);
 
-            const match = purchases.find(p => 
-                p.invoiceNo === invNo && 
-                (p.supplierGstinSnapshot === supplierGstin || p.supplier?.gstin === supplierGstin)
+            const match = invNo ? purchaseByInvoiceNo.get(invNo) : null;
+
+            // Verify GSTIN matches in case two suppliers share an invoice number.
+            const gstinMatch = match && (
+                match.supplierGstinSnapshot === supplierGstin ||
+                match.supplier?.gstin === supplierGstin
             );
 
-            if (!match) {
+            if (!match || !gstinMatch) {
                 results.missingInPurchases.push({ ...pInv, status: 'MISSING' });
                 continue;
             }
@@ -51,11 +91,15 @@ export class GstService {
                 totalPortalInvoices: portalInvoices.length,
                 matchedCount: results.matches.length,
                 mismatchedCount: results.mismatches.length,
-                missingCount: results.missingInPurchases.length
+                missingCount: results.missingInPurchases.length,
+                note: purchases.length === 2000
+                    ? 'Result may be incomplete — more than 2000 purchases in this date range. Narrow the date range and reconcile in batches.'
+                    : undefined,
             },
             details: results
         };
     }
+
 
     async generateIrn(tenantId: string, invoiceId: string, overrides: any = {}) {
         const invoice = await this.prisma.invoice.findFirst({
@@ -64,14 +108,38 @@ export class GstService {
         });
 
         if (!invoice) throw new NotFoundException('Invoice not found');
-        if (invoice.irn) throw new BadRequestException('IRN already generated');
+
+        // Idempotency guard: if IRN is already set, this is a duplicate request.
+        if (invoice.irn) throw new BadRequestException('IRN already generated for this invoice.');
+
+        // Detect a previous failed/partial attempt.
+        // If irnPending is true but irn is null, the previous API call may have
+        // succeeded at the IRP but the DB update failed (network timeout etc.).
+        // In that case, we must NOT retry blindly — the operator must verify the
+        // IRN status on the GSTZen portal and update the invoice manually.
+        const workflowMeta = (() => {
+          try { return JSON.parse(String(invoice.paymentTerms || '{}')); } catch { return {}; }
+        })();
+        if (workflowMeta?.compliance?.irnPending === true && !invoice.irn) {
+          throw new BadRequestException(
+            'A previous IRN generation attempt is in progress or failed mid-flight. ' +
+            'Check the GSTZen portal for this invoice number before retrying. ' +
+            'If the IRP has an IRN, update the invoice manually to avoid duplicate registration.',
+          );
+        }
 
         const tenant = await this.prisma.tenant.findUnique({ where: { id: tenantId } });
         if (!tenant) throw new NotFoundException('Tenant not found');
 
-        const EINVOICE_API_URL = process.env.EINVOICE_API_URL || "https://my.gstzen.in/~gstzen/a/post-einvoice-data/einvoice-json/";
-        const EINVOICE_API_TOKEN = process.env.EINVOICE_API_TOKEN || process.env.GSTZEN_TOKEN || "de3a3a01-273a-4a81-8b75-13fe37f14dc6";
-        const EINVOICE_AUTH_SCHEME = process.env.EINVOICE_API_AUTH_SCHEME || "Token";
+        const EINVOICE_API_URL = process.env.EINVOICE_API_URL || 'https://my.gstzen.in/~gstzen/a/post-einvoice-data/einvoice-json/';
+        const EINVOICE_API_TOKEN = String(process.env.EINVOICE_API_TOKEN || '').trim();
+        const EINVOICE_AUTH_SCHEME = process.env.EINVOICE_API_AUTH_SCHEME || 'Token';
+
+        if (!EINVOICE_API_TOKEN) {
+          throw new BadRequestException(
+            'E-invoice API is not configured. Set EINVOICE_API_TOKEN in your environment variables.',
+          );
+        }
 
         // Map date to DD/MM/YYYY
         const invDate = new Date(invoice.date);
@@ -282,7 +350,24 @@ export class GstService {
             };
         }
 
-        let irn, ackNo, qrCode;
+        // Mark invoice as irnPending BEFORE the API call so that if the API call
+        // succeeds but the subsequent DB update fails, a retry can detect the
+        // partially-completed state and refuse to re-submit to the IRP.
+        const pendingMeta = (() => {
+          try {
+            const parsed = JSON.parse(String(invoice.paymentTerms || '{}'));
+            parsed.compliance = { ...(parsed.compliance || {}), irnPending: true };
+            return JSON.stringify(parsed);
+          } catch {
+            return JSON.stringify({ compliance: { irnPending: true } });
+          }
+        })();
+        await this.prisma.invoice.update({
+          where: { id: invoice.id },
+          data: { paymentTerms: pendingMeta },
+        });
+
+        let irn: string, ackNo: string, qrCode: string;
         try {
             // Use global fetch (Node 18+)
             const headers: Record<string, string> = {
