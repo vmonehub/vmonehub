@@ -14,7 +14,12 @@ export class MasterDataService {
   ) {}
 
   private async invalidateMasterCache(...keys: string[]) {
-    const allKeys = ['master:uqc', 'master:gst-states', 'master:expense-master', ...keys];
+    const allKeys = [
+      'master:uqc',
+      'master:gst-states',
+      'master:expense-master',
+      ...keys,
+    ];
     await Promise.all(allKeys.map((key) => this.cacheManager.del(key)));
   }
 

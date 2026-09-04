@@ -46,7 +46,7 @@ export default function BuyerGstinLookup({ value, onChange }: BuyerGstinLookupPr
                 }}
                 className={`w-full h-14 pl-12 pr-12 bg-background border-2 rounded-2xl font-mono tracking-widest font-black transition-all outline-none ${
                     value.length === 15 
-                    ? 'border-emerald-500/50 focus:border-emerald-500' 
+                    ? 'border-teal-500/50 focus:border-teal-500' 
                     : 'border-border focus:border-primary'
                 }`}
             />
@@ -56,7 +56,7 @@ export default function BuyerGstinLookup({ value, onChange }: BuyerGstinLookupPr
             </div>
 
             <div className="absolute right-4 top-1/2 -translate-y-1/2">
-                {value.length === 15 && !isSearching && <CheckCircle2 size={22} className="text-emerald-500" />}
+                {value.length === 15 && !isSearching && <CheckCircle2 size={22} className="text-teal-500" />}
                 {error && <AlertCircle size={22} className="text-rose-500" />}
             </div>
 

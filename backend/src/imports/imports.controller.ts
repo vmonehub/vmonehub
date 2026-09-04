@@ -33,7 +33,7 @@ const importUploadConfig = {
       return callback(
         new BadRequestException(
           'Only CSV, XLSX, XLS, or XML files are supported for imports.',
-        ) as unknown as Error,
+        ),
         false,
       );
     }
@@ -152,7 +152,13 @@ export class ImportsController {
     @Query('limit', new ParseIntPipe({ optional: true })) limit?: number,
     @Request() req?: any,
   ) {
-    return this.listImportLogs(entityTypeRaw || 'INVENTORY', status, page, limit, req);
+    return this.listImportLogs(
+      entityTypeRaw || 'INVENTORY',
+      status,
+      page,
+      limit,
+      req,
+    );
   }
 
   @Get()

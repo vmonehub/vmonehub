@@ -7,7 +7,7 @@ import {
   IsString,
   MinLength,
 } from 'class-validator';
-import { UserRole } from '@prisma/client';
+import { GlobalRole, TenantRole } from '@prisma/client';
 
 const normalizeEmail = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim().toLowerCase() : value;
@@ -45,8 +45,8 @@ export class UpdateTenantUserDto {
   phone?: string;
 
   @IsOptional()
-  @IsIn([UserRole.TENANT_ADMIN, UserRole.TENANT_USER, UserRole.TENANT_CA])
-  role?: 'TENANT_ADMIN' | 'TENANT_USER' | 'TENANT_CA';
+  @IsIn([TenantRole.ADMIN, TenantRole.USER, TenantRole.CA])
+  role?: 'ADMIN' | 'USER' | 'CA';
 
   @IsOptional()
   @IsString()

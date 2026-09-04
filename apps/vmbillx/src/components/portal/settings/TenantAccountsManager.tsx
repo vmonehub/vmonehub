@@ -116,8 +116,8 @@ const toNullableQrFlag = (value: QrPreference): boolean | null => {
     return null;
 };
 
-const INPUT_CLASS = 'w-full h-8 rounded-md border border-gray-200 bg-white px-3 text-[12px] text-gray-900 placeholder-gray-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600/10 disabled:bg-gray-50 disabled:text-gray-500 disabled:cursor-not-allowed transition-all';
-const SELECT_CLASS = 'w-full h-8 rounded-md border border-gray-200 bg-white px-2.5 text-[12px] text-gray-900 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600/10 disabled:bg-gray-50 disabled:text-gray-500 disabled:cursor-not-allowed transition-all';
+const INPUT_CLASS = 'w-full h-8 rounded-md border border-gray-200 bg-white px-3 text-[12px] text-gray-900 placeholder-gray-400 focus:border-teal-600 focus:outline-none focus:ring-1 focus:ring-teal-600/10 disabled:bg-gray-50 disabled:text-gray-500 disabled:cursor-not-allowed transition-all';
+const SELECT_CLASS = 'w-full h-8 rounded-md border border-gray-200 bg-white px-2.5 text-[12px] text-gray-900 focus:border-teal-600 focus:outline-none focus:ring-1 focus:ring-teal-600/10 disabled:bg-gray-50 disabled:text-gray-500 disabled:cursor-not-allowed transition-all';
 const LABEL_CLASS = 'block mb-1 text-[11px] font-medium text-gray-700';
 
 export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { tenantBankDetails?: TenantContactDetails }) {
@@ -671,7 +671,7 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
                 <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
                     <span className="text-[12px] font-medium text-gray-500">Branch Locations</span>
                     <div className="flex items-baseline gap-1.5">
-                        <span className="text-[20px] font-semibold text-blue-700 font-sans tabular-nums">
+                        <span className="text-[20px] font-semibold text-teal-700 font-sans tabular-nums">
                             {branches.length}
                         </span>
                         <span className="text-[12px] text-gray-400 font-normal">/ {formatLimit(limits?.branchLimit)}</span>
@@ -680,7 +680,7 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
                 </div>
                 <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
                     <span className="text-[12px] font-medium text-gray-500">Invoice Capacity</span>
-                    <span className="text-[20px] font-semibold text-emerald-600 font-sans tabular-nums">
+                    <span className="text-[20px] font-semibold text-teal-600 font-sans tabular-nums">
                         {formatLimit(limits?.invoiceLimit)}
                     </span>
                     <span className="text-[11px] text-gray-400">Monthly quota allocation</span>
@@ -689,7 +689,7 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
 
             {/* Flash Messages */}
             {(error || message) && (
-                <div className={`rounded-lg border p-3 text-[12px] flex items-center gap-2 ${error ? 'border-red-200 bg-red-50 text-red-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}`}>
+                <div className={`rounded-lg border p-3 text-[12px] flex items-center gap-2 ${error ? 'border-red-200 bg-red-50 text-red-700' : 'border-teal-200 bg-teal-50 text-teal-700'}`}>
                     {error ? <AlertCircle size={14} className="shrink-0" /> : <CheckCircle2 size={14} className="shrink-0" />}
                     <span>{error || message}</span>
                 </div>
@@ -703,7 +703,7 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
                         onClick={() => setActiveSubTab('users')}
                         className={`text-[12px] px-3.5 py-1.5 rounded-md font-medium transition-all ${
                             activeSubTab === 'users'
-                                ? 'bg-white text-blue-700 font-semibold shadow-sm border border-gray-200/80'
+                                ? 'bg-white text-teal-700 font-semibold shadow-sm border border-gray-200/80'
                                 : 'text-gray-600 hover:text-gray-900'
                         }`}
                     >
@@ -714,7 +714,7 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
                         onClick={() => setActiveSubTab('branches')}
                         className={`text-[12px] px-3.5 py-1.5 rounded-md font-medium transition-all ${
                             activeSubTab === 'branches'
-                                ? 'bg-white text-blue-700 font-semibold shadow-sm border border-gray-200/80'
+                                ? 'bg-white text-teal-700 font-semibold shadow-sm border border-gray-200/80'
                                 : 'text-gray-600 hover:text-gray-900'
                         }`}
                     >
@@ -741,7 +741,7 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
                                     variant="fresh"
                                     size="sm"
                                     onClick={() => { clearFlash(); setShowCreateUserDialog(true); }}
-                                    className="h-8 text-[12px] !bg-blue-600 hover:!bg-blue-700 text-white font-medium shadow-sm"
+                                    className="h-8 text-[12px] !bg-teal-600 hover:!bg-teal-700 text-white font-medium shadow-sm"
                                     leftIcon={<UserPlus size={13} />}
                                 >
                                     + Invite User
@@ -753,7 +753,7 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
                                 variant="fresh"
                                 size="sm"
                                 onClick={() => { clearFlash(); setShowCreateBranchDialog(true); }}
-                                className="h-8 text-[12px] !bg-blue-600 hover:!bg-blue-700 text-white font-medium shadow-sm"
+                                className="h-8 text-[12px] !bg-teal-600 hover:!bg-teal-700 text-white font-medium shadow-sm"
                                 leftIcon={<Plus size={13} />}
                             >
                                 + Add Branch
@@ -796,7 +796,7 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
                                                 <td className="px-4 py-2 font-medium text-gray-900">
                                                     <div className="flex items-center gap-2.5">
                                                         <div className={`w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-semibold shrink-0 ${
-                                                            isAdmin ? 'bg-blue-100 text-blue-700' : isCA ? 'bg-violet-100 text-violet-700' : 'bg-gray-100 text-gray-700'
+                                                            isAdmin ? 'bg-teal-100 text-teal-700' : isCA ? 'bg-violet-100 text-violet-700' : 'bg-gray-100 text-gray-700'
                                                         }`}>
                                                             {user.email.slice(0, 2).toUpperCase()}
                                                         </div>
@@ -808,7 +808,7 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
                                                 </td>
                                                 <td className="px-4 py-2">
                                                     <span className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium border ${
-                                                        isAdmin ? 'bg-blue-50 text-blue-700 border-blue-200' : isCA ? 'bg-violet-50 text-violet-700 border-violet-200' : 'bg-gray-50 text-gray-700 border-gray-200'
+                                                        isAdmin ? 'bg-teal-50 text-teal-700 border-teal-200' : isCA ? 'bg-violet-50 text-violet-700 border-violet-200' : 'bg-gray-50 text-gray-700 border-gray-200'
                                                     }`}>
                                                         {isAdmin ? 'Admin' : isCA ? 'Auditor CA' : 'Standard User'}
                                                     </span>
@@ -818,9 +818,9 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
                                                 </td>
                                                 <td className="px-4 py-2">
                                                     <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium ${
-                                                        isPaused ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                                        isPaused ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-teal-50 text-teal-700 border border-teal-200'
                                                     }`}>
-                                                        <span className={`w-1.5 h-1.5 rounded-full ${isPaused ? 'bg-amber-500' : 'bg-emerald-500'}`} />
+                                                        <span className={`w-1.5 h-1.5 rounded-full ${isPaused ? 'bg-amber-500' : 'bg-teal-500'}`} />
                                                         {isPaused ? 'Paused' : 'Active'}
                                                     </span>
                                                 </td>
@@ -839,7 +839,7 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
                                                                 onClick={() => handleToggleUserStatus(user)}
                                                                 disabled={savingUserActionId === user.id}
                                                                 className={`h-7 px-2 text-[11px] border rounded transition-colors ${
-                                                                    isPaused ? 'border-emerald-200 text-emerald-700 hover:bg-emerald-50' : 'border-amber-200 text-amber-700 hover:bg-amber-50'
+                                                                    isPaused ? 'border-teal-200 text-teal-700 hover:bg-teal-50' : 'border-amber-200 text-amber-700 hover:bg-amber-50'
                                                                 }`}
                                                             >
                                                                 {isPaused ? 'Resume' : 'Pause'}
@@ -902,7 +902,7 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
                                                 </td>
                                                 <td className="px-4 py-2">
                                                     <span className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium border ${
-                                                        branch.isMain ? 'bg-blue-50 text-blue-700 border-blue-200' : 'bg-gray-50 text-gray-700 border-gray-200'
+                                                        branch.isMain ? 'bg-teal-50 text-teal-700 border-teal-200' : 'bg-gray-50 text-gray-700 border-gray-200'
                                                     }`}>
                                                         {branch.isMain ? 'Main Headquarter' : 'Outlet'}
                                                     </span>
@@ -1222,7 +1222,7 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
                                 size="sm"
                                 onClick={() => handleSaveFullBranch(activeBranchToConfigure)}
                                 disabled={savingBranchId === activeBranchToConfigure.id}
-                                className="h-8 text-[12px] !bg-blue-600 hover:!bg-blue-700 text-white font-medium shadow-sm"
+                                className="h-8 text-[12px] !bg-teal-600 hover:!bg-teal-700 text-white font-medium shadow-sm"
                             >
                                 {savingBranchId === activeBranchToConfigure.id ? 'Saving...' : 'Save Configuration'}
                             </Button>
@@ -1298,7 +1298,7 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
                                                             permissions: checked ? [...prev.permissions, perm.id] : prev.permissions.filter(p => p !== perm.id)
                                                         }));
                                                     }}
-                                                    className="h-3.5 w-3.5 rounded border-gray-300 text-blue-600 focus:ring-blue-600"
+                                                    className="h-3.5 w-3.5 rounded border-gray-300 text-teal-600 focus:ring-teal-600"
                                                 />
                                                 <span>{perm.label}</span>
                                             </label>
@@ -1319,7 +1319,7 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
                                     if (targetUser) handleSaveUserEdit(targetUser);
                                 }}
                                 disabled={!!savingUserActionId}
-                                className="h-8 text-[12px] !bg-blue-600 hover:!bg-blue-700 text-white font-medium shadow-sm"
+                                className="h-8 text-[12px] !bg-teal-600 hover:!bg-teal-700 text-white font-medium shadow-sm"
                             >
                                 {savingUserActionId ? 'Saving...' : 'Save Permissions'}
                             </Button>
@@ -1394,7 +1394,7 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
                                                             permissions: checked ? [...prev.permissions, perm.id] : prev.permissions.filter(p => p !== perm.id)
                                                         }));
                                                     }}
-                                                    className="h-3.5 w-3.5 rounded border-gray-300 text-blue-600 focus:ring-blue-600"
+                                                    className="h-3.5 w-3.5 rounded border-gray-300 text-teal-600 focus:ring-teal-600"
                                                 />
                                                 <span>{perm.label}</span>
                                             </label>
@@ -1412,7 +1412,7 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
                                 size="sm"
                                 onClick={handleCreateUser}
                                 disabled={creatingUser}
-                                className="h-8 text-[12px] !bg-blue-600 hover:!bg-blue-700 text-white font-medium shadow-sm"
+                                className="h-8 text-[12px] !bg-teal-600 hover:!bg-teal-700 text-white font-medium shadow-sm"
                             >
                                 {creatingUser ? 'Creating...' : 'Invite Member'}
                             </Button>
@@ -1516,7 +1516,7 @@ export function TenantAccountsManager({ tenantBankDetails: tenantDetails }: { te
                                 size="sm"
                                 onClick={handleCreateBranch}
                                 disabled={creatingBranch}
-                                className="h-8 text-[12px] !bg-blue-600 hover:!bg-blue-700 text-white font-medium shadow-sm"
+                                className="h-8 text-[12px] !bg-teal-600 hover:!bg-teal-700 text-white font-medium shadow-sm"
                             >
                                 {creatingBranch ? 'Creating...' : 'Create Branch'}
                             </Button>

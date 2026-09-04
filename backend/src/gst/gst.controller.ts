@@ -1,4 +1,15 @@
-import { Controller, Post, Get, Body, UseGuards, Request, Param, Query, Res, BadRequestException } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  Get,
+  Body,
+  UseGuards,
+  Request,
+  Param,
+  Query,
+  Res,
+  BadRequestException,
+} from '@nestjs/common';
 import type { Response } from 'express';
 import { GstService } from './gst.service';
 import { Gstr1Service } from './gstr1.service';
@@ -13,12 +24,22 @@ export class GstController {
   ) {}
 
   @Post('reconcile-gstr2b')
-  async reconcileGstr2b(@Request() req: any, @Body() body: { portalInvoices: any[] }) {
-    return this.gstService.reconcileGstr2b(req.user.tenantId, body.portalInvoices);
+  async reconcileGstr2b(
+    @Request() req: any,
+    @Body() body: { portalInvoices: any[] },
+  ) {
+    return this.gstService.reconcileGstr2b(
+      req.user.tenantId,
+      body.portalInvoices,
+    );
   }
 
   @Post('invoices/:id/generate-irn')
-  async generateIrn(@Request() req: any, @Param('id') id: string, @Body() body?: any) {
+  async generateIrn(
+    @Request() req: any,
+    @Param('id') id: string,
+    @Body() body?: any,
+  ) {
     return this.gstService.generateIrn(req.user.tenantId, id, body);
   }
 
@@ -31,9 +52,13 @@ export class GstController {
   async getInvoices(
     @Request() req: any,
     @Query('type') type: 'E_INVOICE' | 'E_WAY_BILL',
-    @Query('status') status: string
+    @Query('status') status: string,
   ) {
-    return this.gstService.getInvoicesForCompliance(req.user.tenantId, type, status);
+    return this.gstService.getInvoicesForCompliance(
+      req.user.tenantId,
+      type,
+      status,
+    );
   }
 
   @Get('summary')
@@ -42,7 +67,11 @@ export class GstController {
   }
 
   @Post('invoices/:id/sync-irn')
-  async syncIrn(@Request() req: any, @Param('id') id: string, @Body() body: any) {
+  async syncIrn(
+    @Request() req: any,
+    @Param('id') id: string,
+    @Body() body: any,
+  ) {
     return this.gstService.syncIrn(req.user.tenantId, id, body);
   }
 
@@ -65,7 +94,10 @@ export class GstController {
   ) {
     const m = parseInt(month, 10);
     const y = parseInt(year, 10);
-    if (!m || !y) throw new BadRequestException('month and year query params are required.');
+    if (!m || !y)
+      throw new BadRequestException(
+        'month and year query params are required.',
+      );
     return this.gstr1Service.getGstr1Preview(req.user.tenantId, m, y);
   }
 
@@ -82,8 +114,15 @@ export class GstController {
   ) {
     const m = parseInt(month, 10);
     const y = parseInt(year, 10);
-    if (!m || !y) throw new BadRequestException('month and year query params are required.');
-    const payload = await this.gstr1Service.generateGstr1Json(req.user.tenantId, m, y);
+    if (!m || !y)
+      throw new BadRequestException(
+        'month and year query params are required.',
+      );
+    const payload = await this.gstr1Service.generateGstr1Json(
+      req.user.tenantId,
+      m,
+      y,
+    );
     const filename = `GSTR1_${String(m).padStart(2, '0')}_${y}.json`;
     res.set({
       'Content-Type': 'application/json',
@@ -92,4 +131,3 @@ export class GstController {
     res.json(payload);
   }
 }
-

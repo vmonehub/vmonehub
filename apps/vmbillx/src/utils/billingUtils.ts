@@ -86,10 +86,10 @@ export const getSalesDocumentLabel = (invoice: any) => {
 };
 
 export const getSalesDocumentBadgeClass = (type: Exclude<SalesDocumentFilter, 'ALL'>) => {
-    if (type === 'PROFORMA') return 'bg-sky-50 text-sky-700 border-sky-100';
+    if (type === 'PROFORMA') return 'bg-teal-50 text-teal-700 border-teal-100';
     if (type === 'DN') return 'bg-amber-50 text-amber-700 border-amber-100';
     if (type === 'QUO') return 'bg-violet-50 text-violet-700 border-violet-100';
-    return 'bg-success/10 text-emerald-700 border-emerald-100';
+    return 'bg-success/10 text-teal-700 border-teal-100';
 };
 
 export const isConvertibleSalesDocument = (invoice: any) =>

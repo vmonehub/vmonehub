@@ -41,7 +41,7 @@ export default function FAQPage() {
             ))}
           </div>
           
-          <div className="mt-16 bg-gradient-to-br from-teal-600 to-emerald-700 rounded-3xl p-10 text-center text-white border border-teal-500/30 shadow-2xl shadow-teal-900/20">
+          <div className="mt-16 bg-gradient-to-br from-teal-600 to-teal-700 rounded-3xl p-10 text-center text-white border border-teal-500/30 shadow-2xl shadow-teal-900/20">
              <h2 className="text-3xl font-black mb-4">Still have questions?</h2>
              <p className="text-teal-100 text-lg mb-8 max-w-xl mx-auto">We're here to help you get your business up and running smoothly.</p>
              <a href="https://www.vmonehub.com/contact" className="inline-block bg-white text-teal-800 font-bold rounded-xl px-10 py-4 shadow-xl hover:scale-105 transition-transform">

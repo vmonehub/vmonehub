@@ -1289,7 +1289,7 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
                             </label>
                             <button
                                 type="button"
-                                className="text-[10px] font-bold text-blue-600 hover:text-blue-700 underline underline-offset-2"
+                                className="text-[10px] font-bold text-teal-600 hover:text-teal-700 underline underline-offset-2"
                                 onClick={() => openAddSupplierInline({})}
                             >
                                 + Add Supplier
@@ -1350,9 +1350,9 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
             </GlassCard>
 
             <GlassCard className="overflow-visible border-[var(--card-border)] mb-6">
-                <div className="px-6 py-5 border-b border-[var(--card-border)] flex items-center justify-between bg-gradient-to-r from-blue-500/10 to-[var(--bg-secondary)]">
+                <div className="px-6 py-5 border-b border-[var(--card-border)] flex items-center justify-between bg-gradient-to-r from-teal-500/10 to-[var(--bg-secondary)]">
                     <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-lg bg-blue-500 flex items-center justify-center">
+                        <div className="w-10 h-10 rounded-lg bg-teal-500 flex items-center justify-center">
                             <FileText size={20} className="text-white" />
                         </div>
                         <div>
@@ -1382,7 +1382,7 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
                 <div className="px-6 py-2 text-xs border-b border-[var(--card-border)] bg-[var(--bg-secondary)] flex flex-wrap items-center gap-3">
                     <span className="font-bold text-[var(--text-secondary)] uppercase">Document</span>
                     <span className={`px-2 py-1 rounded-full border text-[10px] font-bold ${attachment
-                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        ? 'bg-teal-50 text-teal-700 border-teal-200'
                         : 'bg-amber-50 text-amber-700 border-amber-200'
                         }`}>
                         {attachment ? 'Attached' : 'Not attached'}
@@ -1394,7 +1394,7 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
                         <>
                             <button
                                 type="button"
-                                className="text-xs font-bold text-blue-600 hover:text-blue-700 underline"
+                                className="text-xs font-bold text-teal-600 hover:text-teal-700 underline"
                                 onClick={() => handleExtractInvoice()}
                                 disabled={isExtractingInvoice}
                             >
@@ -1421,7 +1421,7 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
                     )}
                 </div>
                 {isExtractingInvoice && (
-                    <div className="px-6 py-2 text-xs font-semibold text-blue-600 bg-blue-50 border-b border-blue-100">
+                    <div className="px-6 py-2 text-xs font-semibold text-teal-600 bg-teal-50 border-b border-teal-100">
                         Running OCR extraction. Please wait...
                     </div>
                 )}
@@ -1463,7 +1463,7 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
                                                                 price: 0
                                                             });
                                                         }}
-                                                        className="text-xs text-blue-500 hover:underline font-bold"
+                                                        className="text-xs text-teal-500 hover:underline font-bold"
                                                     >
                                                         Change
                                                     </button>
@@ -1490,7 +1490,7 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
                                         </td>
                                         <td className="px-6 py-5">
                                             <input
-                                                className="w-full h-10 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-md px-3 outline-none text-base font-mono focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all text-[var(--text-primary)]"
+                                                className="w-full h-10 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-md px-3 outline-none text-base font-mono focus:ring-2 focus:ring-teal-500 focus:border-transparent transition-all text-[var(--text-primary)]"
                                                 value={item.hsn}
                                                 onChange={e => updateItem(item.id, 'hsn', e.target.value)}
                                                 placeholder="Code"
@@ -1498,7 +1498,7 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
                                         </td>
                                         <td className="px-6 py-5">
                                             <input
-                                                className="w-full min-w-[88px] h-10 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-md px-3 outline-none text-base font-bold focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all text-[var(--text-primary)] no-spinner"
+                                                className="w-full min-w-[88px] h-10 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-md px-3 outline-none text-base font-bold focus:ring-2 focus:ring-teal-500 focus:border-transparent transition-all text-[var(--text-primary)] no-spinner"
                                                 type="text"
                                                 inputMode="decimal"
                                                 value={qtyDrafts[String(item.id)] ?? (item.qty > 0 ? String(item.qty) : (item.qty === 0 ? '0' : ''))}
@@ -1511,7 +1511,7 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
                                             <div className="relative">
                                                 <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[var(--text-muted)] text-[10px]">₹</span>
                                                 <input
-                                                    className="w-full h-10 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-md pl-6 pr-3 outline-none text-base font-bold focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all text-[var(--text-primary)] text-right"
+                                                    className="w-full h-10 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-md pl-6 pr-3 outline-none text-base font-bold focus:ring-2 focus:ring-teal-500 focus:border-transparent transition-all text-[var(--text-primary)] text-right"
                                                     type="text"
                                                     inputMode="decimal"
                                                     value={priceDrafts[String(item.id)] ?? (item.price > 0 ? String(item.price) : (item.price === 0 ? '0' : ''))}
@@ -1523,7 +1523,7 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
                                         </td>
                                         <td className="px-6 py-5">
                                             <select
-                                                className="w-full min-w-[92px] h-10 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-md px-3 outline-none text-base font-bold focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all text-[var(--text-primary)]"
+                                                className="w-full min-w-[92px] h-10 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-md px-3 outline-none text-base font-bold focus:ring-2 focus:ring-teal-500 focus:border-transparent transition-all text-[var(--text-primary)]"
                                                 value={item.gst}
                                                 onChange={e => updateItem(item.id, 'gst', e.target.value)}
                                             >
@@ -1535,7 +1535,7 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
                                         <td className="px-6 py-5 text-base text-[var(--text-secondary)] font-mono text-right whitespace-nowrap">
                                             ₹ {Number(item.taxAmount).toFixed(2)}
                                         </td>
-                                        <td className="px-6 py-5 text-lg font-black text-blue-600 text-right whitespace-nowrap">
+                                        <td className="px-6 py-5 text-lg font-black text-teal-600 text-right whitespace-nowrap">
                                             ₹ {Number(item.total).toFixed(2)}
                                         </td>
                                         <td className="px-6 py-5">
@@ -1552,7 +1552,7 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
                 <div className="p-4 bg-[var(--card-bg)] border-t border-[var(--card-border)]">
                     <button
                         onClick={addItem}
-                        className="flex items-center gap-2 text-xs font-bold text-blue-600 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-4 py-2 rounded-lg transition-all"
+                        className="flex items-center gap-2 text-xs font-bold text-teal-600 bg-teal-50 hover:bg-teal-100 border border-teal-200 px-4 py-2 rounded-lg transition-all"
                     >
                         <Plus size={16} /> ADD NEW ROW
                     </button>
@@ -1716,7 +1716,7 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
                         </div>
                     )}
                     {((extractedDraft?.currentUnmatchedItemLabels?.length || 0) > 0 || (extractedDraft?.learnedUnknownItemLabels?.length || 0) > 0) && (
-                        <div className="bg-blue-50 border-b border-blue-200 px-4 py-2 text-xs text-blue-800 flex flex-wrap gap-3 shrink-0">
+                        <div className="bg-teal-50 border-b border-teal-200 px-4 py-2 text-xs text-teal-800 flex flex-wrap gap-3 shrink-0">
                             {(extractedDraft?.currentUnmatchedItemLabels?.length || 0) > 0 && (
                                 <span>
                                     <strong>New labels in this OCR:</strong>{' '}
@@ -1753,7 +1753,7 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
                             </button>
                         </div>
                     ) : draftSupplierStatus.matchedSupplier ? (
-                        <div className="bg-emerald-50 border-b border-emerald-200 px-4 py-2 text-xs text-emerald-700 shrink-0">
+                        <div className="bg-teal-50 border-b border-teal-200 px-4 py-2 text-xs text-teal-700 shrink-0">
                             Supplier matched with existing record:
                             <strong> {draftSupplierStatus.matchedSupplier.name}</strong>
                             {draftSupplierStatus.matchedBy ? ` (${draftSupplierStatus.matchedBy} match)` : ''}
@@ -1782,7 +1782,7 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
                         <div className="flex flex-col gap-1">
                             <label className="text-[10px] uppercase font-bold text-[var(--text-muted)]">Invoice No.</label>
                             <input
-                                className="bg-white border border-[var(--card-border)] rounded-lg px-2 py-1.5 text-sm outline-none focus:ring-2 focus:ring-blue-500 text-[var(--text-primary)]"
+                                className="bg-white border border-[var(--card-border)] rounded-lg px-2 py-1.5 text-sm outline-none focus:ring-2 focus:ring-teal-500 text-[var(--text-primary)]"
                                 value={draftInvoiceNo}
                                 onChange={e => setDraftInvoiceNo(e.target.value)}
                                 onDragOver={allowDrop}
@@ -1794,7 +1794,7 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
                             <label className="text-[10px] uppercase font-bold text-[var(--text-muted)]">Invoice Date</label>
                             <input
                                 type="date"
-                                className="bg-white border border-[var(--card-border)] rounded-lg px-2 py-1.5 text-sm outline-none focus:ring-2 focus:ring-blue-500 text-[var(--text-primary)]"
+                                className="bg-white border border-[var(--card-border)] rounded-lg px-2 py-1.5 text-sm outline-none focus:ring-2 focus:ring-teal-500 text-[var(--text-primary)]"
                                 value={draftDate}
                                 onChange={e => setDraftDate(e.target.value)}
                                 onDragOver={allowDrop}
@@ -1805,11 +1805,11 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
                             <label className="text-[10px] uppercase font-bold text-[var(--text-muted)]">
                                 Supplier
                                 {(extractedDraft?.supplierMatchReason || draftSupplierStatus.matchedSupplier) && (
-                                    <span className="ml-2 text-emerald-600 normal-case font-normal">✓ Auto-matched</span>
+                                    <span className="ml-2 text-teal-600 normal-case font-normal">✓ Auto-matched</span>
                                 )}
                             </label>
                             <input
-                                className="bg-white border border-[var(--card-border)] rounded-lg px-2 py-1.5 text-sm outline-none focus:ring-2 focus:ring-blue-500 text-[var(--text-primary)]"
+                                className="bg-white border border-[var(--card-border)] rounded-lg px-2 py-1.5 text-sm outline-none focus:ring-2 focus:ring-teal-500 text-[var(--text-primary)]"
                                 value={draftSupplierName}
                                 onChange={e => setDraftSupplierName(e.target.value)}
                                 onDragOver={allowDrop}
@@ -1820,7 +1820,7 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
                         <div className="flex flex-col gap-1">
                             <label className="text-[10px] uppercase font-bold text-[var(--text-muted)]">Supplier GSTIN</label>
                             <input
-                                className="bg-white border border-[var(--card-border)] rounded-lg px-2 py-1.5 text-sm outline-none focus:ring-2 focus:ring-blue-500 text-[var(--text-primary)] font-mono"
+                                className="bg-white border border-[var(--card-border)] rounded-lg px-2 py-1.5 text-sm outline-none focus:ring-2 focus:ring-teal-500 text-[var(--text-primary)] font-mono"
                                 value={draftSupplierGstin}
                                 onChange={e => setDraftSupplierGstin(e.target.value.toUpperCase())}
                                 onDragOver={allowDrop}
@@ -1844,8 +1844,8 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
                                             key={i}
                                             data-raw-line={i}
                                             className={`text-[11px] text-[var(--text-secondary)] font-mono px-2 py-1.5 rounded border cursor-grab active:cursor-grabbing leading-snug select-text transition-colors ${activeRawLineIndex === i
-                                                ? 'bg-blue-50 text-blue-700 border-blue-300'
-                                                : 'bg-white hover:bg-blue-50 hover:text-blue-700 border-[var(--card-border)]'
+                                                ? 'bg-teal-50 text-teal-700 border-teal-300'
+                                                : 'bg-white hover:bg-teal-50 hover:text-teal-700 border-[var(--card-border)]'
                                                 }`}
                                             title="Drag to a field, or click to copy"
                                             draggable
@@ -1887,7 +1887,7 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
                                     </span>
                                     <span className={`text-[10px] px-2 py-1 rounded-full border font-bold ${(draftItems.filter((d) => !d.selectedItemId && !d.matchedItemId).length || 0) > 0
                                         ? 'bg-amber-50 text-amber-700 border-amber-200'
-                                        : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                        : 'bg-teal-50 text-teal-700 border-teal-200'
                                         }`}>
                                         {(draftItems.filter((d) => !d.selectedItemId && !d.matchedItemId).length || 0) > 0
                                             ? `${draftItems.filter((d) => !d.selectedItemId && !d.matchedItemId).length} need mapping`
@@ -1899,7 +1899,7 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
                                         ...prev,
                                         { name: '', hsnCode: '', qty: 1, unitPrice: 0, taxRate: defaultGstRate, taxAmount: 0, total: 0, selectedItemId: null }
                                     ])}
-                                    className="text-xs font-bold text-blue-600 hover:text-blue-700 px-3 py-1 bg-blue-50 hover:bg-blue-100 rounded-lg transition-all border border-blue-200"
+                                    className="text-xs font-bold text-teal-600 hover:text-teal-700 px-3 py-1 bg-teal-50 hover:bg-teal-100 rounded-lg transition-all border border-teal-200"
                                 >
                                     + Add Row
                                 </button>
@@ -1944,7 +1944,7 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
                                                     <td className="px-2 py-1 text-xs text-[var(--text-muted)] font-bold">{idx + 1}</td>
                                                     <td className="px-2 py-1 align-top">
                                                         <textarea
-                                                            className={`w-full border hover:border-[var(--card-border)] focus:border-blue-500 rounded px-2 py-1 text-sm leading-tight outline-none text-[var(--text-primary)] focus:bg-white bg-transparent resize-none min-h-[2.75rem] ${isMapped ? 'border-transparent' : 'border-amber-300'}`}
+                                                            className={`w-full border hover:border-[var(--card-border)] focus:border-teal-500 rounded px-2 py-1 text-sm leading-tight outline-none text-[var(--text-primary)] focus:bg-white bg-transparent resize-none min-h-[2.75rem] ${isMapped ? 'border-transparent' : 'border-amber-300'}`}
                                                             value={item.name}
                                                             onChange={e => updateDraftItemAtIndex(idx, 'name', e.target.value)}
                                                             onDragOver={allowDrop}
@@ -1954,7 +1954,7 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
                                                         />
                                                         <div className="mt-1 flex items-center gap-2">
                                                             <span className={`text-[10px] px-2 py-0.5 rounded-full border font-bold ${isMapped
-                                                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                                ? 'bg-teal-50 text-teal-700 border-teal-200'
                                                                 : 'bg-amber-50 text-amber-700 border-amber-200'
                                                                 }`}>
                                                                 {isMapped ? 'Matched' : 'Needs Match'}
@@ -1968,8 +1968,8 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
                                                                 <button
                                                                     type="button"
                                                                     className={`text-[10px] px-2 py-0.5 rounded-full border font-bold ${activeRawLineIndex === rawLineHint.index
-                                                                        ? 'bg-blue-100 text-blue-700 border-blue-300'
-                                                                        : 'bg-[var(--bg-secondary)] text-[var(--text-secondary)] border-[var(--card-border)] hover:text-blue-700'
+                                                                        ? 'bg-teal-100 text-teal-700 border-teal-300'
+                                                                        : 'bg-[var(--bg-secondary)] text-[var(--text-secondary)] border-[var(--card-border)] hover:text-teal-700'
                                                                         }`}
                                                                     onClick={() => focusRawLine(rawLineHint.index)}
                                                                     title={`Jump to raw OCR line ${rawLineHint.index + 1}`}
@@ -1997,7 +1997,7 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
                                                             })}
                                                         </select>
                                                         {item.matchedItemName ? (
-                                                            <div className="mt-1 text-[10px] text-emerald-700">
+                                                            <div className="mt-1 text-[10px] text-teal-700">
                                                                 matched: {item.matchedItemName}
                                                                 {item.matchReason ? ` (${item.matchReason})` : ''}
                                                             </div>
@@ -2009,7 +2009,7 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
                                                     </td>
                                                     <td className="px-2 py-1">
                                                         <input
-                                                            className="w-full border border-transparent hover:border-[var(--card-border)] focus:border-blue-500 rounded px-2 py-1 text-xs outline-none font-mono text-[var(--text-secondary)] focus:bg-white bg-transparent"
+                                                            className="w-full border border-transparent hover:border-[var(--card-border)] focus:border-teal-500 rounded px-2 py-1 text-xs outline-none font-mono text-[var(--text-secondary)] focus:bg-white bg-transparent"
                                                             value={item.hsnCode || ''}
                                                             onChange={e => updateDraftItemAtIndex(idx, 'hsnCode', e.target.value)}
                                                             onDragOver={allowDrop}
@@ -2020,7 +2020,7 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
                                                     <td className="px-2 py-1">
                                                         <input
                                                             type="number"
-                                                            className="w-full border border-transparent hover:border-[var(--card-border)] focus:border-blue-500 rounded px-2 py-1 text-sm outline-none text-right font-bold text-[var(--text-primary)] focus:bg-white bg-transparent no-spinner"
+                                                            className="w-full border border-transparent hover:border-[var(--card-border)] focus:border-teal-500 rounded px-2 py-1 text-sm outline-none text-right font-bold text-[var(--text-primary)] focus:bg-white bg-transparent no-spinner"
                                                             value={item.qty}
                                                             onChange={e => updateDraftItemAtIndex(idx, 'qty', e.target.value)}
                                                             onDragOver={allowDrop}
@@ -2033,7 +2033,7 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
                                                     <td className="px-2 py-1">
                                                         <input
                                                             type="number"
-                                                            className="w-full border border-transparent hover:border-[var(--card-border)] focus:border-blue-500 rounded px-2 py-1 text-sm outline-none text-right font-bold text-[var(--text-primary)] focus:bg-white bg-transparent no-spinner"
+                                                            className="w-full border border-transparent hover:border-[var(--card-border)] focus:border-teal-500 rounded px-2 py-1 text-sm outline-none text-right font-bold text-[var(--text-primary)] focus:bg-white bg-transparent no-spinner"
                                                             value={item.unitPrice}
                                                             onChange={e => updateDraftItemAtIndex(idx, 'unitPrice', e.target.value)}
                                                             onDragOver={allowDrop}
@@ -2044,7 +2044,7 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
                                                     </td>
                                                     <td className="px-2 py-1">
                                                         <select
-                                                            className="w-full border border-transparent hover:border-[var(--card-border)] focus:border-blue-500 rounded px-1 py-1 text-sm outline-none text-right text-[var(--text-primary)] focus:bg-white bg-transparent"
+                                                            className="w-full border border-transparent hover:border-[var(--card-border)] focus:border-teal-500 rounded px-1 py-1 text-sm outline-none text-right text-[var(--text-primary)] focus:bg-white bg-transparent"
                                                             value={item.taxRate}
                                                             onChange={e => updateDraftItemAtIndex(idx, 'taxRate', Number(e.target.value))}
                                                             onDragOver={allowDrop}
@@ -2058,7 +2058,7 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
                                                     <td className="px-2 py-1">
                                                         <input
                                                             type="number"
-                                                            className="w-full border border-transparent hover:border-[var(--card-border)] focus:border-blue-500 rounded px-2 py-1 text-sm outline-none text-right font-bold text-blue-600 focus:bg-white bg-transparent no-spinner"
+                                                            className="w-full border border-transparent hover:border-[var(--card-border)] focus:border-teal-500 rounded px-2 py-1 text-sm outline-none text-right font-bold text-teal-600 focus:bg-white bg-transparent no-spinner"
                                                             value={item.total}
                                                             onChange={e => updateDraftItemAtIndex(idx, 'total', e.target.value)}
                                                             onDragOver={allowDrop}
@@ -2100,7 +2100,7 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
                                 </strong>
                             </span>
                             <span className="font-bold text-sm">
-                                Total: <strong className="text-blue-600">
+                                Total: <strong className="text-teal-600">
                                     ₹ {draftItems.reduce((s, d) => s + (Number(d.total) || 0), 0).toFixed(2)}
                                 </strong>
                             </span>
@@ -2155,7 +2155,7 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
                         <div>
                             <label className="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1">Phone *</label>
                             <input
-                                className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 outline-none focus:border-indigo-500 text-[var(--text-primary)]"
+                                className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 outline-none focus:border-teal-500 text-[var(--text-primary)]"
                                 value={newSupplierPhone}
                                 maxLength={10}
                                 onChange={e => setNewSupplierPhone(e.target.value.replace(/[^0-9]/g, '').slice(0, 10))}
@@ -2165,7 +2165,7 @@ export function PurchaseForm({ initialData, onSubmit, title, backPath }: Purchas
                         <div>
                             <label className="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1">Email</label>
                             <input
-                                className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 outline-none focus:border-indigo-500 text-[var(--text-primary)]"
+                                className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 outline-none focus:border-teal-500 text-[var(--text-primary)]"
                                 value={newSupplierEmail}
                                 onChange={e => setNewSupplierEmail(e.target.value)}
                                 placeholder="email@example.com"

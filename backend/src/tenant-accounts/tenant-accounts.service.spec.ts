@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
-import { UserRole } from '@prisma/client';
+import { GlobalRole, TenantRole } from '@prisma/client';
 import { TenantAccountsService } from './tenant-accounts.service';
 
 describe('TenantAccountsService', () => {
@@ -57,18 +57,18 @@ describe('TenantAccountsService', () => {
   it('blocks tenant users from billing with another branch', async () => {
     prismaMock.user.findUnique.mockResolvedValue({
       id: 'user-1',
-      role: UserRole.TENANT_USER,
+      role: TenantRole.USER,
       tenantId: 'tenant-1',
       branchId: 'branch-1',
     });
     prismaMock.tenantUser.findUnique.mockResolvedValue({
       tenantId: 'tenant-1',
       userId: 'user-1',
-      role: UserRole.TENANT_USER,
+      role: TenantRole.USER,
       branchId: 'branch-1',
       user: {
         id: 'user-1',
-        role: UserRole.TENANT_USER,
+        role: TenantRole.USER,
         tenantId: 'tenant-1',
         branchId: 'branch-1',
       },
@@ -87,18 +87,18 @@ describe('TenantAccountsService', () => {
   it('returns requested branch for tenant admin when branch belongs to tenant', async () => {
     prismaMock.user.findUnique.mockResolvedValue({
       id: 'admin-1',
-      role: UserRole.TENANT_ADMIN,
+      role: TenantRole.ADMIN,
       tenantId: 'tenant-1',
       branchId: null,
     });
     prismaMock.tenantUser.findUnique.mockResolvedValue({
       tenantId: 'tenant-1',
       userId: 'admin-1',
-      role: UserRole.TENANT_ADMIN,
+      role: TenantRole.ADMIN,
       branchId: null,
       user: {
         id: 'admin-1',
-        role: UserRole.TENANT_ADMIN,
+        role: TenantRole.ADMIN,
         tenantId: 'tenant-1',
         branchId: null,
       },
@@ -121,11 +121,11 @@ describe('TenantAccountsService', () => {
         {
           email: 'admin2@example.com',
           password: 'secret123',
-          role: 'TENANT_ADMIN',
+          role: 'ADMIN',
         },
         {
           skipLimitCheck: true,
-          actorRole: UserRole.TENANT_USER,
+          actorRole: TenantRole.USER,
           actorUserId: 'user-1',
           allowAdminCreation: false,
         },
@@ -138,7 +138,7 @@ describe('TenantAccountsService', () => {
     prismaMock.user.create.mockResolvedValue({
       id: 'new-admin-1',
       email: 'admin2@example.com',
-      role: UserRole.TENANT_ADMIN,
+      role: TenantRole.ADMIN,
       tenantId: 'tenant-1',
       branchId: null,
       passwordHash: 'hashed',
@@ -147,7 +147,7 @@ describe('TenantAccountsService', () => {
     prismaMock.tenantUser.create.mockResolvedValue({
       tenantId: 'tenant-1',
       userId: 'new-admin-1',
-      role: UserRole.TENANT_ADMIN,
+      role: TenantRole.ADMIN,
       branchId: null,
     });
 
@@ -157,18 +157,18 @@ describe('TenantAccountsService', () => {
         {
           email: 'admin2@example.com',
           password: 'secret123',
-          role: 'TENANT_ADMIN',
+          role: 'ADMIN',
         },
         {
           skipLimitCheck: true,
-          actorRole: UserRole.SALES_EXECUTIVE,
+          actorRole: GlobalRole.SALES_EXECUTIVE,
           actorUserId: 'sales-1',
           allowAdminCreation: false,
         },
       ),
     ).resolves.toMatchObject({
       id: 'new-admin-1',
-      role: UserRole.TENANT_ADMIN,
+      role: TenantRole.ADMIN,
     });
   });
 
@@ -227,7 +227,7 @@ describe('TenantAccountsService', () => {
 
     await expect(
       service.listBranches('tenant-1', {
-        actorRole: UserRole.TENANT_USER,
+        actorRole: TenantRole.USER,
         actorBranchId: 'branch-1',
       }),
     ).resolves.toEqual([
@@ -240,12 +240,12 @@ describe('TenantAccountsService', () => {
       .mockResolvedValueOnce({
         tenantId: 'tenant-1',
         userId: 'user-2',
-        role: UserRole.TENANT_USER,
+        role: TenantRole.USER,
         branchId: 'branch-1',
         user: {
           id: 'user-2',
           tenantId: 'tenant-1',
-          role: UserRole.TENANT_USER,
+          role: TenantRole.USER,
           email: 'u@example.com',
           phone: null,
           branchId: 'branch-1',
@@ -255,12 +255,12 @@ describe('TenantAccountsService', () => {
       .mockResolvedValueOnce({
         tenantId: 'tenant-1',
         userId: 'user-2',
-        role: UserRole.TENANT_USER,
+        role: TenantRole.USER,
         branchId: 'branch-1',
         user: {
           id: 'user-2',
           tenantId: 'tenant-1',
-          role: UserRole.TENANT_USER,
+          role: TenantRole.USER,
           email: 'u@example.com',
           phone: null,
           branchId: 'branch-1',
@@ -271,7 +271,7 @@ describe('TenantAccountsService', () => {
 
     prismaMock.user.update.mockResolvedValue({
       id: 'user-2',
-      role: UserRole.TENANT_USER,
+      role: TenantRole.USER,
       email: 'u@example.com',
       isActive: false,
       branch: null,
@@ -283,7 +283,7 @@ describe('TenantAccountsService', () => {
         'user-2',
         { isActive: false } as any,
         {
-          actorRole: UserRole.TENANT_ADMIN,
+          actorRole: TenantRole.ADMIN,
           actorUserId: 'admin-1',
         },
       ),
@@ -297,11 +297,11 @@ describe('TenantAccountsService', () => {
     prismaMock.tenantUser.findUnique.mockResolvedValue({
       tenantId: 'tenant-1',
       userId: 'user-2',
-      role: UserRole.TENANT_USER,
+      role: TenantRole.USER,
       user: {
         id: 'user-2',
         tenantId: 'tenant-1',
-        role: UserRole.TENANT_USER,
+        role: TenantRole.USER,
         email: 'u@example.com',
       },
     });
@@ -313,7 +313,7 @@ describe('TenantAccountsService', () => {
 
     await expect(
       service.deleteTenantUser('tenant-1', 'user-2', {
-        actorRole: UserRole.TENANT_ADMIN,
+        actorRole: TenantRole.ADMIN,
         actorUserId: 'admin-1',
       }),
     ).resolves.toMatchObject({

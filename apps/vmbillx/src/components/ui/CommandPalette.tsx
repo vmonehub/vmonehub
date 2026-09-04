@@ -214,7 +214,7 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
 
     const getIcon = (type: string) => {
         switch (type) {
-            case 'invoice': return <FileText size={16} className="text-blue-400" />;
+            case 'invoice': return <FileText size={16} className="text-teal-400" />;
             case 'customer': return <Users size={16} className="text-teal-400" />;
             case 'item': return <Package size={16} className="text-amber-400" />;
             case 'purchase': return <ShoppingCart size={16} className="text-purple-400" />;

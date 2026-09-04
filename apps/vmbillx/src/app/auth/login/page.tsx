@@ -5,8 +5,6 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { GlassCard } from '@/components/ui/GlassCard';
-import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { seedSessionIdentityFromToken } from '@/lib/auth/session';
 
 export default function LoginPage() {
@@ -108,67 +106,52 @@ export default function LoginPage() {
     };
 
     return (
-        <div className="min-h-[100dvh] flex flex-col flex-1 flex items-center justify-center p-4 bg-[var(--bg-secondary)] portal-fresh transition-colors duration-700 relative">
-            <ThemeToggle />
-            {/* Background Decor - Fresh Theme */}
-            <div className="fixed inset-0 pointer-events-none opacity-100">
-                <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-[var(--primary)]/10 rounded-full blur-[100px] -translate-y-1/2 translate-x-1/3" />
-                <div className="absolute bottom-0 left-0 w-[600px] h-[600px] bg-[var(--accent)]/10 rounded-full blur-[120px] translate-y-1/3 -translate-x-1/4" />
+        <div className="w-full animate-fade-in">
+            <div className="text-center mb-10">
+                <Link href="/" className="inline-flex flex-col items-center group">
+                    <img src="/assets/logo.png" alt="VM BillX" className="w-16 h-16 object-contain mb-4 transition-transform group-hover:scale-105" />
+                    <h1 className="text-3xl font-bold mb-2 text-slate-900">VM BillX</h1>
+                </Link>
+                <p className="text-slate-500 font-medium">Welcome back! Please login to your account.</p>
             </div>
 
-            <div className="w-full max-w-md relative z-10">
-                <div className="text-center mb-8">
-                    <Link href="/" className="inline-flex flex-col items-center group">
-                        <img src="/assets/logo.png" alt="VM BillX" className="w-16 h-16 object-contain mb-4 transition-transform group-hover:scale-105" />
-                        <h1 className="text-4xl font-bold mb-2 text-[var(--primary)] transition-colors">VM BillX</h1>
-                    </Link>
-                    <p className="text-[var(--text-secondary)] font-medium">Partner Login</p>
-                </div>
+            <form onSubmit={handleLogin} className="space-y-5">
+                <Input
+                    label="Email"
+                    type="text"
+                    placeholder="Enter your email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    required
+                    className="bg-slate-50 text-slate-900 border-slate-200"
+                />
 
-                <GlassCard variant="fresh" className="animate-fade-in shadow-2xl">
+                <Input
+                    label="Password"
+                    type="password"
+                    placeholder="••••••••"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="bg-slate-50 text-slate-900 border-slate-200"
+                />
 
-                    {/* Removed Role Toggles */}
+                <Button
+                    type="submit"
+                    variant="primary"
+                    fullWidth
+                    disabled={loading}
+                    className="mt-4 py-3 text-base shadow-lg shadow-teal-500/20"
+                >
+                    {loading ? 'Signing In...' : 'Login'}
+                </Button>
+            </form>
 
-                    <form onSubmit={handleLogin} className="space-y-6">
-                        <Input
-                            label="Email"
-                            type="text"
-                            placeholder="Enter your email"
-                            value={email}
-                            onChange={(e) => setEmail(e.target.value)}
-                            required
-                            className="bg-[var(--input-bg)] text-[var(--text-primary)] border-[var(--input-border)]"
-                        />
+            <div className="mt-8 pt-6 border-t border-slate-100 text-center text-sm text-slate-500">
+                Forgot Password? <Link href="/auth/forgot-password" className="font-bold underline text-teal-600 hover:opacity-80 transition-opacity">Reset Password</Link>
+            </div>
 
-                        <Input
-                            label="Password"
-                            type="password"
-                            placeholder="••••••••"
-                            value={password}
-                            onChange={(e) => setPassword(e.target.value)}
-                            className="bg-[var(--input-bg)] text-[var(--text-primary)] border-[var(--input-border)]"
-                        />
-
-                        <Button
-                            type="submit"
-                            variant="fresh"
-                            fullWidth
-                            disabled={loading}
-                            className="mt-2"
-                        >
-                            {loading ? 'Signing In...' : 'Login to Partner'}
-                        </Button>
-                    </form>
-
-                    <div className="mt-8 pt-6 border-t border-[var(--border-primary)] text-center text-sm text-[var(--text-secondary)]">
-                        Forgot Password? <a href="/auth/forgot-password" className="font-bold underline text-[var(--primary)] hover:opacity-80 transition-opacity">Reset Password</a>
-                    </div>
-
-                    <div className="mt-8 pt-6 border-t border-[var(--border-primary)] text-center text-sm text-[var(--text-secondary)]">
-                        Don't have an account? <Link href="/auth/register" className="font-bold cursor-pointer text-[var(--primary)] hover:opacity-80 transition-opacity">Start Free Trial</Link>
-                    </div>
-
-                </GlassCard>
+            <div className="mt-4 text-center text-sm text-slate-500">
+                Don't have an account? <Link href="/auth/register" className="font-bold cursor-pointer text-teal-600 hover:opacity-80 transition-opacity">Start Free Trial</Link>
             </div>
         </div>
     );

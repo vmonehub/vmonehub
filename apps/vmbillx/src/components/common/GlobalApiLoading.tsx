@@ -279,7 +279,7 @@ export function GlobalApiLoading({ children }: { children: React.ReactNode }) {
             {visible && (
                 <div className="pointer-events-none fixed inset-x-0 top-0 z-[100]">
                     <div className="h-1 w-full overflow-hidden bg-transparent">
-                        <div className="h-full w-1/3 animate-[api-loading_1.15s_ease-in-out_infinite] rounded-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-blue-500" />
+                        <div className="h-full w-1/3 animate-[api-loading_1.15s_ease-in-out_infinite] rounded-full bg-gradient-to-r from-teal-400 via-teal-400 to-teal-500" />
                     </div>
                 </div>
             )}

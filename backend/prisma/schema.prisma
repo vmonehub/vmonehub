@@ -36,7 +36,7 @@ model User {
   email                   String               @unique
   passwordHash            String?
   phone                   String?              @unique
-  role                    UserRole
+  role                    GlobalRole
   resetPasswordToken      String?
   resetPasswordExpires    DateTime?
   createdAt               DateTime             @default(now())
@@ -330,7 +330,7 @@ model TenantUser {
   id          String   @id @default(uuid())
   tenantId    String
   userId      String
-  role        UserRole
+  role        TenantRole
   branchId    String?
   isDefault   Boolean  @default(false)
   createdAt   DateTime @default(now())
@@ -929,6 +929,8 @@ model Invoice {
 
   @@index([tenantId, date])
   @@index([tenantId, status])
+  @@index([tenantId, status, createdAt])
+  @@index([tenantId, createdAt])
   @@index([tenantId, paymentStatus])
   @@index([tenantId, customerId])
   @@index([createdById])
@@ -973,6 +975,7 @@ model Payment {
   invoice     Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
 
   @@index([tenantId])
+  @@index([tenantId, paidAt])
   @@index([invoiceId, paidAt])
   @@index([createdById])
 }
@@ -1397,6 +1400,7 @@ model CustomerLedger {
 
   @@index([customerId])
   @@index([tenantId])
+  @@index([tenantId, customerId, date])
 }
 
 model Supplier {
@@ -1727,7 +1731,7 @@ model TenantExpenseMaster {
 model AppNotification {
   id              String           @id @default(uuid())
   recipientUserId String
-  recipientRole   UserRole
+  recipientRole   GlobalRole
   kind            NotificationKind
   title           String
   message         String
@@ -2417,12 +2421,17 @@ enum SettingScope {
   SALES_EXECUTIVE
 }
 
-enum UserRole {
+enum GlobalRole {
   SUPER_ADMIN
   SALES_EXECUTIVE
-  TENANT_ADMIN
-  TENANT_USER
-  TENANT_CA
+  USER
+}
+
+enum TenantRole {
+  ADMIN
+  USER
+  CA
+  GUEST
 }
 
 enum TaskAccessRole {
@@ -2663,6 +2672,7 @@ enum TenantWhatsappMode {
   NONE
   META
   WEBHOOK
+  TWILIO
 }
 
 enum MessagingChannel {
@@ -2771,3 +2781,63 @@ enum TaskDependencyType {
   START_TO_START
   FINISH_TO_FINISH
 }
+
+// ─── Platform-Level Audit ─────────────────────────────────────────────────────
+// Tracks privileged actions performed by platform administrators (SUPER_ADMIN).
+// This is SEPARATE from the tenant-scoped AuditLog — it is a platform audit trail
+// that cannot be accessed or deleted by any tenant user.
+// ─────────────────────────────────────────────────────────────────────────────
+
+model PlatformAuditLog {
+  id         String              @id @default(uuid())
+  /// The platform admin (SUPER_ADMIN) who performed the action
+  actorId    String
+  actorEmail String
+  action     PlatformAuditAction
+  /// "Tenant", "Plan", "User", "SalesExecutive", "PlatformSetting"
+  targetType String
+  targetId   String?
+  targetName String?
+  metadata   Json?
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime            @default(now())
+
+  @@index([actorId])
+  @@index([action])
+  @@index([targetType, targetId])
+  @@index([createdAt])
+}
+
+enum PlatformAuditAction {
+  /// Authentication events
+  SUPER_ADMIN_LOGIN
+  SUPER_ADMIN_LOGOUT
+  SUPER_ADMIN_IMPERSONATE_TENANT
+
+  /// Tenant lifecycle
+  TENANT_CREATED
+  TENANT_SUSPENDED
+  TENANT_ACTIVATED
+  TENANT_REMOVED
+
+  /// Plan management
+  PLAN_CREATED
+  PLAN_UPDATED
+  PLAN_DEACTIVATED
+
+  /// Subscription management
+  SUBSCRIPTION_ASSIGNED
+  SUBSCRIPTION_CHANGED
+  SUBSCRIPTION_CANCELLED
+
+  /// User management
+  SALES_EXEC_CREATED
+  SALES_EXEC_SUSPENDED
+  SALES_EXEC_REMOVED
+
+  /// System settings
+  PLATFORM_SETTING_CHANGED
+  FEATURE_FLAG_CHANGED
+}
+

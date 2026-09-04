@@ -79,7 +79,7 @@ function SupplierLedgerContent() {
     const selectedSupplier = suppliers.find(s => s.id === selectedSupplierId);
 
     return (
-        <div id={SUPPLIER_LEDGER_PRINT_ROOT_ID} className="mx-auto w-full max-w-[1400px] px-4 sm:px-6 py-6 pb-16 space-y-6">
+        <div id={SUPPLIER_LEDGER_PRINT_ROOT_ID} className="mx-auto w-full px-4 sm:px-6 py-6 pb-16 space-y-6">
             {/* 1. Header */}
             <header className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                 <div className="flex items-center gap-3">
@@ -113,7 +113,7 @@ function SupplierLedgerContent() {
                     <Button
                         variant="fresh"
                         size="sm"
-                        className="h-8 text-[12px] !bg-blue-600 hover:!bg-blue-700 text-white shadow-sm"
+                        className="h-8 text-[12px] !bg-teal-600 hover:!bg-teal-700 text-white shadow-sm"
                         leftIcon={<Printer size={13} />}
                         onClick={handlePrintSupplierLedger}
                     >
@@ -133,7 +133,7 @@ function SupplierLedgerContent() {
                 </div>
                 <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
                     <span className="text-[12px] font-medium text-gray-500">Total Settled (Paid)</span>
-                    <span className="text-[20px] font-semibold text-emerald-600 font-sans tabular-nums">
+                    <span className="text-[20px] font-semibold text-teal-600 font-sans tabular-nums">
                         {formatInr(totalPaid)}
                     </span>
                     <span className="text-[11px] text-gray-400">Cleared bank &amp; cash payments</span>
@@ -147,7 +147,7 @@ function SupplierLedgerContent() {
                 </div>
                 <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
                     <span className="text-[12px] font-medium text-gray-500">Recorded Invoices</span>
-                    <span className="text-[20px] font-semibold text-blue-700 font-sans tabular-nums">
+                    <span className="text-[20px] font-semibold text-teal-700 font-sans tabular-nums">
                         {filteredLedger.length}
                     </span>
                     <span className="text-[11px] text-gray-400">Bills matched in ledger</span>
@@ -159,7 +159,7 @@ function SupplierLedgerContent() {
                 <div className="flex-1 min-w-[240px]">
                     <label className="block text-[11px] font-medium text-gray-500 mb-1">Select Vendor / Supplier</label>
                     <select
-                        className="w-full h-8 px-3 text-[12px] bg-white border border-gray-200 rounded-md text-gray-900 outline-none focus:border-blue-500"
+                        className="w-full h-8 px-3 text-[12px] bg-white border border-gray-200 rounded-md text-gray-900 outline-none focus:border-teal-500"
                         value={selectedSupplierId}
                         onChange={e => setSelectedSupplierId(e.target.value)}
                     >
@@ -174,7 +174,7 @@ function SupplierLedgerContent() {
                         type="date" 
                         value={fromDate}
                         onChange={e => setFromDate(e.target.value)}
-                        className="w-[130px] h-8 px-2.5 text-[12px] bg-white border border-gray-200 rounded-md text-gray-900 outline-none focus:border-blue-500" 
+                        className="w-[130px] h-8 px-2.5 text-[12px] bg-white border border-gray-200 rounded-md text-gray-900 outline-none focus:border-teal-500" 
                     />
                 </div>
 
@@ -184,7 +184,7 @@ function SupplierLedgerContent() {
                         type="date" 
                         value={toDate}
                         onChange={e => setToDate(e.target.value)}
-                        className="w-[130px] h-8 px-2.5 text-[12px] bg-white border border-gray-200 rounded-md text-gray-900 outline-none focus:border-blue-500" 
+                        className="w-[130px] h-8 px-2.5 text-[12px] bg-white border border-gray-200 rounded-md text-gray-900 outline-none focus:border-teal-500" 
                     />
                 </div>
 
@@ -239,7 +239,7 @@ function SupplierLedgerContent() {
                                             <td className="px-3 py-2 font-medium text-gray-900">
                                                 {row.supplierName}
                                             </td>
-                                            <td className="px-3 py-2 text-right font-medium text-emerald-600 tabular-nums">
+                                            <td className="px-3 py-2 text-right font-medium text-teal-600 tabular-nums">
                                                 {formatInr(row.paidAmount)}
                                             </td>
                                             <td className="px-3 py-2 text-right font-medium text-gray-900 tabular-nums">
@@ -262,9 +262,9 @@ function SupplierLedgerContent() {
                 {filteredLedger.length > 0 && (
                     <div className="px-5 py-3 bg-gray-50 border-t border-gray-200 flex flex-wrap items-center justify-between text-[12px] text-gray-600">
                         <span>
-                            Total Purchases: <strong className="text-gray-900">{formatInr(totalPurchased)}</strong> | Total Paid: <strong className="text-emerald-700">{formatInr(totalPaid)}</strong>
+                            Total Purchases: <strong className="text-gray-900">{formatInr(totalPurchased)}</strong> | Total Paid: <strong className="text-teal-700">{formatInr(totalPaid)}</strong>
                         </span>
-                        <span className={`font-semibold ${totalDue > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                        <span className={`font-semibold ${totalDue > 0 ? 'text-rose-600' : 'text-teal-600'}`}>
                             Net Balance Outstanding: {formatInr(totalDue)}
                         </span>
                     </div>

@@ -31,7 +31,7 @@ const RULES: EnvRule[] = [
       'changeme',
     ],
     description:
-      'JWT signing secret. Generate with: node -e "console.log(require(\'crypto\').randomBytes(64).toString(\'hex\'))"',
+      "JWT signing secret. Generate with: node -e \"console.log(require('crypto').randomBytes(64).toString('hex'))\"",
   },
   {
     key: 'TENANT_MESSAGING_SECRET',
@@ -44,7 +44,8 @@ const RULES: EnvRule[] = [
     key: 'EINVOICE_API_TOKEN',
     required: false,
     notValues: ['de3a3a01-273a-4a81-8b75-13fe37f14dc6'],
-    description: 'GSTZen / NIC IRP e-invoice API token. Replace with your own tenant token.',
+    description:
+      'GSTZen / NIC IRP e-invoice API token. Replace with your own tenant token.',
     productionOnly: true,
   },
   {
@@ -58,7 +59,8 @@ const RULES: EnvRule[] = [
     key: 'RAZORPAY_KEY_SECRET',
     required: false,
     notValues: ['JDhqPYPP654RIgmVwzD17Fq5', '3l4APokbKAWJwM6iSpZUsw8b'],
-    description: 'Razorpay key secret. Use your own live credentials in production.',
+    description:
+      'Razorpay key secret. Use your own live credentials in production.',
     productionOnly: true,
   },
 
@@ -91,37 +93,43 @@ export function validateEnv(): void {
     const isEmpty = !value || value.trim() === '';
 
     if (rule.required && isEmpty) {
-      errors.push(`  ✗ ${rule.key} is required but not set. ${rule.description}`);
+      errors.push(
+        `  ✗ ${rule.key} is required but not set. ${rule.description}`,
+      );
       continue;
     }
 
     if (isEmpty) continue;
 
-    if (rule.minLength && value!.trim().length < rule.minLength) {
+    if (rule.minLength && value.trim().length < rule.minLength) {
       const msg = `  ✗ ${rule.key} must be at least ${rule.minLength} characters long. ${rule.description}`;
       if (IS_PRODUCTION || rule.required) {
         errors.push(msg);
       } else {
         warnings.push(
-          `  ⚠ ${rule.key} is too short (${value!.trim().length} chars, min ${rule.minLength}) — OK for dev but not production.`,
+          `  ⚠ ${rule.key} is too short (${value.trim().length} chars, min ${rule.minLength}) — OK for dev but not production.`,
         );
       }
     }
 
     // Check single notValue (backward compat)
-    if (rule.notValue && value!.trim() === rule.notValue.trim()) {
+    if (rule.notValue && value.trim() === rule.notValue.trim()) {
       const msg = `  ✗ ${rule.key} is still set to the insecure default value. ${rule.description}`;
       if (enforceAsError) {
         errors.push(msg);
       } else {
-        warnings.push(`  ⚠ ${rule.key} uses a known insecure default — this will be rejected in production.`);
+        warnings.push(
+          `  ⚠ ${rule.key} uses a known insecure default — this will be rejected in production.`,
+        );
       }
     }
 
     // Check multiple notValues
     if (rule.notValues) {
-      const trimmedValue = value!.trim();
-      const matchedInsecure = rule.notValues.find((nv) => nv.trim() === trimmedValue);
+      const trimmedValue = value.trim();
+      const matchedInsecure = rule.notValues.find(
+        (nv) => nv.trim() === trimmedValue,
+      );
       if (matchedInsecure) {
         const msg = `  ✗ ${rule.key} is set to a known insecure/sample value. ${rule.description}`;
         if (enforceAsError) {
@@ -136,14 +144,21 @@ export function validateEnv(): void {
   }
 
   if (warnings.length > 0) {
-    console.warn('\n[EnvValidator] ⚠  Configuration warnings:\n' + warnings.join('\n') + '\n');
+    console.warn(
+      '\n[EnvValidator] ⚠  Configuration warnings:\n' +
+        warnings.join('\n') +
+        '\n',
+    );
   }
 
   if (errors.length > 0) {
     console.error(
-      '\n[EnvValidator] ✗ FATAL: Environment validation failed:\n' + errors.join('\n'),
+      '\n[EnvValidator] ✗ FATAL: Environment validation failed:\n' +
+        errors.join('\n'),
     );
-    console.error('\n  Fix the above issues before starting the application in production.\n');
+    console.error(
+      '\n  Fix the above issues before starting the application in production.\n',
+    );
     process.exit(1);
   }
 }

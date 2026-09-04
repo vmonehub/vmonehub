@@ -36,7 +36,7 @@ export default function PortalNotificationsPage() {
     }, []);
 
     return (
-        <div className="mx-auto w-full max-w-[1400px] px-4 sm:px-6 py-6 pb-16 space-y-6">
+        <div className="mx-auto w-full px-4 sm:px-6 py-6 pb-16 space-y-6">
             {/* 1. Header */}
             <header className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                 <div>
@@ -64,7 +64,7 @@ export default function PortalNotificationsPage() {
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
                     <span className="text-[12px] font-medium text-gray-500">Active Operational Alerts</span>
-                    <span className={`text-[20px] font-semibold font-sans tabular-nums ${totalAlerts > 0 ? 'text-amber-600' : 'text-emerald-600'}`}>
+                    <span className={`text-[20px] font-semibold font-sans tabular-nums ${totalAlerts > 0 ? 'text-amber-600' : 'text-teal-600'}`}>
                         {totalAlerts}
                     </span>
                     <span className="text-[11px] text-gray-400">Items requiring manager attention</span>
@@ -78,14 +78,14 @@ export default function PortalNotificationsPage() {
                 </div>
                 <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
                     <span className="text-[12px] font-medium text-gray-500">Compliance &amp; Banking</span>
-                    <span className={`text-[20px] font-semibold font-sans ${hasActionRequired ? 'text-amber-600' : 'text-emerald-600'}`}>
+                    <span className={`text-[20px] font-semibold font-sans ${hasActionRequired ? 'text-amber-600' : 'text-teal-600'}`}>
                         {hasActionRequired ? 'Pending' : '100%'}
                     </span>
                     <span className="text-[11px] text-gray-400">Payment &amp; invoice readiness</span>
                 </div>
                 <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
                     <span className="text-[12px] font-medium text-gray-500">Audit Status</span>
-                    <span className="text-[20px] font-semibold text-blue-700 font-sans">
+                    <span className="text-[20px] font-semibold text-teal-700 font-sans">
                         Optimal
                     </span>
                     <span className="text-[11px] text-gray-400">E-invoice &amp; GSTR sync healthy</span>
@@ -139,9 +139,9 @@ export default function PortalNotificationsPage() {
                 )}
 
                 {hasActionRequired && (
-                    <div className="rounded-lg border border-blue-200 bg-blue-50/50 p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="rounded-lg border border-teal-200 bg-teal-50/50 p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div className="flex items-center gap-2.5">
-                            <div className="p-1.5 rounded-md bg-blue-100 text-blue-700">
+                            <div className="p-1.5 rounded-md bg-teal-100 text-teal-700">
                                 <ShieldAlert size={16} />
                             </div>
                             <div>
@@ -158,7 +158,7 @@ export default function PortalNotificationsPage() {
                             <Button 
                                 variant="fresh" 
                                 size="sm" 
-                                className="h-8 text-[12px] !bg-blue-600 hover:!bg-blue-700 text-white shadow-sm shrink-0"
+                                className="h-8 text-[12px] !bg-teal-600 hover:!bg-teal-700 text-white shadow-sm shrink-0"
                                 rightIcon={<ArrowRight size={13} />}
                             >
                                 Complete Profile
@@ -169,7 +169,7 @@ export default function PortalNotificationsPage() {
 
                 {!hasLowStockAlert && !hasActionRequired && (
                     <div className="rounded-lg border border-gray-200 bg-white p-12 text-center space-y-3 shadow-sm">
-                        <div className="w-10 h-10 rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center mx-auto text-emerald-600">
+                        <div className="w-10 h-10 rounded-full bg-teal-50 border border-teal-200 flex items-center justify-center mx-auto text-teal-600">
                             <CheckCircle2 size={20} />
                         </div>
                         <div>

@@ -165,7 +165,7 @@ export default function StockAdjustmentsTab() {
     const getTypeBadge = (type: string) => {
         switch (type) {
             case 'ADDITION':
-                return <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/60">+ Addition</span>;
+                return <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-teal-50 text-teal-700 border border-teal-200/60">+ Addition</span>;
             case 'SUBTRACTION':
                 return <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200/60">- Subtraction</span>;
             case 'DAMAGE':
@@ -173,7 +173,7 @@ export default function StockAdjustmentsTab() {
             case 'RETURN':
                 return <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200/60">Return</span>;
             case 'SET_ABSOLUTE':
-                return <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-200/60">Physical Count</span>;
+                return <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-teal-50 text-teal-700 border border-teal-200/60">Physical Count</span>;
             default:
                 return <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-gray-50 text-gray-600 border border-gray-200">{type}</span>;
         }
@@ -190,7 +190,7 @@ export default function StockAdjustmentsTab() {
                         placeholder="Search adjustments by product, reason, reference..."
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
-                        className="w-full pl-9 pr-3 h-8 bg-gray-50/50 border border-gray-200 rounded-md text-[12px] text-gray-900 placeholder:text-gray-400 focus:bg-white focus:border-blue-500 outline-none transition-colors"
+                        className="w-full pl-9 pr-3 h-8 bg-gray-50/50 border border-gray-200 rounded-md text-[12px] text-gray-900 placeholder:text-gray-400 focus:bg-white focus:border-teal-500 outline-none transition-colors"
                     />
                 </div>
 
@@ -207,7 +207,7 @@ export default function StockAdjustmentsTab() {
                     <Button
                         variant="fresh"
                         size="sm"
-                        className="h-8 rounded-md !bg-blue-600 px-3.5 text-[12px] font-medium text-white hover:!bg-blue-700 shadow-sm"
+                        className="h-8 rounded-md !bg-teal-600 px-3.5 text-[12px] font-medium text-white hover:!bg-teal-700 shadow-sm"
                         leftIcon={<Plus size={13} />}
                         onClick={() => setShowAdd(true)}
                     >
@@ -219,7 +219,7 @@ export default function StockAdjustmentsTab() {
             {/* Table */}
             {loading ? (
                 <div className="flex items-center justify-center p-16 rounded-lg border border-gray-200 bg-white">
-                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-teal-600"></div>
                 </div>
             ) : filteredAdjustments.length === 0 ? (
                 <div className="p-8 rounded-lg border border-gray-200 bg-white">
@@ -279,7 +279,7 @@ export default function StockAdjustmentsTab() {
                     <div className="bg-white rounded-xl shadow-2xl border border-gray-200 overflow-hidden flex flex-col max-h-[90vh]">
                         <div className="px-5 py-3.5 border-b border-gray-200 flex justify-between items-center bg-gray-50/50">
                             <h3 className="font-semibold text-[14px] text-gray-900 flex items-center gap-2">
-                                <Layers size={16} className="text-blue-600" />
+                                <Layers size={16} className="text-teal-600" />
                                 Record Stock Adjustment
                             </h3>
                             <button onClick={() => setShowAdd(false)} className="text-gray-400 hover:text-gray-600">
@@ -291,7 +291,7 @@ export default function StockAdjustmentsTab() {
                             <div>
                                 <label className="block text-[11px] font-medium text-gray-500 mb-1">Select Product *</label>
                                 <select
-                                    className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500"
+                                    className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-teal-500"
                                     value={formData.itemId}
                                     onChange={(e) => setFormData({ ...formData, itemId: e.target.value })}
                                 >
@@ -308,7 +308,7 @@ export default function StockAdjustmentsTab() {
                                 <div>
                                     <label className="block text-[11px] font-medium text-gray-500 mb-1">Adjustment Type *</label>
                                     <select
-                                        className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500"
+                                        className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-teal-500"
                                         value={formData.type}
                                         onChange={(e) => setFormData({ ...formData, type: e.target.value })}
                                     >
@@ -325,7 +325,7 @@ export default function StockAdjustmentsTab() {
                                         type="number"
                                         step="any"
                                         placeholder="0.00"
-                                        className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500"
+                                        className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-teal-500"
                                         value={formData.quantity}
                                         onChange={(e) => setFormData({ ...formData, quantity: e.target.value })}
                                     />
@@ -337,7 +337,7 @@ export default function StockAdjustmentsTab() {
                                     <label className="block text-[11px] font-medium text-gray-500 mb-1">Date</label>
                                     <input
                                         type="date"
-                                        className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500"
+                                        className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-teal-500"
                                         value={formData.adjustedAt}
                                         onChange={(e) => setFormData({ ...formData, adjustedAt: e.target.value })}
                                     />
@@ -347,7 +347,7 @@ export default function StockAdjustmentsTab() {
                                     <input
                                         type="text"
                                         placeholder="Ex: AUDIT-2026-01"
-                                        className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500"
+                                        className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-teal-500"
                                         value={formData.referenceNo}
                                         onChange={(e) => setFormData({ ...formData, referenceNo: e.target.value })}
                                     />
@@ -359,7 +359,7 @@ export default function StockAdjustmentsTab() {
                                 <textarea
                                     rows={2}
                                     placeholder="Explain reason for adjustment..."
-                                    className="w-full p-2.5 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500"
+                                    className="w-full p-2.5 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-teal-500"
                                     value={formData.reason}
                                     onChange={(e) => setFormData({ ...formData, reason: e.target.value })}
                                 />
@@ -378,7 +378,7 @@ export default function StockAdjustmentsTab() {
                             <Button
                                 variant="fresh"
                                 size="sm"
-                                className="h-8 !bg-blue-600 text-white hover:!bg-blue-700 text-[12px]"
+                                className="h-8 !bg-teal-600 text-white hover:!bg-teal-700 text-[12px]"
                                 disabled={isSubmitting}
                                 onClick={handleSaveAdjustment}
                                 leftIcon={<CheckCircle size={13} />}

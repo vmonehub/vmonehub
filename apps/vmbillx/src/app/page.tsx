@@ -1,284 +1,107 @@
 'use client';
 import Link from 'next/link';
-import Image from 'next/image';
-import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
-import { GlassCard } from '@/components/ui/GlassCard';
 import { MarketingNavbar } from '@/components/layout/MarketingNavbar';
 import { MarketingFooter } from '@/components/layout/MarketingFooter';
-import MarketingAuthModal from '@/components/auth/MarketingAuthModal';
+
+// New Marketing Components
+import HeroDashboardMockup from '@/components/marketing/HeroDashboardMockup';
+import MarketingEmpowerment from '@/components/marketing/MarketingEmpowerment';
+import MarketingTabbedWorkflow from '@/components/marketing/MarketingTabbedWorkflow';
+import MarketingFeatureGrid from '@/components/marketing/MarketingFeatureGrid';
+import MarketingROIStats from '@/components/marketing/MarketingROIStats';
 
 export default function Home() {
-  const [authMode, setAuthMode] = useState<'login' | 'register' | null>(null);
-
   return (
-    <div className="theme-light min-h-[100dvh] flex flex-col bg-gradient-to-br from-teal-50 via-white to-emerald-50 text-slate-900">
-      <MarketingNavbar onLogin={() => setAuthMode('login')} onRegister={() => setAuthMode('register')} />
-      {authMode && (
-        <MarketingAuthModal
-          mode={authMode}
-          setMode={(m) => setAuthMode(m as any)}
-          onClose={() => setAuthMode(null)}
-        />
-      )}
+    <div className="theme-light min-h-[100dvh] flex flex-col bg-white text-slate-900">
+      <MarketingNavbar />
 
-
-      {/* ── Hero ──────────────────────────────────────────────────── */}
       <main className="flex-1">
-        <section className="pt-32 pb-20 px-6">
-          <div className="max-w-7xl mx-auto">
-            <div className="text-center max-w-4xl mx-auto animate-fade-in">
-              {/* Badge */}
-              <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-teal-50 border border-teal-200 text-teal-700 text-xs font-bold uppercase tracking-widest mb-8">
-                <span className="w-2 h-2 rounded-full bg-teal-500 animate-pulse inline-block" />
-                Now Live · GST Billing for Indian Businesses
+        {/* ── Cinematic Hero ────────────────────────────────────────── */}
+        <section className="relative overflow-hidden bg-slate-900 pt-32 pb-0 sm:pt-40">
+          <div className="absolute inset-0 pointer-events-none">
+            <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(20,184,166,0.15),transparent_50%)]"></div>
+          </div>
+          <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="animate-fade-in z-10 relative text-center lg:text-left">
+              <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[var(--primary)]/10 border border-[var(--primary)]/20 text-[var(--primary)] text-xs font-bold uppercase tracking-widest mb-6">
+                <span className="w-2 h-2 rounded-full bg-teal-400 animate-pulse inline-block" />
+                VmBillX is Now Live
               </div>
-
-              <h1 className="text-5xl md:text-7xl font-black tracking-tight mb-6 leading-[1.05]">
-                Advanced Cloud Invoicing &<br />
-                <span className="text-transparent bg-clip-text bg-gradient-to-r from-teal-600 to-emerald-500">
-                  GST Billing Software.
+              
+              <h1 className="text-4xl sm:text-5xl lg:text-7xl font-black text-white leading-[1.1] tracking-tight mb-6">
+                The modern engine for <br className="hidden lg:block" />
+                <span className="text-transparent bg-clip-text bg-gradient-to-r from-[var(--primary)] to-[var(--accent)]">
+                  Indian business growth
                 </span>
               </h1>
-
-              <p className="text-xl md:text-2xl text-slate-500 mb-4 leading-relaxed max-w-3xl mx-auto">
-                VmBillX is the fastest cloud-based billing platform built for modern businesses.
-                Scale globally with automated invoices, inventory, and GST compliance.
+              
+              <p className="text-lg sm:text-xl text-slate-300 leading-relaxed max-w-2xl mx-auto mb-10">
+                A unified cloud platform integrating ultra-fast GST invoicing, real-time inventory, and automated compliance. Built to scale with you.
               </p>
 
-              <p className="text-sm text-slate-400 mb-10">
-                ✓ No setup cost &nbsp;·&nbsp; ✓ GST compliant &nbsp;·&nbsp; ✓ Works on mobile &nbsp;·&nbsp; ✓ Free to start
-              </p>
-
-              <div className="flex flex-col sm:flex-row gap-4 justify-center mb-16">
-                <Button
-                  onClick={() => setAuthMode('register')}
-                  className="text-lg px-10 py-4 h-auto shadow-xl shadow-teal-200/60 font-bold tracking-wide"
-                  variant="cosmos"
-                >
-                  Start for Free — No Credit Card
-                </Button>
+              <div className="flex flex-col sm:flex-row gap-4 justify-center mb-6">
+                <Link href="/auth/register">
+                  <Button
+                    variant="primary"
+                    className="text-base px-8 py-4 h-auto font-bold shadow-xl shadow-[var(--primary)]/25 transition-all"
+                  >
+                    Start Free Trial
+                  </Button>
+                </Link>
                 <Link href="/features">
-                  <Button className="text-lg px-8 py-4 h-auto font-semibold" variant="outline">
+                  <Button 
+                    variant="outline"
+                    className="text-base px-8 py-4 h-auto font-semibold bg-white/5 border-white/10 text-white hover:bg-white/10 hover:text-white transition-all"
+                  >
                     Explore Features →
                   </Button>
                 </Link>
               </div>
+            </div>
 
-              {/* Stat Row */}
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 max-w-3xl mx-auto">
-                {[
-                  { value: '8s', label: 'Invoice Generated' },
-                  { value: '97%', label: 'Payment Collection Rate' },
-                  { value: '2.8×', label: 'Faster Stock Rotation' },
-                  { value: '₹0', label: 'Setup Cost' },
-                ].map(({ value, label }) => (
-                  <div
-                    key={label}
-                    className="bg-white/80 backdrop-blur rounded-2xl border border-slate-100 shadow-sm p-5 text-center"
-                  >
-                    <div className="text-3xl font-black text-teal-600">{value}</div>
-                    <div className="text-xs text-slate-400 font-semibold mt-1 uppercase tracking-wide">{label}</div>
-                  </div>
-                ))}
-              </div>
+            {/* Cinematic Hero Mockup */}
+            <div className="relative z-20 animate-slide-up" style={{ animationDelay: '0.15s' }}>
+              <HeroDashboardMockup />
             </div>
           </div>
         </section>
 
-        {/* ── Premium Visual Showcase ─────────────────────────────── */}
-        <section className="py-16 px-6 bg-slate-900 border-y border-slate-800 relative overflow-hidden">
-          <div className="absolute inset-0 pointer-events-none opacity-20">
-            <div className="absolute top-0 right-1/4 w-96 h-96 rounded-full bg-teal-500 blur-[100px]" />
-            <div className="absolute bottom-0 left-1/4 w-96 h-96 rounded-full bg-indigo-500 blur-[100px]" />
-          </div>
-          <div className="max-w-7xl mx-auto relative z-10">
-            <div className="text-center mb-12">
-              <span className="text-teal-400 font-bold uppercase tracking-widest text-xs mb-3 block">Premium Experience</span>
-              <h2 className="text-3xl md:text-4xl font-black tracking-tight text-white mb-4">
-                Designed to Impress Your Customers
-              </h2>
-              <p className="text-slate-400 text-lg max-w-2xl mx-auto">
-                Beautiful, intuitive, and professional interfaces that elevate your brand image.
-              </p>
-            </div>
+        {/* ── Built for Scale (Empowerment) ───────────────────────── */}
+        <MarketingEmpowerment />
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-              {/* Image 1: GST Dashboard */}
-              <div className="group rounded-2xl overflow-hidden border border-slate-700 bg-slate-800/50 p-2 shadow-2xl transition-all duration-300 hover:border-teal-500/50 hover:shadow-teal-500/20">
-                <div className="relative rounded-xl overflow-hidden aspect-video">
-                  <Image 
-                    src="/assets/gst_compliance_dashboard_1773650420528.png" 
-                    alt="GST Compliance Dashboard" 
-                    fill 
-                    className="object-cover transition-transform duration-700 group-hover:scale-105"
-                  />
-                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-900 via-slate-900/60 to-transparent p-6 pt-12">
-                    <h3 className="text-xl font-bold text-white mb-2">E-Invoice Ready GST Dashboard</h3>
-                    <p className="text-slate-300 text-sm">Monitor input tax credit, GSTR-1, GSTR-3B filings, and E-way bills in one unified view.</p>
-                  </div>
-                </div>
-              </div>
+        {/* ── Interactive Tabbed Workflow ─────────────────────────── */}
+        <MarketingTabbedWorkflow />
 
-              {/* Image 2: VMonehub Brand */}
-              <div className="group rounded-2xl overflow-hidden border border-slate-700 bg-slate-800/50 p-2 shadow-2xl transition-all duration-300 hover:border-indigo-500/50 hover:shadow-indigo-500/20">
-                <div className="relative rounded-xl overflow-hidden aspect-video">
-                  <Image 
-                    src="/assets/vmonehub_brand_premium_1773650893362.png" 
-                    alt="VMonehub Premium Websites" 
-                    fill 
-                    className="object-cover transition-transform duration-700 group-hover:scale-105"
-                  />
-                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-900 via-slate-900/60 to-transparent p-6 pt-12">
-                    <h3 className="text-xl font-bold text-white mb-2">Premium VMonehub Showcase</h3>
-                    <p className="text-slate-300 text-sm">Build stunning websites for your business natively integrated with your billing backend.</p>
-                  </div>
-                </div>
-              </div>
+        {/* ── Bento Feature Grid ──────────────────────────────────── */}
+        <div id="features">
+          <MarketingFeatureGrid />
+        </div>
 
-              {/* Image 3: GST Invoice Gen */}
-              <div className="group rounded-2xl overflow-hidden border border-slate-700 bg-slate-800/50 p-2 shadow-2xl transition-all duration-300 hover:border-emerald-500/50 hover:shadow-emerald-500/20">
-                <div className="relative rounded-xl overflow-hidden aspect-video">
-                  <Image 
-                    src="/assets/gst_invoice_generator_1773650919660.png" 
-                    alt="Rapid GST Invoicing" 
-                    fill 
-                    className="object-cover transition-transform duration-700 group-hover:scale-105"
-                  />
-                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-900 via-slate-900/60 to-transparent p-6 pt-12">
-                    <h3 className="text-xl font-bold text-white mb-2">Rapid 8-Second GST Invoicing</h3>
-                    <p className="text-slate-300 text-sm">Generate fully compliant tax invoices instantly with auto-calculated HSN codes and taxes.</p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Image 4: Analytics */}
-              <div className="group rounded-2xl overflow-hidden border border-slate-700 bg-slate-800/50 p-2 shadow-2xl transition-all duration-300 hover:border-purple-500/50 hover:shadow-purple-500/20">
-                <div className="relative rounded-xl overflow-hidden aspect-video">
-                  <Image 
-                    src="/assets/gst_analytics_report_1773650943721.png" 
-                    alt="GST Analytics Report" 
-                    fill 
-                    className="object-cover transition-transform duration-700 group-hover:scale-105"
-                  />
-                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-900 via-slate-900/60 to-transparent p-6 pt-12">
-                    <h3 className="text-xl font-bold text-white mb-2">Advanced GST Analytics</h3>
-                    <p className="text-slate-300 text-sm">Visualize your growth with detailed transaction reports, sales trends, and tax utilization.</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-            
-            <div className="text-center mt-12">
-               <Button onClick={() => setAuthMode('register')} className="text-base px-8 py-3 h-auto font-semibold" variant="fresh">
-                 Experience it yourself →
-               </Button>
-            </div>
-          </div>
-        </section>
-
-
-
-        {/* ── How It Works ────────────────────────────────────────── */}
-        <section className="py-24 px-6 bg-gradient-to-br from-teal-600 to-emerald-700 text-white relative overflow-hidden">
-          <div className="absolute inset-0 pointer-events-none opacity-10">
-            <div className="absolute top-0 left-1/4 w-96 h-96 rounded-full bg-white blur-3xl" />
-            <div className="absolute bottom-0 right-1/4 w-64 h-64 rounded-full bg-white blur-2xl" />
-          </div>
-          <div className="max-w-7xl mx-auto relative z-10">
-            <div className="text-center mb-16">
-              <h2 className="text-4xl md:text-5xl font-black tracking-tight">Get started in 3 steps</h2>
-              <p className="text-teal-100 mt-4 text-lg">
-                From sign-up to your first GST invoice — in under 5 minutes.
-              </p>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-              {[
-                { step: '01', title: 'Create Your Account', body: 'Sign up free with your mobile number. Add your business name, GSTIN, and logo. You\'re ready to bill.', icon: '📝' },
-                { step: '02', title: 'Add Products & Prices', body: 'Import your product catalogue or add items manually. Set GST rates, HSN codes, and stock quantities.', icon: '📦' },
-                { step: '03', title: 'Send Your First Invoice', body: 'Select a customer, add items, and hit Send. Your customer receives a professional PDF via WhatsApp or email instantly.', icon: '🚀' },
-              ].map((s) => (
-                <div
-                  key={s.step}
-                  className="bg-white/10 backdrop-blur border border-white/20 rounded-2xl p-8 relative"
-                >
-                  <div className="absolute top-6 right-6 text-6xl font-black text-white/10 select-none leading-none">{s.step}</div>
-                  <div className="text-4xl mb-5">{s.icon}</div>
-                  <h3 className="text-xl font-black mb-3">{s.title}</h3>
-                  <p className="text-teal-100 text-sm leading-relaxed">{s.body}</p>
-                </div>
-              ))}
-            </div>
-            <div className="text-center mt-12">
-              <button onClick={() => setAuthMode('register')} className="cta-white-btn">
-                Create Free Account →
-              </button>
-            </div>
-          </div>
-        </section>
-
-
-
-        {/* ── Comparison ──────────────────────────────────────────── */}
-        <section className="py-24 px-6 bg-white">
-          <div className="max-w-4xl mx-auto">
-            <div className="text-center mb-14">
-              <span className="text-teal-600 font-bold uppercase tracking-widest text-xs mb-3 block">Why Switch to VmBillX?</span>
-              <h2 className="text-4xl font-black tracking-tight text-slate-900">Old way vs. VmBillX</h2>
-            </div>
-            <div className="grid grid-cols-2 gap-6">
-              <div className="bg-red-50 border border-red-100 rounded-2xl p-8">
-                <h3 className="font-black text-red-700 mb-4 text-lg">❌ Without VmBillX</h3>
-                <ul className="space-y-3 text-sm text-slate-600">
-                  {[
-                    'Manual invoices in Excel / Word',
-                    'Hours spent on GST returns',
-                    'Calling customers to collect payment',
-                    'Stock counted manually once a month',
-                    'No idea of daily profit / loss',
-                    'Separate tools for billing, inventory & HR',
-                  ].map((i) => <li key={i} className="flex gap-2"><span className="text-red-400 shrink-0">✗</span>{i}</li>)}
-                </ul>
-              </div>
-              <div className="bg-teal-50 border border-teal-200 rounded-2xl p-8">
-                <h3 className="font-black text-teal-700 mb-4 text-lg">✅ With VmBillX</h3>
-                <ul className="space-y-3 text-sm text-slate-600">
-                  {[
-                    'GST invoice in 8 seconds',
-                    'One-click GSTR reports',
-                    'Automated WhatsApp payment reminders',
-                    'Real-time inventory on every sale',
-                    'Live dashboard with P&L insights',
-                    'All-in-one platform from VMOneHub',
-                  ].map((i) => <li key={i} className="flex gap-2"><span className="text-teal-500 shrink-0">✓</span>{i}</li>)}
-                </ul>
-              </div>
-            </div>
-          </div>
-        </section>
-
-
+        {/* ── Minimalist ROI Stats Strip ──────────────────────────── */}
+        <MarketingROIStats />
 
         {/* ── Final CTA ───────────────────────────────────────────── */}
-        <section className="py-24 px-6 bg-white">
-          <div className="max-w-3xl mx-auto text-center">
-            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-teal-50 border border-teal-200 text-teal-700 text-xs font-bold uppercase tracking-widest mb-8">
-              <span className="w-2 h-2 rounded-full bg-teal-500 animate-pulse inline-block" />
-              Free to Start · No Credit Card Required
-            </div>
-            <h2 className="text-4xl md:text-5xl font-black tracking-tight text-slate-900 mb-5">
-              Ready to simplify<br />your billing?
+        <section className="py-24 px-6 bg-slate-900 relative overflow-hidden">
+          <div className="absolute inset-0 pointer-events-none">
+            <div className="absolute top-0 right-1/4 w-96 h-96 rounded-full bg-[var(--primary)]/20 blur-[100px]" />
+          </div>
+          <div className="max-w-3xl mx-auto text-center relative z-10">
+            <h2 className="text-4xl md:text-5xl font-black tracking-tight text-white mb-5">
+              Ready to accelerate<br />your business?
             </h2>
-            <p className="text-slate-500 text-lg mb-10 leading-relaxed">
+            <p className="text-slate-400 text-lg mb-10 leading-relaxed max-w-xl mx-auto">
               Join thousands of Indian businesses using VmBillX.
-              Start today — no setup cost, no complexity, no long-term contract.
+              Start today — no setup cost, no complexity.
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
-              <Button onClick={() => setAuthMode('register')} className="text-lg px-10 py-4 h-auto font-bold shadow-xl shadow-teal-200/50" variant="cosmos">
-                Get Started Free
-              </Button>
+              <Link href="/auth/register">
+                <Button variant="primary" className="text-lg px-10 py-4 h-auto font-bold shadow-xl shadow-[var(--primary)]/25">
+                  Get Started Free
+                </Button>
+              </Link>
               <a href="https://www.vmonehub.com">
-                <Button className="text-lg px-8 py-4 h-auto font-semibold" variant="outline">
+                <Button className="text-lg px-8 py-4 h-auto font-semibold bg-white/5 border-white/10 text-white hover:bg-white/10 hover:text-white">
                   Explore VMOneHub
                 </Button>
               </a>
@@ -288,7 +111,6 @@ export default function Home() {
       </main>
 
       <MarketingFooter />
-
     </div>
   );
 }

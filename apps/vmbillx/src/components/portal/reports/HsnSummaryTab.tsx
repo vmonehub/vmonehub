@@ -61,7 +61,7 @@ export default function HsnSummaryTab({ reportData: hsnData, loading }: { report
                         <input 
                             type="text" 
                             placeholder="Filter HSN or description..." 
-                            className="h-9 w-full rounded-md border border-gray-200 bg-white pl-9 pr-3 text-[13px] text-gray-900 placeholder:text-gray-400 outline-none focus:border-blue-500"
+                            className="h-9 w-full rounded-md border border-gray-200 bg-white pl-9 pr-3 text-[13px] text-gray-900 placeholder:text-gray-400 outline-none focus:border-teal-500"
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
                         />
@@ -110,7 +110,7 @@ export default function HsnSummaryTab({ reportData: hsnData, loading }: { report
                                     const totalValue = (row.taxableValue || 0) + (row.totalTaxAmount || 0);
                                     return (
                                         <tr key={idx} className="h-11 hover:bg-gray-50 transition-colors">
-                                            <td className="px-4 font-mono font-medium text-blue-600">
+                                            <td className="px-4 font-mono font-medium text-teal-600">
                                                 {row.hsnCode || 'N/A'}
                                             </td>
                                             <td className="px-4 text-gray-900 font-medium max-w-xs truncate">

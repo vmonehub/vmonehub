@@ -49,9 +49,7 @@ const DEFAULT_FLAGS: Record<string, boolean> = {
 export class FeatureFlagsService {
   private readonly logger = new Logger(FeatureFlagsService.name);
 
-  constructor(
-    @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
-  ) {}
+  constructor(@Inject(CACHE_MANAGER) private readonly cacheManager: Cache) {}
 
   /**
    * Check if a feature is enabled globally or for a specific tenant.
@@ -110,7 +108,9 @@ export class FeatureFlagsService {
       enabled ? '1' : '0',
       FLAG_CACHE_TTL_MS,
     );
-    this.logger.log(`Tenant flag "${flagKey}" for tenant ${tenantId} set to ${enabled}`);
+    this.logger.log(
+      `Tenant flag "${flagKey}" for tenant ${tenantId} set to ${enabled}`,
+    );
   }
 
   /**

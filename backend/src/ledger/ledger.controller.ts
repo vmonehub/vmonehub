@@ -10,7 +10,7 @@ import {
 } from '@nestjs/common';
 import { LedgerService } from './ledger.service';
 import { AuthGuard } from '@nestjs/passport';
-import { UserRole } from '@prisma/client';
+import { GlobalRole, TenantRole } from '@prisma/client';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 
@@ -36,7 +36,7 @@ export class LedgerController {
 
   @Post('advance')
   @UseGuards(RolesGuard)
-  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
+  @Roles(TenantRole.ADMIN, TenantRole.USER)
   recordAdvance(
     @Request() req,
     @Body()
@@ -58,7 +58,7 @@ export class LedgerController {
 
   @Post('close-invoice')
   @UseGuards(RolesGuard)
-  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
+  @Roles(TenantRole.ADMIN, TenantRole.USER)
   closeInvoice(
     @Request() req,
     @Body()

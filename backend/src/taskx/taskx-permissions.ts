@@ -78,8 +78,5 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, TaskPermission[]> = {
     TaskPermission.TASK_VIEW,
     TaskPermission.SPRINT_VIEW,
   ],
-  GUEST: [
-    TaskPermission.PROJECT_VIEW,
-    TaskPermission.TASK_VIEW,
-  ],
+  GUEST: [TaskPermission.PROJECT_VIEW, TaskPermission.TASK_VIEW],
 };

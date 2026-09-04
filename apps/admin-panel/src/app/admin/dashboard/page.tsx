@@ -31,7 +31,11 @@ export default function AdminDashboard() {
           setLoading(false);
           return;
         }
-        const res = await fetch(`${API_URL}/dashboard/stats`, { cache: 'no-store' });
+        const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+        const res = await fetch(`${API_URL}/dashboard/stats`, { 
+          cache: 'no-store',
+          headers: token ? { Authorization: `Bearer ${token}` } : undefined
+        });
         if (res.ok) {
           const data = await res.json();
           setStats(data);

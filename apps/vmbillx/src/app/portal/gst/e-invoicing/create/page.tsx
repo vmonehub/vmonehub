@@ -260,9 +260,9 @@ export default function CreateEInvoicePage() {
         </div>
       </header>
 
-      <main className="flex-1 overflow-y-auto w-full max-w-[1400px] mx-auto p-5 flex gap-5">
+      <main className="flex-1 overflow-y-auto w-full mx-auto p-5 flex gap-5">
         {/* Form Area */}
-        <div className="flex-1 min-w-0 max-w-[900px]">
+        <div className="flex-1 min-w-0">
           <EInvoiceForm 
             shopDetails={shopDetails} 
             state={formState}
@@ -307,11 +307,11 @@ export default function CreateEInvoicePage() {
                 <div className="h-px bg-dashed-border opacity-30" />
 
                 {/* Helpful Tips */}
-                <div className="bg-sky-50 rounded-xl p-4 flex gap-3">
-                  <Info size={18} className="text-sky-600 shrink-0" />
+                <div className="bg-teal-50 rounded-xl p-4 flex gap-3">
+                  <Info size={18} className="text-teal-600 shrink-0" />
                   <div>
-                    <p className="text-xs font-bold text-sky-900">Pro-Tip</p>
-                    <p className="text-caption text-sky-800 leading-relaxed mt-1">
+                    <p className="text-xs font-bold text-teal-900">Pro-Tip</p>
+                    <p className="text-caption text-teal-800 leading-relaxed mt-1">
                       Entering a valid GSTIN will automatically set the correct Tax Type (CGST/SGST or IGST) based on state codes.
                     </p>
                   </div>
@@ -342,12 +342,12 @@ export default function CreateEInvoicePage() {
 function ValidationItem({ label, status, reason }: { label: string, status: 'success' | 'error' | 'pending', reason?: string }) {
   return (
     <div className="flex items-start gap-3">
-      {status === 'success' && <CheckCircle2 size={16} className="text-emerald-500 mt-0.5" />}
+      {status === 'success' && <CheckCircle2 size={16} className="text-teal-500 mt-0.5" />}
       {status === 'error' && <AlertCircle size={16} className="text-rose-500 mt-0.5" />}
       {status === 'pending' && <div className="w-4 h-4 rounded-xl border-2 border-amber-400 mt-0.5" />}
       
       <div className="flex-1">
-        <p className={`text-xs font-bold ${status === 'error' ? 'text-rose-700' : status === 'success' ? 'text-emerald-700' : 'text-[var(--text-muted)]'}`}>
+        <p className={`text-xs font-bold ${status === 'error' ? 'text-rose-700' : status === 'success' ? 'text-teal-700' : 'text-[var(--text-muted)]'}`}>
           {label}
         </p>
         {reason && <p className="text-caption text-[var(--text-muted)] mt-0.5">{reason}</p>}

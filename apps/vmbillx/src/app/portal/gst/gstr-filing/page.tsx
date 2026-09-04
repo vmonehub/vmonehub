@@ -85,13 +85,13 @@ export default function GSTRFilingPage() {
     const yearOptions = Array.from({ length: 8 }, (_, i) => now.getFullYear() - i);
 
     return (
-        <div className="mx-auto w-full max-w-[1400px] px-4 sm:px-6 py-6 pb-12">
+        <div className="mx-auto w-full px-4 sm:px-6 py-6 pb-12">
             {/* 1. Header */}
             <header className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                 <div>
                     <div className="flex items-center gap-2">
                         <h1 className="text-[20px] font-semibold leading-6 text-gray-900">GST Statutory Return Filing</h1>
-                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/60">
+                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-teal-50 text-teal-700 border border-teal-200/60">
                             Offline Tool v3.0 Ready
                         </span>
                     </div>
@@ -116,11 +116,11 @@ export default function GSTRFilingPage() {
                             onClick={() => setActiveTab(tab.id as any)}
                             className={`flex items-center gap-2 whitespace-nowrap rounded-md px-3.5 py-1.5 text-[12px] font-medium transition-all ${
                                 isActive
-                                    ? 'bg-white text-blue-700 shadow-sm border border-gray-200/80 font-semibold'
+                                    ? 'bg-teal-600 text-white shadow-sm border-transparent font-semibold'
                                     : 'text-gray-600 hover:text-gray-900 hover:bg-white/50'
                             }`}
                         >
-                            <Icon size={14} className={isActive ? 'text-blue-600' : 'text-gray-400'} />
+                            <Icon size={14} className={isActive ? 'text-teal-600' : 'text-gray-400'} />
                             <span>{tab.label}</span>
                         </button>
                     );
@@ -139,7 +139,7 @@ export default function GSTRFilingPage() {
                                     <select
                                         value={month}
                                         onChange={(e) => { setMonth(Number(e.target.value)); setPreview(null); setError(''); }}
-                                        className="h-8 px-2.5 text-[12px] font-medium rounded-md border border-gray-200 bg-white text-gray-800 focus:outline-none focus:border-blue-500"
+                                        className="h-8 px-2.5 text-[12px] font-medium rounded-md border border-gray-200 bg-white text-gray-800 focus:outline-none focus:border-teal-500"
                                     >
                                         {MONTHS.map((m, i) => (
                                             <option key={m} value={i + 1}>{m}</option>
@@ -151,7 +151,7 @@ export default function GSTRFilingPage() {
                                     <select
                                         value={year}
                                         onChange={(e) => { setYear(Number(e.target.value)); setPreview(null); setError(''); }}
-                                        className="h-8 px-2.5 text-[12px] font-medium rounded-md border border-gray-200 bg-white text-gray-800 focus:outline-none focus:border-blue-500"
+                                        className="h-8 px-2.5 text-[12px] font-medium rounded-md border border-gray-200 bg-white text-gray-800 focus:outline-none focus:border-teal-500"
                                     >
                                         {yearOptions.map((y) => (
                                             <option key={y} value={y}>{y}</option>
@@ -165,7 +165,7 @@ export default function GSTRFilingPage() {
                                 size="sm"
                                 onClick={fetchPreview}
                                 disabled={loading}
-                                className="h-8 rounded-md !bg-blue-600 px-4 text-[12px] font-medium text-white hover:!bg-blue-700 shadow-sm"
+                                className="h-8 rounded-md !bg-teal-600 px-4 text-[12px] font-medium text-white hover:!bg-teal-700 shadow-sm"
                                 leftIcon={loading ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
                             >
                                 {loading ? 'Loading...' : 'Load Return Preview'}
@@ -194,14 +194,14 @@ export default function GSTRFilingPage() {
                                 </div>
                                 <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
                                     <span className="text-[12px] font-medium text-gray-500">B2B Registered (Table 4)</span>
-                                    <span className="text-[20px] font-semibold text-emerald-600 font-sans tabular-nums">
+                                    <span className="text-[20px] font-semibold text-teal-600 font-sans tabular-nums">
                                         {preview.b2b.count}
                                     </span>
                                     <span className="text-[11px] text-gray-400">₹{fmt(preview.b2b.taxable)} taxable</span>
                                 </div>
                                 <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
                                     <span className="text-[12px] font-medium text-gray-500">B2CL Large (Table 5)</span>
-                                    <span className="text-[20px] font-semibold text-blue-700 font-sans tabular-nums">
+                                    <span className="text-[20px] font-semibold text-teal-700 font-sans tabular-nums">
                                         {preview.b2cl.count}
                                     </span>
                                     <span className="text-[11px] text-gray-400">₹{fmt(preview.b2cl.taxable)} taxable</span>
@@ -236,19 +236,19 @@ export default function GSTRFilingPage() {
                                             <td className="px-3 py-2 font-medium text-gray-900">B2B — Registered Invoices (Table 4)</td>
                                             <td className="px-3 py-2 text-right font-mono tabular-nums">{preview.b2b.count}</td>
                                             <td className="px-3 py-2 text-right font-mono tabular-nums">{fmt(preview.b2b.taxable)}</td>
-                                            <td className="px-3 py-2 text-right font-mono font-semibold text-emerald-600 tabular-nums">{fmt(preview.b2b.tax)}</td>
+                                            <td className="px-3 py-2 text-right font-mono font-semibold text-teal-600 tabular-nums">{fmt(preview.b2b.tax)}</td>
                                         </tr>
                                         <tr className="h-10 hover:bg-gray-50/80">
                                             <td className="px-3 py-2 font-medium text-gray-900">B2CL — Interstate Unregistered &gt; ₹2.5L (Table 5)</td>
                                             <td className="px-3 py-2 text-right font-mono tabular-nums">{preview.b2cl.count}</td>
                                             <td className="px-3 py-2 text-right font-mono tabular-nums">{fmt(preview.b2cl.taxable)}</td>
-                                            <td className="px-3 py-2 text-right font-mono font-semibold text-emerald-600 tabular-nums">{fmt(preview.b2cl.tax)}</td>
+                                            <td className="px-3 py-2 text-right font-mono font-semibold text-teal-600 tabular-nums">{fmt(preview.b2cl.tax)}</td>
                                         </tr>
                                         <tr className="h-10 hover:bg-gray-50/80">
                                             <td className="px-3 py-2 font-medium text-gray-900">B2CS — Consumer &amp; Retail Invoices (Table 7)</td>
                                             <td className="px-3 py-2 text-right font-mono tabular-nums">{preview.b2cs.count}</td>
                                             <td className="px-3 py-2 text-right font-mono tabular-nums">{fmt(preview.b2cs.taxable)}</td>
-                                            <td className="px-3 py-2 text-right font-mono font-semibold text-emerald-600 tabular-nums">{fmt(preview.b2cs.tax)}</td>
+                                            <td className="px-3 py-2 text-right font-mono font-semibold text-teal-600 tabular-nums">{fmt(preview.b2cs.tax)}</td>
                                         </tr>
                                         <tr className="h-10 hover:bg-gray-50/80">
                                             <td className="px-3 py-2 font-medium text-gray-900">CDN — Credit &amp; Debit Notes (Table 9)</td>
@@ -260,7 +260,7 @@ export default function GSTRFilingPage() {
                                             <td className="px-3 py-2.5 text-gray-900 uppercase text-[11px]">Total Outward Supplies</td>
                                             <td className="px-3 py-2.5 text-right font-mono tabular-nums text-gray-900">{preview.totalInvoices}</td>
                                             <td className="px-3 py-2.5 text-right font-mono tabular-nums text-gray-900">₹{fmt(preview.totalTaxable)}</td>
-                                            <td className="px-3 py-2.5 text-right font-mono text-blue-700 tabular-nums">₹{fmt(preview.totalTax)}</td>
+                                            <td className="px-3 py-2.5 text-right font-mono text-teal-700 tabular-nums">₹{fmt(preview.totalTax)}</td>
                                         </tr>
                                     </tbody>
                                 </table>
@@ -279,7 +279,7 @@ export default function GSTRFilingPage() {
                                     size="sm"
                                     onClick={downloadJson}
                                     disabled={downloading}
-                                    className="h-9 rounded-md !bg-blue-600 px-4 text-[12px] font-medium text-white hover:!bg-blue-700 shadow-sm shrink-0"
+                                    className="h-9 rounded-md !bg-teal-600 px-4 text-[12px] font-medium text-white hover:!bg-teal-700 shadow-sm shrink-0"
                                     leftIcon={downloading ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
                                 >
                                     {downloading ? 'Generating JSON...' : 'Download GSTR-1 JSON'}
@@ -303,14 +303,14 @@ export default function GSTRFilingPage() {
             {/* GSTR-3B Tab */}
             {activeTab === 'gstr3b' && (
                 <div className="rounded-lg border border-gray-200 bg-white p-12 text-center space-y-3 shadow-sm">
-                    <div className="w-12 h-12 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center mx-auto">
+                    <div className="w-12 h-12 rounded-full bg-teal-50 text-teal-600 flex items-center justify-center mx-auto">
                         <Send size={22} />
                     </div>
                     <h3 className="text-[14px] font-semibold text-gray-900">GSTR-3B Direct Summary Filing</h3>
-                    <p className="text-[12px] text-gray-500 max-w-md mx-auto leading-relaxed">
+                    <p className="text-[12px] text-gray-500 mx-auto leading-relaxed">
                         Automatic calculation of outward tax liability and net ITC offset is active. Direct GSTN portal filing API sync is scheduled for rollout.
                     </p>
-                    <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-medium bg-blue-50 text-blue-700 border border-blue-200">
+                    <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-medium bg-teal-50 text-teal-700 border border-teal-200">
                         Use GSTR-1 JSON export for monthly statutory compliance
                     </span>
                 </div>

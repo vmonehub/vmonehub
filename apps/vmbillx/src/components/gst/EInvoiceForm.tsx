@@ -58,19 +58,19 @@ export default function EInvoiceForm({ shopDetails, state, onChange }: EInvoiceF
   const SectionHeader = ({ icon: Icon, title, toggle, isOpen }: any) => (
     <button 
       onClick={() => toggle(!isOpen)}
-      className={`w-full flex items-center justify-between p-5 bg-background border rounded-[24px] transition-all duration-300 group ${isOpen ? 'border-primary shadow-lg shadow-[var(--primary)]/5' : 'border-border hover:border-[var(--text-muted)]/30'}`}
+      className={`w-full flex items-center justify-between p-4 bg-background border rounded-[16px] transition-all duration-300 group ${isOpen ? 'border-primary shadow-sm' : 'border-border hover:border-[var(--text-muted)]/30'}`}
     >
-      <div className="flex items-center gap-4">
-        <div className={`p-3 rounded-2xl transition-all duration-300 ${isOpen ? 'bg-primary text-white scale-110 shadow-lg shadow-[var(--primary)]/20' : 'bg-surface text-muted group-hover:bg-primary/10 group-hover:text-primary'}`}>
-          <Icon size={20} />
+      <div className="flex items-center gap-3">
+        <div className={`p-2.5 rounded-xl transition-all duration-300 ${isOpen ? 'bg-primary text-white shadow-sm shadow-[var(--primary)]/20' : 'bg-surface text-muted group-hover:bg-primary/10 group-hover:text-primary'}`}>
+          <Icon size={18} />
         </div>
         <div className="text-left">
-            <span className="block text-xs font-black text-muted uppercase tracking-widest mb-0.5">Advanced Module</span>
-            <span className="text-base font-black text-foreground">{title}</span>
+            <span className="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5">Advanced Module</span>
+            <span className="text-sm font-bold text-foreground">{title}</span>
         </div>
       </div>
-      <div className={`p-2 rounded-full transition-transform duration-300 ${isOpen ? 'rotate-180 bg-primary/10 text-primary' : 'bg-surface'}`}>
-        <ChevronDown size={20} />
+      <div className={`p-1.5 rounded-full transition-transform duration-300 ${isOpen ? 'rotate-180 bg-primary/10 text-primary' : 'bg-surface'}`}>
+        <ChevronDown size={18} />
       </div>
     </button>
   );
@@ -78,14 +78,14 @@ export default function EInvoiceForm({ shopDetails, state, onChange }: EInvoiceF
   return (
     <div className="space-y-8 pb-32 max-w-[1000px] mx-auto">
       {/* 1. Basic Details */}
-      <section className="bg-background rounded-[40px] p-10 border border-border shadow-xl shadow-black/[0.02]">
-        <div className="flex items-center gap-4 mb-8">
-            <div className="w-12 h-12 bg-primary/10 rounded-2xl flex items-center justify-center">
-                <Layers className="text-primary" size={28} />
+      <section className="bg-background rounded-[24px] p-6 sm:p-8 border border-border shadow-sm">
+        <div className="flex items-center gap-3 mb-6">
+            <div className="w-10 h-10 bg-primary/10 rounded-xl flex items-center justify-center">
+                <Layers className="text-primary" size={22} />
             </div>
             <div>
-                <h2 className="text-xl font-black text-foreground tracking-tight">Invoice Identity</h2>
-                <p className="text-xs font-bold text-muted uppercase tracking-widest">Document particulars & Supply Type</p>
+                <h2 className="text-base font-bold text-foreground">Invoice Identity</h2>
+                <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Document particulars & Supply Type</p>
             </div>
         </div>
         
@@ -151,14 +151,14 @@ export default function EInvoiceForm({ shopDetails, state, onChange }: EInvoiceF
       </section>
 
       {/* 2. Buyer Details */}
-      <section className="bg-background rounded-[40px] p-10 border border-border shadow-xl shadow-black/[0.02]">
-        <div className="flex items-center gap-4 mb-8">
-            <div className="w-12 h-12 bg-indigo-50 rounded-2xl flex items-center justify-center">
-                <Building2 className="text-indigo-600" size={28} />
+      <section className="bg-background rounded-[24px] p-6 sm:p-8 border border-border shadow-sm">
+        <div className="flex items-center gap-3 mb-6">
+            <div className="w-10 h-10 bg-teal-50 rounded-xl flex items-center justify-center">
+                <Building2 className="text-teal-600" size={22} />
             </div>
             <div>
-                <h2 className="text-xl font-black text-foreground tracking-tight">Buyer Particulars</h2>
-                <p className="text-xs font-bold text-muted uppercase tracking-widest">Client identification & Location</p>
+                <h2 className="text-base font-bold text-foreground">Buyer Particulars</h2>
+                <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Client identification & Location</p>
             </div>
         </div>
 
@@ -243,8 +243,8 @@ export default function EInvoiceForm({ shopDetails, state, onChange }: EInvoiceF
         {dispatch.enabled && (
           <div className="mt-8 pt-8 border-t border-dashed border-border animate-fade-in">
              <div className="flex justify-between items-center mb-4">
-                <h3 className="text-sm font-black uppercase text-muted tracking-wider flex items-center gap-2">
-                   <MapPin size={16} /> Dispatch From Details
+                <h3 className="text-xs font-bold uppercase text-gray-500 tracking-wider flex items-center gap-2">
+                   <MapPin size={14} /> Dispatch From Details
                 </h3>
                 <button onClick={() => updateDispatch({ enabled: false })} className="text-rose-500 hover:bg-rose-50 p-1.5 rounded-lg transition-colors"><Trash2 size={16} /></button>
              </div>
@@ -269,8 +269,8 @@ export default function EInvoiceForm({ shopDetails, state, onChange }: EInvoiceF
         {shipping.enabled && (
           <div className="mt-8 pt-8 border-t border-dashed border-border animate-fade-in">
              <div className="flex justify-between items-center mb-4">
-                <h3 className="text-sm font-black uppercase text-muted tracking-wider flex items-center gap-2">
-                   <Truck size={16} /> Ship-To Details
+                <h3 className="text-xs font-bold uppercase text-gray-500 tracking-wider flex items-center gap-2">
+                   <Truck size={14} /> Ship-To Details
                 </h3>
                 <button onClick={() => updateShipping({ enabled: false })} className="text-rose-500 hover:bg-rose-50 p-1.5 rounded-lg transition-colors"><Trash2 size={16} /></button>
              </div>
@@ -298,11 +298,11 @@ export default function EInvoiceForm({ shopDetails, state, onChange }: EInvoiceF
       </section>
 
       {/* 3. Item Entry Grid */}
-      <section className="bg-background rounded-[32px] p-8 border border-border shadow-sm">
+      <section className="bg-background rounded-[24px] p-6 sm:p-8 border border-border shadow-sm">
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-3">
-            <Package className="text-primary" size={24} />
-            <h2 className="text-lg font-black text-foreground">Item Grid</h2>
+            <Package className="text-primary" size={22} />
+            <h2 className="text-base font-bold text-foreground">Item Grid</h2>
           </div>
           <button 
             onClick={addItem}
@@ -317,13 +317,13 @@ export default function EInvoiceForm({ shopDetails, state, onChange }: EInvoiceF
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-border">
-                <th className="pb-4 text-caption font-black uppercase tracking-widest text-muted">Description</th>
-                <th className="pb-4 text-caption font-black uppercase tracking-widest text-muted w-28 text-center">HSN/SAC</th>
-                <th className="pb-4 text-caption font-black uppercase tracking-widest text-muted w-20 text-center">Qty</th>
-                <th className="pb-4 text-caption font-black uppercase tracking-widest text-muted w-24 text-center">Price</th>
-                <th className="pb-4 text-caption font-black uppercase tracking-widest text-muted w-20 text-center">GST %</th>
-                <th className="pb-4 text-caption font-black uppercase tracking-widest text-muted w-32 text-right">Amount</th>
-                <th className="pb-4 w-10"></th>
+                <th className="pb-3 text-[10px] font-bold uppercase tracking-wider text-gray-500">Description</th>
+                <th className="pb-3 text-[10px] font-bold uppercase tracking-wider text-gray-500 w-28 text-center">HSN/SAC</th>
+                <th className="pb-3 text-[10px] font-bold uppercase tracking-wider text-gray-500 w-20 text-center">Qty</th>
+                <th className="pb-3 text-[10px] font-bold uppercase tracking-wider text-gray-500 w-24 text-center">Price</th>
+                <th className="pb-3 text-[10px] font-bold uppercase tracking-wider text-gray-500 w-20 text-center">GST %</th>
+                <th className="pb-3 text-[10px] font-bold uppercase tracking-wider text-gray-500 w-32 text-right">Amount</th>
+                <th className="pb-3 w-10"></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--card-border)]/40">
@@ -408,10 +408,10 @@ export default function EInvoiceForm({ shopDetails, state, onChange }: EInvoiceF
           {isTransportOpen && (
             <div className="p-8 bg-background border-x border-b border-border rounded-b-2xl -mt-4 animate-fade-in flex flex-col gap-6 pt-12">
                {/* Toggle Switch */}
-               <div className="flex items-center justify-between p-5 bg-surface rounded-[20px] border border-border">
+               <div className="flex items-center justify-between p-4 bg-surface rounded-[16px] border border-border">
                  <div className="flex flex-col gap-0.5">
-                   <span className="text-sm font-black text-foreground">Generate E-Way Bill along with E-Invoice</span>
-                   <span className="text-xs font-bold text-muted uppercase tracking-wider">Enable to add vehicle or transporter info to this compliance generation</span>
+                   <span className="text-[13px] font-bold text-foreground">Generate E-Way Bill along with E-Invoice</span>
+                   <span className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Enable to add vehicle or transporter info to this compliance generation</span>
                  </div>
                  <label className="relative inline-flex items-center cursor-pointer select-none">
                    <input 
@@ -495,13 +495,13 @@ export default function EInvoiceForm({ shopDetails, state, onChange }: EInvoiceF
       <style jsx global>{`
         .form-input-premium {
           width: 100%;
-          height: 48px;
-          padding: 0 16px;
+          height: 36px;
+          padding: 0 12px;
           background: var(--bg-secondary);
           border: 1px solid var(--card-border);
-          border-radius: 12px;
-          font-size: 14px;
-          font-weight: 600;
+          border-radius: 8px;
+          font-size: 13px;
+          font-weight: 500;
           color: var(--text-primary);
           outline: none;
           transition: all 0.2s;
@@ -509,24 +509,24 @@ export default function EInvoiceForm({ shopDetails, state, onChange }: EInvoiceF
         .form-input-premium:focus {
           border-color: var(--primary);
           background: white;
-          box-shadow: 0 0 0 4px rgba(var(--primary-rgb), 0.1);
+          box-shadow: 0 0 0 3px rgba(var(--primary-rgb), 0.1);
         }
         
         .form-select-premium {
           width: 100%;
-          height: 48px;
-          padding: 0 16px;
+          height: 36px;
+          padding: 0 12px;
           background: var(--bg-secondary);
           border: 1px solid var(--card-border);
-          border-radius: 12px;
-          font-size: 14px;
-          font-weight: 700;
+          border-radius: 8px;
+          font-size: 13px;
+          font-weight: 500;
           color: var(--text-primary);
           outline: none;
           appearance: none;
           background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='currentColor'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M19 9l-7 7-7-7'%3E%3C/path%3E%3C/svg%3E");
           background-repeat: no-repeat;
-          background-position: right 1rem center;
+          background-position: right 0.75rem center;
           background-size: 1rem;
         }
 
@@ -559,8 +559,8 @@ export default function EInvoiceForm({ shopDetails, state, onChange }: EInvoiceF
 
 function InputGroup({ label, children }: { label: string, children: React.ReactNode }) {
   return (
-    <div className="space-y-2">
-      <label className="text-caption uppercase font-black tracking-widest text-muted ml-1">{label}</label>
+    <div className="space-y-1.5">
+      <label className="text-[10px] uppercase font-bold tracking-wider text-gray-500 ml-1">{label}</label>
       {children}
     </div>
   );
@@ -568,14 +568,14 @@ function InputGroup({ label, children }: { label: string, children: React.ReactN
 
 function ToggleGroup({ label, checked, onChange }: { label: string, checked: boolean, onChange: (v: boolean) => void }) {
   return (
-    <label className="flex items-center gap-3 cursor-pointer group">
+    <label className="flex items-center gap-2 cursor-pointer group">
       <div 
         onClick={() => onChange(!checked)}
-        className={`w-10 h-5 rounded-full relative transition-all ${checked ? 'bg-primary' : 'bg-[var(--card-border)]'}`}
+        className={`w-9 h-5 rounded-full relative transition-all ${checked ? 'bg-primary' : 'bg-[var(--card-border)]'}`}
       >
-        <div className={`absolute top-1 w-3 h-3 rounded-full bg-background transition-all ${checked ? 'left-6' : 'left-1'}`} />
+        <div className={`absolute top-1 w-3 h-3 rounded-full bg-background transition-all ${checked ? 'left-5' : 'left-1'}`} />
       </div>
-      <span className="text-xs font-bold text-muted group-hover:text-foreground">{label}</span>
+      <span className="text-[11px] font-bold text-gray-500 group-hover:text-foreground uppercase tracking-wider">{label}</span>
     </label>
   );
 }
@@ -583,7 +583,7 @@ function ToggleGroup({ label, checked, onChange }: { label: string, checked: boo
 function CheckCircle({ status }: { status: boolean }) {
   return (
     <div className={`absolute right-4 top-1/2 -translate-y-1/2 transition-opacity ${status ? 'opacity-100' : 'opacity-0'}`}>
-       <CheckCircle2 size={18} className="text-emerald-500" />
+       <CheckCircle2 size={18} className="text-teal-500" />
     </div>
   );
 }

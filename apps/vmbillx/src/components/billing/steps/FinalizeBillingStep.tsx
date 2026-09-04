@@ -57,23 +57,7 @@ interface FinalizeBillingStepProps {
 }
 
 export const BILLING_PREVIEW_PRINT_ROOT_ID = 'billing-finalize-preview-print-root';
-const INVOICE_COPY_VARIANTS = [
-    { key: 'original', label: 'ORIGINAL FOR RECIPIENT' },
-    { key: 'duplicate', label: 'DUPLICATE' },
-    { key: 'triplicate', label: 'TRIPLICATE' },
-] as const;
-const INVOICE_COPY_PAGE_BREAK_STYLE = `
-    @media print {
-        .invoice-copy-page-break {
-            page-break-after: always;
-            break-after: page;
-        }
-        .invoice-copy-page-break:last-child {
-            page-break-after: auto;
-            break-after: auto;
-        }
-    }
-`;
+import { getActiveInvoiceCopies, INVOICE_COPY_PAGE_BREAK_STYLE } from '@/data/billingConstants';
 
 export function FinalizeBillingStep({
     customer,
@@ -386,12 +370,12 @@ export function FinalizeBillingStep({
                             __html: INVOICE_COPY_PAGE_BREAK_STYLE,
                         }}
                     />
-                    {INVOICE_COPY_VARIANTS.map((copy, index) => (
+                    {getActiveInvoiceCopies(shopDetails).map((copy, index, arr) => (
                         <div
                             key={`${copy.key}-${previewInvoice.number || previewInvoice.id || 'preview'}`}
                             className={[
                                 index > 0 ? 'hidden print:block' : '',
-                                index < INVOICE_COPY_VARIANTS.length - 1
+                                index < arr.length - 1
                                     ? 'invoice-copy-page-break'
                                     : '',
                             ]
@@ -848,7 +832,7 @@ export function FinalizeBillingStep({
 
                     <button
                         onClick={onEditDetails}
-                        className="w-full py-2 text-[10px] font-black text-[var(--text-muted)] uppercase tracking-[0.2em] hover:text-blue-600 transition-colors"
+                        className="w-full py-2 text-[10px] font-black text-[var(--text-muted)] uppercase tracking-[0.2em] hover:text-teal-600 transition-colors"
                     >
                         Edit Invoice Details
                     </button>

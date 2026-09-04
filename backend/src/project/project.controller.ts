@@ -59,7 +59,12 @@ export class ProjectController {
     @Param('userId') userId: string,
     @Body() dto: UpdateProjectMemberRoleDto,
   ) {
-    return this.projectService.updateMemberRole(req.user, projectId, userId, dto);
+    return this.projectService.updateMemberRole(
+      req.user,
+      projectId,
+      userId,
+      dto,
+    );
   }
 
   @Delete(':projectId/members/:userId')

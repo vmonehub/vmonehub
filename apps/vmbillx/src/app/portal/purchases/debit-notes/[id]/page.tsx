@@ -180,7 +180,7 @@ export default function PurchaseDebitNoteDetailsPage({ params }: { params: Promi
   };
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6">
+    <div className="mx-auto space-y-6">
       <div className="flex items-center gap-4">
         <button
           onClick={() => router.push('/portal/purchases/debit-notes')}
@@ -193,7 +193,7 @@ export default function PurchaseDebitNoteDetailsPage({ params }: { params: Promi
             <span className="text-foreground">{note.noteNumber}</span>
             <span
               className={`px-3 py-1 rounded-full text-caption font-black uppercase tracking-widest ${isSettled
-                ? 'bg-emerald-500/10 text-success'
+                ? 'bg-teal-500/10 text-success'
                 : isCancelled
                   ? 'bg-rose-500/10 text-rose-600'
                   : 'bg-amber-500/10 text-amber-600'
@@ -297,8 +297,8 @@ export default function PurchaseDebitNoteDetailsPage({ params }: { params: Promi
           </GlassCard>
 
           {isSettled && (
-            <GlassCard className="p-6 bg-success/10/50 dark:bg-emerald-900/10 border-emerald-500/20">
-              <h3 className="text-sm font-bold text-emerald-800 dark:text-emerald-400 uppercase tracking-wider mb-4 flex items-center gap-2">
+            <GlassCard className="p-6 bg-success/10/50 dark:bg-teal-900/10 border-teal-500/20">
+              <h3 className="text-sm font-bold text-teal-800 dark:text-teal-400 uppercase tracking-wider mb-4 flex items-center gap-2">
                 <CheckCircle2 size={16} /> Settlement Information
               </h3>
               <div className="grid grid-cols-2 gap-4 text-sm">
@@ -306,7 +306,7 @@ export default function PurchaseDebitNoteDetailsPage({ params }: { params: Promi
                   <p className="text-caption uppercase text-success/70 font-bold mb-1">
                     Settlement Type
                   </p>
-                  <p className="font-medium text-emerald-900 dark:text-emerald-300">
+                  <p className="font-medium text-teal-900 dark:text-teal-300">
                     {formatSettlementType(note.settlementType)}
                   </p>
                 </div>
@@ -314,20 +314,20 @@ export default function PurchaseDebitNoteDetailsPage({ params }: { params: Promi
                   <p className="text-caption uppercase text-success/70 font-bold mb-1">
                     Settled On
                   </p>
-                  <p className="font-medium text-emerald-900 dark:text-emerald-300">
+                  <p className="font-medium text-teal-900 dark:text-teal-300">
                     {formatDate(note.updatedAt)}
                   </p>
                 </div>
 
                 {note.adjustments && note.adjustments.length > 0 && (
-                  <div className="col-span-2 mt-2 pt-4 border-t border-emerald-200 dark:border-emerald-800/50">
+                  <div className="col-span-2 mt-2 pt-4 border-t border-teal-200 dark:border-teal-800/50">
                     <p className="text-caption uppercase text-success/70 font-bold mb-2">
                       Purchase Adjustments
                     </p>
                     {note.adjustments.map((adj: any) => (
                       <div
                         key={adj.id}
-                        className="flex justify-between py-1 text-emerald-900 dark:text-emerald-300"
+                        className="flex justify-between py-1 text-teal-900 dark:text-teal-300"
                       >
                         <span>Applied to {adj.purchaseNumber || 'Purchase'}</span>
                         <span className="font-semibold">{formatMoney(adj.amount)}</span>
@@ -337,14 +337,14 @@ export default function PurchaseDebitNoteDetailsPage({ params }: { params: Promi
                 )}
 
                 {note.refunds && note.refunds.length > 0 && (
-                  <div className="col-span-2 mt-2 pt-4 border-t border-emerald-200 dark:border-emerald-800/50">
+                  <div className="col-span-2 mt-2 pt-4 border-t border-teal-200 dark:border-teal-800/50">
                     <p className="text-caption uppercase text-success/70 font-bold mb-2">
                       Added Back to Dues (Refund Records)
                     </p>
                     {note.refunds.map((ref: any) => (
                       <div
                         key={ref.id}
-                        className="flex justify-between py-1 text-emerald-900 dark:text-emerald-300"
+                        className="flex justify-between py-1 text-teal-900 dark:text-teal-300"
                       >
                         <div>
                           <span>{ref.mode}</span>
@@ -400,11 +400,11 @@ export default function PurchaseDebitNoteDetailsPage({ params }: { params: Promi
           </GlassCard>
 
           {note?.supplierCredit && (
-            <GlassCard className="p-6 bg-primary/10/50 dark:bg-blue-900/10 border-blue-500/20">
-              <h3 className="text-sm font-bold text-blue-800 dark:text-blue-400 uppercase tracking-wider mb-2">
+            <GlassCard className="p-6 bg-primary/10/50 dark:bg-teal-900/10 border-teal-500/20">
+              <h3 className="text-sm font-bold text-teal-800 dark:text-teal-400 uppercase tracking-wider mb-2">
                 Supplier Credit Balance
               </h3>
-              <p className="text-2xl font-black text-primary dark:text-blue-400">
+              <p className="text-2xl font-black text-primary dark:text-teal-400">
                 {formatMoney(note.supplierCredit.balanceAmount)}
               </p>
             </GlassCard>

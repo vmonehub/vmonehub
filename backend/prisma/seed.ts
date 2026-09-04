@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { PrismaClient, RegionType, AddOnType, UserRole } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 

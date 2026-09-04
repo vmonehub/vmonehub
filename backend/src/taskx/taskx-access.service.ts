@@ -4,7 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { TaskAccessRole, UserRole } from '@prisma/client';
+import { TaskAccessRole, GlobalRole, TenantRole } from '@prisma/client';
 
 type AuthUser = {
   id?: string;
@@ -43,11 +43,11 @@ export class TaskxAccessService {
   }
 
   isGlobalAdminRole(role?: string | null) {
-    return role === UserRole.SUPER_ADMIN;
+    return role === GlobalRole.SUPER_ADMIN;
   }
 
   isTenantAdminRole(role?: string | null) {
-    return role === UserRole.TENANT_ADMIN;
+    return role === TenantRole.ADMIN;
   }
 
   hasTenantWideManageAccess(user: AuthUser | null | undefined) {
@@ -117,7 +117,10 @@ export class TaskxAccessService {
       select: { role: true },
     });
 
-    return this.highestRole(projectMembership?.role || null, teamMembership?.role || null);
+    return this.highestRole(
+      projectMembership?.role || null,
+      teamMembership?.role || null,
+    );
   }
 
   canManageTeam(role: TaskAccessRole | null) {

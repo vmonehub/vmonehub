@@ -41,10 +41,7 @@ export class SubscriptionsController {
       tenantId,
       'invoice',
     );
-    const caLimit = await this.subscriptionsService.getLimit(
-      tenantId,
-      'ca',
-    );
+    const caLimit = await this.subscriptionsService.getLimit(tenantId, 'ca');
 
     return {
       userLimit,

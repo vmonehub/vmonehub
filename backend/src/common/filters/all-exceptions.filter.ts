@@ -35,7 +35,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     const ctx = host.switchToHttp();
     const request = ctx.getRequest();
-    const isProduction = (process.env.NODE_ENV || '').toLowerCase() === 'production';
+    const isProduction =
+      (process.env.NODE_ENV || '').toLowerCase() === 'production';
 
     let httpStatus =
       exception instanceof HttpException
@@ -57,9 +58,11 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     if (exception instanceof HttpException) {
       const res = exception.getResponse();
-      clientMessage = typeof res === 'string' ? res : (res as any)?.message || rawMessage;
+      clientMessage =
+        typeof res === 'string' ? res : (res as any)?.message || rawMessage;
     } else if (isDbConnectivityError) {
-      clientMessage = 'Service temporarily unavailable. Please try again in a moment.';
+      clientMessage =
+        'Service temporarily unavailable. Please try again in a moment.';
     } else {
       // 5xx — never expose internal details to the client.
       clientMessage = isProduction

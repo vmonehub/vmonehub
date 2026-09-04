@@ -230,8 +230,8 @@ export function EditInvoiceModal({ isOpen, onClose, invoice, onUpdate }: EditInv
                             <span className="font-black text-xl text-[var(--text-primary)] leading-none tabular-nums">₹{billing.totals.totalTax.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
                         </div>
                         <div className="flex flex-col">
-                            <span className="text-[10px] uppercase font-black text-emerald-500 tracking-wider mb-1">Savings/Discount</span>
-                            <span className="font-black text-xl text-emerald-600 leading-none tabular-nums">-₹{billing.totals.discountAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                            <span className="text-[10px] uppercase font-black text-teal-500 tracking-wider mb-1">Savings/Discount</span>
+                            <span className="font-black text-xl text-teal-600 leading-none tabular-nums">-₹{billing.totals.discountAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
                         </div>
                     </div>
                     <div className="w-full sm:w-auto text-right bg-[var(--primary)]/5 px-6 py-3 rounded-2xl border border-[var(--primary)]/10">

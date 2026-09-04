@@ -7,6 +7,7 @@ import { Feature } from '../common/decorators/feature.decorator';
 @Controller('branch-inventory')
 @UseGuards(JwtAuthGuard, FeatureGuard)
 export class BranchInventoryController {
-  constructor(private readonly branchInventoryService: BranchInventoryService) {}
-
+  constructor(
+    private readonly branchInventoryService: BranchInventoryService,
+  ) {}
 }

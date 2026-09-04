@@ -13,7 +13,7 @@ import {
 import { TenantsService } from './tenants.service';
 import { AuthGuard } from '@nestjs/passport';
 import { CreateTenantDto } from './dto/create-tenant.dto';
-import { UserRole } from '@prisma/client';
+import { GlobalRole, TenantRole } from '@prisma/client';
 import { assertTenantAccess } from '../common/auth/tenant-access.util';
 
 @Controller('tenants')
@@ -31,11 +31,11 @@ export class TenantsController {
   @Post()
   @UseGuards(AuthGuard('jwt'))
   create(@Body() body: CreateTenantDto, @Req() req: any) {
-    const role = req?.user?.role as UserRole | undefined;
+    const role = req?.user?.role as GlobalRole | TenantRole | undefined;
     if (
-      role !== UserRole.SUPER_ADMIN &&
-      role !== UserRole.SALES_EXECUTIVE &&
-      role !== UserRole.TENANT_ADMIN
+      role !== GlobalRole.SUPER_ADMIN &&
+      role !== GlobalRole.SALES_EXECUTIVE &&
+      role !== TenantRole.ADMIN
     ) {
       throw new ForbiddenException(
         'Only super admin, sales executive, or tenant admin can create tenants',
@@ -43,16 +43,16 @@ export class TenantsController {
     }
 
     const defaultOnboardedBy =
-      role === UserRole.SUPER_ADMIN
+      role === GlobalRole.SUPER_ADMIN
         ? 'ADMIN'
-        : role === UserRole.SALES_EXECUTIVE
+        : role === GlobalRole.SALES_EXECUTIVE
           ? 'SALES'
           : 'TENANT';
 
     return this.tenantsService.create(
       {
         ...body,
-        onboardedBy: (body.onboardedBy || defaultOnboardedBy) as any,
+        onboardedBy: body.onboardedBy || defaultOnboardedBy,
         onboardedById: body.onboardedById || req?.user?.id || null,
       },
       {
@@ -93,7 +93,7 @@ export class TenantsController {
     @Req() req?: any,
   ) {
     this.assertTenantScope(req, id);
-    const isTenantUser = req?.user?.role === UserRole.TENANT_USER;
+    const isTenantUser = req?.user?.role === TenantRole.USER;
     const actorBranchId = req?.user?.branchId ?? null;
     if (
       isTenantUser &&
@@ -175,7 +175,7 @@ export class TenantsController {
     @Req() req: any,
   ) {
     const role = req?.user?.role;
-    if (role !== UserRole.SUPER_ADMIN) {
+    if (role !== GlobalRole.SUPER_ADMIN) {
       throw new ForbiddenException(
         'Only super admin can purge expired trial tenants',
       );
@@ -189,7 +189,7 @@ export class TenantsController {
   @UseGuards(AuthGuard('jwt'))
   getOverrides(@Param('id') id: string, @Req() req: any) {
     const role = req?.user?.role;
-    if (role !== UserRole.SUPER_ADMIN) {
+    if (role !== GlobalRole.SUPER_ADMIN) {
       throw new ForbiddenException(
         'Only super admin can view tenant overrides',
       );
@@ -201,7 +201,7 @@ export class TenantsController {
   @UseGuards(AuthGuard('jwt'))
   setOverrides(@Param('id') id: string, @Body() body: any, @Req() req: any) {
     const role = req?.user?.role;
-    if (role !== UserRole.SUPER_ADMIN) {
+    if (role !== GlobalRole.SUPER_ADMIN) {
       throw new ForbiddenException('Only super admin can set tenant overrides');
     }
     return this.tenantsService.setOverrides(id, body);

@@ -69,7 +69,7 @@ export default function EditPurchaseInvoice() {
     }
 
     if (!purchase) {
-        return <div className="p-10 text-center">Purchase not found. <button onClick={() => router.back()} className="text-blue-500 underline">Go Back</button></div>;
+        return <div className="p-10 text-center">Purchase not found. <button onClick={() => router.back()} className="text-teal-500 underline">Go Back</button></div>;
     }
 
     return (

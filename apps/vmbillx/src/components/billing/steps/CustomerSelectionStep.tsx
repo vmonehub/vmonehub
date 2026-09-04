@@ -542,7 +542,7 @@ export function CustomerSelectionStep({
                                                             : (c.phone || 'No Contact')}
                                                     </p>
                                                     <div className="mt-1">
-                                                        <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-emerald-600">
+                                                        <span className="rounded-full bg-teal-500/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-teal-600">
                                                             {c.registrationType === 'Regular Taxpayer' ? 'REGULAR' : 'UNREG'}
                                                         </span>
                                                     </div>
@@ -568,7 +568,7 @@ export function CustomerSelectionStep({
                                 <Button
                                     fullWidth
                                     onClick={handleAddNew}
-                                    className="h-12 rounded-xl border-0 bg-gradient-to-r from-[var(--primary)] via-emerald-600 to-[var(--primary)] text-sm font-black tracking-wide text-white shadow-lg shadow-emerald-700/20 transition-all hover:brightness-110"
+                                    className="h-12 rounded-xl border-0 bg-gradient-to-r from-[var(--primary)] via-teal-600 to-[var(--primary)] text-sm font-black tracking-wide text-white shadow-lg shadow-teal-700/20 transition-all hover:brightness-110"
                                 >
                                     <span className="inline-flex items-center gap-2">
                                         <Plus size={16} />
@@ -616,7 +616,7 @@ export function CustomerSelectionStep({
                                                 customer.totalOutstanding || 0
                                             ) > customer.creditLimit
                                                 ? 'border-red-400/40 bg-red-500/10'
-                                                : 'border-emerald-400/40 bg-emerald-500/10'
+                                                : 'border-teal-400/40 bg-teal-500/10'
                                                 }`}
                                         >
                                             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -626,7 +626,7 @@ export function CustomerSelectionStep({
                                                             customer.totalOutstanding || 0
                                                         ) > customer.creditLimit
                                                             ? 'text-red-700'
-                                                            : 'text-emerald-700'
+                                                            : 'text-teal-700'
                                                             }`}
                                                     >
                                                         Credit Status
@@ -636,7 +636,7 @@ export function CustomerSelectionStep({
                                                             customer.totalOutstanding || 0
                                                         ) > customer.creditLimit
                                                             ? 'text-red-700'
-                                                            : 'text-emerald-700'
+                                                            : 'text-teal-700'
                                                             }`}
                                                     >
                                                         {(customer.totalOutstanding || 0) > customer.creditLimit
@@ -649,7 +649,7 @@ export function CustomerSelectionStep({
                                                         customer.totalOutstanding || 0
                                                     ) > customer.creditLimit
                                                         ? 'border-red-300 bg-red-100/70 text-red-700'
-                                                        : 'border-emerald-300 bg-emerald-100/70 text-emerald-700'
+                                                        : 'border-teal-300 bg-teal-100/70 text-teal-700'
                                                         }`}
                                                 >
                                                     {(customer.totalOutstanding || 0) > customer.creditLimit
@@ -844,7 +844,7 @@ export function CustomerSelectionStep({
 
                                         <label
                                             className={`flex min-h-[78px] items-center gap-3 rounded-xl border p-4 transition-all ${isConfirmed
-                                                ? 'border-emerald-500 bg-emerald-500/10'
+                                                ? 'border-teal-500 bg-teal-500/10'
                                                 : 'border-[var(--card-border)] bg-[var(--bg-secondary)] hover:border-[var(--primary)]/45'
                                                 }`}
                                         >
@@ -856,7 +856,7 @@ export function CustomerSelectionStep({
                                             />
                                             <span
                                                 className={`text-sm font-bold ${isConfirmed
-                                                    ? 'text-emerald-700 dark:text-emerald-400'
+                                                    ? 'text-teal-700 dark:text-teal-400'
                                                     : 'text-[var(--text-secondary)]'
                                                     }`}
                                             >
@@ -874,7 +874,7 @@ export function CustomerSelectionStep({
                     <div className="sticky bottom-0 z-10 border-t border-[var(--card-border)] bg-[var(--bg-secondary)]/95 px-4 py-3 backdrop-blur lg:h-20 lg:px-6 lg:py-0">
                         <div className="flex h-full flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                             <div className="flex items-center gap-2 rounded-full border border-[var(--card-border)] bg-[var(--card-bg)] px-3 py-1.5 shadow-sm lg:px-4 lg:py-2">
-                                <span className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-emerald-500 ring-2 ring-emerald-500/20" />
+                                <span className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-teal-500 ring-2 ring-teal-500/20" />
                                 <p className="text-xs font-semibold text-[var(--text-secondary)]">
                                     Customer:{' '}
                                     <span
@@ -889,7 +889,7 @@ export function CustomerSelectionStep({
                             <Button
                                 variant="cosmos"
                                 onClick={handleNext}
-                                className="h-12 w-full text-sm font-black tracking-widest shadow-xl shadow-emerald-700/15 transition-all hover:shadow-emerald-700/25 lg:w-auto lg:px-10"
+                                className="h-12 w-full text-sm font-black tracking-widest shadow-xl shadow-teal-700/15 transition-all hover:shadow-teal-700/25 lg:w-auto lg:px-10"
                                 rightIcon={<ArrowRight size={18} className="ml-1" />}
                             >
                                 CONFIRM & CONTINUE

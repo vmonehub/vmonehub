@@ -1,5 +1,5 @@
 import { ForbiddenException } from '@nestjs/common';
-import { UserRole } from '@prisma/client';
+import { GlobalRole, TenantRole } from '@prisma/client';
 
 type TenantScopedUser = {
   role?: string | null;
@@ -11,7 +11,7 @@ type TenantScopedUser = {
 const normalizeTenantId = (value: unknown) => String(value || '').trim();
 
 export const hasGlobalTenantAccessRole = (role?: string | null) =>
-  role === UserRole.SUPER_ADMIN || role === UserRole.SALES_EXECUTIVE;
+  role === GlobalRole.SUPER_ADMIN || role === GlobalRole.SALES_EXECUTIVE;
 
 export const getTenantIdsFromUser = (user?: TenantScopedUser | null) => {
   const ids = new Set<string>();
@@ -79,7 +79,7 @@ export const assertTenantAccess = (
   }
 
   const tenantRole = getTenantRoleForId(user, tenantId);
-  if (tenantRole !== UserRole.TENANT_ADMIN) {
+  if (tenantRole !== TenantRole.ADMIN) {
     throw new ForbiddenException(
       'Tenant admin access is required for this operation',
     );

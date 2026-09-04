@@ -195,7 +195,7 @@ export default function DebitNoteRegisterPage() {
   }, [summary]);
 
   return (
-    <div className="mx-auto w-full max-w-[1400px] px-4 sm:px-6 py-6 pb-16 space-y-6">
+    <div className="mx-auto w-full px-4 sm:px-6 py-6 pb-16 space-y-6">
       {/* 1. Header */}
       <header className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex items-center gap-3">
@@ -237,7 +237,7 @@ export default function DebitNoteRegisterPage() {
         </div>
         <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
           <span className="text-[12px] font-medium text-gray-500">Settled Notes</span>
-          <span className="text-[20px] font-semibold text-emerald-600 font-sans tabular-nums">
+          <span className="text-[20px] font-semibold text-teal-600 font-sans tabular-nums">
             {statusCounts.settled}
           </span>
           <span className="text-[11px] text-gray-400">Refunded or offset against dues</span>
@@ -251,7 +251,7 @@ export default function DebitNoteRegisterPage() {
         </div>
         <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
           <span className="text-[12px] font-medium text-gray-500">Total Debit Value</span>
-          <span className="text-[20px] font-semibold text-blue-700 font-sans tabular-nums">
+          <span className="text-[20px] font-semibold text-teal-700 font-sans tabular-nums">
             {formatMoney(summary?.totalAmount || 0)}
           </span>
           <span className="text-[11px] text-gray-400">Total returns &amp; claims logged</span>
@@ -260,20 +260,20 @@ export default function DebitNoteRegisterPage() {
 
       {/* 3. Filter Toolbar */}
       <div className="rounded-lg border border-gray-200 bg-white p-3 shadow-sm flex flex-wrap items-center gap-3">
-        <div className="relative flex-1 min-w-[200px] max-w-sm">
+        <div className="relative flex-1 min-w-[200px] ">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={14} />
           <input
             value={draftFilters.search}
             onChange={(e) => setDraftFilters((prev) => ({ ...prev, search: e.target.value }))}
             placeholder="Search DN #, purchase #, supplier..."
-            className="w-full pl-9 pr-3 h-8 bg-gray-50/50 border border-gray-200 rounded-md text-[12px] text-gray-900 placeholder:text-gray-400 focus:bg-white focus:border-blue-500 outline-none transition-colors"
+            className="w-full pl-9 pr-3 h-8 bg-gray-50/50 border border-gray-200 rounded-md text-[12px] text-gray-900 placeholder:text-gray-400 focus:bg-white focus:border-teal-500 outline-none transition-colors"
           />
         </div>
 
         <select
           value={draftFilters.status}
           onChange={(e) => setDraftFilters((prev) => ({ ...prev, status: e.target.value as RegisterFilters['status'] }))}
-          className="h-8 px-2.5 text-[12px] bg-white border border-gray-200 rounded-md text-gray-900 outline-none focus:border-blue-500"
+          className="h-8 px-2.5 text-[12px] bg-white border border-gray-200 rounded-md text-gray-900 outline-none focus:border-teal-500"
         >
           <option value="ALL">All Status</option>
           <option value="ISSUED">Issued</option>
@@ -284,7 +284,7 @@ export default function DebitNoteRegisterPage() {
         <select
           value={draftFilters.settlementType}
           onChange={(e) => setDraftFilters((prev) => ({ ...prev, settlementType: e.target.value as RegisterFilters['settlementType'] }))}
-          className="h-8 px-2.5 text-[12px] bg-white border border-gray-200 rounded-md text-gray-900 outline-none focus:border-blue-500"
+          className="h-8 px-2.5 text-[12px] bg-white border border-gray-200 rounded-md text-gray-900 outline-none focus:border-teal-500"
         >
           <option value="ALL">All Settlements</option>
           <option value="ADD_TO_DUE">Add To Due</option>
@@ -298,7 +298,7 @@ export default function DebitNoteRegisterPage() {
             type="date"
             value={draftFilters.startDate}
             onChange={(e) => setDraftFilters((prev) => ({ ...prev, startDate: e.target.value }))}
-            className="w-[130px] h-8 px-2 text-[12px] bg-white border border-gray-200 rounded-md text-gray-900 outline-none focus:border-blue-500"
+            className="w-[130px] h-8 px-2 text-[12px] bg-white border border-gray-200 rounded-md text-gray-900 outline-none focus:border-teal-500"
           />
         </div>
 
@@ -307,7 +307,7 @@ export default function DebitNoteRegisterPage() {
             type="date"
             value={draftFilters.endDate}
             onChange={(e) => setDraftFilters((prev) => ({ ...prev, endDate: e.target.value }))}
-            className="w-[130px] h-8 px-2 text-[12px] bg-white border border-gray-200 rounded-md text-gray-900 outline-none focus:border-blue-500"
+            className="w-[130px] h-8 px-2 text-[12px] bg-white border border-gray-200 rounded-md text-gray-900 outline-none focus:border-teal-500"
           />
         </div>
 
@@ -315,7 +315,7 @@ export default function DebitNoteRegisterPage() {
           <Button variant="outline" size="sm" onClick={clearFilters} className="h-8 text-[12px] border-gray-200">
             Clear
           </Button>
-          <Button variant="fresh" size="sm" onClick={applyFilters} className="h-8 text-[12px] !bg-blue-600 hover:!bg-blue-700 text-white" leftIcon={<Filter size={13} />}>
+          <Button variant="fresh" size="sm" onClick={applyFilters} className="h-8 text-[12px] !bg-teal-600 hover:!bg-teal-700 text-white" leftIcon={<Filter size={13} />}>
             Apply Filters
           </Button>
         </div>
@@ -348,7 +348,7 @@ export default function DebitNoteRegisterPage() {
                   const st = String(r.status || '').toUpperCase();
                   const badgeClass =
                     st === 'SETTLED'
-                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                      ? 'bg-teal-50 text-teal-700 border border-teal-200'
                       : st === 'CANCELLED'
                         ? 'bg-gray-100 text-gray-500'
                         : 'bg-amber-50 text-amber-700 border border-amber-200';
@@ -369,7 +369,7 @@ export default function DebitNoteRegisterPage() {
                         <div className="font-medium text-gray-900">{r?.supplier?.name || '-'}</div>
                         <div className="text-[10px] text-gray-400">{r?.supplier?.phone || ''}</div>
                       </td>
-                      <td className="px-3 py-2 text-[11px] text-gray-500 max-w-[180px] truncate" title={r.reason || ''}>
+                      <td className="px-3 py-2 text-[11px] text-gray-500 truncate" title={r.reason || ''}>
                         {r.reason || '-'}
                       </td>
                       <td className="px-3 py-2 text-[11px] font-medium text-gray-800">
@@ -391,7 +391,7 @@ export default function DebitNoteRegisterPage() {
                           variant="ghost"
                           size="sm"
                           onClick={() => openView(String(r.id))}
-                          className="h-7 text-[11px] px-2 text-blue-600 hover:text-blue-700 hover:bg-blue-50"
+                          className="h-7 text-[11px] px-2 text-teal-600 hover:text-teal-700 hover:bg-teal-50"
                           leftIcon={<Eye size={13} />}
                         >
                           View
@@ -462,7 +462,7 @@ export default function DebitNoteRegisterPage() {
                 </div>
                 <div>
                   <div className="text-[10px] text-gray-400 uppercase font-semibold">Status</div>
-                  <div className="font-semibold text-emerald-700">{selectedNote.status || 'ISSUED'}</div>
+                  <div className="font-semibold text-teal-700">{selectedNote.status || 'ISSUED'}</div>
                 </div>
                 <div>
                   <div className="text-[10px] text-gray-400 uppercase font-semibold">Total Amount</div>

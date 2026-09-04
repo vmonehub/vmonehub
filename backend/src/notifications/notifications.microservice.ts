@@ -15,7 +15,7 @@ import { Logger } from '@nestjs/common';
 
 async function bootstrapNotificationsWorker() {
   const logger = new Logger('NotificationsWorker');
-  
+
   // Example of starting a pure worker/microservice context
   // This does not open an HTTP port.
   const app = await NestFactory.createMicroservice<MicroserviceOptions>(
@@ -26,7 +26,7 @@ async function bootstrapNotificationsWorker() {
         host: process.env.REDIS_HOST || 'localhost',
         port: parseInt(process.env.REDIS_PORT || '6379'),
       },
-    }
+    },
   );
 
   await app.listen();

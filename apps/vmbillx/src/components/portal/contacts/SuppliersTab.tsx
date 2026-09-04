@@ -345,7 +345,7 @@ export default function SuppliersTab({ canBulkImport = true }: { canBulkImport?:
     if (loading && suppliers.length === 0) {
         return (
             <div className="flex items-center justify-center p-16 rounded-lg border border-gray-200 bg-white">
-                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600" />
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-teal-600" />
             </div>
         );
     }
@@ -363,14 +363,14 @@ export default function SuppliersTab({ canBulkImport = true }: { canBulkImport?:
                 </div>
                 <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
                     <span className="text-[12px] font-medium text-gray-500">Active Vendors</span>
-                    <span className="text-[20px] font-semibold text-emerald-600 font-sans tabular-nums">
+                    <span className="text-[20px] font-semibold text-teal-600 font-sans tabular-nums">
                         {activeCount}
                     </span>
                     <span className="text-[11px] text-gray-400">Operational supply channels</span>
                 </div>
                 <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
                     <span className="text-[12px] font-medium text-gray-500">Average Credit Terms</span>
-                    <span className="text-[20px] font-semibold text-blue-700 font-sans tabular-nums">
+                    <span className="text-[20px] font-semibold text-teal-700 font-sans tabular-nums">
                         {avgDays} Days
                     </span>
                     <span className="text-[11px] text-gray-400">Mean vendor payment window</span>
@@ -393,16 +393,16 @@ export default function SuppliersTab({ canBulkImport = true }: { canBulkImport?:
                         placeholder="Search by vendor name, phone, email, or GSTIN..."
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
-                        className="w-full pl-9 pr-3 h-8 bg-gray-50/50 border border-gray-200 rounded-md text-[12px] text-gray-900 placeholder:text-gray-400 focus:bg-white focus:border-blue-500 outline-none transition-colors"
+                        className="w-full pl-9 pr-3 h-8 bg-gray-50/50 border border-gray-200 rounded-md text-[12px] text-gray-900 placeholder:text-gray-400 focus:bg-white focus:border-teal-500 outline-none transition-colors"
                     />
                 </div>
 
                 <div className="flex items-center gap-2">
                     {selectedIds.length > 0 ? (
-                        <div className="flex items-center gap-2 px-3 py-1 bg-blue-50 rounded-md border border-blue-200/80 text-[12px]">
-                            <span className="font-semibold text-blue-700">{selectedIds.length} selected</span>
-                            <div className="h-3.5 w-px bg-blue-200" />
-                            <Button variant="ghost" size="sm" onClick={handleBulkExport} className="h-6 text-[11px] px-2 text-blue-700 hover:bg-blue-100" leftIcon={<Upload size={12} />}>Export</Button>
+                        <div className="flex items-center gap-2 px-3 py-1 bg-teal-50 rounded-md border border-teal-200/80 text-[12px]">
+                            <span className="font-semibold text-teal-700">{selectedIds.length} selected</span>
+                            <div className="h-3.5 w-px bg-teal-200" />
+                            <Button variant="ghost" size="sm" onClick={handleBulkExport} className="h-6 text-[11px] px-2 text-teal-700 hover:bg-teal-100" leftIcon={<Upload size={12} />}>Export</Button>
                             <Button variant="ghost" size="sm" onClick={handleBulkDelete} className="h-6 text-[11px] px-2 text-rose-600 hover:bg-rose-100" leftIcon={<Trash2 size={12} />}>Delete</Button>
                         </div>
                     ) : (
@@ -469,7 +469,7 @@ export default function SuppliersTab({ canBulkImport = true }: { canBulkImport?:
                         variant="fresh"
                         size="sm"
                         onClick={openAddModal}
-                        className="h-8 rounded-md !bg-blue-600 px-3.5 text-[12px] font-medium text-white hover:!bg-blue-700 shadow-sm"
+                        className="h-8 rounded-md !bg-teal-600 px-3.5 text-[12px] font-medium text-white hover:!bg-teal-700 shadow-sm"
                         leftIcon={<Plus size={13} />}
                     >
                         Add Supplier
@@ -500,7 +500,7 @@ export default function SuppliersTab({ canBulkImport = true }: { canBulkImport?:
                                                 if (e.target.checked) setSelectedIds(paginatedSuppliers.map(s => s.id));
                                                 else setSelectedIds([]);
                                             }}
-                                            className="w-3.5 h-3.5 accent-blue-600 rounded cursor-pointer"
+                                            className="w-3.5 h-3.5 accent-teal-600 rounded cursor-pointer"
                                         />
                                     </th>
                                     <th className="px-3 py-2.5">Supplier / Business</th>
@@ -516,7 +516,7 @@ export default function SuppliersTab({ canBulkImport = true }: { canBulkImport?:
                                     const isSelected = selectedIds.includes(row.id);
 
                                     return (
-                                        <tr key={row.id} className={`h-10 hover:bg-gray-50/80 transition-colors ${isSelected ? 'bg-blue-50/40' : ''}`}>
+                                        <tr key={row.id} className={`h-10 hover:bg-gray-50/80 transition-colors ${isSelected ? 'bg-teal-50/40' : ''}`}>
                                             <td className="px-3 py-2 text-center">
                                                 <input
                                                     type="checkbox"
@@ -525,7 +525,7 @@ export default function SuppliersTab({ canBulkImport = true }: { canBulkImport?:
                                                         if (e.target.checked) setSelectedIds([...selectedIds, row.id]);
                                                         else setSelectedIds(selectedIds.filter(id => id !== row.id));
                                                     }}
-                                                    className="w-3.5 h-3.5 accent-blue-600 rounded cursor-pointer"
+                                                    className="w-3.5 h-3.5 accent-teal-600 rounded cursor-pointer"
                                                 />
                                             </td>
                                             <td className="px-3 py-2 max-w-[220px]">
@@ -547,7 +547,7 @@ export default function SuppliersTab({ canBulkImport = true }: { canBulkImport?:
                                             <td className="px-3 py-2 text-center">
                                                 <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${
                                                     row.isActive !== false
-                                                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/60'
+                                                        ? 'bg-teal-50 text-teal-700 border border-teal-200/60'
                                                         : 'bg-gray-100 text-gray-500'
                                                 }`}>
                                                     {row.isActive !== false ? 'Active' : 'Inactive'}
@@ -557,7 +557,7 @@ export default function SuppliersTab({ canBulkImport = true }: { canBulkImport?:
                                                 <div className="flex items-center justify-end gap-1">
                                                     <button
                                                         onClick={() => router.push(`/portal/purchases/ledger?supplierId=${row.id}`)}
-                                                        className="p-1 hover:bg-gray-100 rounded text-gray-500 hover:text-blue-600 transition-colors"
+                                                        className="p-1 hover:bg-gray-100 rounded text-gray-500 hover:text-teal-600 transition-colors"
                                                         title="View Vendor Ledger"
                                                     >
                                                         <FileText size={14} />
@@ -661,7 +661,7 @@ export default function SuppliersTab({ canBulkImport = true }: { canBulkImport?:
                                     <label className="block text-[11px] font-medium text-gray-500 mb-1">Supplier Entity Name *</label>
                                     <input
                                         autoFocus
-                                        className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500"
+                                        className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-teal-500"
                                         value={formData.name}
                                         onChange={e => setFormData({ ...formData, name: e.target.value })}
                                         placeholder="Vendor Company Name"
@@ -670,7 +670,7 @@ export default function SuppliersTab({ canBulkImport = true }: { canBulkImport?:
                                 <div>
                                     <label className="block text-[11px] font-medium text-gray-500 mb-1">Contact Person</label>
                                     <input
-                                        className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500"
+                                        className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-teal-500"
                                         value={formData.contactPerson}
                                         onChange={e => setFormData({ ...formData, contactPerson: e.target.value })}
                                         placeholder="Representative Name"
@@ -682,7 +682,7 @@ export default function SuppliersTab({ canBulkImport = true }: { canBulkImport?:
                                 <div>
                                     <label className="block text-[11px] font-medium text-gray-500 mb-1">Phone Number</label>
                                     <input
-                                        className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500"
+                                        className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-teal-500"
                                         value={formData.phone}
                                         onChange={e => setFormData({ ...formData, phone: e.target.value.replace(/\D/g, '').slice(0, 10) })}
                                         placeholder="10-digit mobile"
@@ -691,7 +691,7 @@ export default function SuppliersTab({ canBulkImport = true }: { canBulkImport?:
                                 <div>
                                     <label className="block text-[11px] font-medium text-gray-500 mb-1">Email Address</label>
                                     <input
-                                        className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500"
+                                        className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-teal-500"
                                         value={formData.email}
                                         onChange={e => setFormData({ ...formData, email: e.target.value })}
                                         placeholder="vendor@company.com"
@@ -706,7 +706,7 @@ export default function SuppliersTab({ canBulkImport = true }: { canBulkImport?:
                                     <div>
                                         <label className="block text-[11px] font-medium text-gray-500 mb-1">GSTIN Number</label>
                                         <input
-                                            className="w-full px-3 h-8 text-[12px] font-mono border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500"
+                                            className="w-full px-3 h-8 text-[12px] font-mono border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-teal-500"
                                             value={formData.gstin}
                                             onChange={e => setFormData({ ...formData, gstin: e.target.value.toUpperCase().slice(0, 15) })}
                                             placeholder="15-digit GSTIN"
@@ -715,7 +715,7 @@ export default function SuppliersTab({ canBulkImport = true }: { canBulkImport?:
                                     <div>
                                         <label className="block text-[11px] font-medium text-gray-500 mb-1">PAN Number</label>
                                         <input
-                                            className="w-full px-3 h-8 text-[12px] font-mono border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500"
+                                            className="w-full px-3 h-8 text-[12px] font-mono border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-teal-500"
                                             value={formData.pan}
                                             onChange={e => setFormData({ ...formData, pan: e.target.value.toUpperCase().slice(0, 10) })}
                                             placeholder="ABCDE1234F"
@@ -725,7 +725,7 @@ export default function SuppliersTab({ canBulkImport = true }: { canBulkImport?:
                                         <label className="block text-[11px] font-medium text-gray-500 mb-1">Payment Days (NET)</label>
                                         <input
                                             type="number"
-                                            className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500"
+                                            className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-teal-500"
                                             value={formData.paymentDays}
                                             onChange={e => setFormData({ ...formData, paymentDays: e.target.value })}
                                             placeholder="0"
@@ -739,7 +739,7 @@ export default function SuppliersTab({ canBulkImport = true }: { canBulkImport?:
                                 <label className="block text-[11px] font-medium text-gray-500 mb-1">Vendor Address</label>
                                 <textarea
                                     rows={2}
-                                    className="w-full p-2.5 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500 resize-none"
+                                    className="w-full p-2.5 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-teal-500 resize-none"
                                     value={formData.address}
                                     onChange={e => setFormData({ ...formData, address: e.target.value })}
                                     placeholder="Warehouse / Office address..."
@@ -751,7 +751,7 @@ export default function SuppliersTab({ canBulkImport = true }: { canBulkImport?:
                             <Button variant="outline" size="sm" onClick={resetModal} className="h-8 text-[12px]">
                                 Cancel
                             </Button>
-                            <Button variant="fresh" size="sm" onClick={handleSave} className="h-8 !bg-blue-600 text-white hover:!bg-blue-700 text-[12px]" leftIcon={<CheckCircle size={13} />}>
+                            <Button variant="fresh" size="sm" onClick={handleSave} className="h-8 !bg-teal-600 text-white hover:!bg-teal-700 text-[12px]" leftIcon={<CheckCircle size={13} />}>
                                 {editingSupplierId ? 'Update Supplier' : 'Save Supplier'}
                             </Button>
                         </div>

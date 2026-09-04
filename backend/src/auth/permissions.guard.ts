@@ -5,7 +5,7 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { UserRole } from '@prisma/client';
+import { GlobalRole, TenantRole } from '@prisma/client';
 import { PERMISSIONS_KEY } from './permissions.decorator';
 
 @Injectable()
@@ -30,15 +30,15 @@ export class PermissionsGuard implements CanActivate {
 
     const roleToValidate = user.activeTenantRole || user.role;
 
-    // SUPER_ADMIN and TENANT_ADMIN bypass granular permission checks
+    // SUPER_ADMIN and ADMIN bypass granular permission checks
     if (
-      roleToValidate === UserRole.SUPER_ADMIN ||
-      roleToValidate === UserRole.TENANT_ADMIN
+      roleToValidate === GlobalRole.SUPER_ADMIN ||
+      roleToValidate === TenantRole.ADMIN
     ) {
       return true;
     }
 
-    // Check granular permissions for other roles (e.g., TENANT_USER, TENANT_CA)
+    // Check granular permissions for other roles (e.g., USER, CA)
     const userPermissions: string[] = user.activeTenantPermissions || [];
 
     const hasPermission = requiredPermissions.some((permission) =>

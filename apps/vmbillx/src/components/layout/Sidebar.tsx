@@ -52,18 +52,18 @@ export const Sidebar: React.FC<SidebarProps & { isCollapsed?: boolean; onToggleC
 }) => {
     const pathname = usePathname();
     const [internalCollapsed, setInternalCollapsed] = useState(false);
-    const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({});
+    const [openSectionHref, setOpenSectionHref] = useState<string | null>(null);
 
     const isPortal = variant === 'portal';
 
-    const themeBg = isPortal ? 'var(--portal-sidebar-bg, linear-gradient(180deg, #0f3f34 0%, #0a2f27 100%))' : '#1E293B';
-    const themeHeaderBg = isPortal ? 'var(--portal-sidebar-header-bg, rgba(12,56,46,0.7))' : '#253347';
+    const themeBg = isPortal ? 'var(--portal-sidebar-bg, linear-gradient(180deg, #115e59 0%, #042f2e 100%))' : '#1E293B';
+    const themeHeaderBg = isPortal ? 'var(--portal-sidebar-header-bg, rgba(13,148,136,0.7))' : '#253347';
     const themeBorder = isPortal ? 'var(--portal-sidebar-border, rgba(30,200,158,0.22))' : 'rgba(148,163,184,0.10)';
     const themeLogoBg = isPortal ? 'var(--portal-logo-bg, linear-gradient(135deg, #1ec89e 0%, #0ba97f 100%))' : 'linear-gradient(135deg, #1ec89e 0%, #0ba97f 100%)';
     const themeLogoShadow = isPortal ? 'var(--portal-logo-shadow, 0 3px 12px rgba(11,169,127,0.35))' : '0 3px 12px rgba(11,169,127,0.35)';
-    const themeActiveText = isPortal ? 'text-[var(--primary)]' : 'text-emerald-400';
-    const themeActiveBg = isPortal ? 'bg-[var(--sidebar-link-active)]' : 'bg-gradient-to-r from-emerald-500/14 to-teal-500/5';
-    const themeActiveSubBg = isPortal ? 'bg-[var(--sidebar-link-active)]' : 'bg-emerald-500/10';
+    const themeActiveText = isPortal ? 'text-[var(--primary)]' : 'text-teal-400';
+    const themeActiveBg = isPortal ? 'bg-[var(--sidebar-link-active)]' : 'bg-gradient-to-r from-teal-500/14 to-teal-500/5';
+    const themeActiveSubBg = isPortal ? 'bg-[var(--sidebar-link-active)]' : 'bg-teal-500/10';
 
     const linkBase = `flex items-center gap-3 px-3 py-2 rounded-[12px] transition-all duration-150 group text-sm font-medium`;
     const linkActive = `${themeActiveText} ${themeActiveBg}`;
@@ -99,7 +99,7 @@ export const Sidebar: React.FC<SidebarProps & { isCollapsed?: boolean; onToggleC
             <aside
                 className={`
                     fixed top-0 left-0 z-[50]
-                    min-h-[100dvh] flex flex-col border-r
+                    h-[100dvh] flex flex-col border-r
                     transition-all duration-300 ease-in-out
                     flex flex-col custom-scrollbar
                     ${isOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}
@@ -159,7 +159,7 @@ export const Sidebar: React.FC<SidebarProps & { isCollapsed?: boolean; onToggleC
                     {uniqueLinks.map((link) => {
                         const active = isActive(link.href);
                         const hasSubLinks = link.subLinks && link.subLinks.length > 0;
-                        const isExpanded = expandedSections[link.href] ?? active;
+                        const isExpanded = openSectionHref !== null ? openSectionHref === link.href : active;
 
                         return (
                             <div key={link.href} className="space-y-0.5">
@@ -169,14 +169,7 @@ export const Sidebar: React.FC<SidebarProps & { isCollapsed?: boolean; onToggleC
                                             onClick={() => {
                                                 if (link.locked) { link.onLockedClick?.(); return; }
                                                 if (collapsed) return;
-                                                setExpandedSections((prev) => {
-                                                    const isExpanded = prev[link.href] ?? active;
-                                                    // Close all others and toggle current
-                                                    if (isExpanded) {
-                                                        return { ...prev, [link.href]: false };
-                                                    }
-                                                    return { [link.href]: true };
-                                                });
+                                                setOpenSectionHref(isExpanded ? '' : link.href);
                                             }}
                                             className={`
                                                 flex items-center gap-3 w-full px-3 py-2 rounded-lg
@@ -268,7 +261,7 @@ export const Sidebar: React.FC<SidebarProps & { isCollapsed?: boolean; onToggleC
                                                 <span className="truncate">{link.label}</span>
                                             )}
                                             {active && !collapsed && (
-                                                <span className={`ml-auto w-1.5 h-1.5 rounded-full ${isPortal ? 'bg-[var(--primary)]' : 'bg-emerald-400'} flex-shrink-0`} />
+                                                <span className={`ml-auto w-1.5 h-1.5 rounded-full ${isPortal ? 'bg-[var(--primary)]' : 'bg-teal-400'} flex-shrink-0`} />
                                             )}
                                         </Link>
                                     )

@@ -298,7 +298,7 @@ export default function ExpensesPage() {
     }
 
     return (
-        <div className="mx-auto w-full max-w-[1400px] px-4 sm:px-6 py-6 pb-12">
+        <div className="mx-auto w-full px-4 sm:px-6 py-6 pb-12">
             {/* 1. Header */}
             <header className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                 <div>
@@ -321,7 +321,7 @@ export default function ExpensesPage() {
                                 }}
                                 className={`h-7 whitespace-nowrap rounded px-2.5 text-[11px] font-medium transition-colors ${
                                     selectedRange === option.key
-                                        ? 'bg-blue-50 text-blue-700 font-semibold'
+                                        ? 'bg-teal-600 text-white font-semibold shadow-sm'
                                         : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
                                 }`}
                             >
@@ -344,7 +344,7 @@ export default function ExpensesPage() {
                             <Button
                                 variant="fresh"
                                 size="sm"
-                                className="h-9 rounded-md !bg-blue-600 px-3.5 text-[12px] font-medium text-white hover:!bg-blue-700 shadow-sm"
+                                className="h-9 rounded-md !bg-teal-600 px-3.5 text-[12px] font-medium text-white hover:!bg-teal-700 shadow-sm"
                                 leftIcon={<Plus size={14} />}
                                 onClick={() => {
                                     setEditingExpense(null);
@@ -394,7 +394,7 @@ export default function ExpensesPage() {
                 <div className="flex min-h-[96px] flex-col justify-between rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm">
                     <div className="flex items-center justify-between gap-3">
                         <span className="text-[12px] font-medium text-gray-500">GST Input Tax Credit</span>
-                        <ShieldCheck size={15} className="text-blue-600" />
+                        <ShieldCheck size={15} className="text-teal-600" />
                     </div>
                     <p className="text-[20px] font-semibold leading-tight tabular-nums text-gray-900 font-sans">
                         {canUseExpensesAdvanced ? formatCurrency(gstInputCredit) : 'PRO PACK'}
@@ -435,7 +435,7 @@ export default function ExpensesPage() {
                                     <button
                                         type="button"
                                         onClick={clearFilters}
-                                        className="text-[12px] font-medium text-blue-600 hover:text-blue-700"
+                                        className="text-[12px] font-medium text-teal-600 hover:text-teal-700"
                                     >
                                         Reset filters
                                     </button>
@@ -452,14 +452,14 @@ export default function ExpensesPage() {
                                     placeholder="Search description, vendor, ref..."
                                     value={search}
                                     onChange={(e) => setSearch(e.target.value)}
-                                    className="h-9 w-full rounded-md border border-gray-200 bg-white pl-9 pr-3 text-[13px] text-gray-900 placeholder:text-gray-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 outline-none transition-all"
+                                    className="h-9 w-full rounded-md border border-gray-200 bg-white pl-9 pr-3 text-[13px] text-gray-900 placeholder:text-gray-400 focus:border-teal-500 focus:ring-2 focus:ring-teal-500/10 outline-none transition-all"
                                 />
                             </div>
 
                             <select
                                 value={typeFilter}
                                 onChange={(e) => setTypeFilter(e.target.value as any)}
-                                className="h-9 rounded-md border border-gray-200 bg-white px-2.5 text-[12px] font-medium text-gray-700 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 outline-none cursor-pointer"
+                                className="h-9 rounded-md border border-gray-200 bg-white px-2.5 text-[12px] font-medium text-gray-700 focus:border-teal-500 focus:ring-2 focus:ring-teal-500/10 outline-none cursor-pointer"
                             >
                                 <option value="ALL">All Categories</option>
                                 <option value="GENERAL">General Operational</option>
@@ -469,7 +469,7 @@ export default function ExpensesPage() {
                             <select
                                 value={paymentModeFilter}
                                 onChange={(e) => setPaymentModeFilter(e.target.value)}
-                                className="h-9 rounded-md border border-gray-200 bg-white px-2.5 text-[12px] font-medium text-gray-700 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 outline-none cursor-pointer"
+                                className="h-9 rounded-md border border-gray-200 bg-white px-2.5 text-[12px] font-medium text-gray-700 focus:border-teal-500 focus:ring-2 focus:ring-teal-500/10 outline-none cursor-pointer"
                             >
                                 {PAYMENT_FILTERS.map((mode) => (
                                     <option key={mode} value={mode}>
@@ -483,7 +483,7 @@ export default function ExpensesPage() {
                     {/* Table View */}
                     {loading ? (
                         <div className="flex min-h-[360px] items-center justify-center">
-                            <div className="h-8 w-8 animate-spin rounded-full border-2 border-gray-200 border-t-blue-600" />
+                            <div className="h-8 w-8 animate-spin rounded-full border-2 border-gray-200 border-t-teal-600" />
                         </div>
                     ) : expenses.length === 0 ? (
                         <div className="p-12 text-center">
@@ -499,7 +499,7 @@ export default function ExpensesPage() {
                                         <Button
                                             variant="fresh"
                                             size="sm"
-                                            className="mt-3 h-9 rounded-md !bg-blue-600 px-3.5 text-[13px] text-white hover:!bg-blue-700 shadow-sm"
+                                            className="mt-3 h-9 rounded-md !bg-teal-600 px-3.5 text-[13px] text-white hover:!bg-teal-700 shadow-sm"
                                             onClick={() => {
                                                 setEditingExpense(null);
                                                 setShowModal(true);
@@ -536,18 +536,18 @@ export default function ExpensesPage() {
                                                     key={row.id}
                                                     onClick={() => setSelectedExpense(row)}
                                                     className={`h-11 cursor-pointer transition-colors ${
-                                                        isSelected ? 'bg-blue-50/70 hover:bg-blue-50' : 'hover:bg-gray-50'
+                                                        isSelected ? 'bg-teal-50/70 hover:bg-teal-50' : 'hover:bg-gray-50'
                                                     }`}
                                                 >
                                                     <td className="px-4 text-gray-500 whitespace-nowrap">{formatDate(row.date)}</td>
                                                     <td className="px-4 font-medium text-gray-900">
                                                         <div className="flex items-center gap-1.5">
-                                                            <span className={`h-1.5 w-1.5 rounded-full ${row.type === 'SUPPLIER' ? 'bg-rose-500' : 'bg-blue-500'}`} />
-                                                            <span className="truncate max-w-[140px]">{row.category}</span>
+                                                            <span className={`h-1.5 w-1.5 rounded-full ${row.type === 'SUPPLIER' ? 'bg-rose-500' : 'bg-teal-500'}`} />
+                                                            <span className="truncate">{row.category}</span>
                                                         </div>
                                                     </td>
                                                     <td className="px-4 text-gray-700">
-                                                        <div className="truncate max-w-[160px] font-medium" title={row.supplier?.name || 'Direct Expense'}>
+                                                        <div className="truncate font-medium" title={row.supplier?.name || 'Direct Expense'}>
                                                             {row.supplier?.name || 'Direct'}
                                                         </div>
                                                     </td>
@@ -665,7 +665,7 @@ export default function ExpensesPage() {
                                     </div>
                                     <div>
                                         <p className="text-[11px] font-medium text-gray-500">GST Input (ITC)</p>
-                                        <p className="font-medium text-indigo-600 tabular-nums">{formatCurrency(Number(selectedExpense.gstAmount || 0))}</p>
+                                        <p className="font-medium text-teal-600 tabular-nums">{formatCurrency(Number(selectedExpense.gstAmount || 0))}</p>
                                     </div>
                                 </div>
 
@@ -677,16 +677,16 @@ export default function ExpensesPage() {
                                 )}
 
                                 {selectedExpense.attachmentUrl && (
-                                    <div className="flex items-center justify-between rounded-md bg-blue-50/60 p-3 border border-blue-100">
+                                    <div className="flex items-center justify-between rounded-md bg-teal-50/60 p-3 border border-teal-100">
                                         <div className="flex items-center gap-2">
-                                            <FileText size={15} className="text-blue-600" />
-                                            <span className="text-[12px] font-medium text-blue-900">Receipt Evidence</span>
+                                            <FileText size={15} className="text-teal-600" />
+                                            <span className="text-[12px] font-medium text-teal-900">Receipt Evidence</span>
                                         </div>
                                         <a
                                             href={selectedExpense.attachmentUrl}
                                             target="_blank"
                                             rel="noopener noreferrer"
-                                            className="text-[12px] font-semibold text-blue-600 hover:text-blue-700"
+                                            className="text-[12px] font-semibold text-teal-600 hover:text-teal-700"
                                         >
                                             View File
                                         </a>
@@ -745,7 +745,7 @@ export default function ExpensesPage() {
                                                 </div>
                                                 <div className="h-1.5 w-full rounded-full bg-gray-100 overflow-hidden">
                                                     <div
-                                                        className="h-full bg-blue-600 rounded-full transition-all"
+                                                        className="h-full bg-teal-600 rounded-full transition-all"
                                                         style={{ width: `${pct}%` }}
                                                     />
                                                 </div>
@@ -795,9 +795,9 @@ export default function ExpensesPage() {
                             <p className="text-[11px] font-medium text-gray-500">Standard Catalog</p>
                             <p className="text-[20px] font-semibold text-gray-900 mt-1">{filteredAvailableMaster.length}</p>
                         </div>
-                        <div className="rounded-lg border border-blue-200 bg-blue-50/50 p-4">
-                            <p className="text-[11px] font-medium text-blue-700">Selected Categories</p>
-                            <p className="text-[20px] font-semibold text-blue-900 mt-1">{selectedGlobalMasterIds.length}</p>
+                        <div className="rounded-lg border border-teal-200 bg-teal-50/50 p-4">
+                            <p className="text-[11px] font-medium text-teal-700">Selected Categories</p>
+                            <p className="text-[20px] font-semibold text-teal-900 mt-1">{selectedGlobalMasterIds.length}</p>
                         </div>
                         <div className="rounded-lg border border-gray-200 bg-gray-50/50 p-4">
                             <p className="text-[11px] font-medium text-gray-500">Custom Business Categories</p>
@@ -806,20 +806,20 @@ export default function ExpensesPage() {
                     </div>
 
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-center justify-between">
-                        <div className="relative flex-1 max-w-sm">
+                        <div className="relative flex-1 ">
                             <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
                             <input
                                 type="text"
                                 value={masterSearch}
                                 onChange={(e) => setMasterSearch(e.target.value)}
                                 placeholder="Search standard categories..."
-                                className="h-9 w-full rounded-md border border-gray-200 bg-white pl-9 pr-3 text-[13px] outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10"
+                                className="h-9 w-full rounded-md border border-gray-200 bg-white pl-9 pr-3 text-[13px] outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/10"
                             />
                         </div>
                         <Button
                             variant="fresh"
                             size="sm"
-                            className="h-9 rounded-md !bg-blue-600 px-3.5 text-[13px] text-white hover:!bg-blue-700 shadow-sm"
+                            className="h-9 rounded-md !bg-teal-600 px-3.5 text-[13px] text-white hover:!bg-teal-700 shadow-sm"
                             onClick={handleSaveMasterSelection}
                             leftIcon={<ShieldCheck size={15} />}
                         >
@@ -840,12 +840,12 @@ export default function ExpensesPage() {
                                         <label
                                             key={row.id}
                                             className={`flex items-start gap-3 p-3 cursor-pointer hover:bg-gray-50 transition-colors ${
-                                                checked ? 'bg-blue-50/40' : ''
+                                                checked ? 'bg-teal-50/40' : ''
                                             }`}
                                         >
                                             <input
                                                 type="checkbox"
-                                                className="mt-0.5 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                                                className="mt-0.5 rounded border-gray-300 text-teal-600 focus:ring-teal-500"
                                                 checked={checked}
                                                 onChange={(e) => {
                                                     if (e.target.checked) {
@@ -877,14 +877,14 @@ export default function ExpensesPage() {
                                         value={newMasterCategory}
                                         onChange={(e) => setNewMasterCategory(e.target.value)}
                                         placeholder="Category name"
-                                        className="h-9 rounded-md border border-gray-200 px-3 text-[13px] outline-none focus:border-blue-500"
+                                        className="h-9 rounded-md border border-gray-200 px-3 text-[13px] outline-none focus:border-teal-500"
                                     />
                                     <input
                                         type="text"
                                         value={newMasterDescription}
                                         onChange={(e) => setNewMasterDescription(e.target.value)}
                                         placeholder="Description (optional)"
-                                        className="h-9 rounded-md border border-gray-200 px-3 text-[13px] outline-none focus:border-blue-500"
+                                        className="h-9 rounded-md border border-gray-200 px-3 text-[13px] outline-none focus:border-teal-500"
                                     />
                                 </div>
                                 <Button
@@ -921,7 +921,7 @@ export default function ExpensesPage() {
                                                             <button
                                                                 type="button"
                                                                 onClick={handleSaveMasterEdit}
-                                                                className="text-xs font-semibold text-green-600 hover:text-green-700"
+                                                                className="text-xs font-semibold text-teal-600 hover:text-teal-700"
                                                             >
                                                                 Save
                                                             </button>
@@ -943,7 +943,7 @@ export default function ExpensesPage() {
                                                                 <button
                                                                     type="button"
                                                                     onClick={() => startMasterEdit(row)}
-                                                                    className="text-blue-600 hover:text-blue-700 font-medium"
+                                                                    className="text-teal-600 hover:text-teal-700 font-medium"
                                                                 >
                                                                     Edit
                                                                 </button>

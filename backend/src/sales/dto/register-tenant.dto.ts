@@ -13,7 +13,7 @@ import {
   MinLength,
   ValidateNested,
 } from 'class-validator';
-import { UserRole } from '@prisma/client';
+import { GlobalRole, TenantRole } from '@prisma/client';
 
 const INDIAN_PHONE_REGEX = /^(?:\+91)?[6-9]\d{9}$/;
 
@@ -88,8 +88,8 @@ export class RegisterTenantUserDto {
   phone?: string;
 
   @IsOptional()
-  @IsIn([UserRole.TENANT_ADMIN, UserRole.TENANT_USER])
-  role?: 'TENANT_ADMIN' | 'TENANT_USER';
+  @IsIn([TenantRole.ADMIN, TenantRole.USER])
+  role?: 'ADMIN' | 'USER';
 
   @IsOptional()
   @IsString()

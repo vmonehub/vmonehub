@@ -643,7 +643,7 @@ export default function OnboardingWizard({ salesId, mode, onSuccessRedirect }: O
                     ? `ℹ ${paymentStatus}`
                     : '⏳ Pending Payment';
     const paymentStatusClass = isPaymentCompleted
-        ? 'text-emerald-400'
+        ? 'text-teal-400'
         : paymentStatus === 'FAILED'
             ? 'text-rose-400'
             : paymentStatus === 'PENDING'
@@ -1728,7 +1728,7 @@ export default function OnboardingWizard({ salesId, mode, onSuccessRedirect }: O
                                                 <div className="flex justify-between items-start mb-2">
                                                     <h3 className="text-xl font-bold text-[var(--text-primary)]">{plan.name}</h3>
                                                     {isDisabled && <span className="text-[10px] uppercase font-bold tracking-wider bg-[var(--bg-secondary)] text-[var(--text-muted)] px-2 py-1 rounded">Locked</span>}
-                                                    {isTrial && <span className="text-[10px] uppercase font-bold tracking-wider bg-indigo-500 text-white px-2 py-1 rounded">Free</span>}
+                                                    {isTrial && <span className="text-[10px] uppercase font-bold tracking-wider bg-teal-500 text-white px-2 py-1 rounded">Free</span>}
                                                 </div>
 
                                                 {isTrial ? (
@@ -1764,7 +1764,7 @@ export default function OnboardingWizard({ salesId, mode, onSuccessRedirect }: O
                                                         const features = plan.features?.map((f: any) => f.featureKey) || plan.config?.features || [];
                                                         return (Array.isArray(features) ? features : []).slice(0, 8).map((f: string, i: number) => (
                                                             <li key={i} className="flex gap-2">
-                                                                <span className="text-indigo-500">✓</span>
+                                                                <span className="text-teal-500">✓</span>
                                                                 <span className="capitalize">{f.replace(/_/g, ' ')}</span>
                                                             </li>
                                                         ));
@@ -1811,8 +1811,8 @@ export default function OnboardingWizard({ salesId, mode, onSuccessRedirect }: O
                         </div>
 
                         {isTrialPlanSelected && (
-                            <div className="bg-indigo-900/20 border border-indigo-500/30 p-4 rounded-lg mb-4 text-center">
-                                <p className="text-indigo-500 font-medium">✨ All features are fully unlocked for your 7-Day Trial!</p>
+                            <div className="bg-teal-900/20 border border-teal-500/30 p-4 rounded-lg mb-4 text-center">
+                                <p className="text-teal-500 font-medium">✨ All features are fully unlocked for your 7-Day Trial!</p>
                             </div>
                         )}
 
@@ -1836,7 +1836,7 @@ export default function OnboardingWizard({ salesId, mode, onSuccessRedirect }: O
                                         }}
                                         className={`cursor-pointer p-4 rounded-lg border-2 transition-all h-full relative 
                                             ${isIncluded
-                                                ? 'border-indigo-500 bg-indigo-500/10 opacity-90 cursor-default shadow-[0_0_10px_rgba(99,102,241,0.1)]'
+                                                ? 'border-teal-500 bg-teal-500/10 opacity-90 cursor-default shadow-[0_0_10px_rgba(99,102,241,0.1)]'
                                                 : formData.addOnIds.includes(addon.id)
                                                     ? 'border-[var(--primary)] bg-transparent shadow-sm'
                                                     : 'border-[var(--border-primary)] bg-[var(--card-bg)] hover:border-[var(--primary)]/50'
@@ -1844,7 +1844,7 @@ export default function OnboardingWizard({ salesId, mode, onSuccessRedirect }: O
                                     >
                                         {isIncluded && (
                                             <div className="absolute top-2 right-2 flex gap-2">
-                                                <span className="bg-indigo-500 text-white text-[10px] uppercase font-bold px-2 py-0.5 rounded">Included</span>
+                                                <span className="bg-teal-500 text-white text-[10px] uppercase font-bold px-2 py-0.5 rounded">Included</span>
                                             </div>
                                         )}
                                         <div className="flex justify-between items-start h-full">
@@ -1854,7 +1854,7 @@ export default function OnboardingWizard({ salesId, mode, onSuccessRedirect }: O
                                             </div>
                                             <div className="text-right shrink-0 ml-2 mt-6">
                                                 {isIncluded ? (
-                                                    <div className="text-lg font-bold text-indigo-500">Free</div>
+                                                    <div className="text-lg font-bold text-teal-500">Free</div>
                                                 ) : (
                                                     <>
                                                         <div className="text-lg font-bold text-[var(--primary)]">
@@ -2488,8 +2488,8 @@ export default function OnboardingWizard({ salesId, mode, onSuccessRedirect }: O
                                 </div>
                             )}
 
-                            <div className="bg-indigo-900/20 border border-indigo-500/30 rounded-lg p-4">
-                                <h4 className="font-semibold text-indigo-400 mb-2">✓ Ready to Activate</h4>
+                            <div className="bg-teal-900/20 border border-teal-500/30 rounded-lg p-4">
+                                <h4 className="font-semibold text-teal-400 mb-2">✓ Ready to Activate</h4>
                                 <ul className="text-sm text-[var(--text-secondary)] space-y-1">
                                     <li>• Business: {formData.businessName}</li>
                                     <li>• Plan: {selectedPlan?.name}</li>

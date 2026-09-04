@@ -231,15 +231,15 @@ export default function PrepareCompliancePage() {
         </div>
       </header>
 
-      <main className="flex-1 overflow-hidden flex gap-5 p-5 max-w-[1600px] mx-auto w-full">
+      <main className="flex-1 overflow-hidden flex gap-5 p-5 mx-auto w-full">
         {/* Left Panel */}
         <div className="flex-1 overflow-y-auto pr-4 scrollbar-hide">
             <div className="space-y-6">
-                <div className="bg-sky-50 border border-sky-200 rounded-3xl p-5 flex items-start gap-4">
-                    <FileSearch className="text-sky-600 mt-1" size={24} />
+                <div className="bg-teal-50 border border-teal-200 rounded-3xl p-5 flex items-start gap-4">
+                    <FileSearch className="text-teal-600 mt-1" size={24} />
                     <div>
-                        <h3 className="text-sm font-black text-sky-900">Review Compliance Data</h3>
-                        <p className="text-xs text-sky-800 leading-relaxed mt-1">
+                        <h3 className="text-sm font-black text-teal-900">Review Compliance Data</h3>
+                        <p className="text-xs text-teal-800 leading-relaxed mt-1">
                             We've pre-filled the data from your invoice. Please validate the Buyer GSTIN and add Transport details if you need an E-Way Bill.
                         </p>
                     </div>
@@ -308,7 +308,7 @@ function SignalItem({ label, status, message }: { label: string, status: 'succes
   return (
     <div className="flex items-start gap-4">
         <div className={`mt-1 h-5 w-5 rounded-xl flex items-center justify-center shrink-0 ${
-            status === 'success' ? 'bg-emerald-100 text-success' : 
+            status === 'success' ? 'bg-teal-100 text-success' : 
             status === 'error' ? 'bg-rose-100 text-rose-600' : 'bg-amber-100 text-amber-600'
         }`}>
             {status === 'success' && <CheckCircle2 size={12} />}

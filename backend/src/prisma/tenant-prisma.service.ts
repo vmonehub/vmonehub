@@ -48,9 +48,13 @@ export class TenantPrismaService {
    *
    * @param tenantId  The active tenant ID from the JWT payload
    */
-  forTenant(tenantId: string | null | undefined): ReturnType<typeof this.createTenantClient> {
+  forTenant(
+    tenantId: string | null | undefined,
+  ): ReturnType<typeof this.createTenantClient> {
     if (!tenantId) {
-      throw new Error('[TenantPrismaService] tenantId is required. Use PrismaService directly for platform-level queries.');
+      throw new Error(
+        '[TenantPrismaService] tenantId is required. Use PrismaService directly for platform-level queries.',
+      );
     }
     return this.createTenantClient(tenantId);
   }
@@ -104,7 +108,10 @@ export class TenantPrismaService {
           async createMany({ args, query, model }: any) {
             if (TENANT_SCOPED_MODELS.has(model)) {
               if (Array.isArray(args.data)) {
-                args.data = args.data.map((item: any) => ({ ...item, tenantId }));
+                args.data = args.data.map((item: any) => ({
+                  ...item,
+                  tenantId,
+                }));
               } else {
                 args.data = { ...args.data, tenantId };
               }

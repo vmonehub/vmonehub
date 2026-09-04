@@ -55,6 +55,34 @@ export const features = [
     body: 'Set up automatic invoices for subscription or recurring customers. VmBillX generates and sends them on schedule without any manual intervention.',
     tags: ['Recurring Invoices', 'Auto-Send', 'Subscription'],
   },
+  {
+    icon: '📝',
+    color: 'teal',
+    title: 'Quotations & Estimates',
+    body: 'Create professional estimates in seconds. Once approved by your client, convert them into final tax invoices with a single click without re-entering data.',
+    tags: ['Estimates', 'Proforma', 'One-Click Conversion'],
+  },
+  {
+    icon: '🏦',
+    color: 'blue',
+    title: 'Bank Auto-Reconciliation',
+    body: 'Connect your business bank account to automatically fetch statements and match deposits against pending invoices. Say goodbye to manual ledger ticking.',
+    tags: ['Bank Sync', 'Auto-Match', 'Cash Flow'],
+  },
+  {
+    icon: '🏷️',
+    color: 'emerald',
+    title: 'Batch & Expiry Management',
+    body: 'Perfect for FMCG and Pharmacy. Track inventory by batch numbers and expiry dates to ensure you never sell expired products or face compliance issues.',
+    tags: ['Batch Tracking', 'Expiry Alerts', 'FMCG Ready'],
+  },
+  {
+    icon: '📈',
+    color: 'purple',
+    title: 'Advanced Analytics Dashboard',
+    body: 'Get deep insights into your business performance. Track top-selling items, most profitable customers, and seasonal trends through visual charts.',
+    tags: ['Business Intelligence', 'Custom Reports', 'Data Export'],
+  }
 ];
 
 export const industries = [
@@ -66,6 +94,10 @@ export const industries = [
   { name: 'Construction & Contractors', icon: '🏗️' },
   { name: 'Education & Coaching', icon: '📚' },
   { name: 'Logistics & Transport', icon: '🚛' },
+  { name: 'Electronics & Gadgets', icon: '💻' },
+  { name: 'FMCG Distributors', icon: '🛒' },
+  { name: 'Automobile Parts & Garages', icon: '🚗' },
+  { name: 'Textiles & Garments', icon: '👕' },
 ];
 
 export const faqs = [
@@ -93,6 +125,10 @@ export const faqs = [
     q: 'Can multiple staff members use VmBillX?',
     a: 'Yes. You can add staff members with specific roles and permissions. For example, your cashier can only raise invoices while your manager can access reports and inventory. Every action is logged in an audit trail.',
   },
+  {
+    q: 'Is my data secure?',
+    a: 'We use bank-grade 256-bit encryption and host our servers on highly secure cloud infrastructure. Your data is backed up daily across multiple regions to ensure zero data loss.',
+  }
 ];
 
 export const colorMap: Record<string, string> = {

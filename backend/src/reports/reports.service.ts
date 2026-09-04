@@ -5,11 +5,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { resolveTaxModeContext } from '../common/config/tax-mode.config';
 
 type InventoryCostingMethod =
-  | 'MOVING_AVERAGE'
-  | 'STANDARD_COST'
-  | 'FIFO'
-  | 'FEFO'
-  | 'BATCH_LOT';
+  'MOVING_AVERAGE' | 'STANDARD_COST' | 'FIFO' | 'FEFO' | 'BATCH_LOT';
 
 type InventoryCostContext = {
   method: InventoryCostingMethod;
@@ -343,14 +339,17 @@ export class ReportsService {
             poNumber,
             attachments: Array.isArray(row.attachments)
               ? row.attachments
-                  .map((attachment) => this.normalizeInvoiceAttachment(attachment))
+                  .map((attachment) =>
+                    this.normalizeInvoiceAttachment(attachment),
+                  )
                   .filter(
                     (
                       attachment: InvoiceAttachmentMeta | null,
-                    ): attachment is InvoiceAttachmentMeta => Boolean(attachment),
+                    ): attachment is InvoiceAttachmentMeta =>
+                      Boolean(attachment),
                   )
               : [],
-          } as InvoicePoReferenceMeta;
+          };
         })
         .filter((row): row is InvoicePoReferenceMeta => Boolean(row));
     };
@@ -365,9 +364,9 @@ export class ReportsService {
         if (
           parsed &&
           typeof parsed === 'object' &&
-          Array.isArray((parsed as any).poReferences)
+          Array.isArray(parsed.poReferences)
         ) {
-          const serialized = normalizeReferences((parsed as any).poReferences);
+          const serialized = normalizeReferences(parsed.poReferences);
           if (serialized.length > 0) return serialized;
         }
       } catch {
@@ -492,7 +491,9 @@ export class ReportsService {
         return parsedDate.toISOString();
       };
       const normalizeStatus = (value: unknown) => {
-        const normalized = String(value || '').trim().toUpperCase();
+        const normalized = String(value || '')
+          .trim()
+          .toUpperCase();
         if (
           normalized === 'NOT_GENERATED' ||
           normalized === 'GENERATED' ||
@@ -993,10 +994,7 @@ export class ReportsService {
   }
 
   async getDashboardMetrics(tenantId: string, start?: string, end?: string) {
-    const { startDate, endDate } = this.resolveReportDateRange(
-      start,
-      end,
-    );
+    const { startDate, endDate } = this.resolveReportDateRange(start, end);
 
     const invoices = await this.prisma.invoice.findMany({
       where: {
@@ -1139,7 +1137,11 @@ export class ReportsService {
     });
   }
 
-  async getSalesRegisterSummary(tenantId: string, start?: string, end?: string) {
+  async getSalesRegisterSummary(
+    tenantId: string,
+    start?: string,
+    end?: string,
+  ) {
     return this.getSalesDocumentSummary(tenantId, start, end, {
       includeDraftDocuments: true,
     });
@@ -1668,11 +1670,17 @@ export class ReportsService {
     });
 
     const topSuppliers = Object.entries(supplierTotals)
-      .map(([name, amount]) => ({ name, amount: Math.round(amount * 100) / 100 }))
+      .map(([name, amount]) => ({
+        name,
+        amount: Math.round(amount * 100) / 100,
+      }))
       .sort((a, b) => b.amount - a.amount)
       .slice(0, 5);
 
-    const totalPayable = purchases.reduce((sum, p) => sum + Number(p.balanceDue), 0);
+    const totalPayable = purchases.reduce(
+      (sum, p) => sum + Number(p.balanceDue),
+      0,
+    );
 
     return {
       buckets: Object.entries(buckets).map(([name, value]) => ({
@@ -1856,7 +1864,15 @@ export class ReportsService {
     } else {
       const now = new Date();
       startDate = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
-      endDate = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
+      endDate = new Date(
+        now.getFullYear(),
+        now.getMonth() + 1,
+        0,
+        23,
+        59,
+        59,
+        999,
+      );
     }
 
     const [invoices, purchases, creditNotes] = await Promise.all([
@@ -1926,23 +1942,60 @@ export class ReportsService {
     }));
 
     // 3. ITC Summary Sheet
-    const totalInputCgst = purchases.reduce((s, p) => s + Number(p.cgst || 0), 0);
-    const totalInputSgst = purchases.reduce((s, p) => s + Number(p.sgst || 0), 0);
-    const totalInputIgst = purchases.reduce((s, p) => s + Number(p.igst || 0), 0);
+    const totalInputCgst = purchases.reduce(
+      (s, p) => s + Number(p.cgst || 0),
+      0,
+    );
+    const totalInputSgst = purchases.reduce(
+      (s, p) => s + Number(p.sgst || 0),
+      0,
+    );
+    const totalInputIgst = purchases.reduce(
+      (s, p) => s + Number(p.igst || 0),
+      0,
+    );
     const itcSheet = [
-      { 'Tax Head': 'Central Tax (CGST)', 'Eligible ITC (₹)': this.roundMoney(totalInputCgst), 'Status': 'Available' },
-      { 'Tax Head': 'State Tax (SGST)', 'Eligible ITC (₹)': this.roundMoney(totalInputSgst), 'Status': 'Available' },
-      { 'Tax Head': 'Integrated Tax (IGST)', 'Eligible ITC (₹)': this.roundMoney(totalInputIgst), 'Status': 'Available' },
-      { 'Tax Head': 'Total Eligible ITC', 'Eligible ITC (₹)': this.roundMoney(totalInputCgst + totalInputSgst + totalInputIgst), 'Status': 'Claimable' },
+      {
+        'Tax Head': 'Central Tax (CGST)',
+        'Eligible ITC (₹)': this.roundMoney(totalInputCgst),
+        Status: 'Available',
+      },
+      {
+        'Tax Head': 'State Tax (SGST)',
+        'Eligible ITC (₹)': this.roundMoney(totalInputSgst),
+        Status: 'Available',
+      },
+      {
+        'Tax Head': 'Integrated Tax (IGST)',
+        'Eligible ITC (₹)': this.roundMoney(totalInputIgst),
+        Status: 'Available',
+      },
+      {
+        'Tax Head': 'Total Eligible ITC',
+        'Eligible ITC (₹)': this.roundMoney(
+          totalInputCgst + totalInputSgst + totalInputIgst,
+        ),
+        Status: 'Claimable',
+      },
     ];
 
     // 4. Rate-wise GST Breakdown
-    const rateMap = new Map<number, { outputTax: number; inputTax: number; taxable: number }>();
+    const rateMap = new Map<
+      number,
+      { outputTax: number; inputTax: number; taxable: number }
+    >();
     for (const inv of invoices) {
       for (const item of inv.items) {
         const rate = Number(item.taxRate || 0);
-        const curr = rateMap.get(rate) || { outputTax: 0, inputTax: 0, taxable: 0 };
-        const tax = Number(item.cgst || 0) + Number(item.sgst || 0) + Number(item.igst || 0);
+        const curr = rateMap.get(rate) || {
+          outputTax: 0,
+          inputTax: 0,
+          taxable: 0,
+        };
+        const tax =
+          Number(item.cgst || 0) +
+          Number(item.sgst || 0) +
+          Number(item.igst || 0);
         curr.outputTax += tax;
         curr.taxable += Number(item.total || 0) - tax;
         rateMap.set(rate, curr);
@@ -1951,7 +2004,11 @@ export class ReportsService {
     for (const p of purchases) {
       for (const item of p.items) {
         const rate = Number(item.taxRate || 0);
-        const curr = rateMap.get(rate) || { outputTax: 0, inputTax: 0, taxable: 0 };
+        const curr = rateMap.get(rate) || {
+          outputTax: 0,
+          inputTax: 0,
+          taxable: 0,
+        };
         curr.inputTax += Number(item.taxAmount || 0);
         rateMap.set(rate, curr);
       }
@@ -1961,17 +2018,43 @@ export class ReportsService {
       'Taxable Value (₹)': this.roundMoney(val.taxable),
       'Output Tax Liability (₹)': this.roundMoney(val.outputTax),
       'Input Tax Credit (₹)': this.roundMoney(val.inputTax),
-      'Net Tax Payable (₹)': this.roundMoney(Math.max(0, val.outputTax - val.inputTax)),
+      'Net Tax Payable (₹)': this.roundMoney(
+        Math.max(0, val.outputTax - val.inputTax),
+      ),
     }));
 
     // 5. HSN Summary Sheet
-    const hsnMap = new Map<string, { desc: string; qty: number; uqc: string; taxable: number; igst: number; cgst: number; sgst: number; tax: number }>();
+    const hsnMap = new Map<
+      string,
+      {
+        desc: string;
+        qty: number;
+        uqc: string;
+        taxable: number;
+        igst: number;
+        cgst: number;
+        sgst: number;
+        tax: number;
+      }
+    >();
     for (const inv of invoices) {
       for (const item of inv.items) {
         const code = item.hsnCode || 'N/A';
-        const curr = hsnMap.get(code) || { desc: item.description || '', qty: 0, uqc: item.unit || 'NOS', taxable: 0, igst: 0, cgst: 0, sgst: 0, tax: 0 };
+        const curr = hsnMap.get(code) || {
+          desc: item.description || '',
+          qty: 0,
+          uqc: item.unit || 'NOS',
+          taxable: 0,
+          igst: 0,
+          cgst: 0,
+          sgst: 0,
+          tax: 0,
+        };
         curr.qty += Number(item.quantity || 0);
-        const tax = Number(item.cgst || 0) + Number(item.sgst || 0) + Number(item.igst || 0);
+        const tax =
+          Number(item.cgst || 0) +
+          Number(item.sgst || 0) +
+          Number(item.igst || 0);
         curr.taxable += Number(item.total || 0) - tax;
         curr.cgst += Number(item.cgst || 0);
         curr.sgst += Number(item.sgst || 0);
@@ -1982,9 +2065,9 @@ export class ReportsService {
     }
     const hsnSheet = Array.from(hsnMap.entries()).map(([code, val]) => ({
       'HSN / SAC': code,
-      'Description': val.desc,
+      Description: val.desc,
       'Total Quantity': val.qty,
-      'UQC': val.uqc,
+      UQC: val.uqc,
       'Taxable Value (₹)': this.roundMoney(val.taxable),
       'CGST (₹)': this.roundMoney(val.cgst),
       'SGST (₹)': this.roundMoney(val.sgst),
@@ -1994,11 +2077,41 @@ export class ReportsService {
     }));
 
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(salesSheet.length ? salesSheet : [{ Info: 'No sales records' }]), 'Sales Register');
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(purchasesSheet.length ? purchasesSheet : [{ Info: 'No purchase records' }]), 'Purchase Register');
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(itcSheet), 'ITC Claim Summary');
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rateWiseSheet.length ? rateWiseSheet : [{ Info: 'No tax slab data' }]), 'Rate-wise GST');
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(hsnSheet.length ? hsnSheet : [{ Info: 'No HSN data' }]), 'HSN Summary');
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.json_to_sheet(
+        salesSheet.length ? salesSheet : [{ Info: 'No sales records' }],
+      ),
+      'Sales Register',
+    );
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.json_to_sheet(
+        purchasesSheet.length
+          ? purchasesSheet
+          : [{ Info: 'No purchase records' }],
+      ),
+      'Purchase Register',
+    );
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.json_to_sheet(itcSheet),
+      'ITC Claim Summary',
+    );
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.json_to_sheet(
+        rateWiseSheet.length ? rateWiseSheet : [{ Info: 'No tax slab data' }],
+      ),
+      'Rate-wise GST',
+    );
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.json_to_sheet(
+        hsnSheet.length ? hsnSheet : [{ Info: 'No HSN data' }],
+      ),
+      'HSN Summary',
+    );
 
     return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
   }
@@ -2039,7 +2152,9 @@ export class ReportsService {
       if (balance <= 0) continue;
 
       const dueDate = inv.dueDate ? new Date(inv.dueDate) : new Date(inv.date);
-      const daysOverdue = Math.floor((now.getTime() - dueDate.getTime()) / (1000 * 60 * 60 * 24));
+      const daysOverdue = Math.floor(
+        (now.getTime() - dueDate.getTime()) / (1000 * 60 * 60 * 24),
+      );
 
       const curr = customerMap.get(custId) || {
         customerName: custName,
@@ -2092,7 +2207,9 @@ export class ReportsService {
     const invoices = await this.prisma.invoice.findMany({
       where: {
         tenantId,
-        ...(startDate && endDate ? { date: { gte: startDate, lte: endDate } } : {}),
+        ...(startDate && endDate
+          ? { date: { gte: startDate, lte: endDate } }
+          : {}),
         status: { notIn: ['DRAFT', 'QUOTATION', 'CANCELLED'] },
         taxMode: 'GST',
       },
@@ -2106,9 +2223,15 @@ export class ReportsService {
     const b2clTable: any[] = [];
     const b2csTable: any[] = [];
 
-    let b2bCount = 0, b2bTaxable = 0, b2bTax = 0;
-    let b2clCount = 0, b2clTaxable = 0, b2clTax = 0;
-    let b2csCount = 0, b2csTaxable = 0, b2csTax = 0;
+    let b2bCount = 0,
+      b2bTaxable = 0,
+      b2bTax = 0;
+    let b2clCount = 0,
+      b2clTaxable = 0,
+      b2clTax = 0;
+    let b2csCount = 0,
+      b2csTaxable = 0,
+      b2csTax = 0;
 
     for (const inv of invoices) {
       const gstin = inv.customer?.gstin?.trim() || '';
@@ -2160,9 +2283,21 @@ export class ReportsService {
 
     return {
       summary: {
-        b2b: { count: b2bCount, taxable: this.roundMoney(b2bTaxable), tax: this.roundMoney(b2bTax) },
-        b2cl: { count: b2clCount, taxable: this.roundMoney(b2clTaxable), tax: this.roundMoney(b2clTax) },
-        b2cs: { count: b2csCount, taxable: this.roundMoney(b2csTaxable), tax: this.roundMoney(b2csTax) },
+        b2b: {
+          count: b2bCount,
+          taxable: this.roundMoney(b2bTaxable),
+          tax: this.roundMoney(b2bTax),
+        },
+        b2cl: {
+          count: b2clCount,
+          taxable: this.roundMoney(b2clTaxable),
+          tax: this.roundMoney(b2clTax),
+        },
+        b2cs: {
+          count: b2csCount,
+          taxable: this.roundMoney(b2csTaxable),
+          tax: this.roundMoney(b2csTax),
+        },
       },
       b2bTable,
       b2clTable,
@@ -2178,7 +2313,9 @@ export class ReportsService {
       this.prisma.invoice.findMany({
         where: {
           tenantId,
-          ...(startDate && endDate ? { date: { gte: startDate, lte: endDate } } : {}),
+          ...(startDate && endDate
+            ? { date: { gte: startDate, lte: endDate } }
+            : {}),
           status: { notIn: ['DRAFT', 'QUOTATION', 'CANCELLED'] },
           taxMode: 'GST',
         },
@@ -2187,7 +2324,9 @@ export class ReportsService {
       this.prisma.purchase.findMany({
         where: {
           tenantId,
-          ...(startDate && endDate ? { date: { gte: startDate, lte: endDate } } : {}),
+          ...(startDate && endDate
+            ? { date: { gte: startDate, lte: endDate } }
+            : {}),
         },
       }),
     ]);
@@ -2234,9 +2373,15 @@ export class ReportsService {
         netCashPayable: this.roundMoney(Math.max(0, totalOutputTax - itcTotal)),
       },
       taxPayable: {
-        cgst: this.roundMoney(invoices.reduce((s, inv) => s + Number(inv.cgstTotal || 0), 0)),
-        sgst: this.roundMoney(invoices.reduce((s, inv) => s + Number(inv.sgstTotal || 0), 0)),
-        igst: this.roundMoney(invoices.reduce((s, inv) => s + Number(inv.igstTotal || 0), 0)),
+        cgst: this.roundMoney(
+          invoices.reduce((s, inv) => s + Number(inv.cgstTotal || 0), 0),
+        ),
+        sgst: this.roundMoney(
+          invoices.reduce((s, inv) => s + Number(inv.sgstTotal || 0), 0),
+        ),
+        igst: this.roundMoney(
+          invoices.reduce((s, inv) => s + Number(inv.igstTotal || 0), 0),
+        ),
       },
     };
   }
@@ -2248,7 +2393,9 @@ export class ReportsService {
     const invoices = await this.prisma.invoice.findMany({
       where: {
         tenantId,
-        ...(startDate && endDate ? { date: { gte: startDate, lte: endDate } } : {}),
+        ...(startDate && endDate
+          ? { date: { gte: startDate, lte: endDate } }
+          : {}),
         status: { notIn: ['DRAFT', 'QUOTATION', 'CANCELLED'] },
       },
       include: { items: true },
@@ -2284,7 +2431,10 @@ export class ReportsService {
           totalTaxAmount: 0,
         };
 
-        const tax = Number(item.cgst || 0) + Number(item.sgst || 0) + Number(item.igst || 0);
+        const tax =
+          Number(item.cgst || 0) +
+          Number(item.sgst || 0) +
+          Number(item.igst || 0);
         curr.totalQty += Number(item.quantity || 0);
         curr.taxableValue += Number(item.total || 0) - tax;
         curr.cgstAmount += Number(item.cgst || 0);
@@ -2308,6 +2458,4 @@ export class ReportsService {
       totalTaxAmount: this.roundMoney(row.totalTaxAmount),
     }));
   }
-
 }
-

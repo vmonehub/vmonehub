@@ -26,7 +26,8 @@ export class TeamService {
     const pageRaw = Number(query.page ?? 1);
     const limitRaw = Number(query.limit ?? 20);
 
-    const page = Number.isFinite(pageRaw) && pageRaw > 0 ? Math.floor(pageRaw) : 1;
+    const page =
+      Number.isFinite(pageRaw) && pageRaw > 0 ? Math.floor(pageRaw) : 1;
     const limit = Number.isFinite(limitRaw)
       ? Math.min(100, Math.max(1, Math.floor(limitRaw)))
       : 20;
@@ -102,7 +103,11 @@ export class TeamService {
 
     const [data, total] = this.access.hasTenantWideManageAccess(actor)
       ? await Promise.all([
-          this.repository.listForTenant(tenantId, { search, skip, take: limit }),
+          this.repository.listForTenant(tenantId, {
+            search,
+            skip,
+            take: limit,
+          }),
           this.repository.countForTenant(tenantId, search),
         ])
       : await Promise.all([
@@ -184,10 +189,15 @@ export class TeamService {
       throw new NotFoundException('Team member not found');
     }
 
-    if (existing.role === TaskAccessRole.OWNER && dto.role !== TaskAccessRole.OWNER) {
+    if (
+      existing.role === TaskAccessRole.OWNER &&
+      dto.role !== TaskAccessRole.OWNER
+    ) {
       const ownerCount = await this.repository.countOwners(tenantId, teamId);
       if (ownerCount <= 1) {
-        throw new BadRequestException('At least one owner must remain in the team');
+        throw new BadRequestException(
+          'At least one owner must remain in the team',
+        );
       }
     }
 
@@ -207,7 +217,9 @@ export class TeamService {
     if (existing.role === TaskAccessRole.OWNER) {
       const ownerCount = await this.repository.countOwners(tenantId, teamId);
       if (ownerCount <= 1) {
-        throw new BadRequestException('Cannot remove the last owner from the team');
+        throw new BadRequestException(
+          'Cannot remove the last owner from the team',
+        );
       }
     }
 

@@ -114,7 +114,7 @@ export class SalesController {
     }
     return this.salesService.updateCommissionStatus(
       id,
-      body.status as CommissionStatus,
+      body.status,
       req.user.id,
       body.reason,
     );
@@ -539,7 +539,7 @@ export class SalesController {
   ) {
     return this.salesService.updateSalesStatus(
       id,
-      body.status as any,
+      body.status,
       body.adminId,
       body.reason,
     );

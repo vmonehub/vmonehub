@@ -10,7 +10,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
-import { UserRole } from '@prisma/client';
+import { GlobalRole, TenantRole } from '@prisma/client';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { SettingsService } from './settings.service';
 import { TenantsService } from '../tenants/tenants.service';
@@ -26,7 +26,7 @@ export class SettingsController {
   private assertAdminScopeAccess(scope: string, req?: any) {
     const normalizedScope = String(scope || '').toUpperCase();
     if (normalizedScope !== 'ADMIN') return;
-    if (req?.user?.role !== UserRole.SUPER_ADMIN) {
+    if (req?.user?.role !== GlobalRole.SUPER_ADMIN) {
       throw new ForbiddenException(
         'Only super admin can access admin settings',
       );
@@ -40,9 +40,9 @@ export class SettingsController {
     @Req() req: any,
   ) {
     const role = req?.user?.role;
-    const isTenantUser = role === UserRole.TENANT_USER;
+    const isTenantUser = role === TenantRole.USER;
     const canCrossTenantLookup =
-      role === UserRole.SUPER_ADMIN || role === UserRole.SALES_EXECUTIVE;
+      role === GlobalRole.SUPER_ADMIN || role === GlobalRole.SALES_EXECUTIVE;
     const tenantId = canCrossTenantLookup
       ? tenantIdQuery || req?.user?.tenantId
       : req?.user?.tenantId;

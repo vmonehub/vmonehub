@@ -104,7 +104,7 @@ export default function BankingFeedsPage() {
     const selectedAccount = accounts.find(a => a.id === selectedAccountId);
 
     return (
-        <div className="mx-auto w-full max-w-[1400px] px-4 sm:px-6 py-6 pb-16 space-y-6">
+        <div className="mx-auto w-full px-4 sm:px-6 py-6 pb-16 space-y-6">
             {/* 1. Header */}
             <header className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                 <div>
@@ -136,7 +136,7 @@ export default function BankingFeedsPage() {
                         onClick={() => setShowConnectModal(true)}
                         variant="fresh"
                         size="sm"
-                        className="h-8 text-[12px] !bg-blue-600 hover:!bg-blue-700 text-white shadow-sm"
+                        className="h-8 text-[12px] !bg-teal-600 hover:!bg-teal-700 text-white shadow-sm"
                         leftIcon={<Plus size={13} />}
                     >
                         Connect Bank Account
@@ -148,7 +148,7 @@ export default function BankingFeedsPage() {
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
                     <span className="text-[12px] font-medium text-gray-500">Total Liquid Assets</span>
-                    <span className="text-[20px] font-semibold text-blue-700 font-sans tabular-nums">
+                    <span className="text-[20px] font-semibold text-teal-700 font-sans tabular-nums">
                         {formatInr(totalAssets)}
                     </span>
                     <span className="text-[11px] text-gray-400">Cumulative balance across all bank accounts</span>
@@ -162,14 +162,14 @@ export default function BankingFeedsPage() {
                 </div>
                 <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
                     <span className="text-[12px] font-medium text-gray-500">Unreconciled Feeds</span>
-                    <span className={`text-[20px] font-semibold font-sans tabular-nums ${transactions.length > 0 ? 'text-amber-600' : 'text-emerald-600'}`}>
+                    <span className={`text-[20px] font-semibold font-sans tabular-nums ${transactions.length > 0 ? 'text-amber-600' : 'text-teal-600'}`}>
                         {transactions.length}
                     </span>
                     <span className="text-[11px] text-gray-400">Pending statement entries to match</span>
                 </div>
                 <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
                     <span className="text-[12px] font-medium text-gray-500">Auto-Match Available</span>
-                    <span className="text-[20px] font-semibold text-emerald-600 font-sans tabular-nums">
+                    <span className="text-[20px] font-semibold text-teal-600 font-sans tabular-nums">
                         {matchedCount}
                     </span>
                     <span className="text-[11px] text-gray-400">High confidence ledger candidate matches</span>
@@ -182,7 +182,7 @@ export default function BankingFeedsPage() {
                 <div className="xl:col-span-4 rounded-lg border border-gray-200 bg-white shadow-sm overflow-hidden">
                     <div className="px-4 py-3 border-b border-gray-200 bg-gray-50/80 flex items-center justify-between">
                         <div className="flex items-center gap-2">
-                            <Landmark size={15} className="text-blue-600" />
+                            <Landmark size={15} className="text-teal-600" />
                             <span className="text-[12px] font-semibold text-gray-900">Connected Bank Accounts</span>
                         </div>
                         <button 
@@ -207,7 +207,7 @@ export default function BankingFeedsPage() {
                                     onClick={() => setSelectedAccountId(account.id)}
                                     className={`p-3 rounded-lg border cursor-pointer transition-all ${
                                         isSelected 
-                                            ? 'bg-blue-50/60 border-blue-300 shadow-xs' 
+                                            ? 'bg-teal-50/60 border-teal-300 shadow-xs' 
                                             : 'bg-white border-gray-200 hover:bg-gray-50/80'
                                     }`}
                                 >
@@ -215,7 +215,7 @@ export default function BankingFeedsPage() {
                                         <div className="min-w-0">
                                             <div className="flex items-center gap-1.5">
                                                 <h4 className="font-semibold text-[13px] text-gray-900 truncate">{account.name}</h4>
-                                                {isSelected && <span className="w-2 h-2 rounded-full bg-blue-600 shrink-0" />}
+                                                {isSelected && <span className="w-2 h-2 rounded-full bg-teal-600 shrink-0" />}
                                             </div>
                                             <p className="text-[11px] font-mono text-gray-400 mt-0.5">{account.code || 'MAIN-A/C'}</p>
                                         </div>
@@ -242,7 +242,7 @@ export default function BankingFeedsPage() {
                             </p>
                         </div>
                         <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white border border-gray-200 text-[11px] text-gray-600 font-medium">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                            <span className="w-1.5 h-1.5 rounded-full bg-teal-500" />
                             Auto-Match Engine Active
                         </div>
                     </div>
@@ -254,7 +254,7 @@ export default function BankingFeedsPage() {
                             </div>
                         ) : transactions.length === 0 ? (
                             <div className="p-16 text-center space-y-3">
-                                <div className="w-10 h-10 rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center mx-auto text-emerald-600">
+                                <div className="w-10 h-10 rounded-full bg-teal-50 border border-teal-200 flex items-center justify-center mx-auto text-teal-600">
                                     <CheckCircle2 size={20} />
                                 </div>
                                 <div>
@@ -292,7 +292,7 @@ export default function BankingFeedsPage() {
                                     </div>
 
                                     <div className="mt-2">
-                                        <span className={`text-[16px] font-semibold font-mono tabular-nums ${txn.direction === 'CREDIT' ? 'text-emerald-600' : 'text-rose-600'}`}>
+                                        <span className={`text-[16px] font-semibold font-mono tabular-nums ${txn.direction === 'CREDIT' ? 'text-teal-600' : 'text-rose-600'}`}>
                                             {txn.direction === 'CREDIT' ? '+' : '-'}{formatInr(txn.amount)}
                                         </span>
                                     </div>
@@ -303,7 +303,7 @@ export default function BankingFeedsPage() {
                                     <div className="flex items-center justify-between mb-2">
                                         <span className="text-[10px] font-semibold uppercase text-gray-500">Books Match Candidate</span>
                                         {txn.matches && txn.matches.length > 0 && (
-                                            <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                                            <span className="text-[10px] font-semibold text-teal-700 bg-teal-50 px-2 py-0.5 rounded border border-teal-200">
                                                 High Match Confidence
                                             </span>
                                         )}
@@ -325,7 +325,7 @@ export default function BankingFeedsPage() {
                                                         onClick={() => handleMatch(txn.id, match.id)}
                                                         variant="fresh"
                                                         size="sm"
-                                                        className="h-7 text-[11px] !bg-emerald-600 hover:!bg-emerald-700 text-white shrink-0"
+                                                        className="h-7 text-[11px] !bg-teal-600 hover:!bg-teal-700 text-white shrink-0"
                                                         leftIcon={<CheckCircle2 size={12} />}
                                                     >
                                                         Match &amp; Reconcile
@@ -336,19 +336,19 @@ export default function BankingFeedsPage() {
                                     ) : txn.suggestion ? (
                                         <div className="flex items-center justify-between gap-2">
                                             <div className="min-w-0">
-                                                <div className="text-[12px] font-medium text-blue-700 truncate">
+                                                <div className="text-[12px] font-medium text-teal-700 truncate">
                                                     Suggest: {txn.suggestion.name}
                                                 </div>
                                                 <div className="text-[10px] text-gray-400">Based on pattern analysis</div>
                                             </div>
-                                            <Button variant="outline" size="sm" className="h-7 text-[11px] border-gray-200 text-blue-700">
+                                            <Button variant="outline" size="sm" className="h-7 text-[11px] border-gray-200 text-teal-700">
                                                 Create Entry
                                             </Button>
                                         </div>
                                     ) : (
                                         <div className="text-[11px] text-gray-400 py-2 flex items-center justify-between">
                                             <span>No automated match found in ledger</span>
-                                            <button className="text-blue-600 font-medium hover:underline text-[11px]">
+                                            <button className="text-teal-600 font-medium hover:underline text-[11px]">
                                                 Manual Search
                                             </button>
                                         </div>
@@ -368,19 +368,19 @@ export default function BankingFeedsPage() {
                 size="xl"
             >
                 <div className="p-5 space-y-4">
-                    <div className="text-center max-w-md mx-auto space-y-1">
+                    <div className="text-center mx-auto space-y-1">
                         <h3 className="font-semibold text-[15px] text-gray-900">Select Financial Institution</h3>
                         <p className="text-[12px] text-gray-500">Link your corporate banking portal via secure Open Banking or direct statement sync.</p>
                     </div>
 
-                    <div className="relative max-w-md mx-auto">
+                    <div className="relative mx-auto">
                         <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
                         <input 
                             type="text" 
                             placeholder="Search bank name (e.g. HDFC, ICICI, SBI)..." 
                             value={bankSearch}
                             onChange={(e) => setBankSearch(e.target.value)}
-                            className="w-full bg-gray-50 border border-gray-200 rounded-md pl-9 pr-3 h-8 text-[12px] text-gray-900 outline-none focus:border-blue-500"
+                            className="w-full bg-gray-50 border border-gray-200 rounded-md pl-9 pr-3 h-8 text-[12px] text-gray-900 outline-none focus:border-teal-500"
                         />
                     </div>
 
@@ -411,7 +411,7 @@ export default function BankingFeedsPage() {
                                         appNotify(`${bank.name} feed linked successfully`, 'success');
                                     }, 1000);
                                 }}
-                                className="border border-gray-200 rounded-lg p-3.5 hover:border-blue-500 hover:bg-blue-50/30 transition-all text-left flex items-center gap-3 bg-white"
+                                className="border border-gray-200 rounded-lg p-3.5 hover:border-teal-500 hover:bg-teal-50/30 transition-all text-left flex items-center gap-3 bg-white"
                             >
                                 <span className="text-2xl">{bank.icon}</span>
                                 <div className="min-w-0">

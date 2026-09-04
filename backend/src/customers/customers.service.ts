@@ -111,7 +111,13 @@ export class CustomersService {
   private async getExistingLookup(tenantId: string) {
     const customers = await this.prisma.customer.findMany({
       where: { tenantId },
-      select: { id: true, name: true, phone: true, gstin: true, createdAt: true },
+      select: {
+        id: true,
+        name: true,
+        phone: true,
+        gstin: true,
+        createdAt: true,
+      },
     });
 
     // Sort by createdAt desc to pick most recent
@@ -130,7 +136,9 @@ export class CustomersService {
       const nPhone = this.normalizePhone(c.phone);
       if (nPhone && !phoneMap.has(nPhone)) phoneMap.set(nPhone, c);
 
-      const nGstin = String(c.gstin || '').trim().toUpperCase();
+      const nGstin = String(c.gstin || '')
+        .trim()
+        .toUpperCase();
       if (nGstin && !gstinMap.has(nGstin)) gstinMap.set(nGstin, c);
     }
 
@@ -138,11 +146,18 @@ export class CustomersService {
   }
 
   private findInLookup(
-    lookup: { nameMap: Map<string, any>; phoneMap: Map<string, any>; gstinMap: Map<string, any> },
+    lookup: {
+      nameMap: Map<string, any>;
+      phoneMap: Map<string, any>;
+      gstinMap: Map<string, any>;
+    },
     data: { name?: string; phone?: string; gstin?: string },
   ) {
-    const nGstin = String(data.gstin || '').trim().toUpperCase();
-    if (nGstin && lookup.gstinMap.has(nGstin)) return lookup.gstinMap.get(nGstin);
+    const nGstin = String(data.gstin || '')
+      .trim()
+      .toUpperCase();
+    if (nGstin && lookup.gstinMap.has(nGstin))
+      return lookup.gstinMap.get(nGstin);
 
     const nPhone = this.normalizePhone(data.phone);
     if (nPhone && lookup.phoneMap.has(nPhone)) {
@@ -178,11 +193,16 @@ export class CustomersService {
           phone: existing.phone,
           gstin: existing.gstin,
         },
-        matchBy: String(data?.gstin || '').trim().toUpperCase() && lookup.gstinMap.has(String(data.gstin).trim().toUpperCase())
-          ? 'gstin'
-          : this.normalizePhone(data?.phone) && lookup.phoneMap.has(this.normalizePhone(data.phone))
-          ? 'phone'
-          : 'name',
+        matchBy:
+          String(data?.gstin || '')
+            .trim()
+            .toUpperCase() &&
+          lookup.gstinMap.has(String(data.gstin).trim().toUpperCase())
+            ? 'gstin'
+            : this.normalizePhone(data?.phone) &&
+                lookup.phoneMap.has(this.normalizePhone(data.phone))
+              ? 'phone'
+              : 'name',
       };
     }
 

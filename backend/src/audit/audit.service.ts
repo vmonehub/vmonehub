@@ -71,11 +71,7 @@ export class AuditService {
     });
   }
 
-  async getEntityHistory(
-    entity: AuditEntity,
-    entityId: string,
-    limit = 20,
-  ) {
+  async getEntityHistory(entity: AuditEntity, entityId: string, limit = 20) {
     return this.prisma.auditLog.findMany({
       where: { entity, entityId },
       orderBy: { createdAt: 'desc' },

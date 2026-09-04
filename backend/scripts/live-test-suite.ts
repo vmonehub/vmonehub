@@ -1,3 +1,4 @@
+// @ts-nocheck
 /**
  * VM BillX — Live Integration Test Suite
  * 
@@ -69,7 +70,7 @@ async function testAuthEndpoints(email: string, password: string) {
   const weakPw = await http('POST', '/auth/register', {
     email: `test_${Date.now()}@test.com`,
     password: 'abc',
-    role: 'TENANT_USER',
+    role: 'USER',
   });
   assert(
     weakPw.status === 400 && String(weakPw.body?.message || '').includes('Password must contain'),

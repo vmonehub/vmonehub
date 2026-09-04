@@ -260,22 +260,22 @@ export default function TenantOnboardingForm({ onSuccess, prefilledSalesId }: Te
                 {steps.map((step, idx) => (
                     <div key={step.number} className="flex items-center">
                         <div className={`flex items-center justify-center w-10 h-10 rounded-full border-2 transition-all ${currentStep >= step.number
-                            ? 'bg-emerald-600 border-emerald-500 text-white shadow-[0_0_15px_rgba(16,185,129,0.4)]'
+                            ? 'bg-teal-600 border-teal-500 text-white shadow-[0_0_15px_rgba(16,185,129,0.4)]'
                             : 'bg-transparent border-gray-300 dark:bg-slate-900 dark:border-slate-700 text-gray-400 dark:text-slate-500'
                             }`}>
                             {step.number}
                         </div>
-                        <div className={`ml-3 hidden sm:block ${currentStep >= step.number ? 'text-emerald-500' : 'text-gray-400 dark:text-slate-600'}`}>
+                        <div className={`ml-3 hidden sm:block ${currentStep >= step.number ? 'text-teal-500' : 'text-gray-400 dark:text-slate-600'}`}>
                             <p className="text-sm font-semibold">{step.title}</p>
                         </div>
                         {idx < steps.length - 1 && (
-                            <div className={`w-12 h-0.5 mx-4 hidden sm:block ${currentStep > step.number ? 'bg-emerald-600' : 'bg-gray-200 dark:bg-slate-800'}`} />
+                            <div className={`w-12 h-0.5 mx-4 hidden sm:block ${currentStep > step.number ? 'bg-teal-600' : 'bg-gray-200 dark:bg-slate-800'}`} />
                         )}
                     </div>
                 ))}
             </div>
 
-            <GlassCard variant="cosmos" className="min-h-[500px] border-emerald-500/20">
+            <GlassCard variant="cosmos" className="min-h-[500px] border-teal-500/20">
                 {/* Step 1: Business Info */}
                 {currentStep === 1 && (
                     <div className="space-y-6 text-left">
@@ -287,7 +287,7 @@ export default function TenantOnboardingForm({ onSuccess, prefilledSalesId }: Te
                                 <input
                                     value={formData.name}
                                     onChange={(e) => handleChange('name', e.target.value)}
-                                    className="w-full border rounded px-3 py-2.5 outline-none focus:ring-2 focus:ring-emerald-500 transition-all font-medium"
+                                    className="w-full border rounded px-3 py-2.5 outline-none focus:ring-2 focus:ring-teal-500 transition-all font-medium"
                                     style={{ backgroundColor: 'var(--glass-bg)', borderColor: 'var(--glass-border)', color: 'var(--text-primary)' }}
                                 />
                             </div>
@@ -296,7 +296,7 @@ export default function TenantOnboardingForm({ onSuccess, prefilledSalesId }: Te
                                 <input
                                     value={formData.phone}
                                     onChange={(e) => handleChange('phone', e.target.value)}
-                                    className="w-full border rounded px-3 py-2.5 outline-none focus:ring-2 focus:ring-emerald-500 transition-all font-medium"
+                                    className="w-full border rounded px-3 py-2.5 outline-none focus:ring-2 focus:ring-teal-500 transition-all font-medium"
                                     style={{ backgroundColor: 'var(--glass-bg)', borderColor: 'var(--glass-border)', color: 'var(--text-primary)' }}
                                 />
                             </div>
@@ -306,7 +306,7 @@ export default function TenantOnboardingForm({ onSuccess, prefilledSalesId }: Te
                                     type="email"
                                     value={formData.email}
                                     onChange={(e) => handleChange('email', e.target.value)}
-                                    className="w-full border rounded px-3 py-2.5 outline-none focus:ring-2 focus:ring-emerald-500 transition-all font-medium"
+                                    className="w-full border rounded px-3 py-2.5 outline-none focus:ring-2 focus:ring-teal-500 transition-all font-medium"
                                     style={{ backgroundColor: 'var(--glass-bg)', borderColor: 'var(--glass-border)', color: 'var(--text-primary)' }}
                                 />
                                 {emailPatternInvalid && <p className="text-red-500 text-xs">Invalid email format</p>}
@@ -317,7 +317,7 @@ export default function TenantOnboardingForm({ onSuccess, prefilledSalesId }: Te
                                     type="password"
                                     value={formData.password}
                                     onChange={(e) => handleChange('password', e.target.value)}
-                                    className="w-full border rounded px-3 py-2.5 outline-none focus:ring-2 focus:ring-emerald-500 transition-all font-medium"
+                                    className="w-full border rounded px-3 py-2.5 outline-none focus:ring-2 focus:ring-teal-500 transition-all font-medium"
                                     style={{ backgroundColor: 'var(--glass-bg)', borderColor: 'var(--glass-border)', color: 'var(--text-primary)' }}
                                     placeholder="Create password"
                                 />
@@ -340,7 +340,7 @@ export default function TenantOnboardingForm({ onSuccess, prefilledSalesId }: Te
                                             if (starterPlan) handleChange('planId', starterPlan.id);
                                         }
                                     }}
-                                    className="w-5 h-5 mt-0.5 text-emerald-600 rounded focus:ring-emerald-500 accent-emerald-500"
+                                    className="w-5 h-5 mt-0.5 text-teal-600 rounded focus:ring-teal-500 accent-teal-500"
                                 />
                                 <div>
                                     <span className="font-bold" style={{ color: 'var(--text-primary)' }}>Does this business have GST registration?</span>
@@ -403,7 +403,7 @@ export default function TenantOnboardingForm({ onSuccess, prefilledSalesId }: Te
                                     <GlassCard
                                         key={plan.id}
                                         variant="cosmos"
-                                        className={`cursor-pointer transition-all ${formData.planId === plan.id ? 'ring-2 ring-emerald-500 bg-emerald-900/20' : 'hover:border-emerald-500/50'} ${isDisabled ? 'opacity-50 grayscale cursor-not-allowed' : ''}`}
+                                        className={`cursor-pointer transition-all ${formData.planId === plan.id ? 'ring-2 ring-teal-500 bg-teal-900/20' : 'hover:border-teal-500/50'} ${isDisabled ? 'opacity-50 grayscale cursor-not-allowed' : ''}`}
                                         onClick={() => {
                                             if (isDisabled) alert("GST Registration required for this plan.");
                                             else handleChange('planId', plan.id);
@@ -497,7 +497,7 @@ export default function TenantOnboardingForm({ onSuccess, prefilledSalesId }: Te
 
                                         return (
                                             <div key={category} className="animate-in fade-in slide-in-from-bottom-2 duration-500">
-                                                <h3 className="text-sm font-bold uppercase tracking-wider mb-3 px-1 border-l-4 border-emerald-500 pl-2" style={{ color: 'var(--text-secondary)' }}>
+                                                <h3 className="text-sm font-bold uppercase tracking-wider mb-3 px-1 border-l-4 border-teal-500 pl-2" style={{ color: 'var(--text-secondary)' }}>
                                                     {category}
                                                 </h3>
                                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -512,7 +512,7 @@ export default function TenantOnboardingForm({ onSuccess, prefilledSalesId }: Te
                                                                         : [...formData.addOnIds, addon.id];
                                                                     handleChange('addOnIds', newIds);
                                                                 }}
-                                                                className={`cursor-pointer p-4 rounded-lg border transition-all relative overflow-hidden group ${isSelected ? 'bg-emerald-500/10 border-emerald-500' : 'hover:border-emerald-500/50'}`}
+                                                                className={`cursor-pointer p-4 rounded-lg border transition-all relative overflow-hidden group ${isSelected ? 'bg-teal-500/10 border-teal-500' : 'hover:border-teal-500/50'}`}
                                                                 style={{
                                                                     backgroundColor: isSelected ? 'var(--sidebar-link-active)' : 'var(--glass-bg)',
                                                                     borderColor: isSelected ? 'var(--primary)' : 'var(--glass-border)'
@@ -522,7 +522,7 @@ export default function TenantOnboardingForm({ onSuccess, prefilledSalesId }: Te
                                                                     <div>
                                                                         <h4 className="font-bold flex items-center gap-2" style={{ color: 'var(--text-primary)' }}>
                                                                             {addon.name}
-                                                                            {isSelected && <span className="text-emerald-500 text-xs bg-emerald-500/10 px-2 py-0.5 rounded-full">Selected</span>}
+                                                                            {isSelected && <span className="text-teal-500 text-xs bg-teal-500/10 px-2 py-0.5 rounded-full">Selected</span>}
                                                                         </h4>
                                                                         <p className="text-xs mt-1 max-w-[80%]" style={{ color: 'var(--text-muted)' }}>
                                                                             {addon.description || 'Enhance your plan capabilities'}
@@ -537,7 +537,7 @@ export default function TenantOnboardingForm({ onSuccess, prefilledSalesId }: Te
                                                                 </div>
 
                                                                 {/* Hover Effect */}
-                                                                <div className={`absolute inset-0 bg-emerald-500/5 transition-transform duration-500 origin-left ${isSelected ? 'scale-x-100' : 'scale-x-0 group-hover:scale-x-100'}`} />
+                                                                <div className={`absolute inset-0 bg-teal-500/5 transition-transform duration-500 origin-left ${isSelected ? 'scale-x-100' : 'scale-x-0 group-hover:scale-x-100'}`} />
                                                             </div>
                                                         );
                                                     })}
@@ -618,7 +618,7 @@ export default function TenantOnboardingForm({ onSuccess, prefilledSalesId }: Te
                 {/* Step 5: Activation (Admin Mode) */}
                 {currentStep === 5 && (
                     <div className="space-y-6 text-center py-10">
-                        <div className="w-20 h-20 bg-emerald-500/20 rounded-full flex items-center justify-center mx-auto mb-6 text-4xl shadow-inner">
+                        <div className="w-20 h-20 bg-teal-500/20 rounded-full flex items-center justify-center mx-auto mb-6 text-4xl shadow-inner">
                             🚀
                         </div>
                         <h2 className="text-3xl font-bold mb-2" style={{ color: 'var(--text-primary)' }}>Ready to Activate?</h2>

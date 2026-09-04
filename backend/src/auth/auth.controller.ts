@@ -12,7 +12,7 @@ import {
 } from '@nestjs/common';
 import { Throttle, SkipThrottle } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
-import { UserRole } from '@prisma/client';
+import { GlobalRole, TenantRole } from '@prisma/client';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { SettingsService } from '../settings/settings.service';
 
@@ -80,11 +80,11 @@ export class AuthController {
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Post('register')
   async register(@Body() body: any) {
-    const role = body.role || UserRole.TENANT_USER;
+    const role = body.role || TenantRole.USER;
     const isTenantRole =
-      role === UserRole.TENANT_ADMIN ||
-      role === UserRole.TENANT_USER ||
-      role === UserRole.TENANT_CA;
+      role === TenantRole.ADMIN ||
+      role === TenantRole.USER ||
+      role === TenantRole.CA;
 
     if (isTenantRole) {
       const allowSignup =
@@ -120,7 +120,7 @@ export class AuthController {
     },
     @Req() req: any,
   ) {
-    if (req.user?.role !== UserRole.SUPER_ADMIN) {
+    if (req.user?.role !== GlobalRole.SUPER_ADMIN) {
       throw new ForbiddenException('Only super admin can change this password');
     }
 
@@ -151,7 +151,6 @@ export class AuthController {
     });
   }
 
-  // Reset-password: 5 per minute — prevents token brute-force.
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Post('reset-password')
   async resetPassword(@Body() body: { token: string; newPassword: string }) {
@@ -159,5 +158,21 @@ export class AuthController {
       throw new BadRequestException('Token and new password are required');
     }
     return this.authService.resetPassword(body.token, body.newPassword);
+  }
+
+  @Post('impersonate/:tenantId')
+  @UseGuards(JwtAuthGuard)
+  async impersonate(@Req() req: any, @Body() body: { portal?: string }) {
+    if (req.user?.role !== GlobalRole.SUPER_ADMIN) {
+      throw new ForbiddenException(
+        'Only super admins can impersonate tenants.',
+      );
+    }
+    const tenantId = req.params.tenantId;
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required.');
+    }
+
+    return this.authService.impersonateTenant(req.user, tenantId, body.portal);
   }
 }

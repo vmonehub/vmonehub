@@ -15,16 +15,30 @@ const normalizeOptionalText = ({ value }: { value: unknown }) => {
   return normalized.length ? normalized : undefined;
 };
 
-const resolveAssigneeId = ({ value, obj }: { value: unknown; obj: Record<string, unknown> }) => {
+const resolveAssigneeId = ({
+  value,
+  obj,
+}: {
+  value: unknown;
+  obj: Record<string, unknown>;
+}) => {
   if (value === null) return null;
-  const resolved = typeof value === 'string' && value.trim().length ? value : obj.assignee_id;
+  const resolved =
+    typeof value === 'string' && value.trim().length ? value : obj.assignee_id;
   if (resolved === null) return null;
   return typeof resolved === 'string' ? resolved.trim() : resolved;
 };
 
-const resolveDueDate = ({ value, obj }: { value: unknown; obj: Record<string, unknown> }) => {
+const resolveDueDate = ({
+  value,
+  obj,
+}: {
+  value: unknown;
+  obj: Record<string, unknown>;
+}) => {
   if (value === null) return null;
-  const resolved = typeof value === 'string' && value.trim().length ? value : obj.due_date;
+  const resolved =
+    typeof value === 'string' && value.trim().length ? value : obj.due_date;
   if (resolved === null) return null;
   return typeof resolved === 'string' ? resolved.trim() : resolved;
 };

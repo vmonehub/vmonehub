@@ -80,12 +80,27 @@ describe('DashboardService', () => {
       prismaMock.tenant.findUnique.mockResolvedValueOnce({
         id: 'tenant-1',
         businessConfig: {},
-        subscription: { plan: { name: 'Pro' }, endDate: new Date('2025-12-31') },
+        subscription: {
+          plan: { name: 'Pro' },
+          endDate: new Date('2025-12-31'),
+        },
       });
 
       prismaMock.item.findMany.mockResolvedValueOnce([
-        { id: '1', name: 'Item 1', stock: mockDecimal(5), unit: 'NOS', lowStockThreshold: null },
-        { id: '2', name: 'Item 2', stock: mockDecimal(50), unit: 'KGS', lowStockThreshold: null },
+        {
+          id: '1',
+          name: 'Item 1',
+          stock: mockDecimal(5),
+          unit: 'NOS',
+          lowStockThreshold: null,
+        },
+        {
+          id: '2',
+          name: 'Item 2',
+          stock: mockDecimal(50),
+          unit: 'KGS',
+          lowStockThreshold: null,
+        },
       ]);
 
       prismaMock.invoice.findMany.mockResolvedValueOnce([

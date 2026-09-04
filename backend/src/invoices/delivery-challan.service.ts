@@ -23,7 +23,7 @@ export interface CreateDcParams {
 export class DeliveryChallanService {
   constructor(
     private prisma: PrismaService,
-    private branchInventoryService: BranchInventoryService
+    private branchInventoryService: BranchInventoryService,
   ) {}
 
   async autoCreateFromInvoice(
@@ -33,15 +33,20 @@ export class DeliveryChallanService {
     customerId: string,
     invoiceBranchId: string,
     date: Date,
-    items: any[]
+    items: any[],
   ) {
-    const godownId = await this.branchInventoryService.resolveGodownIdForBranch(invoiceBranchId, tx);
+    const godownId = await this.branchInventoryService.resolveGodownIdForBranch(
+      invoiceBranchId,
+      tx,
+    );
 
-    const dcItems: DcItemParams[] = items.map(i => ({
-      itemId: i.itemId || i.linkedItemId,
-      quantity: Number(i.qty) || 0,
-      batchNo: i.batchNo || null
-    })).filter(i => i.itemId && i.quantity > 0 && i.itemId !== 'MANUAL');
+    const dcItems: DcItemParams[] = items
+      .map((i) => ({
+        itemId: i.itemId || i.linkedItemId,
+        quantity: Number(i.qty) || 0,
+        batchNo: i.batchNo || null,
+      }))
+      .filter((i) => i.itemId && i.quantity > 0 && i.itemId !== 'MANUAL');
 
     if (dcItems.length === 0) return null;
 
@@ -54,14 +59,14 @@ export class DeliveryChallanService {
         status: 'DISPATCHED',
         date,
         items: {
-          create: dcItems.map(i => ({
+          create: dcItems.map((i) => ({
             itemId: i.itemId,
             quantity: i.quantity,
-            batchNo: i.batchNo
-          }))
-        }
+            batchNo: i.batchNo,
+          })),
+        },
       },
-      include: { items: true }
+      include: { items: true },
     });
 
     await this.branchInventoryService.applyRequirementMovement(tx, {
@@ -72,24 +77,29 @@ export class DeliveryChallanService {
       txnType: InventoryTxnType.DELIVERY_CHALLAN,
       referenceType: 'DELIVERY_CHALLAN',
       referenceId: challan.id,
-      allowNegative: true
+      allowNegative: true,
     });
 
     return challan;
   }
 
-  async revertChallanForInvoice(tx: any, tenantId: string, invoiceId: string, invoiceBranchId: string) {
+  async revertChallanForInvoice(
+    tx: any,
+    tenantId: string,
+    invoiceId: string,
+    invoiceBranchId: string,
+  ) {
     const challans = await tx.deliveryChallan.findMany({
       where: { tenantId, invoiceId },
-      include: { items: true }
+      include: { items: true },
     });
 
     for (const challan of challans) {
       if (challan.status === 'DISPATCHED' || challan.status === 'DELIVERED') {
-        const mappedItems = challan.items.map(i => ({
+        const mappedItems = challan.items.map((i) => ({
           itemId: i.itemId,
           quantity: Number(i.quantity) || 0,
-          batchNo: i.batchNo
+          batchNo: i.batchNo,
         }));
 
         await this.branchInventoryService.applyRequirementMovement(tx, {
@@ -100,12 +110,12 @@ export class DeliveryChallanService {
           txnType: InventoryTxnType.DELIVERY_CHALLAN,
           referenceType: 'DELIVERY_CHALLAN_REVERSAL',
           referenceId: challan.id,
-          allowNegative: true
+          allowNegative: true,
         });
       }
 
       await tx.deliveryChallan.delete({
-        where: { id: challan.id }
+        where: { id: challan.id },
       });
     }
   }
@@ -122,7 +132,7 @@ export class DeliveryChallanService {
       vehicleType?: string;
       distance?: number;
       ewayBillNo?: string;
-    }
+    },
   ) {
     return await tx.deliveryChallan.update({
       where: { id: challanId, tenantId },
@@ -134,8 +144,8 @@ export class DeliveryChallanService {
         vehicleType: data.vehicleType,
         distance: data.distance,
         ewayBillNo: data.ewayBillNo,
-        ...(data.ewayBillNo ? { ewayBillDate: new Date() } : {})
-      }
+        ...(data.ewayBillNo ? { ewayBillDate: new Date() } : {}),
+      },
     });
   }
 
@@ -146,12 +156,13 @@ export class DeliveryChallanService {
         invoice: { include: { items: true, einvoiceMeta: true } },
         customer: true,
         godown: { include: { Address: true, GstRegistration: true } },
-        items: true
-      }
+        items: true,
+      },
     });
 
     if (!challan) throw new BadRequestException('Delivery Challan not found');
-    if (!challan.invoice) throw new BadRequestException('Challan is not linked to an invoice');
+    if (!challan.invoice)
+      throw new BadRequestException('Challan is not linked to an invoice');
 
     const invoice = challan.invoice;
     const godown = challan.godown;
@@ -165,10 +176,15 @@ export class DeliveryChallanService {
     let cessValue = 0;
 
     for (const dcItem of challan.items) {
-      const invItem = invoice.items.find(i => i.itemId === dcItem.itemId);
+      const invItem = invoice.items.find((i) => i.itemId === dcItem.itemId);
       if (invItem) {
         const ratio = Number(dcItem.quantity) / Number(invItem.quantity || 1);
-        const taxable = (Number(invItem.total) - Number(invItem.cgst) - Number(invItem.sgst) - Number(invItem.igst)) * ratio;
+        const taxable =
+          (Number(invItem.total) -
+            Number(invItem.cgst) -
+            Number(invItem.sgst) -
+            Number(invItem.igst)) *
+          ratio;
         totalTaxableValue += taxable;
         cgstValue += Number(invItem.cgst || 0) * ratio;
         sgstValue += Number(invItem.sgst || 0) * ratio;
@@ -176,24 +192,30 @@ export class DeliveryChallanService {
       }
     }
 
-    const totalInvoiceValue = totalTaxableValue + cgstValue + sgstValue + igstValue + cessValue;
+    const totalInvoiceValue =
+      totalTaxableValue + cgstValue + sgstValue + igstValue + cessValue;
 
     return {
-      supplyType: "O",
-      subSupplyType: "1",
-      documentType: "INV",
+      supplyType: 'O',
+      subSupplyType: '1',
+      documentType: 'INV',
       documentNo: invoice.number, // In Invoice schema, it's 'number' not 'invoiceNo'
-      documentDate: invoice.date.toISOString().split('T')[0].split('-').reverse().join('/'),
-      fromGstin: godown.GstRegistration?.gstin || "URP",
+      documentDate: invoice.date
+        .toISOString()
+        .split('T')[0]
+        .split('-')
+        .reverse()
+        .join('/'),
+      fromGstin: godown.GstRegistration?.gstin || 'URP',
       fromTrdName: godown.name,
-      fromAddr1: gAddr?.addressLine1 || "",
-      fromPlace: gAddr?.city || "",
-      fromPincode: parseInt(gAddr?.pincode || "0", 10),
+      fromAddr1: gAddr?.addressLine1 || '',
+      fromPlace: gAddr?.city || '',
+      fromPincode: parseInt(gAddr?.pincode || '0', 10),
       fromStateCode: gAddr?.state ? parseInt(gAddr.state, 10) : 0,
-      toGstin: customer.gstin || "URP",
+      toGstin: customer.gstin || 'URP',
       toTrdName: customer.name,
-      toAddr1: customer.billing || "",
-      toPlace: customer.stateName || "", // fallback city
+      toAddr1: customer.billing || '',
+      toPlace: customer.stateName || '', // fallback city
       toPincode: 0, // Fallback since customer doesn't have pincode extracted
       toStateCode: customer.stateCode ? parseInt(customer.stateCode, 10) : 0,
       totalValue: Math.round(totalTaxableValue * 100) / 100,
@@ -202,28 +224,37 @@ export class DeliveryChallanService {
       igstValue: Math.round(igstValue * 100) / 100,
       cessValue: Math.round(cessValue * 100) / 100,
       totInvValue: Math.round(totalInvoiceValue * 100) / 100,
-      transporterId: challan.transporterId || "",
-      transporterName: challan.transporterName || "",
+      transporterId: challan.transporterId || '',
+      transporterName: challan.transporterName || '',
       transDistance: challan.distance || 0,
-      transDocNo: "",
-      transDocDate: "",
-      vehicleNo: challan.vehicleNo || "",
-      vehicleType: challan.vehicleType || "R",
-      itemList: challan.items.map(dcItem => {
-        const invItem = invoice.items.find(i => i.itemId === dcItem.itemId);
-        const taxable = invItem ? (Number(invItem.total) - Number(invItem.cgst) - Number(invItem.sgst) - Number(invItem.igst)) * (Number(dcItem.quantity) / Number(invItem.quantity || 1)) : 0;
+      transDocNo: '',
+      transDocDate: '',
+      vehicleNo: challan.vehicleNo || '',
+      vehicleType: challan.vehicleType || 'R',
+      itemList: challan.items.map((dcItem) => {
+        const invItem = invoice.items.find((i) => i.itemId === dcItem.itemId);
+        const taxable = invItem
+          ? (Number(invItem.total) -
+              Number(invItem.cgst) -
+              Number(invItem.sgst) -
+              Number(invItem.igst)) *
+            (Number(dcItem.quantity) / Number(invItem.quantity || 1))
+          : 0;
         return {
-          productName: invItem?.description || "Item",
-          hsnCode: parseInt(invItem?.hsnCode || "0", 10),
+          productName: invItem?.description || 'Item',
+          hsnCode: parseInt(invItem?.hsnCode || '0', 10),
           quantity: Number(dcItem.quantity),
-          qtyUnit: invItem?.unit || "NOS",
+          qtyUnit: invItem?.unit || 'NOS',
           taxableAmount: Math.round(taxable * 100) / 100,
-          cgstRate: Number(invItem?.cgst) > 0 ? Number(invItem?.taxRate || 0) / 2 : 0,
-          sgstRate: Number(invItem?.sgst) > 0 ? Number(invItem?.taxRate || 0) / 2 : 0,
-          igstRate: Number(invItem?.igst) > 0 ? Number(invItem?.taxRate || 0) : 0,
-          cessRate: 0
+          cgstRate:
+            Number(invItem?.cgst) > 0 ? Number(invItem?.taxRate || 0) / 2 : 0,
+          sgstRate:
+            Number(invItem?.sgst) > 0 ? Number(invItem?.taxRate || 0) / 2 : 0,
+          igstRate:
+            Number(invItem?.igst) > 0 ? Number(invItem?.taxRate || 0) : 0,
+          cessRate: 0,
         };
-      })
+      }),
     };
   }
 }

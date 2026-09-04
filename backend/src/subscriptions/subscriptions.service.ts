@@ -203,7 +203,7 @@ export class SubscriptionsService {
     >,
     config: PlanConfigShape,
   ) {
-    if (this.isActiveTrial(tenant as any)) {
+    if (this.isActiveTrial(tenant)) {
       // Trial limits should use plan columns first (admin plan updates sync these),
       // then fall back to config/legacy defaults.
       const plan = tenant.subscription?.plan;
@@ -353,7 +353,7 @@ export class SubscriptionsService {
     >,
     config: PlanConfigShape,
   ) {
-    if (this.isActiveTrial(tenant as any)) {
+    if (this.isActiveTrial(tenant)) {
       return {
         einvoice: 0,
         eway: 0,
@@ -417,7 +417,7 @@ export class SubscriptionsService {
     const { features, sources } = this.buildDefaultCapabilityState();
     const config = this.resolvePlanConfig(tenant);
 
-    if (this.isActiveTrial(tenant as any)) {
+    if (this.isActiveTrial(tenant)) {
       for (const key of DEFAULT_CAPABILITY_KEYS) {
         features[key] = true;
         sources[key] = 'override';
@@ -586,9 +586,9 @@ export class SubscriptionsService {
 
     const [users, cas, branches, invoices] = await Promise.all([
       db.tenantUser.count({
-        where: { tenantId, role: { in: ['TENANT_ADMIN', 'TENANT_USER'] } },
+        where: { tenantId, role: { in: ['ADMIN', 'USER'] } },
       }),
-      db.tenantUser.count({ where: { tenantId, role: 'TENANT_CA' } }),
+      db.tenantUser.count({ where: { tenantId, role: 'CA' } }),
       db.branch.count({ where: { tenantId } }),
       db.invoice.count({ where: { tenantId } }),
     ]);

@@ -1291,7 +1291,7 @@ export class NotesService {
         referenceId: creditNoteId,
         metadata: {
           reason: 'Customer sales return',
-        } as Prisma.InputJsonValue,
+        },
       });
     }
   }
@@ -1414,7 +1414,7 @@ export class NotesService {
         referenceId: debitNoteId,
         metadata: {
           purchaseId,
-        } as Prisma.InputJsonValue,
+        },
       });
     }
   }
@@ -1949,7 +1949,7 @@ export class NotesService {
               cgstAmount,
               sgstAmount,
               igstAmount,
-            } as Prisma.InputJsonValue,
+            },
           });
         }
 
@@ -1990,7 +1990,7 @@ export class NotesService {
             costUnitPrice: 0,
             meta: {
               isManual: true,
-            } as Prisma.InputJsonValue,
+            },
           });
         }
 
@@ -2562,7 +2562,7 @@ export class NotesService {
               originalRate,
               extraQty,
               rateChange,
-            } as Prisma.InputJsonValue,
+            },
           });
         }
 
@@ -2598,7 +2598,7 @@ export class NotesService {
             amount,
             meta: {
               isAdditionalCharge: true,
-            } as Prisma.InputJsonValue,
+            },
           });
         }
 
@@ -2828,7 +2828,7 @@ export class NotesService {
             originalQty,
             returnedQty: qty,
             alreadyReturnedQty: alreadyReturned,
-          } as Prisma.InputJsonValue,
+          },
         });
       }
 
@@ -2852,7 +2852,7 @@ export class NotesService {
           taxableAmount,
           gstAmount,
           amount,
-          meta: {} as Prisma.InputJsonValue,
+          meta: {},
         });
       }
 
@@ -3322,7 +3322,7 @@ export class NotesService {
           status: 'SETTLED',
           settledAt: new Date(),
           approvedById: actor?.id || null,
-          metadata: mergedMetadata as Prisma.InputJsonValue,
+          metadata: mergedMetadata,
         },
       });
 

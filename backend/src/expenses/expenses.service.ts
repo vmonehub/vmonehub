@@ -26,7 +26,10 @@ export class ExpensesService {
     return ['1', 'true', 'yes'].includes(String(value ?? '').toLowerCase());
   }
 
-  private buildWhere(tenantId: string, filters: any = {}): Prisma.ExpenseWhereInput {
+  private buildWhere(
+    tenantId: string,
+    filters: any = {},
+  ): Prisma.ExpenseWhereInput {
     const category = this.normalizeCategory(filters?.category);
     const search = String(filters?.search || '').trim();
     const paymentMode = String(filters?.paymentMode || '').trim();
@@ -238,12 +241,13 @@ export class ExpensesService {
       }))
       .sort((a, b) => b.total - a.total);
 
-    const topCategory = categoryRows
-      .map((row) => ({
-        category: row.category,
-        total: Number(row._sum.amount || 0) + Number(row._sum.gstAmount || 0),
-      }))
-      .sort((a, b) => b.total - a.total)[0] || null;
+    const topCategory =
+      categoryRows
+        .map((row) => ({
+          category: row.category,
+          total: Number(row._sum.amount || 0) + Number(row._sum.gstAmount || 0),
+        }))
+        .sort((a, b) => b.total - a.total)[0] || null;
 
     const typeCountMap = new Map(
       typeRows.map((row) => [row.type, Number(row._count?._all || 0)]),

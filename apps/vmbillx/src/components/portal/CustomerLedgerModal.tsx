@@ -458,7 +458,7 @@ export default function CustomerLedgerModal({ customer, onClose }: { customer: C
                                     Due Invoices: {dueInvoices.length}
                                 </span>
                                 {unappliedCredits > 0 && (
-                                    <span className="px-2 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-blue-700 font-medium">
+                                    <span className="px-2 py-0.5 rounded-md bg-teal-50 border border-teal-200 text-teal-700 font-medium">
                                         Usable Credits: ₹{unappliedCredits.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                     </span>
                                 )}
@@ -471,7 +471,7 @@ export default function CustomerLedgerModal({ customer, onClose }: { customer: C
                                     type="button"
                                     onClick={() => setInvoiceViewMode('DUE_ONLY')}
                                     className={`px-2.5 py-1 text-[11px] font-medium rounded transition-colors ${invoiceViewMode === 'DUE_ONLY'
-                                        ? 'bg-white text-blue-700 shadow-xs font-semibold'
+                                        ? 'bg-white text-teal-700 shadow-xs font-semibold'
                                         : 'text-gray-600 hover:text-gray-900'
                                         }`}
                                 >
@@ -481,7 +481,7 @@ export default function CustomerLedgerModal({ customer, onClose }: { customer: C
                                     type="button"
                                     onClick={() => setInvoiceViewMode('ALL')}
                                     className={`px-2.5 py-1 text-[11px] font-medium rounded transition-colors ${invoiceViewMode === 'ALL'
-                                        ? 'bg-white text-blue-700 shadow-xs font-semibold'
+                                        ? 'bg-white text-teal-700 shadow-xs font-semibold'
                                         : 'text-gray-600 hover:text-gray-900'
                                         }`}
                                 >
@@ -523,7 +523,7 @@ export default function CustomerLedgerModal({ customer, onClose }: { customer: C
                             <Button
                                 variant="fresh"
                                 size="sm"
-                                className="h-7 text-[11px] px-2 !bg-emerald-600 hover:!bg-emerald-700 text-white"
+                                className="h-7 text-[11px] px-2 !bg-teal-600 hover:!bg-teal-700 text-white"
                                 onClick={handleSendDueReminder}
                                 disabled={selectedDueInvoices.length === 0}
                             >
@@ -532,7 +532,7 @@ export default function CustomerLedgerModal({ customer, onClose }: { customer: C
                             <Button
                                 variant="fresh"
                                 size="sm"
-                                className="h-7 text-[11px] px-2 !bg-blue-600 hover:!bg-blue-700 text-white"
+                                className="h-7 text-[11px] px-2 !bg-teal-600 hover:!bg-teal-700 text-white"
                                 onClick={() => setShowAdvanceForm(true)}
                             >
                                 + Record Advance
@@ -567,13 +567,13 @@ export default function CustomerLedgerModal({ customer, onClose }: { customer: C
                             <div className="text-[10px] font-semibold uppercase text-amber-700">Selected Due</div>
                             <div className="mt-0.5 text-[15px] font-semibold text-amber-700 tabular-nums">₹{selectedDueTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
                         </div>
-                        <div className="rounded-lg border border-blue-200 bg-blue-50/50 p-2.5">
-                            <div className="text-[10px] font-semibold uppercase text-blue-700">Usable Credits</div>
-                            <div className="mt-0.5 text-[15px] font-semibold text-blue-700 tabular-nums">₹{unappliedCredits.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+                        <div className="rounded-lg border border-teal-200 bg-teal-50/50 p-2.5">
+                            <div className="text-[10px] font-semibold uppercase text-teal-700">Usable Credits</div>
+                            <div className="mt-0.5 text-[15px] font-semibold text-teal-700 tabular-nums">₹{unappliedCredits.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
                         </div>
-                        <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-2.5">
-                            <div className="text-[10px] font-semibold uppercase text-emerald-700">Net Collectable</div>
-                            <div className="mt-0.5 text-[15px] font-semibold text-emerald-700 tabular-nums">₹{customerNetCollectable.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+                        <div className="rounded-lg border border-teal-200 bg-teal-50/50 p-2.5">
+                            <div className="text-[10px] font-semibold uppercase text-teal-700">Net Collectable</div>
+                            <div className="mt-0.5 text-[15px] font-semibold text-teal-700 tabular-nums">₹{customerNetCollectable.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
                         </div>
                         <div className="rounded-lg border border-purple-200 bg-purple-50/50 p-2.5">
                             <div className="text-[10px] font-semibold uppercase text-purple-700">Credit Balance</div>
@@ -583,7 +583,7 @@ export default function CustomerLedgerModal({ customer, onClose }: { customer: C
                 </div>
 
                 {showAdvanceForm && (
-                    <div className="p-4 border-b border-blue-200 bg-blue-50/40 animate-slide-down">
+                    <div className="p-4 border-b border-teal-200 bg-teal-50/40 animate-slide-down">
                         <div className="flex justify-between items-center mb-2">
                             <h3 className="font-semibold text-[13px] text-gray-900">Record Advance Payment</h3>
                             <button onClick={() => setShowAdvanceForm(false)} className="text-[11px] text-gray-500 hover:text-gray-800">Cancel</button>
@@ -593,7 +593,7 @@ export default function CustomerLedgerModal({ customer, onClose }: { customer: C
                                 <label className="block text-[11px] font-medium text-gray-600 mb-1">Amount (₹) *</label>
                                 <input
                                     type="number"
-                                    className="w-full bg-white border border-gray-300 rounded-md px-3 h-8 text-[12px] outline-none focus:border-blue-500 text-gray-900"
+                                    className="w-full bg-white border border-gray-300 rounded-md px-3 h-8 text-[12px] outline-none focus:border-teal-500 text-gray-900"
                                     value={advanceData.amount}
                                     onChange={e => setAdvanceData({ ...advanceData, amount: e.target.value })}
                                 />
@@ -601,7 +601,7 @@ export default function CustomerLedgerModal({ customer, onClose }: { customer: C
                             <div>
                                 <label className="block text-[11px] font-medium text-gray-600 mb-1">Payment Mode</label>
                                 <select
-                                    className="w-full bg-white border border-gray-300 rounded-md px-2.5 h-8 text-[12px] outline-none focus:border-blue-500 text-gray-900"
+                                    className="w-full bg-white border border-gray-300 rounded-md px-2.5 h-8 text-[12px] outline-none focus:border-teal-500 text-gray-900"
                                     value={advanceData.paymentMode}
                                     onChange={e => setAdvanceData({ ...advanceData, paymentMode: e.target.value })}
                                 >
@@ -614,7 +614,7 @@ export default function CustomerLedgerModal({ customer, onClose }: { customer: C
                             <div>
                                 <label className="block text-[11px] font-medium text-gray-600 mb-1">Notes (Optional)</label>
                                 <input
-                                    className="w-full bg-white border border-gray-300 rounded-md px-3 h-8 text-[12px] outline-none focus:border-blue-500 text-gray-900"
+                                    className="w-full bg-white border border-gray-300 rounded-md px-3 h-8 text-[12px] outline-none focus:border-teal-500 text-gray-900"
                                     value={advanceData.description}
                                     onChange={e => setAdvanceData({ ...advanceData, description: e.target.value })}
                                     placeholder="Ex: Advance on order"
@@ -623,7 +623,7 @@ export default function CustomerLedgerModal({ customer, onClose }: { customer: C
                             <Button
                                 variant="fresh"
                                 size="sm"
-                                className="h-8 !bg-blue-600 hover:!bg-blue-700 text-white text-[12px]"
+                                className="h-8 !bg-teal-600 hover:!bg-teal-700 text-white text-[12px]"
                                 onClick={handleRecordAdvance}
                                 disabled={isSaving}
                             >
@@ -665,7 +665,7 @@ export default function CustomerLedgerModal({ customer, onClose }: { customer: C
                                                     type="checkbox"
                                                     checked={isAllVisibleSelected}
                                                     onChange={handleSelectVisibleInvoices}
-                                                    className="w-3.5 h-3.5 accent-blue-600 rounded cursor-pointer"
+                                                    className="w-3.5 h-3.5 accent-teal-600 rounded cursor-pointer"
                                                 />
                                             </th>
                                             <th className="p-2.5">Invoice #</th>
@@ -681,20 +681,20 @@ export default function CustomerLedgerModal({ customer, onClose }: { customer: C
                                             const invoiceStatus = String(invoice.status || '').toUpperCase();
                                             const statusBadgeClass =
                                                 invoiceStatus === 'PAID'
-                                                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                                    ? 'bg-teal-50 text-teal-700 border border-teal-200'
                                                     : invoiceStatus === 'PARTIAL' || invoiceStatus === 'UNPAID'
                                                         ? 'bg-amber-50 text-amber-700 border border-amber-200'
                                                         : invoiceStatus === 'CANCELLED'
                                                             ? 'bg-rose-50 text-rose-700 border border-rose-200'
                                                             : 'bg-gray-100 text-gray-700';
                                             return (
-                                                <tr key={invoice.id} className={`h-9 ${checked ? 'bg-blue-50/50' : 'hover:bg-gray-50/80'} transition-colors`}>
+                                                <tr key={invoice.id} className={`h-9 ${checked ? 'bg-teal-50/50' : 'hover:bg-gray-50/80'} transition-colors`}>
                                                     <td className="p-2.5 text-center">
                                                         <input
                                                             type="checkbox"
                                                             checked={checked}
                                                             onChange={() => handleToggleInvoice(invoice.id)}
-                                                            className="w-3.5 h-3.5 accent-blue-600 rounded cursor-pointer"
+                                                            className="w-3.5 h-3.5 accent-teal-600 rounded cursor-pointer"
                                                         />
                                                     </td>
                                                     <td className="p-2.5">
@@ -709,7 +709,7 @@ export default function CustomerLedgerModal({ customer, onClose }: { customer: C
                                                         </span>
                                                     </td>
                                                     <td className="p-2.5 text-right tabular-nums">₹{invoice.grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-                                                    <td className="p-2.5 text-right font-medium text-emerald-700 tabular-nums">₹{invoice.amountPaid.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                                                    <td className="p-2.5 text-right font-medium text-teal-700 tabular-nums">₹{invoice.amountPaid.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                                                     <td className="p-2.5 text-right font-semibold text-rose-600 tabular-nums">₹{invoice.balanceDue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                                                 </tr>
                                             );
@@ -759,7 +759,7 @@ export default function CustomerLedgerModal({ customer, onClose }: { customer: C
                                                         `₹${parseFloat(entry.amount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
                                                     ) : '-'}
                                                 </td>
-                                                <td className="p-2.5 text-right font-medium text-emerald-600 tabular-nums">
+                                                <td className="p-2.5 text-right font-medium text-teal-600 tabular-nums">
                                                     {entry.type === 'CREDIT' ? (
                                                         `₹${parseFloat(entry.amount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
                                                     ) : '-'}
@@ -779,7 +779,7 @@ export default function CustomerLedgerModal({ customer, onClose }: { customer: C
                         <span>
                             Ledger Debits: <strong className="text-gray-900">₹{summary.totalDebit.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong> | Ledger Credits: <strong className="text-gray-900">₹{summary.totalCredit.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
                         </span>
-                        <span className={`font-semibold ${summary.balance > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                        <span className={`font-semibold ${summary.balance > 0 ? 'text-rose-600' : 'text-teal-600'}`}>
                             {summary.balance > 0 ? 'Net Outstanding Due' : 'Customer Advance Balance'}: ₹{Math.abs(summary.balance).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </span>
                     </div>

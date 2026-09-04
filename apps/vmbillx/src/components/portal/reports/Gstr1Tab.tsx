@@ -44,7 +44,7 @@ export default function Gstr1Tab({ reportData, loading }: { reportData: any, loa
     if (loading || !reportData) {
         return (
             <div className="flex min-h-[360px] items-center justify-center">
-                <div className="h-8 w-8 animate-spin rounded-full border-2 border-gray-200 border-t-blue-600" />
+                <div className="h-8 w-8 animate-spin rounded-full border-2 border-gray-200 border-t-teal-600" />
             </div>
         );
     }
@@ -54,7 +54,7 @@ export default function Gstr1Tab({ reportData, loading }: { reportData: any, loa
             {/* Header / Sub-controls */}
             <div className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="flex items-center gap-3">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-md bg-blue-50 text-blue-600">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-md bg-teal-50 text-teal-600">
                         <ShoppingBag size={18} />
                     </div>
                     <div>
@@ -68,7 +68,7 @@ export default function Gstr1Tab({ reportData, loading }: { reportData: any, loa
                         onClick={() => exportToJson()}
                         variant="fresh"
                         size="sm"
-                        className="h-9 !bg-blue-600 text-white hover:!bg-blue-700 shadow-sm"
+                        className="h-9 !bg-teal-600 text-white hover:!bg-teal-700 shadow-sm"
                         leftIcon={<FileDown size={14} />}
                     >
                         Export GSTN JSON
@@ -81,28 +81,28 @@ export default function Gstr1Tab({ reportData, loading }: { reportData: any, loa
                 <div className="flex min-h-[110px] flex-col justify-between rounded-lg border border-gray-200 bg-white p-4">
                     <div className="flex items-center justify-between gap-3">
                         <span className="text-[13px] font-medium text-gray-600">B2B (Registered)</span>
-                        <Users size={16} className="text-blue-600" />
+                        <Users size={16} className="text-teal-600" />
                     </div>
                     <p className="text-[22px] font-semibold leading-6 tabular-nums text-gray-900 font-sans">
                         {fmt(reportData.summary.b2b.taxable)}
                     </p>
                     <div className="flex items-center justify-between text-[12px] text-gray-500">
                         <span>{reportData.summary.b2b.count} Invoices</span>
-                        <button onClick={() => exportToJson('b2b')} className="text-blue-600 hover:text-blue-700 font-medium">Export JSON</button>
+                        <button onClick={() => exportToJson('b2b')} className="text-teal-600 hover:text-teal-700 font-medium">Export JSON</button>
                     </div>
                 </div>
 
                 <div className="flex min-h-[110px] flex-col justify-between rounded-lg border border-gray-200 bg-white p-4">
                     <div className="flex items-center justify-between gap-3">
                         <span className="text-[13px] font-medium text-gray-600">B2CL (Large B2C)</span>
-                        <TrendingUp size={16} className="text-green-600" />
+                        <TrendingUp size={16} className="text-teal-600" />
                     </div>
                     <p className="text-[22px] font-semibold leading-6 tabular-nums text-gray-900 font-sans">
                         {fmt(reportData.summary.b2cl.taxable)}
                     </p>
                     <div className="flex items-center justify-between text-[12px] text-gray-500">
                         <span>{reportData.summary.b2cl.count} Inter-state &gt; ₹2.5L</span>
-                        <button onClick={() => exportToJson('b2cl')} className="text-blue-600 hover:text-blue-700 font-medium">Export JSON</button>
+                        <button onClick={() => exportToJson('b2cl')} className="text-teal-600 hover:text-teal-700 font-medium">Export JSON</button>
                     </div>
                 </div>
 
@@ -116,7 +116,7 @@ export default function Gstr1Tab({ reportData, loading }: { reportData: any, loa
                     </p>
                     <div className="flex items-center justify-between text-[12px] text-gray-500">
                         <span>{reportData.summary.b2cs.count} Consumer Invoices</span>
-                        <button onClick={() => exportToJson('b2cs')} className="text-blue-600 hover:text-blue-700 font-medium">Export JSON</button>
+                        <button onClick={() => exportToJson('b2cs')} className="text-teal-600 hover:text-teal-700 font-medium">Export JSON</button>
                     </div>
                 </div>
             </section>
@@ -143,7 +143,7 @@ export default function Gstr1Tab({ reportData, loading }: { reportData: any, loa
                         <tbody className="divide-y divide-gray-100 text-gray-700">
                             {(reportData.b2bTable || []).map((row: any, idx: number) => (
                                 <tr key={idx} className="h-11 hover:bg-gray-50 transition-colors">
-                                    <td className="px-4 font-mono font-medium text-blue-600">{row.ctin}</td>
+                                    <td className="px-4 font-mono font-medium text-teal-600">{row.ctin}</td>
                                     <td className="px-4 font-mono text-gray-900 font-medium">{row.inum}</td>
                                     <td className="px-4 text-gray-500">{new Date(row.idt).toLocaleDateString('en-IN')}</td>
                                     <td className="px-4 text-right font-medium tabular-nums text-gray-900">{fmt(row.txval)}</td>
@@ -159,7 +159,7 @@ export default function Gstr1Tab({ reportData, loading }: { reportData: any, loa
 
             {/* Compliance Info */}
             <div className="rounded-lg border border-gray-200 bg-gray-50 p-4 text-[12px] text-gray-600 flex items-start gap-3">
-                <Info size={16} className="text-blue-600 mt-0.5 shrink-0" />
+                <Info size={16} className="text-teal-600 mt-0.5 shrink-0" />
                 <p>
                     B2CL applies to inter-state supplies where invoice value exceeds ₹2.5 Lakhs. Intra-state consumer supplies are aggregated in B2CS. Exported JSON files are 100% compatible with the official GSTN offline utility.
                 </p>

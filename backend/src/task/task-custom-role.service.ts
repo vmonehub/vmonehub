@@ -1,6 +1,13 @@
-import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { CreateCustomRoleDto, UpdateCustomRoleDto } from './dto/custom-role.dto';
+import {
+  CreateCustomRoleDto,
+  UpdateCustomRoleDto,
+} from './dto/custom-role.dto';
 import { TaskxAccessService } from '../taskx/taskx-access.service';
 
 @Injectable()
@@ -12,11 +19,13 @@ export class TaskCustomRoleService {
 
   async create(actor: any, dto: CreateCustomRoleDto) {
     const tenantId = this.access.getTenantIdOrThrow(actor);
-    
+
     // Only tenant admins or owners can manage custom roles (typically)
     // We can use assertTenantWideManageAccess but for now let's use a simpler check
     if (!this.access.hasTenantWideManageAccess(actor)) {
-       throw new ForbiddenException('Only tenant managers can create custom roles');
+      throw new ForbiddenException(
+        'Only tenant managers can create custom roles',
+      );
     }
 
     return (this.prisma as any).taskCustomRole.create({
@@ -48,9 +57,11 @@ export class TaskCustomRoleService {
 
   async update(actor: any, id: string, dto: UpdateCustomRoleDto) {
     const tenantId = this.access.getTenantIdOrThrow(actor);
-    
+
     if (!this.access.hasTenantWideManageAccess(actor)) {
-       throw new ForbiddenException('Only tenant managers can update custom roles');
+      throw new ForbiddenException(
+        'Only tenant managers can update custom roles',
+      );
     }
 
     const role = await this.findOne(actor, id);
@@ -67,9 +78,11 @@ export class TaskCustomRoleService {
 
   async remove(actor: any, id: string) {
     const tenantId = this.access.getTenantIdOrThrow(actor);
-    
+
     if (!this.access.hasTenantWideManageAccess(actor)) {
-       throw new ForbiddenException('Only tenant managers can delete custom roles');
+      throw new ForbiddenException(
+        'Only tenant managers can delete custom roles',
+      );
     }
 
     const role = await this.findOne(actor, id);
@@ -83,7 +96,9 @@ export class TaskCustomRoleService {
     });
 
     if (projectMemberCount > 0 || teamMemberCount > 0) {
-      throw new ForbiddenException('Cannot delete role that is currently assigned to members');
+      throw new ForbiddenException(
+        'Cannot delete role that is currently assigned to members',
+      );
     }
 
     await (this.prisma as any).taskCustomRole.delete({

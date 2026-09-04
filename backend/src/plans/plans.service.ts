@@ -196,7 +196,7 @@ export class PlansService {
                 this.resolvePlanProductCode(existingPlan.config),
             )
           : this.withProductDefaults(
-              existingPlan.config as any,
+              existingPlan.config,
               data.productCode ||
                 this.resolvePlanProductCode(existingPlan.config),
             ),

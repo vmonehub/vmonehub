@@ -9,7 +9,7 @@ interface SalesStatusBadgeProps {
 const SalesStatusBadge: React.FC<SalesStatusBadgeProps> = ({ status }) => {
     const config = {
         ACTIVE: {
-            color: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30',
+            color: 'bg-teal-500/20 text-teal-400 border-teal-500/30',
             icon: '●',
             label: 'Active'
         },

@@ -536,7 +536,7 @@ export class ImportsService {
       raw: false,
       defval: '',
       blankrows: false,
-    }) as any[][];
+    });
 
     if (!rows.length) {
       throw new BadRequestException('Uploaded file is empty.');
@@ -942,7 +942,7 @@ export class ImportsService {
       importModeRaw === 'CREATE_ONLY' ||
       importModeRaw === 'UPDATE_ONLY' ||
       importModeRaw === 'MERGE'
-        ? (importModeRaw as ImportMode)
+        ? importModeRaw
         : 'MERGE';
 
     const stockModeRaw = String(input?.stockMode || 'SET')
@@ -1021,9 +1021,9 @@ export class ImportsService {
         status: ImportStatus.READY,
         totalRows: parsed.dataRows.length,
         progress: 0,
-        mapping: mapping as unknown as Prisma.InputJsonValue,
-        options: options as unknown as Prisma.InputJsonValue,
-        summary: previewData.summary as unknown as Prisma.InputJsonValue,
+        mapping: mapping,
+        options: options,
+        summary: previewData.summary,
         createdById: params.userId || null,
       },
     });
@@ -1097,8 +1097,8 @@ export class ImportsService {
     await this.prisma.importLog.update({
       where: { id: importLog.id },
       data: {
-        mapping: mergedMapping as unknown as Prisma.InputJsonValue,
-        options: mergedOptions as unknown as Prisma.InputJsonValue,
+        mapping: mergedMapping,
+        options: mergedOptions,
         status: ImportStatus.PROCESSING,
         startedAt: new Date(),
         completedAt: null,
@@ -1551,7 +1551,7 @@ export class ImportsService {
             metadata: {
               branchCode: branch.code,
               stockMode: params.options.stockMode,
-            } as Prisma.InputJsonValue,
+            },
           },
         });
       }
@@ -1602,12 +1602,12 @@ export class ImportsService {
       entityId: itemId,
       beforeData: beforeData || undefined,
       afterData: afterItem
-        ? ({
+        ? {
             ...afterItem,
             price: Number(afterItem.price || 0),
             stock: Number(afterItem.stock || 0),
             taxRate: Number(afterItem.taxRate || 0),
-          } as Prisma.JsonValue)
+          }
         : undefined,
     };
   }
@@ -1846,9 +1846,10 @@ export class ImportsService {
           : {};
       const options = this.parseImportOptions(importLog.options || {});
 
-      const sourceFileBuffer = await this.objectStorageService.readBufferFromUri(
-        String(importLog.filePath || ''),
-      );
+      const sourceFileBuffer =
+        await this.objectStorageService.readBufferFromUri(
+          String(importLog.filePath || ''),
+        );
       const parsed = this.parseTabularBuffer(
         sourceFileBuffer,
         importLog.fileName,
@@ -1925,8 +1926,8 @@ export class ImportsService {
                 action: ImportRowAction.ERROR,
                 errorCode: validationErrors[0].code,
                 errorMessage: validationErrors.map((e) => e.message).join('; '),
-                rawData: raw as unknown as Prisma.InputJsonValue,
-                normalizedData: normalized as unknown as Prisma.InputJsonValue,
+                rawData: raw,
+                normalizedData: normalized,
               },
             });
             errorRows += 1;
@@ -1977,8 +1978,8 @@ export class ImportsService {
                     : null,
                 errorMessage: result.warning || null,
                 entityId: result.entityId || null,
-                rawData: raw as unknown as Prisma.InputJsonValue,
-                normalizedData: normalized as unknown as Prisma.InputJsonValue,
+                rawData: raw,
+                normalizedData: normalized,
                 beforeData: result.beforeData as Prisma.InputJsonValue,
                 afterData: result.afterData as Prisma.InputJsonValue,
               },
@@ -2002,8 +2003,8 @@ export class ImportsService {
                 action: ImportRowAction.ERROR,
                 errorCode: err.code,
                 errorMessage: err.message,
-                rawData: raw as unknown as Prisma.InputJsonValue,
-                normalizedData: normalized as unknown as Prisma.InputJsonValue,
+                rawData: raw,
+                normalizedData: normalized,
               },
             });
             errorRows += 1;
@@ -2422,7 +2423,7 @@ export class ImportsService {
             rolledBack: true,
             revertedRows: reverted,
             rolledBackAt: new Date().toISOString(),
-          } as Prisma.InputJsonValue,
+          },
         },
       });
     });

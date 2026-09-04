@@ -55,7 +55,7 @@ export default function Gstr9Tab({ reportData, loading }: { reportData: any, loa
     if (loading || !reportData) {
         return (
             <div className="flex min-h-[360px] items-center justify-center">
-                <div className="h-8 w-8 animate-spin rounded-full border-2 border-gray-200 border-t-blue-600" />
+                <div className="h-8 w-8 animate-spin rounded-full border-2 border-gray-200 border-t-teal-600" />
             </div>
         );
     }
@@ -76,7 +76,7 @@ export default function Gstr9Tab({ reportData, loading }: { reportData: any, loa
 
                 <div className="flex items-center gap-2">
                     <div className="flex items-center gap-1 bg-white border border-gray-200 rounded-md h-9 px-2.5 shadow-sm text-[12px] text-gray-700">
-                        <Calendar size={14} className="text-gray-400 mr-1" />
+                        <Calendar size={14} className="text-teal-600 mr-1" />
                         <select 
                             value={year} 
                             onChange={(e) => setYear(e.target.value)}
@@ -91,7 +91,7 @@ export default function Gstr9Tab({ reportData, loading }: { reportData: any, loa
                         onClick={exportToJson}
                         variant="fresh"
                         size="sm"
-                        className="h-9 !bg-blue-600 text-white hover:!bg-blue-700 shadow-sm"
+                        className="h-9 !bg-teal-600 text-white hover:!bg-teal-700 shadow-sm"
                         leftIcon={<UploadCloud size={14} />}
                     >
                         Export Annual JSON
@@ -108,7 +108,7 @@ export default function Gstr9Tab({ reportData, loading }: { reportData: any, loa
                 </div>
                 <div className="flex min-h-[110px] flex-col justify-between rounded-lg border border-gray-200 bg-white p-4">
                     <span className="text-[13px] font-medium text-gray-600">Annual ITC Claimed</span>
-                    <p className="text-[22px] font-semibold leading-6 tabular-nums text-green-700 font-sans">{fmt(reportData.itcClaimed?.total)}</p>
+                    <p className="text-[22px] font-semibold leading-6 tabular-nums text-teal-700 font-sans">{fmt(reportData.itcClaimed?.total)}</p>
                     <p className="text-[12px] text-gray-500">Eligible Input Credits</p>
                 </div>
                 <div className="flex min-h-[110px] flex-col justify-between rounded-lg border border-gray-200 bg-white p-4">
@@ -163,7 +163,7 @@ export default function Gstr9Tab({ reportData, loading }: { reportData: any, loa
                                 <span className="font-semibold text-gray-900 tabular-nums">{fmt(row.val)}</span>
                             </div>
                         ))}
-                        <div className="flex justify-between pt-3 font-semibold text-green-800">
+                        <div className="flex justify-between pt-3 font-semibold text-teal-800">
                             <span>Total Annual ITC Claimed</span>
                             <span className="text-[15px] tabular-nums">{fmt(reportData.itcClaimed?.total)}</span>
                         </div>

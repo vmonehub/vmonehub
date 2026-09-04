@@ -26,7 +26,7 @@ export class GstCalculationService {
   determineTaxType(
     sourceStateCode?: string | null,
     destStateCode?: string | null,
-    isNonGst: boolean = false
+    isNonGst: boolean = false,
   ): TaxType {
     if (isNonGst) {
       return 'NON_GST';
@@ -52,7 +52,7 @@ export class GstCalculationService {
   calculateLineTax(
     taxableAmount: number,
     taxRate: number,
-    taxType: TaxType
+    taxType: TaxType,
   ): TaxCalculationResult {
     const safeTaxable = Number(taxableAmount) || 0;
     const safeRate = Number(taxRate) || 0;

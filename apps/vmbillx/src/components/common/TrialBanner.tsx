@@ -36,7 +36,7 @@ export function TrialBanner({ trialEndDate, isTrial = true }: TrialBannerProps) 
     }
 
     return (
-        <div className="bg-indigo-600/90 backdrop-blur text-white px-4 py-2 flex items-center justify-between shadow-sm z-50">
+        <div className="bg-teal-600/90 backdrop-blur text-white px-4 py-2 flex items-center justify-between shadow-sm z-50">
             <div className="flex items-center gap-2">
                 <Clock size={16} />
                 <span className="text-sm">

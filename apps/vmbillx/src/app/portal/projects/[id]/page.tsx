@@ -175,7 +175,7 @@ export default function ProjectDetailPage() {
       </div>
 
       <div className="flex flex-wrap items-center gap-4">
-        <div className="relative flex-1 min-w-[200px] max-w-md">
+        <div className="relative flex-1 min-w-[200px] ">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--task-text-secondary)]" />
           <input
             type="text"
@@ -521,7 +521,7 @@ function TaskDetailModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/50" onClick={onClose} />
-      <div className="relative bg-background rounded-xl shadow-xl w-full max-w-2xl mx-4 max-h-[90vh] overflow-hidden">
+      <div className="relative bg-background rounded-xl shadow-xl w-full mx-4 max-h-[90vh] overflow-hidden">
         <div className="flex items-center justify-between px-6 py-4 border-b">
           <h2 className="text-lg font-semibold text-[var(--task-text)]">Task Details</h2>
           <button onClick={onClose} className="text-muted hover:text-gray-600">

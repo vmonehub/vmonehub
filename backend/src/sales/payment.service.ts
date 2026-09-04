@@ -77,11 +77,11 @@ export class PaymentService {
     return Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100;
   }
 
-  private resolveCommissionAdjustment(config: ReturnType<typeof normalizePlanConfig>) {
+  private resolveCommissionAdjustment(
+    config: ReturnType<typeof normalizePlanConfig>,
+  ) {
     const salesCommission = config?.productSettings?.salesCommission || {};
-    const renewalMultiplierRaw = Number(
-      salesCommission.renewalMultiplier ?? 1,
-    );
+    const renewalMultiplierRaw = Number(salesCommission.renewalMultiplier ?? 1);
     const renewalFlatBonusRaw = Number(salesCommission.renewalFlatBonus ?? 0);
     const renewalMultiplier = Number.isFinite(renewalMultiplierRaw)
       ? Math.max(0, renewalMultiplierRaw)
@@ -142,7 +142,7 @@ export class PaymentService {
       normalized === 'SALES' ||
       normalized === 'ADMIN'
     ) {
-      return normalized as OnboardingPaymentSource;
+      return normalized;
     }
     return null;
   }
@@ -984,9 +984,8 @@ export class PaymentService {
         });
         const planSnapshot =
           normalizedPlanConfig as unknown as Prisma.JsonObject;
-        const commissionAdjustment = this.resolveCommissionAdjustment(
-          normalizedPlanConfig,
-        );
+        const commissionAdjustment =
+          this.resolveCommissionAdjustment(normalizedPlanConfig);
         const resolvedUpgradeProductCode = this.normalizeOptionalProductCode(
           normalizedPlanConfig.productCode,
         );

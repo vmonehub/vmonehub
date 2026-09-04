@@ -189,7 +189,7 @@ export default function BarcodesTab() {
             {/* Header Banner */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
                 <div className="flex items-center gap-3">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-teal-50 text-teal-600">
                         <QrCode size={18} />
                     </div>
                     <div>
@@ -206,7 +206,7 @@ export default function BarcodesTab() {
                     onClick={handlePrint}
                     disabled={totalSelectedLabels === 0}
                     leftIcon={<Printer size={14} />}
-                    className="h-9 rounded-md !bg-blue-600 px-4 text-[12px] font-medium text-white hover:!bg-blue-700 shadow-sm disabled:opacity-50"
+                    className="h-9 rounded-md !bg-teal-600 px-4 text-[12px] font-medium text-white hover:!bg-teal-700 shadow-sm disabled:opacity-50"
                 >
                     Print {totalSelectedLabels > 0 ? `(${totalSelectedLabels} Labels)` : 'Labels'}
                 </Button>
@@ -222,7 +222,7 @@ export default function BarcodesTab() {
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
                             placeholder="Search products by name, SKU, or barcode..."
-                            className="w-full pl-9 pr-3 h-8 bg-white border border-gray-200 rounded-md text-[12px] text-gray-900 placeholder:text-gray-400 focus:border-blue-500 outline-none shadow-sm"
+                            className="w-full pl-9 pr-3 h-8 bg-white border border-gray-200 rounded-md text-[12px] text-gray-900 placeholder:text-gray-400 focus:border-teal-500 outline-none shadow-sm"
                         />
                     </div>
 
@@ -242,7 +242,7 @@ export default function BarcodesTab() {
                                     <div
                                         key={item.id}
                                         className={`p-3 flex items-center justify-between gap-3 transition-colors hover:bg-gray-50/80 ${
-                                            isSelected ? 'bg-blue-50/40' : ''
+                                            isSelected ? 'bg-teal-50/40' : ''
                                         }`}
                                     >
                                         <div className="flex items-center gap-3 min-w-0">
@@ -250,7 +250,7 @@ export default function BarcodesTab() {
                                                 type="checkbox"
                                                 checked={isSelected}
                                                 onChange={() => toggleSelection(item)}
-                                                className="w-3.5 h-3.5 accent-blue-600 rounded cursor-pointer shrink-0"
+                                                className="w-3.5 h-3.5 accent-teal-600 rounded cursor-pointer shrink-0"
                                             />
                                             <div className="truncate">
                                                 <p className="font-medium text-[12px] text-gray-900 truncate">{item.name}</p>
@@ -290,7 +290,7 @@ export default function BarcodesTab() {
                 <div className="space-y-4">
                     <div className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm space-y-4">
                         <div className="flex items-center gap-2 border-b border-gray-100 pb-2.5">
-                            <Layers size={14} className="text-blue-600" />
+                            <Layers size={14} className="text-teal-600" />
                             <h3 className="font-semibold text-gray-900 text-[13px]">Label Configuration</h3>
                         </div>
 
@@ -300,7 +300,7 @@ export default function BarcodesTab() {
                                 <select
                                     value={barcodeFormat}
                                     onChange={(e) => setBarcodeFormat(e.target.value as any)}
-                                    className="w-full px-2.5 h-8 text-[12px] rounded border border-gray-200 bg-white text-gray-800 focus:outline-none focus:border-blue-500"
+                                    className="w-full px-2.5 h-8 text-[12px] rounded border border-gray-200 bg-white text-gray-800 focus:outline-none focus:border-teal-500"
                                 >
                                     <option value="CODE128">Code 128 (Standard)</option>
                                     <option value="EAN13">EAN-13 (Retail)</option>
@@ -318,7 +318,7 @@ export default function BarcodesTab() {
                                         step="0.5"
                                         value={labelWidth}
                                         onChange={(e) => setLabelWidth(parseFloat(e.target.value))}
-                                        className="w-full accent-blue-600"
+                                        className="w-full accent-teal-600"
                                     />
                                 </div>
                                 <div>
@@ -330,7 +330,7 @@ export default function BarcodesTab() {
                                         step="5"
                                         value={labelHeight}
                                         onChange={(e) => setLabelHeight(parseInt(e.target.value))}
-                                        className="w-full accent-blue-600"
+                                        className="w-full accent-teal-600"
                                     />
                                 </div>
                             </div>
@@ -341,7 +341,7 @@ export default function BarcodesTab() {
                                     id="includePrice"
                                     checked={includePrice}
                                     onChange={(e) => setIncludePrice(e.target.checked)}
-                                    className="w-3.5 h-3.5 rounded border-gray-300 text-blue-600 accent-blue-600 cursor-pointer"
+                                    className="w-3.5 h-3.5 rounded border-gray-300 text-teal-600 accent-teal-600 cursor-pointer"
                                 />
                                 <label htmlFor="includePrice" className="text-[12px] text-gray-700 cursor-pointer font-medium">
                                     Print MRP / Price on label
@@ -363,7 +363,7 @@ export default function BarcodesTab() {
                                             <div className="text-center space-y-1">
                                                 <p className="text-[12px] font-semibold text-gray-900 truncate max-w-[200px]">{firstSelected.name}</p>
                                                 {includePrice && (
-                                                    <p className="text-[11px] font-medium text-emerald-600">
+                                                    <p className="text-[11px] font-medium text-teal-600">
                                                         MRP: ₹{price.toFixed(2)}
                                                     </p>
                                                 )}

@@ -12,7 +12,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
-import { UserRole } from '@prisma/client';
+import { GlobalRole, TenantRole } from '@prisma/client';
 import { PlansService } from './plans.service';
 import { CreatePlanDto } from './dto/create-plan.dto';
 import { SettingsService } from '../settings/settings.service';
@@ -25,7 +25,7 @@ export class PlansController {
   ) {}
 
   private assertSuperAdmin(req: any) {
-    if (req?.user?.role !== UserRole.SUPER_ADMIN) {
+    if (req?.user?.role !== GlobalRole.SUPER_ADMIN) {
       throw new ForbiddenException('Only super admin can manage plans');
     }
   }

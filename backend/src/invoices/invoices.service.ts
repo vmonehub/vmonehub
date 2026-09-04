@@ -31,11 +31,7 @@ import {
 import { ObjectStorageService } from '../common/storage/object-storage.service';
 
 type InventoryCostingMethod =
-  | 'MOVING_AVERAGE'
-  | 'STANDARD_COST'
-  | 'FIFO'
-  | 'FEFO'
-  | 'BATCH_LOT';
+  'MOVING_AVERAGE' | 'STANDARD_COST' | 'FIFO' | 'FEFO' | 'BATCH_LOT';
 
 type StockLayerSnapshot = {
   id: string;
@@ -92,10 +88,7 @@ type InvoicePoReferenceMeta = {
   attachments: InvoiceAttachmentMeta[];
 };
 
-type InvoiceComplianceStatus =
-  | 'NOT_GENERATED'
-  | 'GENERATED'
-  | 'CANCELLED';
+type InvoiceComplianceStatus = 'NOT_GENERATED' | 'GENERATED' | 'CANCELLED';
 
 type InvoiceComplianceMode = 'MANUAL' | 'API';
 
@@ -143,7 +136,8 @@ export class InvoicesService {
     const jwtSecret = String(process.env.JWT_SECRET || '').trim();
     if (jwtSecret) return jwtSecret;
 
-    const isProduction = (process.env.NODE_ENV || '').toLowerCase() === 'production';
+    const isProduction =
+      (process.env.NODE_ENV || '').toLowerCase() === 'production';
     if (isProduction) {
       // Hard fail — invoice share links must not be forged in production.
       throw new Error(
@@ -412,14 +406,16 @@ export class InvoicesService {
             ? Number(row.lastModified)
             : undefined,
           url: String(row.url || '').trim() || undefined,
-        } as InvoiceAttachmentMeta;
+        };
       })
       .filter((row): row is InvoiceAttachmentMeta => Boolean(row));
 
     return normalized.slice(0, 10);
   }
 
-  private normalizeInvoicePoReferences(value: unknown): InvoicePoReferenceMeta[] {
+  private normalizeInvoicePoReferences(
+    value: unknown,
+  ): InvoicePoReferenceMeta[] {
     if (!Array.isArray(value)) return [];
     const normalized = value
       .map((raw) => {
@@ -430,7 +426,7 @@ export class InvoicesService {
         return {
           poNumber,
           attachments: this.normalizeInvoiceAttachments(row.attachments),
-        } as InvoicePoReferenceMeta;
+        };
       })
       .filter((row): row is InvoicePoReferenceMeta => Boolean(row));
 
@@ -677,7 +673,9 @@ export class InvoicesService {
       const normalizeStatus = (
         value: unknown,
       ): InvoiceComplianceStatus | null => {
-        const normalized = String(value || '').trim().toUpperCase();
+        const normalized = String(value || '')
+          .trim()
+          .toUpperCase();
         if (
           normalized === 'NOT_GENERATED' ||
           normalized === 'GENERATED' ||
@@ -688,7 +686,9 @@ export class InvoicesService {
         return null;
       };
       const normalizeMode = (value: unknown): InvoiceComplianceMode | null => {
-        const normalized = String(value || '').trim().toUpperCase();
+        const normalized = String(value || '')
+          .trim()
+          .toUpperCase();
         if (normalized === 'MANUAL' || normalized === 'API') {
           return normalized;
         }
@@ -795,9 +795,8 @@ export class InvoicesService {
           : '',
     };
 
-    const shouldPersistCompliance = Object.values(normalizedCompliance).some(
-      Boolean,
-    );
+    const shouldPersistCompliance =
+      Object.values(normalizedCompliance).some(Boolean);
     if (shouldPersistCompliance) {
       payload.compliance = normalizedCompliance;
     } else {
@@ -812,7 +811,9 @@ export class InvoicesService {
     value: unknown,
     fallbackWhenReferenceExists = false,
   ): InvoiceComplianceStatus | null {
-    const normalized = String(value || '').trim().toUpperCase();
+    const normalized = String(value || '')
+      .trim()
+      .toUpperCase();
     if (
       normalized === 'NOT_GENERATED' ||
       normalized === 'GENERATED' ||
@@ -825,7 +826,9 @@ export class InvoicesService {
   }
 
   private normalizeInvoiceComplianceProvider(value: unknown): string | null {
-    const normalized = String(value || '').trim().toUpperCase();
+    const normalized = String(value || '')
+      .trim()
+      .toUpperCase();
     if (!normalized) return null;
     if (['NIC', 'GSP', 'CUSTOM'].includes(normalized)) return normalized;
     return normalized.slice(0, 40);
@@ -850,9 +853,11 @@ export class InvoicesService {
     return normalized.slice(0, limit);
   }
 
-  private hasActiveInvoiceIrn(
-    invoice: { irn?: unknown; ackNo?: unknown; paymentTerms?: unknown },
-  ) {
+  private hasActiveInvoiceIrn(invoice: {
+    irn?: unknown;
+    ackNo?: unknown;
+    paymentTerms?: unknown;
+  }) {
     const complianceMeta = this.parseInvoiceComplianceMetadata(
       invoice?.paymentTerms,
     );
@@ -860,9 +865,10 @@ export class InvoicesService {
     return Boolean(invoice?.irn || invoice?.ackNo);
   }
 
-  private hasActiveInvoiceEwayBill(
-    invoice: { ewayBillNo?: unknown; paymentTerms?: unknown },
-  ) {
+  private hasActiveInvoiceEwayBill(invoice: {
+    ewayBillNo?: unknown;
+    paymentTerms?: unknown;
+  }) {
     const complianceMeta = this.parseInvoiceComplianceMetadata(
       invoice?.paymentTerms,
     );
@@ -949,8 +955,8 @@ export class InvoicesService {
   ) {
     const safeTenantId =
       String(tenantId || '').replace(/[^a-zA-Z0-9_-]/g, '') || 'common';
-    const uploadableFiles = (Array.isArray(files) ? files : []).filter(
-      (file) => Boolean(file?.buffer?.length),
+    const uploadableFiles = (Array.isArray(files) ? files : []).filter((file) =>
+      Boolean(file?.buffer?.length),
     );
     const normalizedFiles = await Promise.all(
       uploadableFiles.map(async (file) => {
@@ -1007,7 +1013,7 @@ export class InvoicesService {
     const safeTenantId =
       String(tenantId || '').replace(/[^a-zA-Z0-9_-]/g, '') || 'common';
     const uploaded = await this.objectStorageService.uploadBuffer({
-      buffer: file.buffer as Buffer,
+      buffer: file.buffer,
       originalName: file.originalname,
       contentType: file.mimetype || 'application/pdf',
       scope: 'invoices/generated',
@@ -1122,7 +1128,7 @@ export class InvoicesService {
         : null,
       ewayStatus: canManageEwayBill
         ? this.normalizeInvoiceComplianceStatus(
-          data?.ewayStatus,
+            data?.ewayStatus,
             Boolean(rawEwayBillNo),
           )
         : null,
@@ -1142,7 +1148,9 @@ export class InvoicesService {
       nextComplianceMeta.irnStatus === 'GENERATED' &&
       !rawIrn
     ) {
-      throw new BadRequestException('IRN is required when IRN status is generated.');
+      throw new BadRequestException(
+        'IRN is required when IRN status is generated.',
+      );
     }
 
     if (
@@ -1332,9 +1340,7 @@ export class InvoicesService {
     const normalizedRole = String(role || '')
       .trim()
       .toUpperCase();
-    return (
-      normalizedRole === 'TENANT_ADMIN' || normalizedRole === 'SUPER_ADMIN'
-    );
+    return normalizedRole === 'ADMIN' || normalizedRole === 'SUPER_ADMIN';
   }
 
   private buildStockRequirementMap(
@@ -2202,7 +2208,10 @@ export class InvoicesService {
     // Normalise the prefix for document types that may have had a legacy prefix stored.
     let resolvedPrefix =
       String(series?.prefix || desiredPrefix).trim() || desiredPrefix;
-    if (resolvedPrefix !== desiredPrefix && ['QUO', 'PROFORMA', 'DN'].includes(type)) {
+    if (
+      resolvedPrefix !== desiredPrefix &&
+      ['QUO', 'PROFORMA', 'DN'].includes(type)
+    ) {
       await tx.invoiceSeries.update({
         where: { id: series.id },
         data: { prefix: desiredPrefix },
@@ -2240,7 +2249,11 @@ export class InvoicesService {
     };
 
     try {
-      if (!data.items || !Array.isArray(data.items) || data.items.length === 0) {
+      if (
+        !data.items ||
+        !Array.isArray(data.items) ||
+        data.items.length === 0
+      ) {
         throw new BadRequestException('Invoice must have at least one item');
       }
 
@@ -2324,7 +2337,6 @@ export class InvoicesService {
         }
       }
 
-
       // Determine Branch
       // Priority: data.branchId -> User's Branch -> Main Branch
       if (!actor?.id) {
@@ -2361,7 +2373,7 @@ export class InvoicesService {
 
       const taxModeContext = resolveTaxModeContext({
         tenant: {
-          defaultTaxMode: tenant.defaultTaxMode as TaxMode | null,
+          defaultTaxMode: tenant.defaultTaxMode,
           businessConfig: tenant.businessConfig,
         },
         branch: branchTaxConfig,
@@ -2565,7 +2577,6 @@ export class InvoicesService {
           supplierStateCode !== buyerStateCode,
         );
       }
-
 
       // 2. Calculate Totals
       let subtotal = 0;
@@ -3145,7 +3156,6 @@ export class InvoicesService {
           customerId &&
           this.isUuid(customerId)
         ) {
-
           const overpaymentCN = await tx.creditNote.create({
             data: {
               tenantId,
@@ -3235,7 +3245,7 @@ export class InvoicesService {
             metadata: {
               invoiceNumber: invoice.number,
               documentType: createStatus,
-            } as Prisma.InputJsonValue,
+            },
           });
 
           if (
@@ -3560,7 +3570,7 @@ export class InvoicesService {
               ? this.resolveLineCost(
                   item.itemId,
                   Number(item.quantity || 0),
-                  inventoryCostContext!,
+                  inventoryCostContext,
                 )
               : {
                   unitCost: 0,
@@ -3695,7 +3705,7 @@ export class InvoicesService {
             invoiceNumber: invoice.number,
             convertedFromQuotation: quotation.number,
             convertedFromDocumentType: sourceDocumentType,
-          } as Prisma.InputJsonValue,
+          },
         });
 
         if (
@@ -4241,7 +4251,7 @@ export class InvoicesService {
 
     const taxModeContext = resolveTaxModeContext({
       tenant: {
-        defaultTaxMode: tenant.defaultTaxMode as TaxMode | null,
+        defaultTaxMode: tenant.defaultTaxMode,
         businessConfig: tenant.businessConfig,
       },
       branch: branchTaxConfig,
@@ -4580,7 +4590,7 @@ export class InvoicesService {
             metadata: {
               reason: 'Reversal before invoice edit',
               invoiceNumber: existingInvoice.number,
-            } as Prisma.InputJsonValue,
+            },
           });
         }
       }
@@ -4639,7 +4649,7 @@ export class InvoicesService {
           metadata: {
             reason: 'Deduction after invoice edit',
             previousBranchId: oldBranchId,
-          } as Prisma.InputJsonValue,
+          },
         });
 
         if (
@@ -4839,7 +4849,7 @@ export class InvoicesService {
               challanNumber: invoice.number,
               inventoryPostedByDocumentType,
               reason: 'Delivery challan cancelled',
-            } as Prisma.InputJsonValue,
+            },
           });
         }
 
@@ -4890,7 +4900,7 @@ export class InvoicesService {
           metadata: {
             invoiceNumber: invoice.number,
             reason: 'Invoice cancelled',
-          } as Prisma.InputJsonValue,
+          },
         });
       }
 
@@ -4920,7 +4930,10 @@ export class InvoicesService {
       // reflect that no money was ultimately collected for this invoice.
       // We soft-void by appending a CANCELLED flag to the reference field
       // rather than hard-deleting, to preserve the audit trail.
-      const existingPayments = invoice.payments as Array<{ id: string; reference: string | null }>;
+      const existingPayments = invoice.payments as Array<{
+        id: string;
+        reference: string | null;
+      }>;
       for (const payment of existingPayments) {
         await tx.payment.update({
           where: { id: payment.id },

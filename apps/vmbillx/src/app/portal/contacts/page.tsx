@@ -43,7 +43,7 @@ function ContactsContent() {
     }
 
     return (
-        <div className="mx-auto w-full max-w-[1400px] px-4 sm:px-6 py-6 pb-12 space-y-6">
+        <div className="mx-auto w-full px-4 sm:px-6 py-6 pb-12 space-y-6">
             {/* Header */}
             <header className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                 <div>
@@ -60,22 +60,22 @@ function ContactsContent() {
                     onClick={() => setTab('customers')}
                     className={`flex items-center gap-2 whitespace-nowrap rounded-md px-3.5 py-1.5 text-[12px] font-medium transition-all ${
                         tab === 'customers'
-                            ? 'bg-white text-blue-700 shadow-sm border border-gray-200/80 font-semibold'
+                            ? 'bg-teal-600 text-white shadow-sm border-transparent font-semibold'
                             : 'text-gray-600 hover:text-gray-900 hover:bg-white/50'
                     }`}
                 >
-                    <Users size={14} className={tab === 'customers' ? 'text-blue-600' : 'text-gray-400'} />
+                    <Users size={14} className={tab === 'customers' ? 'text-teal-600' : 'text-gray-400'} />
                     <span>Customers</span>
                 </button>
                 <button
                     onClick={() => setTab('suppliers')}
                     className={`flex items-center gap-2 whitespace-nowrap rounded-md px-3.5 py-1.5 text-[12px] font-medium transition-all ${
                         tab === 'suppliers'
-                            ? 'bg-white text-blue-700 shadow-sm border border-gray-200/80 font-semibold'
+                            ? 'bg-teal-600 text-white shadow-sm border-transparent font-semibold'
                             : 'text-gray-600 hover:text-gray-900 hover:bg-white/50'
                     }`}
                 >
-                    <Truck size={14} className={tab === 'suppliers' ? 'text-blue-600' : 'text-gray-400'} />
+                    <Truck size={14} className={tab === 'suppliers' ? 'text-teal-600' : 'text-gray-400'} />
                     <span>Suppliers &amp; Vendors</span>
                 </button>
             </div>

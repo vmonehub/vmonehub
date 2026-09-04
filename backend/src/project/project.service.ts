@@ -27,7 +27,8 @@ export class ProjectService {
     const pageRaw = Number(query.page ?? 1);
     const limitRaw = Number(query.limit ?? 20);
 
-    const page = Number.isFinite(pageRaw) && pageRaw > 0 ? Math.floor(pageRaw) : 1;
+    const page =
+      Number.isFinite(pageRaw) && pageRaw > 0 ? Math.floor(pageRaw) : 1;
     const limit = Number.isFinite(limitRaw)
       ? Math.min(100, Math.max(1, Math.floor(limitRaw)))
       : 20;
@@ -192,7 +193,11 @@ export class ProjectService {
     };
   }
 
-  async listMembers(actor: any, projectId: string, query: ListProjectMembersDto) {
+  async listMembers(
+    actor: any,
+    projectId: string,
+    query: ListProjectMembersDto,
+  ) {
     const tenantId = this.access.getTenantIdOrThrow(actor);
     await this.access.assertProjectReadAccess(actor, tenantId, projectId);
 
@@ -262,7 +267,11 @@ export class ProjectService {
       );
     }
 
-    const existing = await this.repository.findMember(tenantId, projectId, userId);
+    const existing = await this.repository.findMember(
+      tenantId,
+      projectId,
+      userId,
+    );
     if (!existing) {
       throw new NotFoundException('Project member not found');
     }
@@ -277,7 +286,10 @@ export class ProjectService {
       );
     }
 
-    if (existing.role === TaskAccessRole.OWNER && dto.role !== TaskAccessRole.OWNER) {
+    if (
+      existing.role === TaskAccessRole.OWNER &&
+      dto.role !== TaskAccessRole.OWNER
+    ) {
       const ownerCount = await this.repository.countOwners(tenantId, projectId);
       if (ownerCount <= 1) {
         throw new BadRequestException(
@@ -297,7 +309,11 @@ export class ProjectService {
       projectId,
     );
 
-    const existing = await this.repository.findMember(tenantId, projectId, userId);
+    const existing = await this.repository.findMember(
+      tenantId,
+      projectId,
+      userId,
+    );
     if (!existing) {
       throw new NotFoundException('Project member not found');
     }

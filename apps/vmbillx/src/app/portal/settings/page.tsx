@@ -25,9 +25,9 @@ interface UQCItem {
     type?: string;
 }
 
-const INPUT_CLASS = 'w-full h-8 rounded-md border border-gray-200 bg-white px-3 text-[12px] text-gray-900 placeholder-gray-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600/10 disabled:bg-gray-50 disabled:text-gray-500 disabled:cursor-not-allowed transition-all';
-const TEXTAREA_CLASS = 'w-full rounded-md border border-gray-200 bg-white px-3 py-2 text-[12px] text-gray-900 placeholder-gray-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600/10 transition-all';
-const SELECT_CLASS = 'w-full h-8 rounded-md border border-gray-200 bg-white px-2.5 text-[12px] text-gray-900 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600/10 disabled:bg-gray-50 disabled:text-gray-500 disabled:cursor-not-allowed transition-all';
+const INPUT_CLASS = 'w-full h-8 rounded-md border border-gray-200 bg-white px-3 text-[12px] text-gray-900 placeholder-gray-400 focus:border-teal-600 focus:outline-none focus:ring-1 focus:ring-teal-600/10 disabled:bg-gray-50 disabled:text-gray-500 disabled:cursor-not-allowed transition-all';
+const TEXTAREA_CLASS = 'w-full rounded-md border border-gray-200 bg-white px-3 py-2 text-[12px] text-gray-900 placeholder-gray-400 focus:border-teal-600 focus:outline-none focus:ring-1 focus:ring-teal-600/10 transition-all';
+const SELECT_CLASS = 'w-full h-8 rounded-md border border-gray-200 bg-white px-2.5 text-[12px] text-gray-900 focus:border-teal-600 focus:outline-none focus:ring-1 focus:ring-teal-600/10 disabled:bg-gray-50 disabled:text-gray-500 disabled:cursor-not-allowed transition-all';
 const LABEL_CLASS = 'block mb-1 text-[11px] font-medium text-gray-700';
 const HELPER_CLASS = 'block mt-1 text-[11px] text-gray-400';
 const SECTION_CARD_CLASS = 'bg-white rounded-lg border border-gray-200 shadow-sm';
@@ -395,7 +395,7 @@ function SettingsContent() {
     }
 
     return (
-        <div className="mx-auto w-full max-w-[1400px] px-4 sm:px-6 py-6 pb-24 space-y-6">
+        <div className="mx-auto w-full px-4 sm:px-6 py-6 pb-24 space-y-6">
             {/* Header */}
             <div>
                 <h1 className="text-[20px] font-semibold leading-6 text-gray-900">Workspace Settings</h1>
@@ -424,15 +424,15 @@ function SettingsContent() {
                                             onClick={() => setTab(item.id as SettingsTabId)}
                                             className={`w-full flex items-center justify-between px-2.5 py-2 rounded-md text-[12px] font-medium transition-all ${
                                                 isActive
-                                                    ? 'bg-blue-50 text-blue-700 font-semibold shadow-xs'
+                                                    ? 'bg-teal-600 text-white font-semibold shadow-xs'
                                                     : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
                                             }`}
                                         >
                                             <div className="flex items-center gap-2.5 min-w-0">
-                                                <Icon size={15} className={`shrink-0 ${isActive ? 'text-blue-600' : 'text-gray-400'}`} />
+                                                <Icon size={15} className={`shrink-0 ${isActive ? 'text-teal-600' : 'text-gray-400'}`} />
                                                 <span className="truncate">{item.title}</span>
                                             </div>
-                                            {isActive && <ChevronRight size={13} className="text-blue-600 shrink-0" />}
+                                            {isActive && <ChevronRight size={13} className="text-teal-600 shrink-0" />}
                                         </button>
                                     );
                                 })}
@@ -549,16 +549,7 @@ function SettingsContent() {
 
                                         {defaultTaxMode === 'GST' && (
                                             <>
-                                                <div className="md:col-span-2 bg-blue-50/70 border border-blue-100 rounded-lg p-3.5 space-y-2">
-                                                    <label className="text-[12px] font-semibold text-blue-900 block">Auto-Fill from GST Portal</label>
-                                                    <div className="flex gap-2 max-w-md">
-                                                        <input value={gstinInput} onChange={e => { setGstinInput(e.target.value.toUpperCase()); setGstinFetchError(''); }} maxLength={15} className={`${INPUT_CLASS} font-mono`} placeholder="15-character GSTIN" />
-                                                        <Button type="button" variant="fresh" size="sm" onClick={handleFetchFromGstin} disabled={gstinFetching || gstinInput.length !== 15} className="h-8 text-[12px] !bg-blue-600 hover:!bg-blue-700 text-white font-medium shadow-sm shrink-0">
-                                                            {gstinFetching ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : null} Verify
-                                                        </Button>
-                                                    </div>
-                                                    {gstinFetchError && <p className="text-[11px] text-red-600">{gstinFetchError}</p>}
-                                                </div>
+
                                                 <div>
                                                     <label className={LABEL_CLASS}>Registered GSTIN</label>
                                                     <input value={formData.gstin || ''} onChange={e => setFormData({ ...formData, gstin: e.target.value.toUpperCase() })} className={`${INPUT_CLASS} font-mono`} placeholder="15-character GSTIN" />
@@ -578,7 +569,7 @@ function SettingsContent() {
                                                 <p className="text-[12px] font-semibold text-gray-900">Dynamic Tax Vector</p>
                                                 <p className="text-[11px] text-gray-500">Allow runtime toggling between GST and Non-GST during invoice creation.</p>
                                             </div>
-                                            <input type="checkbox" checked={!!formData.isRuntimeTaxModeEnabled} onChange={e => setFormData({ ...formData, isRuntimeTaxModeEnabled: e.target.checked })} className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-600" />
+                                            <input type="checkbox" checked={!!formData.isRuntimeTaxModeEnabled} onChange={e => setFormData({ ...formData, isRuntimeTaxModeEnabled: e.target.checked })} className="h-4 w-4 rounded border-gray-300 text-teal-600 focus:ring-teal-600" />
                                         </div>
                                     </div>
                                 </div>
@@ -613,7 +604,7 @@ function SettingsContent() {
                                                     <p className="text-[12px] font-semibold text-gray-900">Show Dynamic QR on Invoices</p>
                                                     <p className="text-[11px] text-gray-500">{normalizedUpiId ? 'Active for invoices below ₹1,00,000.' : 'Setup a valid UPI ID to activate.'}</p>
                                                 </div>
-                                                <input type="checkbox" checked={isInvoiceQrEnabled} onChange={() => setFormData({ ...formData, paymentProfile: { ...(formData.paymentProfile || {}), upiQrEnabled: !isInvoiceQrEnabled } as any })} className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-600" />
+                                                <input type="checkbox" checked={isInvoiceQrEnabled} onChange={() => setFormData({ ...formData, paymentProfile: { ...(formData.paymentProfile || {}), upiQrEnabled: !isInvoiceQrEnabled } as any })} className="h-4 w-4 rounded border-gray-300 text-teal-600 focus:ring-teal-600" />
                                             </div>
 
                                             <div className="md:col-span-2 pt-2">
@@ -713,7 +704,7 @@ function SettingsContent() {
                                                     </div>
                                                     <div className="col-span-6 md:col-span-4 flex items-center justify-between gap-3 h-8 pt-4">
                                                         <label className="flex items-center gap-1.5 cursor-pointer">
-                                                            <input type="checkbox" checked={charge.enabled} onChange={e => updateCustomCharge(charge.id, { enabled: e.target.checked })} className="h-3.5 w-3.5 rounded border-gray-300 text-blue-600 focus:ring-blue-600" />
+                                                            <input type="checkbox" checked={charge.enabled} onChange={e => updateCustomCharge(charge.id, { enabled: e.target.checked })} className="h-3.5 w-3.5 rounded border-gray-300 text-teal-600 focus:ring-teal-600" />
                                                             <span className="text-[12px] text-gray-700">Active</span>
                                                         </label>
                                                         <button type="button" onClick={() => removeCustomCharge(charge.id)} className="text-[11px] text-red-600 hover:text-red-700 font-medium">Remove</button>
@@ -751,6 +742,26 @@ function SettingsContent() {
                                         <input value={(formData as any).jurisdictionCity || ''} onChange={e => setFormData({ ...formData, jurisdictionCity: e.target.value } as any)} className={INPUT_CLASS} placeholder="Subject to [City] jurisdiction" />
                                     </div>
                                 </div>
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4 pt-4 border-t border-[var(--card-border)]">
+                                    <label className="flex items-start gap-3 p-3 rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] hover:border-teal-200 hover:bg-teal-50/30 transition-all cursor-pointer">
+                                        <div className="flex items-center h-5">
+                                            <input type="checkbox" checked={!!formData.printDuplicateCopy} onChange={e => setFormData({ ...formData, printDuplicateCopy: e.target.checked })} className="h-4 w-4 rounded border-gray-300 text-teal-600 focus:ring-teal-600 cursor-pointer" />
+                                        </div>
+                                        <div>
+                                            <div className="text-sm font-semibold text-[var(--text-primary)] cursor-pointer">Duplicate Copy</div>
+                                            <p className="text-[11px] text-[var(--text-muted)] mt-0.5">Include 'DUPLICATE FOR TRANSPORTER' copy when printing.</p>
+                                        </div>
+                                    </label>
+                                    <label className="flex items-start gap-3 p-3 rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] hover:border-teal-200 hover:bg-teal-50/30 transition-all cursor-pointer">
+                                        <div className="flex items-center h-5">
+                                            <input type="checkbox" checked={!!formData.printTriplicateCopy} onChange={e => setFormData({ ...formData, printTriplicateCopy: e.target.checked })} className="h-4 w-4 rounded border-gray-300 text-teal-600 focus:ring-teal-600 cursor-pointer" />
+                                        </div>
+                                        <div>
+                                            <div className="text-sm font-semibold text-[var(--text-primary)] cursor-pointer">Triplicate Copy</div>
+                                            <p className="text-[11px] text-[var(--text-muted)] mt-0.5">Include 'TRIPLICATE FOR SUPPLIER' copy when printing.</p>
+                                        </div>
+                                    </label>
+                                </div>
                             </div>
                         </div>
                     )}
@@ -787,7 +798,7 @@ function SettingsContent() {
                                             <p className="text-[12px] font-semibold text-gray-900">Allow Negative Inventory Sales</p>
                                             <p className="text-[11px] text-gray-500">Permit billing transactions even if recorded inventory level is zero or negative.</p>
                                         </div>
-                                        <input type="checkbox" checked={!!formData.allowNegativeStock} onChange={e => setFormData({ ...formData, allowNegativeStock: !formData.allowNegativeStock })} className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-600" />
+                                        <input type="checkbox" checked={!!formData.allowNegativeStock} onChange={e => setFormData({ ...formData, allowNegativeStock: !formData.allowNegativeStock })} className="h-4 w-4 rounded border-gray-300 text-teal-600 focus:ring-teal-600" />
                                     </div>
                                 </div>
                             </div>
@@ -846,7 +857,7 @@ function SettingsContent() {
                                         <p className="text-[14px] font-semibold text-gray-900">{selectedPlanName || 'Enterprise Subscription'}</p>
                                         <p className="text-[12px] text-gray-500 mt-0.5">Status: {paymentStatusLabel} • Valid Until {expiryDate?.toLocaleDateString('en-IN') || 'Active'}</p>
                                     </div>
-                                    <span className={`px-2.5 py-1 text-[11px] font-semibold rounded-md ${currentPlanStatus === 'TRIAL' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>
+                                    <span className={`px-2.5 py-1 text-[11px] font-semibold rounded-md ${currentPlanStatus === 'TRIAL' ? 'bg-amber-100 text-amber-800' : 'bg-teal-100 text-teal-800'}`}>
                                         {currentPlanStatus}
                                     </span>
                                 </div>
@@ -877,12 +888,12 @@ function SettingsContent() {
 
             {/* Sticky Save Dock */}
             {isShopTab && (
-                <div className={`fixed bottom-6 right-6 w-[calc(100%-3rem)] max-w-[550px] bg-white border border-gray-200 rounded-lg p-3.5 transition-all duration-300 z-50 shadow-xl flex items-center justify-between ${hasShopLevelChanges ? 'translate-y-0 opacity-100' : 'translate-y-12 opacity-0 pointer-events-none'}`}>
+                <div className={`fixed bottom-6 right-6 w-[calc(100%-3rem)] bg-white border border-gray-200 rounded-lg p-3.5 transition-all duration-300 z-50 shadow-xl flex items-center justify-between ${hasShopLevelChanges ? 'translate-y-0 opacity-100' : 'translate-y-12 opacity-0 pointer-events-none'}`}>
                     <div className="flex items-center gap-3">
                         {saveError ? (
                             <p className="text-[12px] font-medium text-red-600 flex items-center gap-1.5"><AlertCircle className="w-4 h-4" /> {saveError}</p>
                         ) : saved ? (
-                            <p className="text-[12px] font-medium text-emerald-600 flex items-center gap-1.5"><CheckCircle2 className="w-4 h-4" /> Saved successfully</p>
+                            <p className="text-[12px] font-medium text-teal-600 flex items-center gap-1.5"><CheckCircle2 className="w-4 h-4" /> Saved successfully</p>
                         ) : (
                             <p className="text-[12px] font-medium text-gray-700 hidden sm:block">You have unsaved changes</p>
                         )}
@@ -891,7 +902,7 @@ function SettingsContent() {
                         <Button variant="outline" size="sm" onClick={handleResetShopSettings} disabled={saving} className="h-8 text-[12px] border-gray-200">
                             Discard
                         </Button>
-                        <Button variant="fresh" size="sm" onClick={handleSave} disabled={saving} className="h-8 text-[12px] !bg-blue-600 hover:!bg-blue-700 text-white font-medium shadow-sm">
+                        <Button variant="fresh" size="sm" onClick={handleSave} disabled={saving} className="h-8 text-[12px] !bg-teal-600 hover:!bg-teal-700 text-white font-medium shadow-sm">
                             {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : null} {saving ? 'Saving...' : 'Save Changes'}
                         </Button>
                     </div>

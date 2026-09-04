@@ -11,9 +11,9 @@ interface PremiumPanelProps extends React.HTMLAttributes<HTMLDivElement> {
 const toneClassMap: Record<PremiumTone, string> = {
     neutral: 'border-gray-200 bg-white',
     teal: 'border-teal-200 bg-white',
-    emerald: 'border-emerald-200 bg-white',
+    emerald: 'border-teal-200 bg-white',
     danger: 'border-rose-200 bg-white',
-    gradient: 'border-indigo-200 bg-white',
+    gradient: 'border-teal-200 bg-white',
 };
 
 export function PremiumPanel({

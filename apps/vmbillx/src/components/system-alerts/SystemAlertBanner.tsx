@@ -5,8 +5,8 @@ import { SystemAlertItem } from '@/hooks/useSystemAlerts';
 
 const severityStyles: Record<string, { bg: string; border: string; icon: React.ReactNode; text: string }> = {
     info: {
-        bg: 'bg-blue-600',
-        border: 'border-blue-500',
+        bg: 'bg-teal-600',
+        border: 'border-teal-500',
         icon: <Info size={16} />,
         text: 'text-white',
     },

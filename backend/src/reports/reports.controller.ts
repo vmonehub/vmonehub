@@ -59,8 +59,7 @@ export class ReportsController {
       req.user.tenantId,
       startDate,
       endDate,
-      includeDraftDocuments === '1' ||
-        includeDraftDocuments === 'true',
+      includeDraftDocuments === '1' || includeDraftDocuments === 'true',
     );
   }
 
@@ -256,5 +255,4 @@ export class ReportsController {
       endDate,
     );
   }
-
 }

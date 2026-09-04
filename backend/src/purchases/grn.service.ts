@@ -24,7 +24,7 @@ export interface CreateGrnParams {
 export class GrnService {
   constructor(
     private prisma: PrismaService,
-    private branchInventoryService: BranchInventoryService
+    private branchInventoryService: BranchInventoryService,
   ) {}
 
   async autoCreateFromPurchase(
@@ -34,16 +34,21 @@ export class GrnService {
     supplierId: string,
     purchaseBranchId: string,
     date: Date,
-    items: any[]
+    items: any[],
   ) {
-    const godownId = await this.branchInventoryService.resolveGodownIdForBranch(purchaseBranchId, tx);
+    const godownId = await this.branchInventoryService.resolveGodownIdForBranch(
+      purchaseBranchId,
+      tx,
+    );
 
-    const grnItems: GrnItemParams[] = items.map(i => ({
-      itemId: i.itemId || i.linkedItemId,
-      quantity: Number(i.qty) || 0,
-      batchNo: i.batchNo || null,
-      expiryDate: i.expiryDate ? new Date(i.expiryDate) : undefined
-    })).filter(i => i.itemId && i.quantity > 0);
+    const grnItems: GrnItemParams[] = items
+      .map((i) => ({
+        itemId: i.itemId || i.linkedItemId,
+        quantity: Number(i.qty) || 0,
+        batchNo: i.batchNo || null,
+        expiryDate: i.expiryDate ? new Date(i.expiryDate) : undefined,
+      }))
+      .filter((i) => i.itemId && i.quantity > 0);
 
     if (grnItems.length === 0) return null;
 
@@ -56,15 +61,15 @@ export class GrnService {
         status: 'RECEIVED',
         date,
         items: {
-          create: grnItems.map(i => ({
+          create: grnItems.map((i) => ({
             itemId: i.itemId,
             quantity: i.quantity,
             batchNo: i.batchNo,
-            expiryDate: i.expiryDate
-          }))
-        }
+            expiryDate: i.expiryDate,
+          })),
+        },
       },
-      include: { items: true }
+      include: { items: true },
     });
 
     await this.branchInventoryService.applyRequirementMovement(tx, {
@@ -75,25 +80,30 @@ export class GrnService {
       txnType: InventoryTxnType.GRN,
       referenceType: 'GRN',
       referenceId: grn.id,
-      allowNegative: true
+      allowNegative: true,
     });
 
     return grn;
   }
 
-  async revertGrnForPurchase(tx: any, tenantId: string, purchaseId: string, purchaseBranchId: string) {
+  async revertGrnForPurchase(
+    tx: any,
+    tenantId: string,
+    purchaseId: string,
+    purchaseBranchId: string,
+  ) {
     const grns = await tx.goodsReceiptNote.findMany({
       where: { tenantId, purchaseId },
-      include: { items: true }
+      include: { items: true },
     });
 
     for (const grn of grns) {
       if (grn.status === 'RECEIVED') {
-        const mappedItems = grn.items.map(i => ({
+        const mappedItems = grn.items.map((i) => ({
           itemId: i.itemId,
           quantity: Number(i.quantity) || 0,
           batchNo: i.batchNo,
-          expiryDate: i.expiryDate
+          expiryDate: i.expiryDate,
         }));
 
         await this.branchInventoryService.applyRequirementMovement(tx, {
@@ -104,12 +114,12 @@ export class GrnService {
           txnType: InventoryTxnType.GRN,
           referenceType: 'GRN_REVERSAL',
           referenceId: grn.id,
-          allowNegative: true
+          allowNegative: true,
         });
       }
 
       await tx.goodsReceiptNote.delete({
-        where: { id: grn.id }
+        where: { id: grn.id },
       });
     }
   }

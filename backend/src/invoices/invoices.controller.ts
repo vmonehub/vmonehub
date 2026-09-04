@@ -14,7 +14,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { UserRole } from '@prisma/client';
+import { GlobalRole, TenantRole } from '@prisma/client';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { FileInterceptor, FilesInterceptor } from '@nestjs/platform-express';
@@ -42,7 +42,7 @@ const ALLOWED_ATTACHMENT_EXTENSIONS = new Set([
 const MAGIC_BYTES: Record<string, Buffer> = {
   '.pdf': Buffer.from([0x25, 0x50, 0x44, 0x46]), // %PDF
   '.png': Buffer.from([0x89, 0x50, 0x4e, 0x47]), // .PNG
-  '.jpg': Buffer.from([0xff, 0xd8, 0xff]),         // JFIF / EXIF
+  '.jpg': Buffer.from([0xff, 0xd8, 0xff]), // JFIF / EXIF
   '.jpeg': Buffer.from([0xff, 0xd8, 0xff]),
   '.webp': Buffer.from([0x52, 0x49, 0x46, 0x46]), // RIFF (WebP container)
 };
@@ -52,10 +52,7 @@ const MAGIC_BYTES: Record<string, Buffer> = {
  * Throws BadRequestException if the content-type doesn't match magic bytes.
  * Only validates extensions that have a known magic signature; others are accepted as-is.
  */
-function validateFileMagicBytes(
-  buffer: Buffer,
-  extension: string,
-): void {
+function validateFileMagicBytes(buffer: Buffer, extension: string): void {
   const expectedMagic = MAGIC_BYTES[extension.toLowerCase()];
   if (!expectedMagic) return; // No magic byte check for this type (doc, xlsx, txt, csv)
 
@@ -120,7 +117,7 @@ export class InvoicesController {
   @Throttle({ default: { limit: 20, ttl: 60000 } })
   @Post()
   @UseGuards(RolesGuard)
-  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
+  @Roles(TenantRole.ADMIN, TenantRole.USER)
   create(@Body() body: any, @Request() req) {
     const tenantId = req.user.tenantId;
     return this.invoicesService.create(tenantId, body, req.user);
@@ -128,7 +125,7 @@ export class InvoicesController {
 
   @Post('branch-stock/availability')
   @UseGuards(RolesGuard)
-  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
+  @Roles(TenantRole.ADMIN, TenantRole.USER)
   getBranchStockAvailability(@Body() body: any, @Request() req) {
     const tenantId = req.user.tenantId;
     return this.invoicesService.getBranchStockAvailability(
@@ -139,7 +136,7 @@ export class InvoicesController {
 
   @Post('branch-stock/routing')
   @UseGuards(RolesGuard)
-  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
+  @Roles(TenantRole.ADMIN, TenantRole.USER)
   getRoutingDecision(@Body() body: any, @Request() req) {
     const tenantId = req.user.tenantId;
     return this.invoicesService.getInvoiceRoutingDecision(
@@ -151,7 +148,7 @@ export class InvoicesController {
 
   @Post('create-routed')
   @UseGuards(RolesGuard)
-  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
+  @Roles(TenantRole.ADMIN, TenantRole.USER)
   createRoutedInvoice(@Body() body: any, @Request() req) {
     const tenantId = req.user.tenantId;
     return this.invoicesService.createWithRouting(
@@ -163,7 +160,7 @@ export class InvoicesController {
 
   @Get('stock-transfers')
   @UseGuards(RolesGuard)
-  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
+  @Roles(TenantRole.ADMIN, TenantRole.USER)
   listStockTransfers(@Request() req) {
     const tenantId = req.user.tenantId;
     return this.invoicesService.listStockTransfers(tenantId, req.query || {});
@@ -171,7 +168,7 @@ export class InvoicesController {
 
   @Post('stock-transfers')
   @UseGuards(RolesGuard)
-  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
+  @Roles(TenantRole.ADMIN, TenantRole.USER)
   createStockTransfer(@Body() body: any, @Request() req) {
     const tenantId = req.user.tenantId;
     return this.invoicesService.createStockTransfer(
@@ -183,7 +180,7 @@ export class InvoicesController {
 
   @Post('stock-transfers/:id/receive')
   @UseGuards(RolesGuard)
-  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
+  @Roles(TenantRole.ADMIN, TenantRole.USER)
   receiveStockTransfer(@Param('id') id: string, @Request() req) {
     const tenantId = req.user.tenantId;
     return this.invoicesService.receiveStockTransfer(tenantId, id, req.user);
@@ -209,7 +206,7 @@ export class InvoicesController {
 
   @Patch(':id/convert')
   @UseGuards(RolesGuard)
-  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
+  @Roles(TenantRole.ADMIN, TenantRole.USER)
   convert(@Param('id') id: string, @Request() req, @Body() body: any) {
     const tenantId = req.user.tenantId;
     return this.invoicesService.convertQuotationToInvoice(
@@ -238,7 +235,7 @@ export class InvoicesController {
 
   @Post('proforma')
   @UseGuards(RolesGuard)
-  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
+  @Roles(TenantRole.ADMIN, TenantRole.USER)
   createProforma(@Body() body: any, @Request() req) {
     const tenantId = req.user.tenantId;
     return this.invoicesService.createProforma(tenantId, body, req.user);
@@ -246,7 +243,7 @@ export class InvoicesController {
 
   @Post('delivery-challan')
   @UseGuards(RolesGuard)
-  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
+  @Roles(TenantRole.ADMIN, TenantRole.USER)
   createDeliveryChallan(@Body() body: any, @Request() req) {
     const tenantId = req.user.tenantId;
     return this.invoicesService.createDeliveryChallan(tenantId, body, req.user);
@@ -272,7 +269,7 @@ export class InvoicesController {
 
   @Post(':id/generated/upload')
   @UseGuards(RolesGuard)
-  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
+  @Roles(TenantRole.ADMIN, TenantRole.USER)
   @UseInterceptors(FileInterceptor('file', generatedInvoiceUploadConfig))
   uploadGeneratedInvoice(
     @Param('id') id: string,
@@ -295,7 +292,7 @@ export class InvoicesController {
 
   @Post(':id/payments')
   @UseGuards(RolesGuard)
-  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
+  @Roles(TenantRole.ADMIN, TenantRole.USER)
   recordPayment(@Param('id') id: string, @Body() body: any, @Request() req) {
     const tenantId = req.user.tenantId;
     return this.invoicesService.recordInvoicePayment(tenantId, id, body);
@@ -303,7 +300,7 @@ export class InvoicesController {
 
   @Patch(':id/cancel')
   @UseGuards(RolesGuard)
-  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
+  @Roles(TenantRole.ADMIN, TenantRole.USER)
   cancelInvoice(@Param('id') id: string, @Body() body: any, @Request() req) {
     const tenantId = req.user.tenantId;
     return this.invoicesService.cancelInvoice(tenantId, id, body, req.user);
@@ -311,7 +308,7 @@ export class InvoicesController {
 
   @Patch(':id/paid-to-credit')
   @UseGuards(RolesGuard)
-  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
+  @Roles(TenantRole.ADMIN, TenantRole.USER)
   setCancelledInvoicePaidToCredit(
     @Param('id') id: string,
     @Body() body: { amountPaid: number; paymentMode?: string },
@@ -327,7 +324,7 @@ export class InvoicesController {
 
   @Patch(':id/gstr1-status')
   @UseGuards(RolesGuard)
-  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
+  @Roles(TenantRole.ADMIN, TenantRole.USER)
   setGstr1Status(
     @Param('id') id: string,
     @Body()
@@ -345,7 +342,7 @@ export class InvoicesController {
 
   @Patch(':id/compliance')
   @UseGuards(RolesGuard)
-  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
+  @Roles(TenantRole.ADMIN, TenantRole.USER)
   updateCompliance(@Param('id') id: string, @Body() body: any, @Request() req) {
     const tenantId = req.user.tenantId;
     return this.invoicesService.updateManualCompliance(
@@ -358,7 +355,7 @@ export class InvoicesController {
 
   @Patch(':id')
   @UseGuards(RolesGuard)
-  @Roles(UserRole.TENANT_ADMIN, UserRole.TENANT_USER)
+  @Roles(TenantRole.ADMIN, TenantRole.USER)
   update(@Param('id') id: string, @Body() body: any, @Request() req) {
     const tenantId = req.user.tenantId;
     return this.invoicesService.update(tenantId, id, body, req.user);

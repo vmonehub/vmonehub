@@ -10,7 +10,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
-import { UserRole } from '@prisma/client';
+import { GlobalRole, TenantRole } from '@prisma/client';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { TenantAccountsService } from './tenant-accounts.service';
 import { CreateBranchDto } from './dto/create-branch.dto';
@@ -80,9 +80,9 @@ export class TenantAccountsController {
       actorRole: req.user?.role,
       actorUserId: req.user?.id,
       allowAdminCreation:
-        req.user?.role === UserRole.TENANT_ADMIN ||
-        req.user?.role === UserRole.SUPER_ADMIN ||
-        req.user?.role === UserRole.SALES_EXECUTIVE,
+        req.user?.role === TenantRole.ADMIN ||
+        req.user?.role === GlobalRole.SUPER_ADMIN ||
+        req.user?.role === GlobalRole.SALES_EXECUTIVE,
     });
   }
 

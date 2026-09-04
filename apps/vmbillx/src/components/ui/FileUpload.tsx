@@ -65,7 +65,7 @@ const FileUpload: React.FC<FileUploadProps> = ({ onFileSelect, disabled }) => {
   return (
     <div
       className={`border-2 border-dashed rounded-lg p-8 text-center cursor-pointer transition-colors duration-300
-        ${isDragging ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-900/20' : 'border-gray-300 dark:border-gray-600 hover:border-indigo-400'}
+        ${isDragging ? 'border-teal-500 bg-teal-50 dark:bg-teal-900/20' : 'border-gray-300 dark:border-gray-600 hover:border-teal-400'}
         ${disabled ? 'cursor-not-allowed bg-[var(--bg-secondary)]' : ''}
       `}
       onClick={disabled ? undefined : handleClick}
@@ -83,9 +83,9 @@ const FileUpload: React.FC<FileUploadProps> = ({ onFileSelect, disabled }) => {
         disabled={disabled}
       />
       <div className="flex flex-col items-center text-[var(--text-secondary)]">
-        <Upload className="w-12 h-12 mb-3 text-indigo-400" />
+        <Upload className="w-12 h-12 mb-3 text-teal-400" />
         <p className="font-semibold">
-          <span className="text-indigo-600 dark:text-indigo-400">Click to upload</span> or drag and drop
+          <span className="text-teal-600 dark:text-teal-400">Click to upload</span> or drag and drop
         </p>
         <p className="text-sm">PDF or Image (max 10MB)</p>
         {fileName && (

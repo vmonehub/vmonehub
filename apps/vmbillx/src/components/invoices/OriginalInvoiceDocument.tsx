@@ -512,11 +512,11 @@ export function OriginalInvoiceDocument({
 
         return (
             <div
-                className={`rounded-xl border ${compact ? 'mt-3 p-3 text-[9px]' : 'mt-6 p-4 text-xs'} border-sky-200 bg-sky-50 text-slate-700`}
+                className={`rounded-xl border ${compact ? 'mt-3 p-3 text-[9px]' : 'mt-6 p-4 text-xs'} border-teal-200 bg-teal-50 text-slate-700`}
             >
                 <div className={`flex ${compact ? 'flex-col gap-1' : 'items-start justify-between gap-4'} mb-2`}>
                     <div>
-                        <p className="font-black uppercase tracking-[0.18em] text-sky-700">
+                        <p className="font-black uppercase tracking-[0.18em] text-teal-700">
                             Compliance
                         </p>
                         <p className="text-[10px] font-medium text-slate-500">
@@ -526,7 +526,7 @@ export function OriginalInvoiceDocument({
                     {(hasActiveIrn || hasActiveEwayBill) && (
                         <div className="flex flex-wrap gap-1">
                             {hasActiveIrn && (
-                                <span className="rounded-full border border-sky-200 bg-white px-2 py-0.5 text-[10px] font-bold text-sky-700">
+                                <span className="rounded-full border border-teal-200 bg-white px-2 py-0.5 text-[10px] font-bold text-teal-700">
                                     IRN ACTIVE
                                 </span>
                             )}
@@ -540,7 +540,7 @@ export function OriginalInvoiceDocument({
                 </div>
                 <div className={`grid ${compact ? 'grid-cols-1 gap-1.5' : 'grid-cols-1 md:grid-cols-2 gap-2'} leading-relaxed`}>
                     {invoice?.irn && (
-                        <p><span className="font-semibold">IRN:</span> {invoice.irn}</p>
+                        <p className="md:col-span-2 break-all"><span className="font-semibold">IRN:</span> {invoice.irn}</p>
                     )}
                     {invoice?.ackNo && (
                         <p><span className="font-semibold">Ack No:</span> {invoice.ackNo}</p>
@@ -570,7 +570,7 @@ export function OriginalInvoiceDocument({
                     </p>
                 )}
                 {hasActiveIrn && !compact && (
-                    <div className="mt-3 rounded-lg border border-dashed border-sky-300 bg-white/70 px-3 py-2 text-[11px] text-slate-500">
+                    <div className="mt-3 rounded-lg border border-dashed border-teal-300 bg-white/70 px-3 py-2 text-[11px] text-slate-500">
                         Signed QR / JSON remains on the external portal in phase 1. This document stores the manual portal references only.
                     </div>
                 )}
@@ -789,7 +789,7 @@ export function OriginalInvoiceDocument({
                                                                     href={String(file.url)}
                                                                     target="_blank"
                                                                     rel="noreferrer"
-                                                                    className="text-emerald-700 underline"
+                                                                    className="text-teal-700 underline"
                                                                 >
                                                                     {String(file?.name || `Attachment ${attachmentIndex + 1}`)}
                                                                 </a>
@@ -816,7 +816,7 @@ export function OriginalInvoiceDocument({
                                                     href={String(file.url)}
                                                     target="_blank"
                                                     rel="noreferrer"
-                                                    className="text-emerald-700 underline"
+                                                    className="text-teal-700 underline"
                                                 >
                                                     {String(file?.name || `Attachment ${index + 1}`)}
                                                 </a>
@@ -849,7 +849,7 @@ export function OriginalInvoiceDocument({
     return (
         <div
             data-paper-size={selectedPaperSize}
-            className={`w-full ${documentWidthClass} mx-auto bg-[var(--card-bg)] rounded-3xl shadow-[0_20px_50px_rgba(0,0,0,0.05)] border border-[var(--card-border)] overflow-hidden min-h-[1000px] flex flex-col print:display-block print:min-h-0 print:rounded-none print:shadow-none print:border-none print:mx-0 ${className}`}
+            className={`w-full ${documentWidthClass} mx-auto bg-[var(--card-bg)] rounded-3xl shadow-[0_20px_50px_rgba(0,0,0,0.05)] border border-[var(--card-border)] overflow-hidden min-h-[1000px] flex flex-col print:block print:min-h-0 print:rounded-none print:shadow-none print:border-none print:mx-0 ${className}`}
         >
             <style dangerouslySetInnerHTML={{
                 __html: `
@@ -898,7 +898,7 @@ export function OriginalInvoiceDocument({
             <div className={`${sectionPaddingClass} flex justify-between items-start print:pt-4 print:pb-2 invoice-header`}>
                 <div className="flex items-center gap-4">
                     {hasProfileImage ? (
-                        <div className="w-16 h-16 rounded-2xl overflow-hidden border border-emerald-600/35 bg-white print:border print:border-emerald-600">
+                        <div className="w-16 h-16 rounded-2xl overflow-hidden border border-teal-600/35 bg-white print:border print:border-teal-600">
                             <img
                                 src={profileImageUrl}
                                 alt={profileImageAlt}
@@ -906,7 +906,7 @@ export function OriginalInvoiceDocument({
                             />
                         </div>
                     ) : (
-                        <div className="w-16 h-16 bg-emerald-600 rounded-2xl flex items-center justify-center text-white print:border print:border-emerald-600">
+                        <div className="w-16 h-16 bg-teal-600 rounded-2xl flex items-center justify-center text-white print:border print:border-teal-600">
                             <FileText size={32} />
                         </div>
                     )}
@@ -918,7 +918,7 @@ export function OriginalInvoiceDocument({
                             {effectiveShopDetails.address || '-'}
                         </p>
                         {isGstMode && effectiveShopDetails.gstin && (
-                            <p className="text-[10px] font-bold text-emerald-600 mt-1">GSTIN: {effectiveShopDetails.gstin}</p>
+                            <p className="text-[10px] font-bold text-teal-600 mt-1">GSTIN: {effectiveShopDetails.gstin}</p>
                         )}
                     </div>
                 </div>
@@ -929,7 +929,7 @@ export function OriginalInvoiceDocument({
                     </h2>
                     <p className="text-sm font-bold text-[var(--text-primary)] tracking-tight">#{invoice?.number || '-'}</p>
                     <p className="text-xs font-medium text-[var(--text-secondary)] mt-1">Date: {currentDate}</p>
-                    <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-emerald-600 mt-1">
+                    <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-teal-600 mt-1">
                         {copyLabel}
                     </p>
                     {dueDateDisplay && (
@@ -1015,7 +1015,7 @@ export function OriginalInvoiceDocument({
                                         {formatInr(netUnitPrice)}
                                     </td>
                                     {isGstMode && (
-                                        <td className="py-4 print:py-1 text-center text-xs font-bold text-emerald-600">
+                                        <td className="py-4 print:py-1 text-center text-xs font-bold text-teal-600">
                                             {toNumber(line.taxRate).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}%
                                         </td>
                                     )}
@@ -1087,12 +1087,12 @@ export function OriginalInvoiceDocument({
                         <div className="pt-3 border-t border-[var(--card-border)]">
                             <div className="flex justify-between items-center">
                                 <span className="text-lg font-black text-[var(--text-primary)] tracking-tighter uppercase">{isGstMode ? 'Total' : 'Net Total'}</span>
-                                <span className="text-2xl font-black text-emerald-600 tracking-tighter">{formatInr(grandTotal)}</span>
+                                <span className="text-2xl font-black text-teal-600 tracking-tighter">{formatInr(grandTotal)}</span>
                             </div>
                         </div>
                         <div className="pt-2">
                             <div className="print-export-hide flex justify-between text-xs font-bold">
-                                <span className="text-emerald-600">Amount Paid</span>
+                                <span className="text-teal-600">Amount Paid</span>
                                 <span className="text-[var(--text-primary)]">{formatInr(amountPaid)}</span>
                             </div>
                             <div className="print-export-hide flex justify-between text-xs font-bold mt-1">
@@ -1227,11 +1227,11 @@ export function OriginalInvoiceDocument({
                         )}
 
                         <div className="flex items-center gap-2 pt-2 print:pt-4">
-                            <div className="w-8 h-8 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center print:hidden">
+                            <div className="w-8 h-8 rounded-full bg-teal-500/20 text-teal-400 flex items-center justify-center print:hidden">
                                 <CheckCircle size={16} />
                             </div>
                             <div>
-                                <p className="text-[10px] font-black text-emerald-600 uppercase tracking-widest leading-tight">Authorized Signatory</p>
+                                <p className="text-[10px] font-black text-teal-600 uppercase tracking-widest leading-tight">Authorized Signatory</p>
                                 <p className="text-[9px] text-[var(--text-muted)] mt-1 print:mt-0">{effectiveShopDetails.name}</p>
                             </div>
                         </div>

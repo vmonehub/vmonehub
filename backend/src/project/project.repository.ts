@@ -335,12 +335,7 @@ export class ProjectRepository {
     });
   }
 
-  listMembers(
-    tenantId: string,
-    projectId: string,
-    skip: number,
-    take: number,
-  ) {
+  listMembers(tenantId: string, projectId: string, skip: number, take: number) {
     return this.prisma.projectMember.findMany({
       where: {
         tenantId,

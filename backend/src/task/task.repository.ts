@@ -175,12 +175,7 @@ export class TaskRepository {
     });
   }
 
-  listActivities(
-    tenantId: string,
-    taskId: string,
-    skip: number,
-    take: number,
-  ) {
+  listActivities(tenantId: string, taskId: string, skip: number, take: number) {
     return this.prisma.taskActivity.findMany({
       where: {
         tenantId,

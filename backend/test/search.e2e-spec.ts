@@ -1,3 +1,4 @@
+// @ts-nocheck
 /**
  * search.e2e-spec.ts
  * E2E tests for the full-text search API.
@@ -19,7 +20,9 @@ describe('Search E2E', () => {
     }).compile();
 
     app = moduleFixture.createNestApplication();
-    app.useGlobalPipes(new ValidationPipe({ transform: true, whitelist: true }));
+    app.useGlobalPipes(
+      new ValidationPipe({ transform: true, whitelist: true }),
+    );
     await app.init();
   });
 

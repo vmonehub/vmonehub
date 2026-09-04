@@ -44,7 +44,7 @@ export default function AgeingSummaryTab({ reportData: ageingData, loading }: { 
                         <input 
                             type="text" 
                             placeholder="Filter by customer..." 
-                            className="h-9 w-full rounded-md border border-gray-200 bg-white pl-9 pr-3 text-[13px] text-gray-900 placeholder:text-gray-400 outline-none focus:border-blue-500"
+                            className="h-9 w-full rounded-md border border-gray-200 bg-white pl-9 pr-3 text-[13px] text-gray-900 placeholder:text-gray-400 outline-none focus:border-teal-500"
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
                         />
@@ -121,7 +121,7 @@ export default function AgeingSummaryTab({ reportData: ageingData, loading }: { 
                                     <td className="px-4 py-3 text-right tabular-nums text-orange-700">{fmt(filteredData.reduce((acc, r) => acc + (r.bucket31_60 || 0), 0))}</td>
                                     <td className="px-4 py-3 text-right tabular-nums text-rose-700">{fmt(filteredData.reduce((acc, r) => acc + (r.bucket61_90 || 0), 0))}</td>
                                     <td className="px-4 py-3 text-right tabular-nums text-red-900">{fmt(filteredData.reduce((acc, r) => acc + (r.bucket90Plus || 0), 0))}</td>
-                                    <td className="px-4 py-3 text-right tabular-nums font-bold text-blue-700 border-l border-gray-200">{fmt(filteredData.reduce((acc, r) => acc + (r.total || 0), 0))}</td>
+                                    <td className="px-4 py-3 text-right tabular-nums font-bold text-teal-700 border-l border-gray-200">{fmt(filteredData.reduce((acc, r) => acc + (r.total || 0), 0))}</td>
                                 </tr>
                             </tfoot>
                         )}

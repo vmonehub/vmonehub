@@ -54,13 +54,13 @@ const sourceLabel = (source: string) => {
 const sourceBadgeClass = (source: string) => {
     const key = String(source || '').toUpperCase();
     if (key === 'PURCHASE' || key === 'SALES_RETURN' || key === 'INVOICE_CANCELLATION') {
-        return 'bg-emerald-50 text-emerald-700 border border-emerald-200/60';
+        return 'bg-teal-50 text-teal-700 border border-teal-200/60';
     }
     if (key === 'SALE' || key === 'PURCHASE_RETURN') {
         return 'bg-rose-50 text-rose-700 border border-rose-200/60';
     }
     if (key === 'ADJUSTMENT') {
-        return 'bg-blue-50 text-blue-700 border border-blue-200/60';
+        return 'bg-teal-50 text-teal-700 border border-teal-200/60';
     }
     return 'bg-gray-50 text-gray-700 border border-gray-200';
 };
@@ -174,7 +174,7 @@ export default function InventoryFlowTab() {
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
                     <span className="text-[12px] font-medium text-gray-500">Inward Stock Qty</span>
-                    <span className="text-[20px] font-semibold text-emerald-600 font-sans tabular-nums">
+                    <span className="text-[20px] font-semibold text-teal-600 font-sans tabular-nums">
                         +{formatQty(summary?.totalIn || 0)}
                     </span>
                     <span className="text-[11px] text-gray-400">Purchases & Returns In</span>
@@ -188,7 +188,7 @@ export default function InventoryFlowTab() {
                 </div>
                 <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
                     <span className="text-[12px] font-medium text-gray-500">Net Movement</span>
-                    <span className={`text-[20px] font-semibold font-sans tabular-nums ${netMovement >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
+                    <span className={`text-[20px] font-semibold font-sans tabular-nums ${netMovement >= 0 ? 'text-teal-600' : 'text-rose-600'}`}>
                         {netMovement >= 0 ? '+' : ''}{formatQty(netMovement)}
                     </span>
                     <span className="text-[11px] text-gray-400">Period net change</span>
@@ -205,74 +205,76 @@ export default function InventoryFlowTab() {
             </div>
 
             {/* 2. Filters Toolbar */}
-            <div className="rounded-lg border border-gray-200 bg-white p-3 shadow-sm space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2 text-[12px]">
-                    <div className="relative sm:col-span-2 lg:col-span-3">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={14} />
+            <div className="rounded-lg border border-gray-200 bg-white p-3 shadow-sm">
+                <div className="flex flex-col lg:flex-row lg:items-center gap-3 text-[12px]">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-1 gap-2">
+                        <div className="relative sm:col-span-2 lg:w-64 lg:shrink-0">
+                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={14} />
+                            <input
+                                value={draftFilters.search}
+                                onChange={(e) => setDraftFilters((prev) => ({ ...prev, search: e.target.value }))}
+                                placeholder="Search item, ref no, note..."
+                                className="w-full pl-9 pr-3 h-8 bg-gray-50/50 border border-gray-200 rounded-md text-[12px] text-gray-900 placeholder:text-gray-400 focus:bg-white focus:border-teal-500 outline-none transition-colors"
+                            />
+                        </div>
+
+                        <select
+                            value={draftFilters.itemId}
+                            onChange={(e) => setDraftFilters((prev) => ({ ...prev, itemId: e.target.value }))}
+                            className="sm:col-span-1 lg:flex-1 min-w-[120px] px-2.5 h-8 bg-white border border-gray-200 rounded-md text-[12px] text-gray-900 outline-none focus:border-teal-500"
+                            disabled={itemsLoading}
+                        >
+                            <option value="">All Catalog Products</option>
+                            {items.map((item) => (
+                                <option key={item.id} value={item.id}>
+                                    {item.name}{item.sku ? ` (${item.sku})` : ''}
+                                </option>
+                            ))}
+                        </select>
+
+                        <select
+                            value={draftFilters.source}
+                            onChange={(e) => setDraftFilters((prev) => ({ ...prev, source: e.target.value }))}
+                            className="sm:col-span-1 lg:w-36 lg:shrink-0 px-2.5 h-8 bg-white border border-gray-200 rounded-md text-[12px] text-gray-900 outline-none focus:border-teal-500"
+                        >
+                            <option value="ALL">All Sources</option>
+                            <option value="PURCHASE">Purchase In</option>
+                            <option value="SALE">Sales Out</option>
+                            <option value="SALES_RETURN">Sales Return</option>
+                            <option value="PURCHASE_RETURN">Purchase Return</option>
+                            <option value="INVOICE_CANCELLATION">Invoice Cancel</option>
+                            <option value="ADJUSTMENT">Stock Adjustment</option>
+                        </select>
+
                         <input
-                            value={draftFilters.search}
-                            onChange={(e) => setDraftFilters((prev) => ({ ...prev, search: e.target.value }))}
-                            placeholder="Search item, ref no, note..."
-                            className="w-full pl-9 pr-3 h-8 bg-gray-50/50 border border-gray-200 rounded-md text-[12px] text-gray-900 placeholder:text-gray-400 focus:bg-white focus:border-blue-500 outline-none transition-colors"
+                            type="date"
+                            value={draftFilters.startDate}
+                            onChange={(e) => setDraftFilters((prev) => ({ ...prev, startDate: e.target.value }))}
+                            className="sm:col-span-1 lg:w-32 lg:shrink-0 px-2.5 h-8 bg-white border border-gray-200 rounded-md text-[12px] text-gray-900 outline-none focus:border-teal-500 [color-scheme:light]"
+                        />
+                        <input
+                            type="date"
+                            value={draftFilters.endDate}
+                            onChange={(e) => setDraftFilters((prev) => ({ ...prev, endDate: e.target.value }))}
+                            className="sm:col-span-1 lg:w-32 lg:shrink-0 px-2.5 h-8 bg-white border border-gray-200 rounded-md text-[12px] text-gray-900 outline-none focus:border-teal-500 [color-scheme:light]"
                         />
                     </div>
 
-                    <select
-                        value={draftFilters.itemId}
-                        onChange={(e) => setDraftFilters((prev) => ({ ...prev, itemId: e.target.value }))}
-                        className="sm:col-span-1 lg:col-span-3 px-2.5 h-8 bg-white border border-gray-200 rounded-md text-[12px] text-gray-900 outline-none focus:border-blue-500"
-                        disabled={itemsLoading}
-                    >
-                        <option value="">All Catalog Products</option>
-                        {items.map((item) => (
-                            <option key={item.id} value={item.id}>
-                                {item.name}{item.sku ? ` (${item.sku})` : ''}
-                            </option>
-                        ))}
-                    </select>
-
-                    <select
-                        value={draftFilters.source}
-                        onChange={(e) => setDraftFilters((prev) => ({ ...prev, source: e.target.value }))}
-                        className="sm:col-span-1 lg:col-span-2 px-2.5 h-8 bg-white border border-gray-200 rounded-md text-[12px] text-gray-900 outline-none focus:border-blue-500"
-                    >
-                        <option value="ALL">All Sources</option>
-                        <option value="PURCHASE">Purchase In</option>
-                        <option value="SALE">Sales Out</option>
-                        <option value="SALES_RETURN">Sales Return</option>
-                        <option value="PURCHASE_RETURN">Purchase Return</option>
-                        <option value="INVOICE_CANCELLATION">Invoice Cancel</option>
-                        <option value="ADJUSTMENT">Stock Adjustment</option>
-                    </select>
-
-                    <input
-                        type="date"
-                        value={draftFilters.startDate}
-                        onChange={(e) => setDraftFilters((prev) => ({ ...prev, startDate: e.target.value }))}
-                        className="sm:col-span-1 lg:col-span-2 px-2.5 h-8 bg-white border border-gray-200 rounded-md text-[12px] text-gray-900 outline-none focus:border-blue-500 [color-scheme:light]"
-                    />
-                    <input
-                        type="date"
-                        value={draftFilters.endDate}
-                        onChange={(e) => setDraftFilters((prev) => ({ ...prev, endDate: e.target.value }))}
-                        className="sm:col-span-1 lg:col-span-2 px-2.5 h-8 bg-white border border-gray-200 rounded-md text-[12px] text-gray-900 outline-none focus:border-blue-500 [color-scheme:light]"
-                    />
-                </div>
-
-                <div className="flex items-center justify-end gap-2 pt-1 border-t border-gray-100">
-                    <Button variant="outline" size="sm" className="h-7 text-[11px] px-3" onClick={clearFilters}>
-                        Reset
-                    </Button>
-                    <Button variant="fresh" size="sm" className="h-7 !bg-blue-600 text-white hover:!bg-blue-700 text-[11px] px-3.5" leftIcon={<Filter size={12} />} onClick={applyFilters}>
-                        Apply Filters
-                    </Button>
+                    <div className="flex items-center justify-end gap-2 pt-2 lg:pt-0 border-t lg:border-t-0 border-gray-100 lg:shrink-0">
+                        <Button variant="outline" size="sm" className="h-7 text-[11px] px-3" onClick={clearFilters}>
+                            Reset
+                        </Button>
+                        <Button variant="fresh" size="sm" className="h-7 !bg-teal-600 text-white hover:!bg-teal-700 text-[11px] px-3.5" leftIcon={<Filter size={12} />} onClick={applyFilters}>
+                            Apply Filters
+                        </Button>
+                    </div>
                 </div>
             </div>
 
             {/* 3. Table */}
             {loading ? (
                 <div className="flex items-center justify-center p-16 rounded-lg border border-gray-200 bg-white">
-                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600" />
+                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-teal-600" />
                 </div>
             ) : rows.length === 0 ? (
                 <div className="p-8 rounded-lg border border-gray-200 bg-white">
@@ -316,7 +318,7 @@ export default function InventoryFlowTab() {
                                         </td>
                                         <td className="px-3 py-2">
                                             {row.direction === 'IN' ? (
-                                                <span className="inline-flex items-center gap-1 font-semibold text-emerald-600 text-[11px]">
+                                                <span className="inline-flex items-center gap-1 font-semibold text-teal-600 text-[11px]">
                                                     <ArrowDownCircle size={13} /> In
                                                 </span>
                                             ) : row.direction === 'OUT' ? (
@@ -324,14 +326,14 @@ export default function InventoryFlowTab() {
                                                     <ArrowUpCircle size={13} /> Out
                                                 </span>
                                             ) : (
-                                                <span className="font-semibold text-blue-600 text-[11px]">Set</span>
+                                                <span className="font-semibold text-teal-600 text-[11px]">Set</span>
                                             )}
                                         </td>
                                         <td className="px-3 py-2 text-right font-semibold tabular-nums">
                                             {row.direction === 'SET' ? (
-                                                <span className="text-blue-600">{formatQty(row.setQuantity || 0)}</span>
+                                                <span className="text-teal-600">{formatQty(row.setQuantity || 0)}</span>
                                             ) : (
-                                                <span className={row.direction === 'IN' ? 'text-emerald-600' : 'text-rose-600'}>
+                                                <span className={row.direction === 'IN' ? 'text-teal-600' : 'text-rose-600'}>
                                                     {row.direction === 'IN' ? '+' : '-'}{formatQty(row.quantity || 0)} <span className="text-[10px] text-gray-400 uppercase font-normal">{row.itemUnit || ''}</span>
                                                 </span>
                                             )}

@@ -8,7 +8,7 @@ const { PrismaService } = require('../src/prisma/prisma.service');
 
 async function runBenchmark() {
   console.log('Bootstrapping application for benchmark...');
-  
+
   // Create module, mocking DB and Redis to isolate CPU/Auth performance
   const moduleFixture = await Test.createTestingModule({
     imports: [AppModule],
@@ -34,27 +34,27 @@ async function runBenchmark() {
     sub: 'benchmark-user',
     role: UserRole.SUPER_ADMIN,
     tenantId: 'tenant-1',
-    jti: 'benchmark-jti'
+    jti: 'benchmark-jti',
   });
 
   console.log('Starting load test: 5000 requests to protected endpoint...');
-  
+
   const TOTAL_REQUESTS = 5000;
   const CONCURRENCY = 100;
-  
+
   let completed = 0;
   let successful = 0;
-  
+
   const startTime = Date.now();
-  
+
   // Helper to make a request
   const makeRequest = async () => {
     try {
       const res = await request(server)
         .get('/auth/session') // A protected route
         .set('Authorization', `Bearer ${token}`);
-      
-      // We expect 404 or 401 depending on if session fetches from DB, 
+
+      // We expect 404 or 401 depending on if session fetches from DB,
       // but it MUST pass the JwtStrategy first.
       if (res.status !== 500) {
         successful++;
@@ -85,13 +85,15 @@ async function runBenchmark() {
 
   const durationMs = Date.now() - startTime;
   const rps = (TOTAL_REQUESTS / (durationMs / 1000)).toFixed(2);
-  const avgLatency = (durationMs / TOTAL_REQUESTS * CONCURRENCY).toFixed(2);
+  const avgLatency = ((durationMs / TOTAL_REQUESTS) * CONCURRENCY).toFixed(2);
 
   console.log('\n--- BENCHMARK RESULTS ---');
   console.log(`Total Requests : ${TOTAL_REQUESTS}`);
   console.log(`Concurrency    : ${CONCURRENCY}`);
   console.log(`Duration       : ${durationMs} ms`);
-  console.log(`Success Rate   : ${((successful / TOTAL_REQUESTS) * 100).toFixed(2)}%`);
+  console.log(
+    `Success Rate   : ${((successful / TOTAL_REQUESTS) * 100).toFixed(2)}%`,
+  );
   console.log(`RPS            : ${rps} req/sec`);
   console.log(`Avg Latency    : ${avgLatency} ms`);
   console.log('-------------------------\n');
@@ -99,7 +101,7 @@ async function runBenchmark() {
   await app.close();
 }
 
-runBenchmark().catch(err => {
+runBenchmark().catch((err) => {
   console.error(err);
   process.exit(1);
 });

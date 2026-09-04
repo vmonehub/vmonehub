@@ -46,7 +46,11 @@ describe('TaskService RBAC + tenant scoping', () => {
 
     await service.listTasks(
       { tenantId: 'tenant-1', userId: 'user-1' },
-      { project_id: 'project-1', page: 1, limit: 20 } as any,
+      {
+        project_id: 'project-1',
+        page: 1,
+        limit: 20,
+      },
     );
 
     expect(repository.list).toHaveBeenCalledWith(
@@ -69,11 +73,9 @@ describe('TaskService RBAC + tenant scoping', () => {
     access.getProjectRoleForUser.mockResolvedValue(TaskAccessRole.MEMBER);
 
     await expect(
-      service.updateTask(
-        { tenantId: 'tenant-1', userId: 'user-1' },
-        'task-1',
-        { status: TaskStatus.DONE } as any,
-      ),
+      service.updateTask({ tenantId: 'tenant-1', userId: 'user-1' }, 'task-1', {
+        status: TaskStatus.DONE,
+      } as any),
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
 
@@ -87,11 +89,9 @@ describe('TaskService RBAC + tenant scoping', () => {
     access.getProjectRoleForUser.mockResolvedValue(TaskAccessRole.MEMBER);
 
     await expect(
-      service.updateTask(
-        { tenantId: 'tenant-1', userId: 'user-1' },
-        'task-1',
-        { assigneeId: 'user-2' } as any,
-      ),
+      service.updateTask({ tenantId: 'tenant-1', userId: 'user-1' }, 'task-1', {
+        assigneeId: 'user-2',
+      } as any),
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
 
@@ -114,7 +114,7 @@ describe('TaskService RBAC + tenant scoping', () => {
     await service.updateTask(
       { tenantId: 'tenant-1', userId: 'user-1' },
       'task-1',
-      { status: TaskStatus.DONE } as any,
+      { status: TaskStatus.DONE },
     );
 
     expect(repository.update).toHaveBeenCalledWith(

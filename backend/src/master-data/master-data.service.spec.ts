@@ -114,7 +114,10 @@ describe('MasterDataService', () => {
   describe('createUQC', () => {
     it('creates UQC and invalidates cache', async () => {
       const input = { code: 'KGS', description: 'KILOGRAMS' };
-      prismaMock.uQCMaster.create.mockResolvedValueOnce({ ...input, type: 'UQC' });
+      prismaMock.uQCMaster.create.mockResolvedValueOnce({
+        ...input,
+        type: 'UQC',
+      });
 
       await service.createUQC(input);
 
@@ -169,7 +172,12 @@ describe('MasterDataService', () => {
         type: 'GOOD',
       });
       prismaMock.hSNMaster.findMany.mockResolvedValueOnce([
-        { code: '100199', description: 'Other wheat', gstRate: 5, type: 'GOOD' },
+        {
+          code: '100199',
+          description: 'Other wheat',
+          gstRate: 5,
+          type: 'GOOD',
+        },
       ]);
 
       const result = await service.searchMaster('1001', 'GOOD');

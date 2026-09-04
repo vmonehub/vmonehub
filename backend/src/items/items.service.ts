@@ -716,10 +716,10 @@ export class ItemsService {
   async create(data: any, tenantId: string): Promise<Item> {
     const defaultGstRate = await this.getTenantDefaultGstRate(tenantId);
     const stock = data.stock ? Math.max(0, Number(data.stock)) : 0;
-    
+
     // Remove extra fields that Prisma doesn't expect
     const { sellingPrice, purchasePrice, ...cleanData } = data;
-    
+
     return this.prisma.item.create({
       data: {
         ...cleanData,
@@ -740,7 +740,7 @@ export class ItemsService {
       // We map the items to include tenantId
       const data = items.map((item) => {
         const { sellingPrice, purchasePrice, ...cleanItem } = item;
-        
+
         return {
           ...cleanItem,
           price: item.price !== undefined ? item.price : item.sellingPrice,
@@ -805,7 +805,8 @@ export class ItemsService {
       where: { id: tenantId },
       select: { businessConfig: true },
     });
-    const globalThreshold = threshold ?? (tenant?.businessConfig as any)?.lowStockThreshold ?? 10;
+    const globalThreshold =
+      threshold ?? (tenant?.businessConfig as any)?.lowStockThreshold ?? 10;
 
     const items = await this.prisma.item.findMany({
       where: {
@@ -825,7 +826,9 @@ export class ItemsService {
 
     const lowStockItems = items.filter((item) => {
       const stock = Number(item.stock || 0);
-      const itemThreshold = item.lowStockThreshold ? Number(item.lowStockThreshold) : globalThreshold;
+      const itemThreshold = item.lowStockThreshold
+        ? Number(item.lowStockThreshold)
+        : globalThreshold;
       return stock <= itemThreshold;
     });
 
@@ -834,7 +837,9 @@ export class ItemsService {
       name: item.name,
       sku: item.sku,
       stock: item.stock,
-      threshold: item.lowStockThreshold ? item.lowStockThreshold : globalThreshold,
+      threshold: item.lowStockThreshold
+        ? item.lowStockThreshold
+        : globalThreshold,
       unit: item.unit,
     }));
   }
@@ -986,7 +991,9 @@ export class ItemsService {
 
     for (const item of items) {
       const stockNum = Number(item.stock || 0);
-      const cost = Number(item.averageCost || item.standardCost || item.price || 0);
+      const cost = Number(
+        item.averageCost || item.standardCost || item.price || 0,
+      );
 
       if (stockNum > 0) {
         totalStockValue += stockNum * cost;

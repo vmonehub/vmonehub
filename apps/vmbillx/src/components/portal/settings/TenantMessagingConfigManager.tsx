@@ -68,8 +68,8 @@ const emptyForm: FormState = {
     clearWhatsappToken: false,
 };
 
-const INPUT_CLASS = 'w-full h-8 rounded-md border border-gray-200 bg-white px-3 text-[12px] text-gray-900 placeholder-gray-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600/10 disabled:bg-gray-50 disabled:text-gray-500 disabled:cursor-not-allowed transition-all';
-const SELECT_CLASS = 'w-full h-8 rounded-md border border-gray-200 bg-white px-2.5 text-[12px] text-gray-900 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600/10 disabled:bg-gray-50 disabled:text-gray-500 disabled:cursor-not-allowed transition-all';
+const INPUT_CLASS = 'w-full h-8 rounded-md border border-gray-200 bg-white px-3 text-[12px] text-gray-900 placeholder-gray-400 focus:border-teal-600 focus:outline-none focus:ring-1 focus:ring-teal-600/10 disabled:bg-gray-50 disabled:text-gray-500 disabled:cursor-not-allowed transition-all';
+const SELECT_CLASS = 'w-full h-8 rounded-md border border-gray-200 bg-white px-2.5 text-[12px] text-gray-900 focus:border-teal-600 focus:outline-none focus:ring-1 focus:ring-teal-600/10 disabled:bg-gray-50 disabled:text-gray-500 disabled:cursor-not-allowed transition-all';
 const LABEL_CLASS = 'block mb-1 text-[11px] font-medium text-gray-700';
 const SECTION_CARD_CLASS = 'bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden';
 const SECTION_BODY_CLASS = 'p-5 space-y-4';
@@ -227,7 +227,7 @@ export function TenantMessagingConfigManager() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="p-4 rounded-lg border border-gray-200 bg-gray-50 flex items-center justify-between">
                     <div className="flex items-center gap-3">
-                        <div className={`w-10 h-10 rounded border flex items-center justify-center ${form.emailEnabled && form.emailMode !== 'NONE' ? 'bg-blue-50 border-blue-200 text-blue-600' : 'bg-white border-gray-200 text-gray-400'}`}>
+                        <div className={`w-10 h-10 rounded border flex items-center justify-center ${form.emailEnabled && form.emailMode !== 'NONE' ? 'bg-teal-50 border-teal-200 text-teal-600' : 'bg-white border-gray-200 text-gray-400'}`}>
                             <Mail size={18} />
                         </div>
                         <div>
@@ -235,14 +235,14 @@ export function TenantMessagingConfigManager() {
                             <p className="text-[12px] text-gray-500 mt-0.5">Mode: {form.emailMode}</p>
                         </div>
                     </div>
-                    <div className={`px-2.5 py-1 rounded text-[11px] font-medium ${form.emailEnabled && form.emailMode !== 'NONE' ? 'bg-blue-100 text-blue-700' : 'bg-gray-200 text-gray-600'}`}>
+                    <div className={`px-2.5 py-1 rounded text-[11px] font-medium ${form.emailEnabled && form.emailMode !== 'NONE' ? 'bg-teal-100 text-teal-700' : 'bg-gray-200 text-gray-600'}`}>
                         {form.emailEnabled && form.emailMode !== 'NONE' ? 'ACTIVE' : 'DISABLED'}
                     </div>
                 </div>
 
                 <div className="p-4 rounded-lg border border-gray-200 bg-gray-50 flex items-center justify-between">
                     <div className="flex items-center gap-3">
-                        <div className={`w-10 h-10 rounded border flex items-center justify-center ${form.whatsappEnabled && form.whatsappMode !== 'NONE' ? 'bg-emerald-50 border-emerald-200 text-emerald-600' : 'bg-white border-gray-200 text-gray-400'}`}>
+                        <div className={`w-10 h-10 rounded border flex items-center justify-center ${form.whatsappEnabled && form.whatsappMode !== 'NONE' ? 'bg-teal-50 border-teal-200 text-teal-600' : 'bg-white border-gray-200 text-gray-400'}`}>
                             <MessageSquare size={18} />
                         </div>
                         <div>
@@ -250,7 +250,7 @@ export function TenantMessagingConfigManager() {
                             <p className="text-[12px] text-gray-500 mt-0.5">Mode: {form.whatsappMode}</p>
                         </div>
                     </div>
-                    <div className={`px-2.5 py-1 rounded text-[11px] font-medium ${form.whatsappEnabled && form.whatsappMode !== 'NONE' ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-200 text-gray-600'}`}>
+                    <div className={`px-2.5 py-1 rounded text-[11px] font-medium ${form.whatsappEnabled && form.whatsappMode !== 'NONE' ? 'bg-teal-100 text-teal-700' : 'bg-gray-200 text-gray-600'}`}>
                         {form.whatsappEnabled && form.whatsappMode !== 'NONE' ? 'ACTIVE' : 'DISABLED'}
                     </div>
                 </div>
@@ -261,11 +261,11 @@ export function TenantMessagingConfigManager() {
                 <div className={SECTION_CARD_CLASS}>
                     <div className="px-6 py-4 border-b border-gray-100 bg-white flex items-center justify-between">
                         <h3 className="text-[14px] font-semibold text-gray-900 flex items-center gap-2">
-                            <Send size={16} className="text-blue-500" /> Email Protocol
+                            <Send size={16} className="text-teal-500" /> Email Protocol
                         </h3>
                         <label className="relative inline-flex items-center cursor-pointer">
                             <input type="checkbox" className="sr-only peer" checked={form.emailEnabled} disabled={!canManage} onChange={(e) => setForm((prev) => ({ ...prev, emailEnabled: e.target.checked }))} />
-                            <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-600"></div>
+                            <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-teal-600"></div>
                         </label>
                     </div>
 
@@ -313,7 +313,7 @@ export function TenantMessagingConfigManager() {
                                     <label className={LABEL_CLASS}>Resend Infrastructure Key</label>
                                     <div className="relative">
                                         <input type="password" value={form.emailApiKey} disabled={!canManage} onChange={(e) => setForm((prev) => ({ ...prev, emailApiKey: e.target.value }))} className={INPUT_CLASS} placeholder={hasEmailApiKey ? '••••••••••••••••' : 'Enter API Key'} />
-                                        {hasEmailApiKey && <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-emerald-600 uppercase">Synchronized</span>}
+                                        {hasEmailApiKey && <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-teal-600 uppercase">Synchronized</span>}
                                     </div>
                                 </div>
                                 <div className="p-3 rounded bg-red-50 border border-red-100 flex items-center justify-between">
@@ -332,11 +332,11 @@ export function TenantMessagingConfigManager() {
                 <div className={SECTION_CARD_CLASS}>
                     <div className="px-6 py-4 border-b border-gray-100 bg-white flex items-center justify-between">
                         <h3 className="text-[14px] font-semibold text-gray-900 flex items-center gap-2">
-                            <Settings2 size={16} className="text-emerald-500" /> WhatsApp Protocol
+                            <Settings2 size={16} className="text-teal-500" /> WhatsApp Protocol
                         </h3>
                         <label className="relative inline-flex items-center cursor-pointer">
                             <input type="checkbox" className="sr-only peer" checked={form.whatsappEnabled} disabled={!canManage} onChange={(e) => setForm((prev) => ({ ...prev, whatsappEnabled: e.target.checked }))} />
-                            <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-600"></div>
+                            <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-teal-600"></div>
                         </label>
                     </div>
 
@@ -369,7 +369,7 @@ export function TenantMessagingConfigManager() {
                                         <label className={LABEL_CLASS}>Cipher Key (Token)</label>
                                         <div className="relative">
                                             <input type="password" value={form.whatsappToken} disabled={!canManage} onChange={(e) => setForm((prev) => ({ ...prev, whatsappToken: e.target.value }))} className={INPUT_CLASS} placeholder={hasWhatsappToken ? '••••••••••••••••' : 'Enter Token'} />
-                                            {hasWhatsappToken && <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-emerald-600 uppercase">Authorized</span>}
+                                            {hasWhatsappToken && <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-teal-600 uppercase">Authorized</span>}
                                         </div>
                                     </div>
                                 </div>
@@ -398,14 +398,14 @@ export function TenantMessagingConfigManager() {
                     {error ? (
                         <p className="text-[13px] font-medium text-red-600 flex items-center gap-2">{error}</p>
                     ) : message ? (
-                        <p className="text-[13px] font-medium text-green-600 flex items-center gap-2"><CheckCircle2 className="w-4 h-4" /> {message}</p>
+                        <p className="text-[13px] font-medium text-teal-600 flex items-center gap-2"><CheckCircle2 className="w-4 h-4" /> {message}</p>
                     ) : null}
                 </div>
                 <div className="flex items-center gap-3 w-full sm:w-auto">
                     <button onClick={loadConfig} disabled={loading || saving} className="flex-1 sm:flex-none h-9 px-4 bg-white border border-gray-300 text-gray-700 text-[13px] font-medium rounded-md hover:bg-gray-50 disabled:opacity-50">
                         Discard
                     </button>
-                    <button onClick={handleSave} disabled={!canManage || loading || saving} className="flex-1 sm:flex-none h-9 px-6 bg-blue-600 text-white text-[13px] font-medium rounded-md hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2">
+                    <button onClick={handleSave} disabled={!canManage || loading || saving} className="flex-1 sm:flex-none h-9 px-6 bg-teal-600 text-white text-[13px] font-medium rounded-md hover:bg-teal-700 disabled:opacity-50 flex items-center gap-2">
                         {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : null} {saving ? 'Saving...' : 'Save Changes'}
                     </button>
                 </div>

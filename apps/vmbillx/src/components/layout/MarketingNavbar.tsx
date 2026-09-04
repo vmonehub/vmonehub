@@ -1,12 +1,7 @@
 import Link from 'next/link';
 import { Button } from '@/components/ui/Button';
 
-interface MarketingNavbarProps {
-  onLogin?: () => void;
-  onRegister?: () => void;
-}
-
-export function MarketingNavbar({ onLogin, onRegister }: MarketingNavbarProps) {
+export function MarketingNavbar() {
   return (
     <nav className="fixed top-0 w-full z-50 px-6 py-0 border-b border-slate-100 bg-white/90 backdrop-blur-xl shadow-sm">
       <div className="max-w-7xl mx-auto flex items-center h-16">
@@ -14,7 +9,7 @@ export function MarketingNavbar({ onLogin, onRegister }: MarketingNavbarProps) {
         <div className="flex-1 flex justify-start items-center z-10">
           <Link href="/" className="flex items-center gap-2.5 transition-transform hover:scale-[1.02]">
             <img src="/assets/logo.png" alt="VmBillX" className="w-8 h-8 rounded-lg object-contain" />
-            <span className="text-xl font-black bg-clip-text text-transparent bg-gradient-to-r from-teal-600 to-emerald-600">
+            <span className="text-xl font-black bg-clip-text text-transparent bg-gradient-to-r from-teal-600 to-teal-600">
               VmBillX
             </span>
           </Link>
@@ -29,12 +24,16 @@ export function MarketingNavbar({ onLogin, onRegister }: MarketingNavbarProps) {
         </div>
 
         <div className="flex-1 flex justify-end items-center gap-3 z-10">
-          <Button variant="fresh" className="text-sm font-semibold" onClick={onLogin}>
-            Login
-          </Button>
-          <Button variant="cosmos" className="text-sm font-semibold px-5" onClick={onRegister}>
-            Start Free Trial
-          </Button>
+          <Link href="/auth/login">
+            <Button variant="outline" className="text-sm font-semibold border-transparent">
+              Login
+            </Button>
+          </Link>
+          <Link href="/auth/register">
+            <Button variant="primary" className="text-sm font-semibold px-5 shadow-md shadow-[var(--primary)]/20">
+              Start Free Trial
+            </Button>
+          </Link>
         </div>
 
       </div>

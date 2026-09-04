@@ -144,7 +144,7 @@ export function InvoicePreviewStep({
                                 <span className="font-medium" style={{ color: 'var(--text-primary)' }}>₹{totals.subtotal.toFixed(2)}</span>
                             </div>
                             {isInterState ? (
-                                <div className="flex justify-between text-blue-500">
+                                <div className="flex justify-between text-teal-500">
                                     <span>IGST:</span>
                                     <span className="font-medium">₹{totals.igst.toFixed(2)}</span>
                                 </div>
@@ -226,7 +226,7 @@ export function InvoicePreviewStep({
                         variant="ghost"
                         onClick={() => handleGenerate('quotation')}
                         disabled={isProcessing}
-                        className="px-10 h-14 border-2 border-blue-200 text-blue-600 hover:bg-blue-50 font-bold rounded-xl shadow-lg transition-all text-xl"
+                        className="px-10 h-14 border-2 border-teal-200 text-teal-600 hover:bg-teal-50 font-bold rounded-xl shadow-lg transition-all text-xl"
                         leftIcon={isProcessing ? null : <File size={24} />}
                     >
                         {isProcessing ? '⏳ Processing...' : 'Generate Quotation'}

@@ -128,7 +128,7 @@ export const Combobox: React.FC<ComboboxProps> = ({ options, value, onChange, pl
                     >
                         <input
                             autoFocus
-                            className="w-full px-3 py-2 md:px-2 md:py-1 text-sm border rounded outline-none focus:ring-2 focus:ring-emerald-500"
+                            className="w-full px-3 py-2 md:px-2 md:py-1 text-sm border rounded outline-none focus:ring-2 focus:ring-teal-500"
                             style={{ backgroundColor: 'var(--glass-bg)', borderColor: 'var(--glass-border)', color: 'var(--text-primary)' }}
                             placeholder="Search..."
                             value={search}

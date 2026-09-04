@@ -1,0 +1,258 @@
+            {/* Add Item Modal */}
+            <PortalModal isOpen={showAdd} onClose={() => { setShowAdd(false); setEditingId(null); }}>
+                <div className="relative w-full max-w-2xl my-auto p-4">
+                    <GlassCard variant="fresh" className="shadow-2xl border-none overflow-auto flex flex-col max-h-[90vh]">
+                        <div className="px-6 py-4 border-b border-[var(--border-primary)] flex justify-between items-center bg-[var(--bg-secondary)]">
+                            <h2 className="font-bold text-lg text-gray-800">
+                                {editingId ? 'Edit Product' : 'Add New Product'}
+                            </h2>
+                            <button onClick={() => { setShowAdd(false); setEditingId(null); }} className="text-gray-400 hover:text-red-500 transition-colors">
+                                <X size={20} />
+                            </button>
+                        </div>
+
+                        <div className="p-6 overflow-y-auto overflow-x-hidden custom-scrollbar flex-1">
+                            <div className="space-y-5">
+                                <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
+                                    <div className="flex bg-gray-100 p-1 rounded-lg">
+                                        <button
+                                            onClick={() => setNewItem({ ...newItem, itemType: 'GOOD', hsnCode: '' })}
+                                            className={`px-4 py-1.5 text-xs font-bold rounded-md transition-all ${newItem.itemType === 'GOOD' ? 'bg-white text-emerald-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
+                                        >
+                                            Goods
+                                        </button>
+                                        <button
+                                            onClick={() => setNewItem({ ...newItem, itemType: 'SERVICE', hsnCode: '' })}
+                                            className={`px-4 py-1.5 text-xs font-bold rounded-md transition-all ${newItem.itemType === 'SERVICE' ? 'bg-white text-emerald-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
+                                        >
+                                            Service
+                                        </button>
+                                    </div>
+
+                                    <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
+                                        <span className="text-[10px] font-bold uppercase text-gray-500">Status</span>
+                                        <div className="flex bg-gray-100 p-1 rounded-lg">
+                                            <button
+                                                type="button"
+                                                onClick={() => setNewItem({ ...newItem, isActive: true })}
+                                                className={`px-3 py-1.5 text-[11px] font-bold rounded-md transition-all ${newItem.isActive ? 'bg-white text-emerald-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
+                                            >
+                                                Active
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setNewItem({ ...newItem, isActive: false })}
+                                                className={`px-3 py-1.5 text-[11px] font-bold rounded-md transition-all ${!newItem.isActive ? 'bg-white text-red-500 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
+                                            >
+                                                Inactive
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="space-y-4">
+                                    <div>
+                                        <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Product Name *</label>
+                                        <input
+                                            className="w-full mt-1.5 bg-gray-50 border border-gray-200 rounded-lg px-4 py-2.5 text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all"
+                                            placeholder="Ex: Maggi Noodles"
+                                            value={newItem.name}
+                                            onChange={e => setNewItem({ ...newItem, name: e.target.value })}
+                                            autoFocus
+                                        />
+                                    </div>
+
+                                    <div className={`grid grid-cols-1 ${isGstMode ? 'md:grid-cols-2' : ''} gap-4 items-end`}>
+                                        <div>
+                                            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Material Code (SKU)</label>
+                                            <input
+                                                className="w-full mt-1.5 bg-gray-50 border border-gray-200 rounded-lg px-4 py-2 text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all"
+                                                placeholder="Ex: ITEM-001"
+                                                value={newItem.sku}
+                                                onChange={e => setNewItem({ ...newItem, sku: e.target.value })}
+                                            />
+                                        </div>
+                                        {isGstMode && (
+                                            <div className="relative">
+                                                <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">{newItem.itemType === 'GOOD' ? 'HSN Code' : 'SAC Code'}</label>
+                                                <div className="relative">
+                                                    <input
+                                                        className="w-full mt-1.5 bg-gray-50 border border-gray-200 rounded-lg px-4 py-2 text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all"
+                                                        placeholder={newItem.itemType === 'GOOD' ? "Search HSN..." : "Search SAC..."}
+                                                        value={newItem.hsnCode}
+                                                        onChange={e => handleHsnSearch(e.target.value)}
+                                                        onFocus={() => newItem.hsnCode && handleHsnSearch(newItem.hsnCode)}
+                                                    />
+                                                    <Search className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" size={14} />
+                                                </div>
+                                                {showHsnDropdown && hsnSuggestions.length > 0 && (
+                                                    <div className="absolute top-full left-0 w-full mt-1 bg-white border border-gray-100 rounded-lg shadow-2xl max-h-48 overflow-y-auto z-50 animate-fade-in custom-scrollbar">
+                                                        {hsnSuggestions.map((hsn) => (
+                                                            <div
+                                                                key={hsn.code}
+                                                                className="px-4 py-2.5 hover:bg-emerald-50 cursor-pointer border-b border-gray-50 last:border-0 group transition-colors"
+                                                                onClick={() => selectHSN(hsn)}
+                                                            >
+                                                                <div className="font-bold text-xs text-gray-800 group-hover:text-emerald-700">{hsn.code}</div>
+                                                                <div className="text-[10px] text-gray-500 truncate" title={hsn.description}>{hsn.description}</div>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
+                                        <div>
+                                            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Sales Price (₹) *</label>
+                                            <input
+                                                type="text"
+                                                inputMode="decimal"
+                                                step="0.01"
+                                                className="w-full mt-1.5 bg-gray-50 border border-gray-200 rounded-lg px-4 py-2 text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all font-bold"
+                                                placeholder="0.00"
+                                                value={newItem.price}
+                                                onChange={e => setNewItem({ ...newItem, price: sanitizeDecimalInput(e.target.value) })}
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Purchase Price (₹) *</label>
+                                            <input
+                                                type="text"
+                                                inputMode="decimal"
+                                                step="0.01"
+                                                className="w-full mt-1.5 bg-gray-50 border border-gray-200 rounded-lg px-4 py-2 text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all font-bold text-emerald-600"
+                                                placeholder="0.00"
+                                                value={newItem.purchasePrice}
+                                                onChange={e => setNewItem({ ...newItem, purchasePrice: sanitizeDecimalInput(e.target.value) })}
+                                            />
+                                        </div>
+                                    </div>
+                                    {isGstMode && (
+                                        <div>
+                                            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">GST Rate (%)</label>
+                                            <select
+                                                className="w-full mt-1.5 bg-gray-50 border border-gray-200 rounded-lg px-4 py-2 text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all"
+                                                value={newItem.taxRate}
+                                                onChange={e => setNewItem({ ...newItem, taxRate: e.target.value })}
+                                            >
+                                                {buildGstRateOptions(gstRates, newItem.taxRate).map(rate => (
+                                                    <option key={rate} value={rate}>{rate}%</option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                    )}
+
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
+                                        <div>
+                                            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Default Discount Type</label>
+                                            <select
+                                                className="w-full mt-1.5 bg-gray-50 border border-gray-200 rounded-lg px-4 py-2 text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all"
+                                                value={newItem.defaultDiscountType}
+                                                onChange={e => setNewItem({ ...newItem, defaultDiscountType: e.target.value as 'NONE' | 'PERCENT' | 'AMOUNT' })}
+                                            >
+                                                <option value="NONE">None</option>
+                                                <option value="PERCENT">Percentage</option>
+                                                <option value="AMOUNT">Amount</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Default Discount Value</label>
+                                            <div className="relative mt-1.5">
+                                                {newItem.defaultDiscountType === 'AMOUNT' && (
+                                                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-gray-400">₹</span>
+                                                )}
+                                                {newItem.defaultDiscountType === 'PERCENT' && (
+                                                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-gray-400">%</span>
+                                                )}
+                                                <input
+                                                    type="text"
+                                                    inputMode="decimal"
+                                                    className={`w-full bg-gray-50 border border-gray-200 rounded-lg py-2 text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all ${newItem.defaultDiscountType === 'AMOUNT' ? 'pl-7 pr-3' : 'px-4'} ${newItem.defaultDiscountType === 'PERCENT' ? 'pr-7' : ''}`}
+                                                    placeholder="0.00"
+                                                    disabled={newItem.defaultDiscountType === 'NONE'}
+                                                    value={newItem.defaultDiscountValue}
+                                                    onChange={e => setNewItem({ ...newItem, defaultDiscountValue: sanitizeDecimalInput(e.target.value) })}
+                                                />
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                        <div>
+                                            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Opening Stock</label>
+                                            <div className="grid grid-cols-[minmax(0,1fr)_80px] gap-2 mt-1.5">
+                                                <input
+                                                    type="text"
+                                                    inputMode="decimal"
+                                                    step="0.01"
+                                                    min="0"
+                                                    className="w-full min-w-0 bg-gray-50 border border-gray-200 rounded-lg px-4 py-2 text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all"
+                                                    placeholder="0"
+                                                    value={newItem.stock}
+                                                    onChange={e => setNewItem({ ...newItem, stock: sanitizeDecimalInput(e.target.value) })}
+                                                />
+                                                <select
+                                                    className="w-full bg-gray-50 border border-gray-200 rounded-lg px-2 py-2 text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all"
+                                                    value={newItem.unit || 'PCS'}
+                                                    onChange={e => setNewItem({ ...newItem, unit: e.target.value })}
+                                                >
+                                                    {(uqcList.length > 0 ? uqcList : [{ code: 'PCS' }, { code: 'KGS' }, { code: 'NOS' }]).map((u: any) => (
+                                                        <option key={u.code} value={u.code}>{u.code}</option>
+                                                    ))}
+                                                </select>
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Low Stock Threshold</label>
+                                            <div className="grid grid-cols-[minmax(0,1fr)_80px] gap-2 mt-1.5">
+                                                <input
+                                                    type="text"
+                                                    inputMode="decimal"
+                                                    step="0.01"
+                                                    min="0"
+                                                    className="w-full min-w-0 bg-gray-50 border border-gray-200 rounded-lg px-4 py-2 text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all"
+                                                    placeholder={`Global: ${shopDetails.lowStockThreshold || 0}`}
+                                                    value={newItem.lowStockThreshold}
+                                                    onChange={e => setNewItem({ ...newItem, lowStockThreshold: sanitizeDecimalInput(e.target.value) })}
+                                                />
+                                                <select
+                                                    className="w-full bg-gray-50 border border-gray-200 rounded-lg px-2 py-2 text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all"
+                                                    value={newItem.unit || 'PCS'}
+                                                    onChange={e => setNewItem({ ...newItem, unit: e.target.value })}
+                                                >
+                                                    {(uqcList.length > 0 ? uqcList : [{ code: 'PCS' }, { code: 'KGS' }, { code: 'NOS' }]).map((u: any) => (
+                                                        <option key={u.code} value={u.code}>{u.code}</option>
+                                                    ))}
+                                                </select>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <p className="text-[11px] leading-4 text-gray-500">
+                                        Leave threshold empty to use global value ({shopDetails.lowStockThreshold || 0} {newItem.unit || 'PCS'}).
+                                    </p>
+
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="sticky bottom-0 px-6 py-4 bg-gray-50 border-t border-gray-100 flex flex-wrap justify-end gap-3 z-10">
+                            <button
+                                onClick={() => { setShowAdd(false); setEditingId(null); }}
+                                className="px-4 py-2 text-sm font-bold text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
+                            >
+                                Cancel
+                            </button>
+                            <Button
+                                variant="cosmos"
+                                onClick={handleSaveItem}
+                                className="px-8 min-w-[170px] justify-center shadow-md"
+                                leftIcon={<CheckCircle size={16} />}
+                            >
+                                {editingId ? 'Update Product' : 'Save Product'}
+                            </Button>
+                        </div>
+                    </GlassCard>
+                </div>
+            </PortalModal>

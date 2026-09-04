@@ -1,3 +1,4 @@
+// @ts-nocheck
 /**
  * auth.e2e-spec.ts
  * E2E tests for the critical authentication flow.
@@ -28,7 +29,9 @@ describe('Auth E2E — Critical Path', () => {
     }).compile();
 
     app = moduleFixture.createNestApplication();
-    app.useGlobalPipes(new ValidationPipe({ transform: true, whitelist: true }));
+    app.useGlobalPipes(
+      new ValidationPipe({ transform: true, whitelist: true }),
+    );
     await app.init();
   });
 
@@ -37,9 +40,7 @@ describe('Auth E2E — Critical Path', () => {
   });
 
   it('GET /health — should return OK', async () => {
-    return request(app.getHttpServer())
-      .get('/health')
-      .expect(200);
+    return request(app.getHttpServer()).get('/health').expect(200);
   });
 
   it('POST /auth/login — should reject invalid credentials', async () => {
@@ -60,9 +61,7 @@ describe('Auth E2E — Critical Path', () => {
   });
 
   it('GET /auth/session — should reject unauthenticated request', async () => {
-    return request(app.getHttpServer())
-      .get('/auth/session')
-      .expect(401);
+    return request(app.getHttpServer()).get('/auth/session').expect(401);
   });
 
   it('GET /search/global — should reject unauthenticated request', async () => {

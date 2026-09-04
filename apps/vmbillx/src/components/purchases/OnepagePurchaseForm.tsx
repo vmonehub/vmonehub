@@ -1228,7 +1228,7 @@ export function OnepagePurchaseForm({
     "minmax(300px, 1fr) 110px 80px 100px 140px 90px 150px 50px";
 
   return (
-    <div className="flex flex-col h-[calc(100vh-64px)] w-full bg-[#FAFAFA] overflow-hidden -mt-6 -mx-8">
+    <div className="flex flex-col h-[calc(100vh-64px)] w-full bg-[var(--dashboard-page-bg)] overflow-hidden -mt-6 -mx-8">
       {/* ── top bar ─────────────────────────────────────────────────── */}
       <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--card-border)] bg-white shrink-0 shadow-sm z-10 print:hidden">
         <div className="flex items-center gap-4">
@@ -1273,7 +1273,7 @@ export function OnepagePurchaseForm({
             type="button"
             onClick={() => handleSave(true)}
             disabled={isSubmitting}
-            className="flex items-center gap-2 h-10 px-6 rounded-xl bg-gradient-to-r from-[var(--primary)] to-blue-600 text-white text-sm font-black hover:shadow-lg hover:shadow-[var(--primary)]/20 hover:-translate-y-0.5 transition-all disabled:opacity-60"
+            className="flex items-center gap-2 h-10 px-6 rounded-xl bg-gradient-to-r from-[var(--primary)] to-teal-600 text-white text-sm font-black hover:shadow-lg hover:shadow-[var(--primary)]/20 hover:-translate-y-0.5 transition-all disabled:opacity-60"
           >
             <Send size={16} /> {isSubmitting ? "Posting..." : "Post Invoice"}
           </button>
@@ -1507,7 +1507,7 @@ export function OnepagePurchaseForm({
       )}
       <div className="flex-1 flex overflow-hidden w-full">
         {/* LEFT COLUMN */}
-        <div className="flex-1 overflow-y-auto custom-scrollbar bg-[#FAFAFA]">
+        <div className="flex-1 overflow-y-auto custom-scrollbar bg-[var(--dashboard-page-bg)]">
           <div className="p-6 space-y-6 w-full px-6 max-w-none mx-auto">
             {/* ── SUPPLIER + INVOICE META ── */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -1544,7 +1544,7 @@ export function OnepagePurchaseForm({
                 />
                 {supplier && (
                   <div className="mt-4 pt-4 border-t border-[var(--card-border)]/60 flex items-start gap-3">
-                    <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-[var(--primary)] to-blue-600 text-white flex items-center justify-center font-black text-lg shadow-sm shrink-0">
+                    <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-[var(--primary)] to-teal-600 text-white flex items-center justify-center font-black text-lg shadow-sm shrink-0">
                       {supplier.name.substring(0, 2).toUpperCase()}
                     </div>
                     <div className="min-w-0 flex-1">
@@ -1634,7 +1634,7 @@ export function OnepagePurchaseForm({
               {/* Import Banner */}
               <div className="px-5 py-4 border-b border-[var(--card-border)] bg-slate-50 flex items-center justify-between">
                 <div className="flex gap-3 items-center">
-                  <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center shrink-0 shadow-sm shadow-blue-500/20">
+                  <div className="w-10 h-10 rounded-xl bg-teal-600 flex items-center justify-center shrink-0 shadow-sm shadow-teal-500/20">
                     <FileText size={20} className="text-white" />
                   </div>
                   <div>
@@ -1698,7 +1698,7 @@ export function OnepagePurchaseForm({
                           }}
                           className="w-full px-4 py-2.5 text-left text-sm font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] flex items-center gap-2 transition-colors"
                         >
-                          <RefreshCw size={14} className="text-blue-500" />
+                          <RefreshCw size={14} className="text-teal-500" />
                           Extract & Upload
                         </button>
                       </div>
@@ -1709,7 +1709,7 @@ export function OnepagePurchaseForm({
                     <button
                       type="button"
                       onClick={() => handleExtractInvoice()}
-                      className="h-9 px-4 rounded-lg bg-blue-50 text-blue-700 text-sm font-bold hover:bg-blue-100 transition-all flex items-center gap-2 border border-blue-200"
+                      className="h-9 px-4 rounded-lg bg-teal-50 text-teal-700 text-sm font-bold hover:bg-teal-100 transition-all flex items-center gap-2 border border-teal-200"
                     >
                       Review & Apply
                     </button>
@@ -1717,7 +1717,7 @@ export function OnepagePurchaseForm({
                 </div>
               </div>
               {isExtractingInvoice && (
-                <div className="px-5 py-2 text-xs font-bold text-blue-700 bg-blue-50 border-b border-blue-100 flex items-center gap-2">
+                <div className="px-5 py-2 text-xs font-bold text-teal-700 bg-teal-50 border-b border-teal-100 flex items-center gap-2">
                   <RefreshCw size={14} className="animate-spin" /> Running OCR
                   extraction. Please wait...
                 </div>
@@ -1745,7 +1745,7 @@ export function OnepagePurchaseForm({
                 {items.map((item, idx) => (
                   <div
                     key={item.id}
-                    className="grid items-center px-4 py-3 gap-3 border-b border-[var(--card-border)]/40 hover:bg-blue-50/50 transition-colors group"
+                    className="grid items-center px-4 py-3 gap-3 border-b border-[var(--card-border)]/40 hover:bg-teal-50/50 transition-colors group"
                     style={{
                       gridTemplateColumns: lineItemGridTemplate,
                     }}
@@ -1767,7 +1767,7 @@ export function OnepagePurchaseForm({
                                 isNewItem: false,
                               })
                             }
-                            className="text-[11px] text-blue-600 hover:text-blue-700 hover:underline font-bold shrink-0"
+                            className="text-[11px] text-teal-600 hover:text-teal-700 hover:underline font-bold shrink-0"
                           >
                             Change
                           </button>
@@ -1781,7 +1781,7 @@ export function OnepagePurchaseForm({
                               onChange={(e) => updateItem(item.id, "isNewItem", e.target.checked)}
                               className="w-3 h-3 rounded border-gray-300 text-[var(--primary)] focus:ring-[var(--primary)]/20"
                             />
-                            <label htmlFor={`new-item-${item.id}`} className="text-[10px] font-bold text-blue-600 cursor-pointer hover:underline uppercase tracking-tight">
+                            <label htmlFor={`new-item-${item.id}`} className="text-[10px] font-bold text-teal-600 cursor-pointer hover:underline uppercase tracking-tight">
                               Add to Inventory
                             </label>
                           </div>
@@ -1843,7 +1843,7 @@ export function OnepagePurchaseForm({
                               onChange={(e) => updateItem(item.id, "isNewItem", e.target.checked)}
                               className="w-3 h-3 rounded border-gray-300 text-[var(--primary)] focus:ring-[var(--primary)]/20"
                             />
-                            <label htmlFor={`new-item-main-${item.id}`} className="text-[10px] font-bold text-blue-600 cursor-pointer hover:underline uppercase tracking-tight">
+                            <label htmlFor={`new-item-main-${item.id}`} className="text-[10px] font-bold text-teal-600 cursor-pointer hover:underline uppercase tracking-tight">
                               Add to Inventory
                             </label>
                           </div>
@@ -1939,14 +1939,14 @@ export function OnepagePurchaseForm({
                 <button
                   type="button"
                   onClick={addItem}
-                  className="flex items-center gap-2 h-9 px-4 rounded-lg bg-blue-50 text-blue-700 text-sm font-bold hover:bg-blue-100 border border-blue-200 transition-all shadow-sm"
+                  className="flex items-center gap-2 h-9 px-4 rounded-lg bg-teal-50 text-teal-700 text-sm font-bold hover:bg-teal-100 border border-teal-200 transition-all shadow-sm"
                 >
                   <Plus size={16} /> Add Row
                 </button>
               </div>
             </div>
             {/* ── SUMMARY & PAYMENT ── */}
-            <div className="rounded-2xl border-2 border-[var(--primary)]/20 bg-emerald-50/10 p-6 grid grid-cols-1 lg:grid-cols-2 gap-8 items-start w-full print:hidden mt-6 shadow-sm mb-8">
+            <div className="rounded-2xl border-2 border-[var(--primary)]/20 bg-teal-50/10 p-6 grid grid-cols-1 lg:grid-cols-2 gap-8 items-start w-full print:hidden mt-6 shadow-sm mb-8">
               {/* Left Column: Summary */}
               <div className="space-y-4">
                 <div className="space-y-1.5">
@@ -2115,7 +2115,7 @@ export function OnepagePurchaseForm({
                     type="button"
                     onClick={() => handleSave(true)}
                     disabled={isSubmitting}
-                    className="w-full h-14 rounded-2xl bg-gradient-to-r from-[var(--primary)] to-blue-600 text-white font-black text-base flex items-center justify-center gap-3 hover:shadow-lg hover:shadow-[var(--primary)]/20 hover:-translate-y-0.5 transition-all disabled:opacity-60 disabled:hover:translate-y-0"
+                    className="w-full h-14 rounded-2xl bg-gradient-to-r from-[var(--primary)] to-teal-600 text-white font-black text-base flex items-center justify-center gap-3 hover:shadow-lg hover:shadow-[var(--primary)]/20 hover:-translate-y-0.5 transition-all disabled:opacity-60 disabled:hover:translate-y-0"
                   >
                     {isSubmitting ? <RefreshCw size={20} className="animate-spin" /> : <Send size={20} />}
                     {initialData?.status === "DRAFT" ? "Post Invoice" : title.includes("Edit") ? "Update Invoice" : "Post Invoice"}
@@ -2186,7 +2186,7 @@ export function OnepagePurchaseForm({
                 Phone *
               </label>
               <input
-                className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 outline-none focus:border-indigo-500 text-[var(--text-primary)]"
+                className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 outline-none focus:border-teal-500 text-[var(--text-primary)]"
                 value={newSupplierPhone}
                 maxLength={10}
                 onChange={(e) =>
@@ -2202,7 +2202,7 @@ export function OnepagePurchaseForm({
                 Email
               </label>
               <input
-                className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 outline-none focus:border-indigo-500 text-[var(--text-primary)]"
+                className="w-full bg-[var(--input-bg)] border border-[var(--input-border)] rounded px-3 py-2 outline-none focus:border-teal-500 text-[var(--text-primary)]"
                 value={newSupplierEmail}
                 onChange={(e) => setNewSupplierEmail(e.target.value)}
                 placeholder="email@example.com"

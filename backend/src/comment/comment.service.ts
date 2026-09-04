@@ -16,7 +16,8 @@ export class CommentService {
     const pageRaw = Number(query.page ?? 1);
     const limitRaw = Number(query.limit ?? 20);
 
-    const page = Number.isFinite(pageRaw) && pageRaw > 0 ? Math.floor(pageRaw) : 1;
+    const page =
+      Number.isFinite(pageRaw) && pageRaw > 0 ? Math.floor(pageRaw) : 1;
     const limit = Number.isFinite(limitRaw)
       ? Math.min(100, Math.max(1, Math.floor(limitRaw)))
       : 20;
@@ -43,7 +44,9 @@ export class CommentService {
       }
 
       if (role === TaskAccessRole.MEMBER && task.assigneeId !== actorUserId) {
-        throw new ForbiddenException('Members can comment only on assigned tasks');
+        throw new ForbiddenException(
+          'Members can comment only on assigned tasks',
+        );
       }
     }
 
@@ -73,7 +76,9 @@ export class CommentService {
       }
 
       if (role === TaskAccessRole.MEMBER && task.assigneeId !== actorUserId) {
-        throw new ForbiddenException('Members can view comments only on assigned tasks');
+        throw new ForbiddenException(
+          'Members can view comments only on assigned tasks',
+        );
       }
     }
 

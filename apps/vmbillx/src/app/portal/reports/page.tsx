@@ -454,7 +454,7 @@ function ReportsPageContent() {
     const currentFyLabel = `FY ${String(currentFyStartYear).slice(-2)}-${String(currentFyStartYear + 1).slice(-2)}`;
 
     return (
-        <div className="mx-auto w-full max-w-[1400px] px-4 sm:px-6 py-6 pb-12">
+        <div className="mx-auto w-full px-4 sm:px-6 py-6 pb-12">
             {/* 1. Header with Inline Date Filters & Action Buttons */}
             <header className="mb-6 flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
                 <div>
@@ -479,7 +479,7 @@ function ReportsPageContent() {
                                 onClick={() => handlePresetChange(preset.id as any)}
                                 className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors ${
                                     datePreset === preset.id
-                                        ? 'bg-blue-50 text-blue-700 font-semibold'
+                                        ? 'bg-teal-600 text-white font-semibold shadow-sm'
                                         : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
                                 }`}
                             >
@@ -489,8 +489,8 @@ function ReportsPageContent() {
                     </div>
 
                     {/* Date Inputs */}
-                    <div className="flex items-center rounded-md border border-gray-200 bg-white px-2.5 h-9 shadow-sm text-[12px]">
-                        <Calendar size={13} className="text-gray-400 mr-1.5 shrink-0" />
+                    <div className="flex items-center rounded-md border border-gray-200 bg-white px-2.5 h-9 shadow-sm text-[12px] focus-within:border-teal-500 focus-within:ring-1 focus-within:ring-teal-500">
+                        <Calendar size={13} className="text-teal-600 mr-1.5 shrink-0" />
                         <input
                             type="date"
                             value={dateRange.start}
@@ -525,7 +525,7 @@ function ReportsPageContent() {
                     <Button
                         variant="fresh"
                         size="sm"
-                        className="h-9 rounded-md !bg-blue-600 px-3.5 text-[12px] font-medium text-white hover:!bg-blue-700 shadow-sm shrink-0"
+                        className="h-9 rounded-md !bg-teal-600 px-3.5 text-[12px] font-medium text-white hover:!bg-teal-700 shadow-sm shrink-0"
                         leftIcon={<FileSpreadsheet size={14} />}
                         onClick={() => setShowGstExportModal(true)}
                     >
@@ -545,7 +545,7 @@ function ReportsPageContent() {
                             onClick={() => handleTabChange(tab.id)}
                             className={`whitespace-nowrap rounded-md px-3.5 py-1.5 text-[12px] font-medium transition-all ${
                                 isActive
-                                    ? 'bg-white text-blue-700 shadow-sm border border-gray-200/80 font-semibold'
+                                    ? 'bg-teal-600 text-white shadow-sm border-transparent font-semibold'
                                     : 'text-gray-600 hover:text-gray-900 hover:bg-white/50'
                             }`}
                         >
@@ -558,7 +558,7 @@ function ReportsPageContent() {
             {/* 3. Content Views */}
             {loading ? (
                 <div className="flex min-h-[380px] items-center justify-center">
-                    <div className="h-8 w-8 animate-spin rounded-full border-2 border-gray-200 border-t-blue-600" />
+                    <div className="h-8 w-8 animate-spin rounded-full border-2 border-gray-200 border-t-teal-600" />
                 </div>
             ) : (
                 <div className="space-y-6">
@@ -570,7 +570,7 @@ function ReportsPageContent() {
                                     <div className="flex min-h-[96px] flex-col justify-between rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm">
                                         <div className="flex items-center justify-between gap-3">
                                             <span className="text-[12px] font-medium text-gray-500">Total Gross Sales</span>
-                                            <TrendingUp size={15} className="text-blue-600" />
+                                            <TrendingUp size={15} className="text-teal-600" />
                                         </div>
                                         <p className="text-[20px] font-semibold leading-tight tabular-nums text-gray-900 font-sans">
                                             {fmt(dashboardData.totalSales)}
@@ -581,7 +581,7 @@ function ReportsPageContent() {
                                     <div className="flex min-h-[96px] flex-col justify-between rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm">
                                         <div className="flex items-center justify-between gap-3">
                                             <span className="text-[12px] font-medium text-gray-500">Collections Received</span>
-                                            <CheckCircle2 size={15} className="text-green-600" />
+                                            <CheckCircle2 size={15} className="text-teal-600" />
                                         </div>
                                         <p className="text-[20px] font-semibold leading-tight tabular-nums text-gray-900 font-sans">
                                             {fmt(dashboardData.totalPaid)}
@@ -650,11 +650,11 @@ function ReportsPageContent() {
                                                 <tr key={i} className="h-10 hover:bg-gray-50/80 transition-colors">
                                                     <td className="px-4 text-gray-500 whitespace-nowrap">{new Date(r.date).toLocaleDateString('en-IN')}</td>
                                                     <td className="px-4 font-medium text-gray-900 font-mono">{r.number}</td>
-                                                    <td className="px-4 font-medium text-gray-900 max-w-[220px] truncate">{r.customer}</td>
+                                                    <td className="px-4 font-medium text-gray-900 truncate">{r.customer}</td>
                                                     <td className="px-4">
                                                         <span className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-medium ${
                                                             r.status === 'PAID'
-                                                                ? 'border-green-200 bg-green-50 text-green-700'
+                                                                ? 'border-teal-200 bg-teal-50 text-teal-700'
                                                                 : r.status === 'PARTIAL'
                                                                     ? 'border-amber-200 bg-amber-50 text-amber-700'
                                                                     : 'border-gray-200 bg-gray-50 text-gray-600'
@@ -664,7 +664,7 @@ function ReportsPageContent() {
                                                     </td>
                                                     <td className="px-4">
                                                         <span className={`inline-flex rounded border px-1.5 py-0.5 text-[10px] font-medium ${
-                                                            r.taxMode === 'NON_GST' ? 'border-amber-200 text-amber-700 bg-amber-50/50' : 'border-blue-200 text-blue-700 bg-blue-50/50'
+                                                            r.taxMode === 'NON_GST' ? 'border-amber-200 text-amber-700 bg-amber-50/50' : 'border-teal-200 text-teal-700 bg-teal-50/50'
                                                         }`}>
                                                             {r.taxMode || 'GST'}
                                                         </span>
@@ -674,7 +674,7 @@ function ReportsPageContent() {
                                                         <button
                                                             type="button"
                                                             onClick={() => handleViewInvoice(r.id)}
-                                                            className="inline-flex items-center gap-1 text-[12px] font-medium text-blue-600 hover:text-blue-700"
+                                                            className="inline-flex items-center gap-1 text-[12px] font-medium text-teal-600 hover:text-teal-700"
                                                         >
                                                             <Eye size={13} /> View
                                                         </button>
@@ -729,14 +729,14 @@ function ReportsPageContent() {
                                                     <td className="px-4 text-right font-medium tabular-nums text-rose-700">
                                                         {fmt(getNetPayable(r))}
                                                         {getCreditsApplied(r) > 0 && (
-                                                            <span className="block text-[10px] text-green-600 font-normal">Credit: {fmt(getCreditsApplied(r))}</span>
+                                                            <span className="block text-[10px] text-teal-600 font-normal">Credit: {fmt(getCreditsApplied(r))}</span>
                                                         )}
                                                     </td>
                                                     <td className="px-4 text-right">
                                                         <button
                                                             type="button"
                                                             onClick={() => handleOutstandingReminder(r)}
-                                                            className="inline-flex items-center gap-1.5 rounded-md border border-green-200 bg-green-50 px-2.5 py-1 text-[11px] font-medium text-green-700 hover:bg-green-100 transition-colors"
+                                                            className="inline-flex items-center gap-1.5 rounded-md border border-teal-200 bg-teal-50 px-2.5 py-1 text-[11px] font-medium text-teal-700 hover:bg-teal-100 transition-colors"
                                                         >
                                                             <MessageCircle size={12} /> WhatsApp
                                                         </button>
@@ -759,7 +759,7 @@ function ReportsPageContent() {
                                         <div className="flex min-h-[96px] flex-col justify-between rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm">
                                             <div className="flex items-center justify-between gap-3">
                                                 <span className="text-[12px] font-medium text-gray-500">Output Tax Liability</span>
-                                                <TrendingUp size={15} className="text-blue-600" />
+                                                <TrendingUp size={15} className="text-teal-600" />
                                             </div>
                                             <p className="text-[20px] font-semibold leading-tight tabular-nums text-gray-900 font-sans">
                                                 {fmt(toNumber(gstData.totalOutputTax || 0))}
@@ -770,7 +770,7 @@ function ReportsPageContent() {
                                         <div className="flex min-h-[96px] flex-col justify-between rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm">
                                             <div className="flex items-center justify-between gap-3">
                                                 <span className="text-[12px] font-medium text-gray-500">Input Tax Credit (ITC)</span>
-                                                <CheckCircle2 size={15} className="text-green-600" />
+                                                <CheckCircle2 size={15} className="text-teal-600" />
                                             </div>
                                             <p className="text-[20px] font-semibold leading-tight tabular-nums text-gray-900 font-sans">
                                                 {fmt(toNumber(gstData.totalInputTax || 0))}
@@ -851,7 +851,7 @@ function ReportsPageContent() {
                                         </div>
                                         <div className="flex min-h-[96px] flex-col justify-between rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm">
                                             <span className="text-[12px] font-medium text-gray-500">Net Profit</span>
-                                            <p className={`text-[20px] font-semibold leading-tight tabular-nums font-sans ${Number(plData.netProfit || 0) >= 0 ? 'text-green-700' : 'text-rose-700'}`}>
+                                            <p className={`text-[20px] font-semibold leading-tight tabular-nums font-sans ${Number(plData.netProfit || 0) >= 0 ? 'text-teal-700' : 'text-rose-700'}`}>
                                                 {fmt(Number(plData.netProfit || 0))}
                                             </p>
                                             <p className="text-[11px] text-gray-400">Net Margin: {Number(plData.netMargin || 0).toFixed(1)}%</p>
@@ -873,7 +873,7 @@ function ReportsPageContent() {
                                         </div>
                                         <div className="flex justify-between pt-2">
                                             <span className="text-[13px] font-semibold text-gray-900">Bottom Line Net Profit</span>
-                                            <span className={`text-[16px] font-semibold tabular-nums ${Number(plData.netProfit || 0) >= 0 ? 'text-green-700' : 'text-rose-700'}`}>
+                                            <span className={`text-[16px] font-semibold tabular-nums ${Number(plData.netProfit || 0) >= 0 ? 'text-teal-700' : 'text-rose-700'}`}>
                                                 {fmt(Number(plData.netProfit || 0))}
                                             </span>
                                         </div>
@@ -899,9 +899,9 @@ function ReportsPageContent() {
             {showGstExportModal && (
                 <PortalModal isOpen={showGstExportModal} onClose={() => setShowGstExportModal(false)} title="Export GST Audit Package" size="md">
                     <div className="p-6 space-y-5">
-                        <div className="rounded-md border border-blue-100 bg-blue-50/70 p-3.5 text-[12px] text-blue-900">
+                        <div className="rounded-md border border-teal-100 bg-teal-50/70 p-3.5 text-[12px] text-teal-900">
                             <p className="font-semibold mb-0.5">Multi-Sheet Comprehensive Audit Workbook (.xlsx)</p>
-                            <p className="text-blue-700">Includes Sales Register, Purchase ITC Register, Rate-wise GST, and HSN Table.</p>
+                            <p className="text-teal-700">Includes Sales Register, Purchase ITC Register, Rate-wise GST, and HSN Table.</p>
                         </div>
 
                         <div className="space-y-3">
@@ -911,7 +911,7 @@ function ReportsPageContent() {
                                         type="radio"
                                         checked={gstExportMode === 'monthly'}
                                         onChange={() => setGstExportMode('monthly')}
-                                        className="text-blue-600 focus:ring-blue-500"
+                                        className="text-teal-600 focus:ring-teal-500"
                                     />
                                     Monthly Filing
                                 </label>
@@ -920,7 +920,7 @@ function ReportsPageContent() {
                                         type="radio"
                                         checked={gstExportMode === 'custom'}
                                         onChange={() => setGstExportMode('custom')}
-                                        className="text-blue-600 focus:ring-blue-500"
+                                        className="text-teal-600 focus:ring-teal-500"
                                     />
                                     Custom Range
                                 </label>
@@ -980,7 +980,7 @@ function ReportsPageContent() {
                         <Button
                             variant="fresh"
                             size="sm"
-                            className="w-full h-9 rounded-md !bg-blue-600 text-white hover:!bg-blue-700 shadow-sm"
+                            className="w-full h-9 rounded-md !bg-teal-600 text-white hover:!bg-teal-700 shadow-sm"
                             onClick={handleGstAuditExport}
                             disabled={isExportingGst}
                             leftIcon={<FileSpreadsheet size={15} />}
@@ -1012,7 +1012,7 @@ function ReportsPageContent() {
                         <Button
                             variant="fresh"
                             size="sm"
-                            className="h-9 !bg-blue-600 text-white hover:!bg-blue-700"
+                            className="h-9 !bg-teal-600 text-white hover:!bg-teal-700"
                             onClick={handlePrintSelectedInvoice}
                         >
                             Print PDF
@@ -1026,7 +1026,7 @@ function ReportsPageContent() {
 
 export default function ReportsPage() {
     return (
-        <Suspense fallback={<div className="flex min-h-[420px] items-center justify-center"><div className="h-8 w-8 animate-spin rounded-full border-2 border-gray-200 border-t-blue-600" /></div>}>
+        <Suspense fallback={<div className="flex min-h-[420px] items-center justify-center"><div className="h-8 w-8 animate-spin rounded-full border-2 border-gray-200 border-t-teal-600" /></div>}>
             <ReportsPageContent />
         </Suspense>
     );

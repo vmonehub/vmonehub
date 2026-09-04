@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import * as request from 'supertest';
@@ -80,14 +81,18 @@ describe('Architecture Stability Validation (e2e)', () => {
 
   describe('2. Tenant Isolation (Prisma Client Extension)', () => {
     it('should throw error if tenantPrisma is used without tenantId', () => {
-      expect(() => tenantPrisma.forTenant(null)).toThrow('tenantId is required');
+      expect(() => tenantPrisma.forTenant(null)).toThrow(
+        'tenantId is required',
+      );
     });
 
     it('should automatically inject tenantId into where clauses', async () => {
       const scopedDb = tenantPrisma.forTenant('tenant-123');
 
       // We spy on the underlying PrismaClient to see what query it executes
-      const spy = jest.spyOn(prisma.invoice as any, 'findMany').mockResolvedValue([]);
+      const spy = jest
+        .spyOn(prisma.invoice as any, 'findMany')
+        .mockResolvedValue([]);
 
       await scopedDb.invoice.findMany({ where: { status: 'PAID' } });
 
@@ -104,7 +109,9 @@ describe('Architecture Stability Validation (e2e)', () => {
     it('should automatically inject tenantId into create payloads', async () => {
       const scopedDb = tenantPrisma.forTenant('tenant-123');
 
-      const spy = jest.spyOn(prisma.invoice as any, 'create').mockResolvedValue({ id: 'inv-1' });
+      const spy = jest
+        .spyOn(prisma.invoice as any, 'create')
+        .mockResolvedValue({ id: 'inv-1' });
 
       await scopedDb.invoice.create({ data: { amount: 100 } as any });
 

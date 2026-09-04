@@ -19,7 +19,7 @@ import { getAuthClaimsFromStorage } from '@/lib/auth/token';
 import { 
     BILLING_INVOICE_PRINT_ROOT_ID, 
     BILLING_BULK_PRINT_ROOT_ID, 
-    INVOICE_COPY_VARIANTS, 
+    getActiveInvoiceCopies, 
     INVOICE_COPY_PAGE_BREAK_STYLE,
     STATUS_FILTERS,
     DOCUMENT_FILTERS,
@@ -55,13 +55,15 @@ import {
 
 const renderInvoiceCopies = (
     invoice: any,
+    shopDetails: any,
     options?: { hideExtraCopiesOnScreen?: boolean; keyPrefix?: string },
-) =>
-    INVOICE_COPY_VARIANTS.map((copy, index) => {
+) => {
+    const copies = getActiveInvoiceCopies(shopDetails);
+    return copies.map((copy, index) => {
         const shouldHideOnScreen = Boolean(
             options?.hideExtraCopiesOnScreen && index > 0,
         );
-        const hasPageBreak = index < INVOICE_COPY_VARIANTS.length - 1;
+        const hasPageBreak = index < copies.length - 1;
         const className = [
             shouldHideOnScreen ? 'hidden print:block' : '',
             hasPageBreak ? 'invoice-copy-page-break' : '',
@@ -78,6 +80,7 @@ const renderInvoiceCopies = (
             </div>
         );
     });
+};
 
 export default function SalesInvoiceList() {
     const { state, showServerError, resetState } = useSystemState();
@@ -1513,13 +1516,13 @@ export default function SalesInvoiceList() {
 
     return (
         <div className="space-y-3">
-        <div className="bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl p-4 shrink-0 flex flex-col gap-3 shadow-sm w-full">
-                
-                {/* 1. Header & Actions */}
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 flex-wrap">
-                        <h1 className="text-base font-black text-[var(--text-primary)] leading-tight">Sales Register</h1>
-                        <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)] bg-[var(--bg-secondary)] px-2.5 py-1 rounded-md border border-[var(--card-border)]">
+        <div className="bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl shrink-0 flex flex-col shadow-sm w-full overflow-hidden">
+                {/* 1. Top Bar */}
+                <div className="px-5 py-4 border-b border-[var(--card-border)] flex flex-wrap items-center justify-between gap-4 bg-[var(--bg-secondary)]/30">
+                    <div className="flex items-center gap-4 flex-wrap">
+                        <h1 className="text-lg font-black text-[var(--text-primary)] leading-tight tracking-tight">Sales Register</h1>
+                        <div className="h-5 w-[1px] bg-[var(--card-border)] hidden sm:block"></div>
+                        <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--primary)] bg-[var(--primary)]/10 px-3 py-1 rounded-full border border-[var(--primary)]/20">
                             {loading ? 'Refreshing...' : `${filteredData.length} records • ${fmt(filteredGrossAmount)}`}
                         </div>
                     </div>
@@ -1527,115 +1530,121 @@ export default function SalesInvoiceList() {
                     <div className="flex items-center gap-2">
                         <button
                             onClick={clearFilters}
-                            className="flex items-center gap-1.5 h-[34px] rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] px-3 text-xs font-semibold text-[var(--text-muted)] hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 transition-colors"
+                            className="flex items-center gap-1.5 h-[32px] rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] px-3 text-xs font-semibold text-[var(--text-muted)] hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 transition-colors"
                         >
                             <X size={14} /> Clear
                         </button>
                         <button
                             onClick={handleBulkPrint}
                             disabled={filteredData.length === 0 || isBulkPrinting}
-                            className="flex items-center gap-1.5 h-[34px] rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] px-3 text-xs font-semibold text-[var(--text-muted)] hover:bg-primary/10 hover:text-primary hover:border-primary/30 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="flex items-center gap-1.5 h-[32px] rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] px-3 text-xs font-semibold text-[var(--text-muted)] hover:bg-[var(--primary)]/10 hover:text-[var(--primary)] hover:border-[var(--primary)]/30 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             <Printer size={14} /> {isBulkPrinting ? 'Wait...' : 'Print'}
                         </button>
                         <button
                             onClick={() => setShowGstModal(true)}
-                            className="flex items-center gap-1.5 h-[34px] rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] px-3 text-xs font-semibold text-[var(--text-muted)] hover:bg-success/10 hover:text-success hover:border-emerald-200 transition-colors"
+                            className="flex items-center gap-1.5 h-[32px] rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] px-3 text-xs font-semibold text-[var(--text-muted)] hover:bg-teal-50 hover:text-teal-600 hover:border-teal-200 transition-colors"
                         >
                             <Download size={14} /> GST Export
                         </button>
                     </div>
                 </div>
 
-                {/* 2. Primary Filters (Search & Selectors) */}
-                <div className="flex flex-wrap items-center gap-3">
-                    <div className="relative w-full sm:w-[240px] shrink-0">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" size={14} />
-                        <input
-                            type="text"
-                            placeholder="Search document, customer..."
-                            className="w-full rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] pl-9 pr-3 text-sm font-medium outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--primary)]/10 transition-all text-[var(--text-primary)] h-[42px] shadow-sm"
-                            value={search}
-                            onChange={e => setSearch(e.target.value)}
-                        />
+                {/* 2. Unified Filter Bar & Tabs */}
+                <div className="px-5 py-3 flex flex-col xl:flex-row xl:items-center justify-between gap-4 bg-[var(--card-bg)]">
+                    
+                    <div className="flex flex-wrap md:flex-nowrap items-center gap-3 w-full xl:w-auto">
+                        <div className="relative w-full md:w-[260px] shrink-0">
+                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" size={14} />
+                            <input
+                                type="text"
+                                placeholder="Search document, customer..."
+                                className="w-full rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] pl-9 pr-3 text-sm font-medium outline-none focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--primary)]/10 transition-all text-[var(--text-primary)] h-[36px] shadow-sm"
+                                value={search}
+                                onChange={e => setSearch(e.target.value)}
+                            />
+                        </div>
+
+                        <div className="h-6 w-[1px] bg-[var(--card-border)] shrink-0 hidden md:block"></div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                            <div className="flex items-center gap-1.5 shrink-0">
+                                <span className="text-[11px] font-bold text-[var(--text-muted)] whitespace-nowrap">Date:</span>
+                                <select
+                                    value={datePreset}
+                                    onChange={(e) => handleDatePresetChange(e.target.value as DatePreset)}
+                                    className="v-select w-auto text-xs font-bold h-[32px] py-0 rounded-lg bg-[var(--card-bg)] border-[var(--card-border)] shadow-sm text-[var(--text-primary)] hover:bg-[var(--bg-secondary-hover)] focus:ring-1 focus:ring-[var(--primary)] cursor-pointer"
+                                >
+                                    {DATE_PRESETS.map((option) => (
+                                        <option key={option.id} value={option.id}>
+                                            {option.label}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                            
+                            {datePreset === 'CUSTOM' && (
+                                <div className="flex items-center gap-2 bg-[var(--card-bg)] px-2 py-1 rounded-lg border border-[var(--card-border)] h-[32px] shadow-sm">
+                                    <input
+                                        type="date"
+                                        className="v-input w-[110px] text-xs font-medium h-[24px] py-0 px-1 rounded-md border-none ring-0 shadow-none bg-[var(--card-bg)] focus:ring-1 focus:ring-[var(--primary)] text-[var(--text-primary)]"
+                                        value={dateRange.start}
+                                        onChange={(e) => setDateRange((prev) => ({ ...prev, start: e.target.value }))}
+                                    />
+                                    <span className="text-[10px] text-[var(--text-muted)] font-bold">TO</span>
+                                    <input
+                                        type="date"
+                                        className="v-input w-[110px] text-xs font-medium h-[24px] py-0 px-1 rounded-md border-none ring-0 shadow-none bg-[var(--card-bg)] focus:ring-1 focus:ring-[var(--primary)] text-[var(--text-primary)]"
+                                        value={dateRange.end}
+                                        onChange={(e) => setDateRange((prev) => ({ ...prev, end: e.target.value }))}
+                                    />
+                                </div>
+                            )}
+                        </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
-                        <div className="flex items-center gap-1.5 shrink-0 sm:ml-1">
-                            <span className="text-[11px] font-bold text-[var(--text-muted)] whitespace-nowrap">Date:</span>
-                            <select
-                                value={datePreset}
-                                onChange={(e) => handleDatePresetChange(e.target.value as DatePreset)}
-                                className="v-select w-auto text-xs font-bold h-[34px] py-0 rounded-lg bg-[var(--card-bg)] border-[var(--card-border)] shadow-sm text-[var(--text-primary)] hover:bg-[var(--bg-secondary-hover)] focus:ring-1 focus:ring-primary cursor-pointer"
-                            >
-                                {DATE_PRESETS.map((option) => (
-                                    <option key={option.id} value={option.id}>
+                    {/* Segmented Document Tabs */}
+                    <div className="flex items-center gap-2 overflow-x-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+                        <div className="inline-flex items-center p-1 bg-[var(--bg-secondary)] rounded-lg border border-[var(--card-border)] shrink-0">
+                            {DOCUMENT_FILTERS.map((option) => {
+                                const isActive = documentFilter === option.id;
+                                return (
+                                    <button
+                                        key={option.id}
+                                        type="button"
+                                        onClick={() => setDocumentFilter(option.id)}
+                                        className={`flex items-center px-3 py-1.5 rounded-md text-[10px] uppercase font-black tracking-wider whitespace-nowrap transition-all ${
+                                            isActive
+                                                ? 'bg-[var(--primary)] text-white shadow-sm'
+                                                : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/5'
+                                        }`}
+                                    >
                                         {option.label}
-                                    </option>
-                                ))}
-                            </select>
+                                        <span className={`ml-1.5 text-[9px] px-1.5 py-0.5 rounded-full ${isActive ? 'bg-white/20 text-white' : 'bg-[var(--card-border)]/50 text-[var(--text-muted)]'}`}>
+                                            {documentCounts[option.id] || 0}
+                                        </span>
+                                    </button>
+                                );
+                            })}
                         </div>
-                        
-                        {datePreset === 'CUSTOM' && (
-                            <div className="flex items-center gap-2 bg-[var(--card-bg)] px-2.5 py-1 rounded-lg border border-[var(--card-border)] h-[34px] shadow-sm ml-1">
-                                <input
-                                    type="date"
-                                    className="v-input w-[110px] text-xs font-medium h-[24px] py-0 px-1.5 rounded-md border-none ring-0 shadow-none bg-[var(--card-bg)] focus:ring-1 focus:ring-primary text-[var(--text-primary)]"
-                                    value={dateRange.start}
-                                    onChange={(e) => setDateRange((prev) => ({ ...prev, start: e.target.value }))}
-                                />
-                                <span className="text-[11px] text-[var(--text-muted)] font-bold">TO</span>
-                                <input
-                                    type="date"
-                                    className="v-input w-[110px] text-xs font-medium h-[24px] py-0 px-1.5 rounded-md border-none ring-0 shadow-none bg-[var(--card-bg)] focus:ring-1 focus:ring-primary text-[var(--text-primary)]"
-                                    value={dateRange.end}
-                                    onChange={(e) => setDateRange((prev) => ({ ...prev, end: e.target.value }))}
-                                />
+
+                        {statusFilterEnabled && (
+                            <div className="flex items-center gap-1.5 shrink-0 ml-1">
+                                <span className="text-[11px] font-bold text-[var(--text-muted)] whitespace-nowrap">Status:</span>
+                                <select
+                                    value={statusFilter}
+                                    onChange={(e) => setStatusFilter(e.target.value as InvoiceStatusFilter)}
+                                    className="v-select w-auto text-xs font-bold h-[32px] py-0 rounded-lg bg-[var(--card-bg)] border-[var(--card-border)] shadow-sm text-[var(--text-primary)] hover:bg-[var(--bg-secondary-hover)] focus:ring-1 focus:ring-[var(--primary)] cursor-pointer"
+                                >
+                                    {STATUS_FILTERS.map((option) => (
+                                        <option key={option.id} value={option.id}>
+                                            {option.label}
+                                        </option>
+                                    ))}
+                                </select>
                             </div>
                         )}
                     </div>
-                </div>
-
-                {/* 3. Document Category Pills / Tabs */}
-                <div className="flex items-center gap-2 overflow-x-auto pb-1 mt-1 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-                    {DOCUMENT_FILTERS.map((option) => {
-                        const isActive = documentFilter === option.id;
-                        return (
-                            <button
-                                key={option.id}
-                                type="button"
-                                onClick={() => setDocumentFilter(option.id)}
-                                className={`flex items-center px-2.5 py-1.5 rounded-md text-[10px] uppercase font-black tracking-wider whitespace-nowrap transition-all ${
-                                    isActive
-                                        ? 'bg-[var(--primary)] text-white shadow-sm'
-                                        : 'bg-[var(--bg-secondary)] text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)]'
-                                }`}
-                            >
-                                {option.label}
-                                <span className={`ml-2 text-[10px] px-1.5 py-0.5 rounded-md ${isActive ? 'bg-white/20 text-white' : 'bg-[var(--card-bg)] border border-[var(--card-border)] text-[var(--text-muted)]'}`}>
-                                    {documentCounts[option.id] || 0}
-                                </span>
-                            </button>
-                        );
-                    })}
-
-                    {statusFilterEnabled && (
-                        <div className="flex items-center gap-1.5 shrink-0 ml-1">
-                            <div className="h-5 w-[1px] bg-[var(--card-border)] mr-1" />
-                            <span className="text-[11px] font-bold text-[var(--text-muted)] whitespace-nowrap">Status:</span>
-                            <select
-                                value={statusFilter}
-                                onChange={(e) => setStatusFilter(e.target.value as InvoiceStatusFilter)}
-                                className="v-select w-auto text-xs font-bold h-[32px] py-0 rounded-lg bg-[var(--card-bg)] border-[var(--card-border)] shadow-sm text-[var(--text-primary)] hover:bg-[var(--bg-secondary-hover)] focus:ring-1 focus:ring-primary cursor-pointer"
-                            >
-                                {STATUS_FILTERS.map((option) => (
-                                    <option key={option.id} value={option.id}>
-                                        {option.label}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-                    )}
                 </div>
             </div>
 
@@ -1673,16 +1682,16 @@ export default function SalesInvoiceList() {
                                     return (
                                     <div className="flex flex-col gap-1">
                                         <span
-                                            className="text-[12.5px] font-bold text-[var(--primary)] cursor-pointer hover:underline underline-offset-4"
+                                            className="text-[12.5px] font-black text-[var(--primary)] cursor-pointer hover:underline underline-offset-4"
                                             onClick={() => handleViewInvoice(r.id)}
                                         >
                                             {r.number}
                                         </span>
-                                        <span className={`text-[10px] font-bold uppercase tracking-[0.12em] px-1.5 py-0.5 rounded-md w-fit border ${getSalesDocumentBadgeClass(documentType)}`}>
+                                        <span className={`text-[9px] font-bold uppercase tracking-[0.12em] px-2 py-0.5 rounded-full w-fit border ${getSalesDocumentBadgeClass(documentType)}`}>
                                             {getSalesDocumentLabel(r)}
                                         </span>
                                         {r.isRefunded && (
-                                            <span className="text-[10px] font-bold uppercase tracking-[0.12em] bg-red-500/10 text-red-400 px-1.5 py-0.5 rounded-md w-fit border border-red-500/20">
+                                            <span className="text-[9px] font-bold uppercase tracking-[0.12em] bg-red-500/10 text-red-500 px-2 py-0.5 rounded-full w-fit border border-red-500/20">
                                                 Refunded
                                             </span>
                                         )}
@@ -1712,22 +1721,22 @@ export default function SalesInvoiceList() {
                                     if (isConvertibleSalesDocument(r)) {
                                         const isDeliveryChallan = resolveSalesDocumentType(r) === 'DN';
                                         return (
-                                            <div className="flex flex-col gap-1">
-                                                <span className={`px-2 py-1 rounded-md text-[10px] font-bold border ${getSalesDocumentBadgeClass(resolveSalesDocumentType(r))}`}>
+                                            <div className="flex flex-col gap-1.5">
+                                                <span className={`px-2.5 py-1 rounded-full text-[10px] font-black tracking-wider text-center border ${getSalesDocumentBadgeClass(resolveSalesDocumentType(r))}`}>
                                                     {isDeliveryChallan ? 'STOCK ISSUED' : 'READY TO CONVERT'}
                                                 </span>
-                                                <span className="text-[11px] font-medium text-[var(--text-muted)] text-center">
+                                                <span className="text-[10px] font-medium text-[var(--text-muted)] text-center">
                                                     {isDeliveryChallan ? 'Invoice pending' : 'Non-posting'}
                                                 </span>
                                                 {(hasActiveIrn || hasActiveEwayBill) && (
-                                                    <div className="flex flex-wrap justify-center gap-1">
+                                                    <div className="flex flex-wrap justify-center gap-1.5">
                                                         {hasActiveIrn && (
-                                                            <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold border bg-sky-50 text-sky-700 border-sky-100">
+                                                            <span className="px-2 py-0.5 rounded-full text-[9px] font-bold border bg-teal-50 text-teal-700 border-teal-200/60">
                                                                 IRN
                                                             </span>
                                                         )}
                                                         {hasActiveEwayBill && (
-                                                            <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold border bg-amber-50 text-amber-700 border-amber-100">
+                                                            <span className="px-2 py-0.5 rounded-full text-[9px] font-bold border bg-amber-50 text-amber-700 border-amber-200/60">
                                                                 EWB
                                                             </span>
                                                         )}
@@ -1742,32 +1751,32 @@ export default function SalesInvoiceList() {
                                     const isPartial = status === 'PARTIAL' || status === 'PARTIALLY_PAID';
 
                                     const badgeClass = isPaid
-                                        ? 'bg-success/10 text-emerald-700 border-emerald-100'
+                                        ? 'bg-teal-50 text-teal-700 border-teal-200/60'
                                         : isPartial
-                                            ? 'bg-amber-50 text-amber-700 border-amber-100'
-                                            : 'bg-rose-50 text-rose-700 border-rose-100';
+                                            ? 'bg-amber-50 text-amber-700 border-amber-200/60'
+                                            : 'bg-rose-50 text-rose-700 border-rose-200/60';
 
                                     return (
-                                        <div className="flex flex-col gap-1">
-                                            <span className={`px-2 py-1 rounded-md text-[10px] font-bold border ${badgeClass}`}>
+                                        <div className="flex flex-col gap-1.5">
+                                            <span className={`px-2.5 py-1 rounded-full text-[10px] font-black tracking-wider text-center border ${badgeClass}`}>
                                                 {status}
                                             </span>
                                             {(hasActiveIrn || hasActiveEwayBill) && (
-                                                <div className="flex flex-wrap justify-center gap-1">
+                                                <div className="flex flex-wrap justify-center gap-1.5">
                                                     {hasActiveIrn && (
-                                                        <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold border bg-sky-50 text-sky-700 border-sky-100">
+                                                        <span className="px-2 py-0.5 rounded-full text-[9px] font-bold border bg-teal-50 text-teal-700 border-teal-200/60">
                                                             IRN
                                                         </span>
                                                     )}
                                                     {hasActiveEwayBill && (
-                                                        <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold border bg-amber-50 text-amber-700 border-amber-100">
+                                                        <span className="px-2 py-0.5 rounded-full text-[9px] font-bold border bg-amber-50 text-amber-700 border-amber-200/60">
                                                             EWB
                                                         </span>
                                                     )}
                                                 </div>
                                             )}
                                             {Number(r.balanceDue || 0) > 0 && (
-                                                <span className="text-[11px] font-medium text-rose-500 text-center">
+                                                <span className="text-[10px] font-bold text-rose-500 text-center bg-rose-50/50 rounded-full py-0.5 px-2">
                                                     Due: {fmt(toNumber(r.balanceDue))}
                                                 </span>
                                             )}
@@ -1813,14 +1822,14 @@ export default function SalesInvoiceList() {
                                                 {fmt(profitVal)}
                                             </div>
                                             <div className="flex items-center gap-1.5 mt-0.5">
-                                                <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded border ${isPositive
-                                                        ? 'bg-success/10 text-success border-emerald-100'
-                                                        : 'bg-rose-50 text-rose-600 border-rose-100'
+                                                <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full border ${isPositive
+                                                        ? 'bg-teal-50 text-teal-700 border-teal-200/60'
+                                                        : 'bg-rose-50 text-rose-700 border-rose-200/60'
                                                     }`}>
                                                     {marginVal.toFixed(1)}% margin
                                                 </span>
                                                 {toNumber(r.profitCostCoveragePercent) < 100 && (
-                                                    <span className="text-[10px] font-medium bg-amber-50 text-amber-600 px-1.5 py-0.5 rounded border border-amber-100" title="Based on partial cost data">
+                                                    <span className="text-[9px] font-bold bg-amber-50 text-amber-700 px-1.5 py-0.5 rounded-full border border-amber-200/60" title="Based on partial cost data">
                                                         {toNumber(r.profitCostCoveragePercent).toFixed(0)}% coverage
                                                     </span>
                                                 )}
@@ -1842,116 +1851,118 @@ export default function SalesInvoiceList() {
                                         && !isCancelled
                                         && ['INV', 'DN'].includes(resolveSalesDocumentType(r));
                                     return (
-                                    <div className="flex justify-end gap-1.5">
-                                        {canManageCompliance && (
-                                            <button
-                                                onClick={() => openComplianceModal(r)}
-                                                className="p-2 hover:bg-sky-100 text-sky-600 rounded-lg transition-all"
-                                                title="Manual IRN / E-Way Bill"
-                                            >
-                                                <ShieldCheck size={16} />
-                                            </button>
-                                        )}
-                                        {!isReadOnly && !isDraftDocument && !isDcConvertedInvoice && !r.gstr1Filed && !isCancelled && (
-                                            <button
-                                                onClick={async () => {
-                                                    const fullInvoice = await fetchInvoiceDetails(r.id);
-                                                    if (fullInvoice) {
-                                                        setEditInvoice(fullInvoice);
-                                                        setShowEditModal(true);
-                                                    }
-                                                }}
-                                                className="p-2 hover:bg-amber-100 text-amber-600 rounded-lg transition-all"
-                                                title="Edit document"
-                                            >
-                                                <Edit2 size={16} />
-                                            </button>
-                                        )}
-                                        <button
-                                            onClick={() => handlePrintInvoice(r.id)}
-                                            className="p-2 hover:bg-blue-100 text-primary rounded-lg transition-all"
-                                            title="Print / Download"
-                                        >
-                                            <Download size={16} />
-                                        </button>
-                                        <button
-                                            onClick={() => handleShareInvoice(r, 'EMAIL')}
-                                            disabled={sharingInvoiceId === r.id}
-                                            className="p-2 hover:bg-cyan-100 text-cyan-600 rounded-lg transition-all disabled:opacity-50"
-                                            title="Share via Email"
-                                        >
-                                            <Mail size={16} />
-                                        </button>
-                                        <button
-                                            onClick={() => handleShareInvoice(r, 'WHATSAPP')}
-                                            disabled={sharingInvoiceId === r.id}
-                                            className="p-2 hover:bg-emerald-100 text-success rounded-lg transition-all disabled:opacity-50"
-                                            title="Share via WhatsApp"
-                                        >
-                                            <MessageCircle size={16} />
-                                        </button>
-                                        {!isReadOnly && isDraftDocument && (
-                                            <button
-                                                onClick={() => openConvertModal(r)}
-                                                disabled={actionInvoiceId === r.id}
-                                                className="p-2 hover:bg-emerald-100 text-success rounded-lg transition-all disabled:opacity-50"
-                                                title="Convert to Invoice"
-                                            >
-                                                <ArrowUpRight size={16} />
-                                            </button>
-                                        )}
-                                        {!isReadOnly && isDraftDeliveryChallan && (
-                                            <button
-                                                onClick={() => handleCancelDeliveryChallan(r)}
-                                                disabled={actionInvoiceId === r.id}
-                                                className="p-2 hover:bg-rose-100 text-rose-600 rounded-lg transition-all disabled:opacity-50"
-                                                title="Cancel Challan & Restore Stock"
-                                            >
-                                                <Ban size={16} />
-                                            </button>
-                                        )}
-                                        {!isReadOnly &&
-                                            !isDraftDocument &&
-                                            Number(r.balanceDue || 0) > 0 &&
-                                            !['QUOTATION', 'DRAFT', 'CANCELLED', 'CREDIT_NOTE'].includes(String(r.status || '').toUpperCase()) && (
+                                    <div className="flex justify-end items-center">
+                                        <div className="flex items-center gap-0.5 bg-[var(--bg-secondary)]/50 border border-[var(--card-border)] rounded-xl p-1 shadow-sm">
+                                            {canManageCompliance && (
                                                 <button
-                                                    onClick={() => handleRecordPayment(r)}
-                                                    disabled={actionInvoiceId === r.id}
-                                                    className="p-2 hover:bg-violet-100 text-violet-600 rounded-lg transition-all disabled:opacity-50"
-                                                    title="Record payment"
+                                                    onClick={() => openComplianceModal(r)}
+                                                    className="p-1.5 hover:bg-white hover:shadow-sm text-teal-600 rounded-lg transition-all"
+                                                    title="Manual IRN / E-Way Bill"
                                                 >
-                                                    <Wallet size={16} />
+                                                    <ShieldCheck size={14} />
                                                 </button>
                                             )}
-                                        {!isReadOnly && !isDcConvertedInvoice && isCancelSettlementActionEligible(r) && (
-                                            <button
-                                                onClick={() => handleCancelSettlementAction(r)}
-                                                disabled={actionInvoiceId === r.id}
-                                                className="p-2 hover:bg-rose-100 text-rose-600 rounded-lg transition-all disabled:opacity-50"
-                                                title={
-                                                    r?.hasIssuedCreditNote
-                                                        ? 'Resume issued credit note settlement'
-                                                        : 'Cancel / refund / adjust / customer credit'
-                                                }
-                                            >
-                                                <Ban size={16} />
-                                            </button>
-                                        )}
-                                        {!isReadOnly &&
-                                            !isDraftDocument &&
-                                            Number(r.amount || 0) > 0 &&
-                                            String(r.status || '').toUpperCase() !== 'CANCELLED' && (
-                                            <button
-                                                onClick={() => {
-                                                    setDebitNoteInvoice(r);
-                                                    setShowDebitNoteModal(true);
-                                                }}
-                                                className="p-2 hover:bg-orange-100 text-orange-600 rounded-lg transition-all disabled:opacity-50"
-                                                title="Issue Debit Note (Price increase / Extra charges)"
+                                            {!isReadOnly && !isDraftDocument && !isDcConvertedInvoice && !r.gstr1Filed && !isCancelled && (
+                                                <button
+                                                    onClick={async () => {
+                                                        const fullInvoice = await fetchInvoiceDetails(r.id);
+                                                        if (fullInvoice) {
+                                                            setEditInvoice(fullInvoice);
+                                                            setShowEditModal(true);
+                                                        }
+                                                    }}
+                                                    className="p-1.5 hover:bg-white hover:shadow-sm text-amber-600 rounded-lg transition-all"
+                                                    title="Edit document"
                                                 >
-                                                    <Plus size={16} />
+                                                    <Edit2 size={14} />
                                                 </button>
-                                        )}
+                                            )}
+                                            <button
+                                                onClick={() => handlePrintInvoice(r.id)}
+                                                className="p-1.5 hover:bg-white hover:shadow-sm text-[var(--primary)] rounded-lg transition-all"
+                                                title="Print / Download"
+                                            >
+                                                <Download size={14} />
+                                            </button>
+                                            <button
+                                                onClick={() => handleShareInvoice(r, 'EMAIL')}
+                                                disabled={sharingInvoiceId === r.id}
+                                                className="p-1.5 hover:bg-white hover:shadow-sm text-teal-600 rounded-lg transition-all disabled:opacity-50"
+                                                title="Share via Email"
+                                            >
+                                                <Mail size={14} />
+                                            </button>
+                                            <button
+                                                onClick={() => handleShareInvoice(r, 'WHATSAPP')}
+                                                disabled={sharingInvoiceId === r.id}
+                                                className="p-1.5 hover:bg-white hover:shadow-sm text-success rounded-lg transition-all disabled:opacity-50"
+                                                title="Share via WhatsApp"
+                                            >
+                                                <MessageCircle size={14} />
+                                            </button>
+                                            {!isReadOnly && isDraftDocument && (
+                                                <button
+                                                    onClick={() => openConvertModal(r)}
+                                                    disabled={actionInvoiceId === r.id}
+                                                    className="p-1.5 hover:bg-white hover:shadow-sm text-success rounded-lg transition-all disabled:opacity-50"
+                                                    title="Convert to Invoice"
+                                                >
+                                                    <ArrowUpRight size={14} />
+                                                </button>
+                                            )}
+                                            {!isReadOnly && isDraftDeliveryChallan && (
+                                                <button
+                                                    onClick={() => handleCancelDeliveryChallan(r)}
+                                                    disabled={actionInvoiceId === r.id}
+                                                    className="p-1.5 hover:bg-white hover:shadow-sm text-rose-600 rounded-lg transition-all disabled:opacity-50"
+                                                    title="Cancel Challan & Restore Stock"
+                                                >
+                                                    <Ban size={14} />
+                                                </button>
+                                            )}
+                                            {!isReadOnly &&
+                                                !isDraftDocument &&
+                                                Number(r.balanceDue || 0) > 0 &&
+                                                !['QUOTATION', 'DRAFT', 'CANCELLED', 'CREDIT_NOTE'].includes(String(r.status || '').toUpperCase()) && (
+                                                    <button
+                                                        onClick={() => handleRecordPayment(r)}
+                                                        disabled={actionInvoiceId === r.id}
+                                                        className="p-1.5 hover:bg-white hover:shadow-sm text-violet-600 rounded-lg transition-all disabled:opacity-50"
+                                                        title="Record payment"
+                                                    >
+                                                        <Wallet size={14} />
+                                                    </button>
+                                                )}
+                                            {!isReadOnly && !isDcConvertedInvoice && isCancelSettlementActionEligible(r) && (
+                                                <button
+                                                    onClick={() => handleCancelSettlementAction(r)}
+                                                    disabled={actionInvoiceId === r.id}
+                                                    className="p-1.5 hover:bg-white hover:shadow-sm text-rose-600 rounded-lg transition-all disabled:opacity-50"
+                                                    title={
+                                                        r?.hasIssuedCreditNote
+                                                            ? 'Resume issued credit note settlement'
+                                                            : 'Cancel / refund / adjust / customer credit'
+                                                    }
+                                                >
+                                                    <Ban size={14} />
+                                                </button>
+                                            )}
+                                            {!isReadOnly &&
+                                                !isDraftDocument &&
+                                                Number(r.amount || 0) > 0 &&
+                                                String(r.status || '').toUpperCase() !== 'CANCELLED' && (
+                                                <button
+                                                    onClick={() => {
+                                                        setDebitNoteInvoice(r);
+                                                        setShowDebitNoteModal(true);
+                                                    }}
+                                                    className="p-1.5 hover:bg-white hover:shadow-sm text-orange-600 rounded-lg transition-all disabled:opacity-50"
+                                                    title="Issue Debit Note (Price increase / Extra charges)"
+                                                    >
+                                                        <Plus size={14} />
+                                                    </button>
+                                            )}
+                                        </div>
                                     </div>
                                 );
                                 }
@@ -2028,7 +2039,7 @@ export default function SalesInvoiceList() {
             )}
 
             <PortalModal isOpen={showConvertModal} onClose={() => setShowConvertModal(false)}>
-                <div className="w-full max-w-md p-6 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl shadow-2xl">
+                <div className="w-full p-6 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl shadow-2xl">
                     <h2 className="text-base font-black text-[var(--text-primary)] leading-tight mb-4">Convert to Invoice</h2>
                     <p className="text-xs text-[var(--text-muted)] mb-6">
                         Convert <b>{convertDocument?.number}</b> from {convertDocument ? getSalesDocumentLabel(convertDocument).toLowerCase() : 'draft document'} into a billable invoice.
@@ -2053,7 +2064,7 @@ export default function SalesInvoiceList() {
                                             }))
                                         }
                                         className={`py-2 px-3 rounded-xl text-[10px] font-bold border transition-all ${convertPaymentData.paymentMode === mode
-                                            ? 'bg-emerald-600 border-emerald-600 text-white shadow-lg shadow-emerald-100'
+                                            ? 'bg-teal-600 border-teal-600 text-white shadow-lg shadow-teal-100'
                                             : 'bg-[var(--card-bg)] border-[var(--card-border)] text-[var(--text-muted)] hover:border-[var(--card-border)]-hover'}`}
                                     >
                                         {mode}
@@ -2071,7 +2082,7 @@ export default function SalesInvoiceList() {
                                         type="number"
                                         value={convertPaymentData.amountPaid}
                                         onChange={e => setConvertPaymentData(prev => ({ ...prev, amountPaid: e.target.value }))}
-                                        className="w-full bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl pl-8 pr-4 py-3 text-sm font-medium text-[var(--text-primary)] outline-none focus:ring-4 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all"
+                                        className="w-full bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl pl-8 pr-4 py-3 text-sm font-medium text-[var(--text-primary)] outline-none focus:ring-4 focus:ring-teal-500/20 focus:border-teal-500 transition-all"
                                     />
                                 </div>
                             </div>
@@ -2117,7 +2128,7 @@ export default function SalesInvoiceList() {
                     setComplianceInvoice(null);
                 }}
             >
-                <div className="w-full max-w-2xl p-6 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl shadow-2xl">
+                <div className="w-full p-6 bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl shadow-2xl">
                     <div className="flex items-start justify-between gap-4 mb-5">
                         <div>
                             <h2 className="text-base font-black text-[var(--text-primary)] leading-tight">
@@ -2366,7 +2377,7 @@ export default function SalesInvoiceList() {
                         </div>
                     </div>
 
-                    <div className="mt-5 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-[11px] text-sky-700">
+                    <div className="mt-5 rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-[11px] text-teal-700">
                         If IRN or EWB is cancelled on the portal, update the status here to <b>Cancelled on Portal</b>. This lets the system stop treating that compliance reference as active.
                     </div>
 
@@ -2394,7 +2405,7 @@ export default function SalesInvoiceList() {
             </PortalModal>
 
             <PortalModal isOpen={showInvoiceModal} onClose={() => setShowInvoiceModal(false)}>
-                <div className="relative w-full md:max-w-4xl my-auto p-4 sm:p-6">
+                <div className="relative w-full md:my-auto p-4 sm:p-6">
                     <GlassCard variant="fresh" className="shadow-2xl border-none overflow-auto flex flex-col max-h-[90vh]">
                         <div className="px-6 py-4 border-b border-[var(--card-border)] flex justify-between items-center bg-[var(--card-bg)]">
                             <div>
@@ -2416,7 +2427,7 @@ export default function SalesInvoiceList() {
                                 }}
                             />
                             {selectedInvoice &&
-                                renderInvoiceCopies(selectedInvoice, {
+                                renderInvoiceCopies(selectedInvoice, shopDetails, {
                                     hideExtraCopiesOnScreen: true,
                                     keyPrefix: 'selected',
                                 })}
@@ -2431,7 +2442,7 @@ export default function SalesInvoiceList() {
                             </button>
                             <Button
                                 variant="cosmos"
-                                className="px-8 shadow-lg shadow-blue-100"
+                                className="px-8 shadow-lg shadow-teal-100"
                                 leftIcon={<Download size={16} />}
                                 onClick={handlePrintSelectedInvoice}
                             >
@@ -2464,7 +2475,7 @@ export default function SalesInvoiceList() {
             />
 
             <PortalModal isOpen={showGstModal} onClose={() => setShowGstModal(false)}>
-                <div className="relative w-full max-w-sm my-auto p-4 sm:p-6">
+                <div className="relative w-full my-auto p-4 sm:p-6">
                     <GlassCard variant="fresh" className="shadow-2xl border-none overflow-hidden flex flex-col">
                         <div className="px-6 py-4 border-b border-[var(--card-border)] bg-[var(--card-bg)] flex justify-between items-center">
                             <h2 className="font-bold text-lg text-[var(--text-primary)]">GST Auditor Export</h2>
@@ -2598,7 +2609,7 @@ export default function SalesInvoiceList() {
                         `}} />
                         {bulkPrintInvoices.map((bulkInv, idx) => (
                             <div key={bulkInv.id || idx} className="print-page-break print:w-full bg-[var(--card-bg)] mb-0 print:mb-0">
-                                {renderInvoiceCopies(bulkInv, {
+                                {renderInvoiceCopies(bulkInv, shopDetails, {
                                     hideExtraCopiesOnScreen: false,
                                     keyPrefix: `bulk-${bulkInv.id || idx}`,
                                 })}

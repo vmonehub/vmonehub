@@ -193,9 +193,9 @@ export function AppDialogProvider({ children }: { children: React.ReactNode }) {
     const toastStyleByType: Record<AppToastType, { bar: string; icon: string; iconBg: string; container: string }> = useMemo(
         () => ({
             success: {
-                container: 'bg-[var(--card-bg)] border-emerald-500/50 shadow-emerald-500/10',
-                bar: 'bg-emerald-500',
-                iconBg: 'bg-emerald-500/15',
+                container: 'bg-[var(--card-bg)] border-teal-500/50 shadow-teal-500/10',
+                bar: 'bg-teal-500',
+                iconBg: 'bg-teal-500/15',
                 icon: '✓',
             },
             error: {
@@ -222,7 +222,7 @@ export function AppDialogProvider({ children }: { children: React.ReactNode }) {
 
     const toastTextByType: Record<AppToastType, string> = useMemo(
         () => ({
-            success: 'text-emerald-500',
+            success: 'text-teal-500',
             error: 'text-red-500',
             info: 'text-amber-500',
             warning: 'text-orange-500',

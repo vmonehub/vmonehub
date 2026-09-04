@@ -27,7 +27,7 @@ export function MobileHeader({ title = 'VMBillX', onMenuToggle, actions }: Mobil
             <div className="flex items-center gap-3">
                 <button
                     onClick={handleMenuClick}
-                    className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--glass-bg)] hover:text-[var(--text-primary)] transition-colors focus:outline-none focus:ring-2 focus:ring-emerald-500/50"
+                    className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--glass-bg)] hover:text-[var(--text-primary)] transition-colors focus:outline-none focus:ring-2 focus:ring-teal-500/50"
                     aria-label="Open Menu"
                 >
                     <Menu size={20} />

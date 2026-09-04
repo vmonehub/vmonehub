@@ -242,7 +242,7 @@ export default function TaskPortalLayout({ children }: { children: React.ReactNo
     {
       label: 'Purchases',
       href: '/portal/purchases',
-      icon: <ShoppingCart size={20} className="text-blue-500" />,
+      icon: <ShoppingCart size={20} className="text-teal-500" />,
       locked: !loadingCapabilities && !hasCapability('purchases_basic'),
       lockReason: 'Requires Purchases module in your subscription.',
       onLockedClick: goToUpgrade,
@@ -511,7 +511,7 @@ export default function TaskPortalLayout({ children }: { children: React.ReactNo
         </header>
 
         <main className="flex-1 lg:flex lg:flex-col lg:min-h-0 p-6 overflow-y-auto overflow-x-hidden">
-          <div className="max-w-[1600px] mx-auto w-full animate-fade-in lg:flex-1 lg:flex lg:flex-col lg:min-h-0">
+          <div className=" mx-auto w-full animate-fade-in lg:flex-1 lg:flex lg:flex-col lg:min-h-0">
             {children}
           </div>
         </main>

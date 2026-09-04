@@ -1,16 +1,8 @@
-export type ComplianceDocumentKind =
-  | 'INV'
-  | 'CN'
-  | 'DN';
+export type ComplianceDocumentKind = 'INV' | 'CN' | 'DN';
 
-export type ComplianceProviderKind =
-  | 'NIC'
-  | 'GSP'
-  | 'CUSTOM';
+export type ComplianceProviderKind = 'NIC' | 'GSP' | 'CUSTOM';
 
-export type ComplianceAuthMode =
-  | 'MANUAL'
-  | 'API';
+export type ComplianceAuthMode = 'MANUAL' | 'API';
 
 export interface ComplianceProviderConfig {
   provider: ComplianceProviderKind;

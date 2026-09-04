@@ -51,8 +51,7 @@ export class BranchInventoryService {
 
   private normalizeRequirements(
     requirements:
-      | QtyRequirementMap
-      | Array<{ itemId?: string | null; quantity?: unknown }>,
+      QtyRequirementMap | Array<{ itemId?: string | null; quantity?: unknown }>,
   ) {
     if (requirements instanceof Map) {
       return new Map(requirements);
@@ -116,13 +115,16 @@ export class BranchInventoryService {
     return branch;
   }
 
-  async resolveGodownIdForBranch(branchId: string, tx: any = this.prisma): Promise<string> {
+  async resolveGodownIdForBranch(
+    branchId: string,
+    tx: any = this.prisma,
+  ): Promise<string> {
     const branch = await tx.branch.findUnique({
       where: { id: branchId },
     });
     if (!branch) throw new Error('Branch not found');
     const godown = await tx.godown.findFirst({
-      where: { code: `GDN-${branch.code}`, tenantId: branch.tenantId }
+      where: { code: `GDN-${branch.code}`, tenantId: branch.tenantId },
     });
     if (godown) return godown.id;
     throw new Error('Godown not mapped for branch ' + branchId);
@@ -194,7 +196,7 @@ export class BranchInventoryService {
             referenceId,
             metadata: {
               seededFrom: 'Item.stock',
-            } as Prisma.InputJsonValue,
+            },
           },
         });
       }
@@ -563,8 +565,7 @@ export class BranchInventoryService {
     tenantId: string,
     issuingBranchId: string,
     requirements:
-      | QtyRequirementMap
-      | Array<{ itemId?: string | null; quantity?: unknown }>,
+      QtyRequirementMap | Array<{ itemId?: string | null; quantity?: unknown }>,
   ) {
     const requirementMap = this.normalizeRequirements(requirements);
     if (requirementMap.size === 0) {
@@ -765,7 +766,7 @@ export class BranchInventoryService {
           transferNo: transfer.transferNo,
           fromBranchId,
           toBranchId,
-        } as Prisma.InputJsonValue,
+        },
       });
 
       if (autoReceive) {
@@ -781,7 +782,7 @@ export class BranchInventoryService {
             transferNo: transfer.transferNo,
             fromBranchId,
             toBranchId,
-          } as Prisma.InputJsonValue,
+          },
         });
 
         return tx.stockTransfer.update({
@@ -868,7 +869,7 @@ export class BranchInventoryService {
           transferNo: transfer.transferNo,
           fromBranchId: transfer.fromBranchId,
           toBranchId: transfer.toBranchId,
-        } as Prisma.InputJsonValue,
+        },
       });
 
       return tx.stockTransfer.update({
@@ -924,7 +925,7 @@ export class BranchInventoryService {
 
     const where: Prisma.StockTransferWhereInput = {
       tenantId,
-      ...(status !== 'ALL' ? { status: status as StockTransferStatus } : {}),
+      ...(status !== 'ALL' ? { status: status } : {}),
     };
 
     const [total, rows] = await Promise.all([

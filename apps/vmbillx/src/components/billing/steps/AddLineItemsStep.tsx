@@ -1400,8 +1400,8 @@ export function AddLineItemsStep({
                                         <p className="text-xs font-bold text-[var(--text-muted)] uppercase tracking-widest">Tax Breakup</p>
                                         {totals.isInterState ? (
                                             <div className="flex justify-between text-sm group">
-                                                <span className="text-blue-500 font-medium transition-colors border-b border-dashed border-blue-200">IGST</span>
-                                                <span className="min-w-[130px] text-right font-medium text-blue-600 tabular-nums">₹{totals.igst.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                                                <span className="text-teal-500 font-medium transition-colors border-b border-dashed border-teal-200">IGST</span>
+                                                <span className="min-w-[130px] text-right font-medium text-teal-600 tabular-nums">₹{totals.igst.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                                             </div>
                                         ) : (
                                             <>

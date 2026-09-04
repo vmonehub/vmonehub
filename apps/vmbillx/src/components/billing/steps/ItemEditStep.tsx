@@ -44,7 +44,7 @@ export function ItemEditStep({
                             <div className="flex-1 min-w-0">
                                 <h3 className="font-bold text-gray-800 mb-1">{item.name}</h3>
                                 <div className="flex gap-2 text-xs">
-                                    {item.sku && <span className="text-blue-600 bg-blue-50 px-2 py-0.5 rounded">SKU: {item.sku}</span>}
+                                    {item.sku && <span className="text-teal-600 bg-teal-50 px-2 py-0.5 rounded">SKU: {item.sku}</span>}
                                     {item.hsn && <span className="text-purple-600 bg-purple-50 px-2 py-0.5 rounded">HSN: {item.hsn}</span>}
                                     <span className={`px-2 py-0.5 rounded ${item.gstRate > 0 ? 'text-[var(--primary)] bg-[var(--bg-secondary)]' : 'text-orange-600 bg-orange-50'}`}>
                                         GST: {item.gstRate}%
@@ -138,11 +138,11 @@ export function ItemEditStep({
             </div>
 
             {/* GST Mode Info */}
-            <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 flex items-center gap-3">
-                <div className="text-blue-600 text-2xl">ℹ️</div>
+            <div className="bg-teal-50 border border-teal-200 rounded-lg p-4 flex items-center gap-3">
+                <div className="text-teal-600 text-2xl">ℹ️</div>
                 <div className="flex-1">
-                    <div className="font-bold text-blue-800 text-sm">GST Mode: {gstMode.toUpperCase()}</div>
-                    <div className="text-xs text-blue-600">
+                    <div className="font-bold text-teal-800 text-sm">GST Mode: {gstMode.toUpperCase()}</div>
+                    <div className="text-xs text-teal-600">
                         {gstMode === 'exclusive' ? 'Tax will be added on top of item prices' : 'Prices already include tax'}
                     </div>
                 </div>

@@ -1,5 +1,5 @@
 import { ForbiddenException } from '@nestjs/common';
-import { UserRole } from '@prisma/client';
+import { GlobalRole, TenantRole } from '@prisma/client';
 import { TaskxAccessService } from './taskx-access.service';
 
 describe('TaskxAccessService', () => {
@@ -11,19 +11,19 @@ describe('TaskxAccessService', () => {
 
   it('allows SUPER_ADMIN for tenant-wide manage access', () => {
     expect(
-      service.hasTenantWideManageAccess({ role: UserRole.SUPER_ADMIN }),
+      service.hasTenantWideManageAccess({ role: GlobalRole.SUPER_ADMIN }),
     ).toBe(true);
   });
 
-  it('allows TENANT_ADMIN for tenant-wide manage access', () => {
-    expect(
-      service.hasTenantWideManageAccess({ role: UserRole.TENANT_ADMIN }),
-    ).toBe(true);
+  it('allows ADMIN for tenant-wide manage access', () => {
+    expect(service.hasTenantWideManageAccess({ role: TenantRole.ADMIN })).toBe(
+      true,
+    );
   });
 
   it('does not allow SALES_EXECUTIVE for tenant-wide manage access', () => {
     expect(
-      service.hasTenantWideManageAccess({ role: UserRole.SALES_EXECUTIVE }),
+      service.hasTenantWideManageAccess({ role: GlobalRole.SALES_EXECUTIVE }),
     ).toBe(false);
   });
 

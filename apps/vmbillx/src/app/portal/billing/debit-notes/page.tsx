@@ -55,7 +55,7 @@ const settlementLabel = (value: string | null | undefined) => {
 
 const statusBadgeClass = (status: string) => {
   const key = String(status || '').toUpperCase();
-  if (key === 'SETTLED') return 'bg-emerald-100 text-emerald-700';
+  if (key === 'SETTLED') return 'bg-teal-100 text-teal-700';
   if (key === 'CANCELLED') return 'bg-rose-100 text-rose-700';
   return 'bg-amber-100 text-amber-700';
 };
@@ -358,7 +358,7 @@ export default function DebitNoteRegisterPage() {
             {
               header: 'Reason',
               render: (r: any) => (
-                <span className="text-xs text-muted line-clamp-2 max-w-[220px]">
+                <span className="text-xs text-muted line-clamp-2">
                   {r.reason || '-'}
                 </span>
               ),

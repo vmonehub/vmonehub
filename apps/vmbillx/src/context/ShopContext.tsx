@@ -70,6 +70,8 @@ interface ShopDetails {
     billingMode?: 'wizard' | 'onepage';
     jurisdictionCity?: string;
     compliance?: ComplianceSettings;
+    printDuplicateCopy?: boolean;
+    printTriplicateCopy?: boolean;
     onboardingStatus?: 'PENDING' | 'COMPLETED';
 }
 
@@ -139,6 +141,8 @@ const DEFAULT_SHOP: ShopDetails = {
         autoGenerateEwayWithIrn: false,
         printComplianceBlock: true,
     },
+    printDuplicateCopy: true,
+    printTriplicateCopy: true,
 };
 
 function normalizeComplianceMode(value: unknown): ComplianceSettings['einvoiceMode'] {
@@ -471,6 +475,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
                             data.businessConfig?.allowDecimalQty === undefined
                                 ? true
                                 : Boolean(data.businessConfig?.allowDecimalQty),
+                        printDuplicateCopy: data.businessConfig?.printDuplicateCopy !== false,
+                        printTriplicateCopy: data.businessConfig?.printTriplicateCopy !== false,
                         activeUnits: Array.isArray(data.businessConfig?.activeUnits)
                             ? data.businessConfig.activeUnits.map(normalizeUnit)
                             : DEFAULT_SHOP.activeUnits,
@@ -657,6 +663,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
                             allowDecimalQty: normalizedMerged.allowDecimalQty,
                             activeUnits: normalizedMerged.activeUnits,
                             defaultUnit: normalizedMerged.defaultUnit,
+                            printDuplicateCopy: normalizedMerged.printDuplicateCopy !== false,
+                            printTriplicateCopy: normalizedMerged.printTriplicateCopy !== false,
                             payment: {
                                 upiId: normalizedPaymentProfile.upiId,
                                 upiPayeeName:

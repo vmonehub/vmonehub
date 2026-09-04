@@ -51,7 +51,7 @@ export default function BatchExpiryTab() {
             case 'WARNING':
                 return <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200/60">&lt; 90 Days</span>;
             default:
-                return <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/60">Good Stock</span>;
+                return <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-teal-50 text-teal-700 border border-teal-200/60">Good Stock</span>;
         }
     };
 
@@ -81,7 +81,7 @@ export default function BatchExpiryTab() {
     if (isLoading) {
         return (
             <div className="flex items-center justify-center p-16 rounded-lg border border-gray-200 bg-white">
-                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600" />
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-teal-600" />
             </div>
         );
     }
@@ -113,7 +113,7 @@ export default function BatchExpiryTab() {
                 </div>
                 <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
                     <span className="text-[12px] font-medium text-gray-500">Long-Term Safe</span>
-                    <span className="text-[20px] font-semibold text-emerald-600 font-sans tabular-nums">
+                    <span className="text-[20px] font-semibold text-teal-600 font-sans tabular-nums">
                         {summary?.safeBatches || 0}
                     </span>
                     <span className="text-[11px] text-gray-400">90+ days shelf life</span>
@@ -127,7 +127,7 @@ export default function BatchExpiryTab() {
                     <input 
                         type="text" 
                         placeholder="Search lot, batch no, product name..." 
-                        className="w-full pl-9 pr-3 h-8 bg-gray-50/50 border border-gray-200 rounded-md text-[12px] text-gray-900 placeholder:text-gray-400 focus:bg-white focus:border-blue-500 outline-none transition-colors"
+                        className="w-full pl-9 pr-3 h-8 bg-gray-50/50 border border-gray-200 rounded-md text-[12px] text-gray-900 placeholder:text-gray-400 focus:bg-white focus:border-teal-500 outline-none transition-colors"
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
                     />

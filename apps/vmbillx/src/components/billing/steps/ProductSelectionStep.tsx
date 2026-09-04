@@ -180,7 +180,7 @@ export function ProductSelectionStep({
                                     </div>
                                     {/* SKU and HSN Code */}
                                     <div className="flex gap-2 mt-1 text-[10px] flex-wrap">
-                                        {p.sku && <span className="text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded">SKU: {p.sku}</span>}
+                                        {p.sku && <span className="text-teal-600 bg-teal-50 px-1.5 py-0.5 rounded">SKU: {p.sku}</span>}
                                         {p.hsn && <span className="text-purple-600 bg-purple-50 px-1.5 py-0.5 rounded">HSN: {p.hsn}</span>}
                                     </div>
                                     {!p.isActive && <span className="text-[10px] text-red-500 block font-normal mt-1">(Inactive)</span>}

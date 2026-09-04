@@ -12,7 +12,10 @@ import {
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { TaskCustomRoleService } from './task-custom-role.service';
-import { CreateCustomRoleDto, UpdateCustomRoleDto } from './dto/custom-role.dto';
+import {
+  CreateCustomRoleDto,
+  UpdateCustomRoleDto,
+} from './dto/custom-role.dto';
 
 @ApiTags('task-custom-roles')
 @ApiBearerAuth()

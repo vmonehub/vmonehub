@@ -108,14 +108,14 @@ export default function EWayBillsPage() {
     };
 
     return (
-        <div className="mx-auto w-full max-w-[1400px] px-4 sm:px-6 py-6 pb-12">
+        <div className="mx-auto w-full px-4 sm:px-6 py-6 pb-12">
             {/* 1. Header */}
             <header className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                 <div>
                     <div className="flex items-center gap-2">
                         <h1 className="text-[20px] font-semibold leading-6 text-gray-900">E-Way Bills Management</h1>
-                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/60">
-                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-teal-50 text-teal-700 border border-teal-200/60">
+                            <span className="h-1.5 w-1.5 rounded-full bg-teal-500 animate-pulse" />
                             Transit Monitor
                         </span>
                     </div>
@@ -141,14 +141,14 @@ export default function EWayBillsPage() {
             <div className="mb-6 grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
                     <span className="text-[12px] font-medium text-gray-500">Action Required</span>
-                    <span className="text-[20px] font-semibold text-blue-700 font-sans tabular-nums">
+                    <span className="text-[20px] font-semibold text-teal-700 font-sans tabular-nums">
                         {summary.pending}
                     </span>
                     <span className="text-[11px] text-gray-400">High-value consignments awaiting Part-B vehicle details</span>
                 </div>
                 <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
                     <span className="text-[12px] font-medium text-gray-500">Active Transit Bills</span>
-                    <span className="text-[20px] font-semibold text-emerald-600 font-sans tabular-nums">
+                    <span className="text-[20px] font-semibold text-teal-600 font-sans tabular-nums">
                         {summary.active}
                     </span>
                     <span className="text-[11px] text-gray-400">Valid electronic transit bills in circulation</span>
@@ -165,7 +165,7 @@ export default function EWayBillsPage() {
                                 <h3 className="font-semibold text-[13px] text-gray-900">Pending Consignments</h3>
                                 <p className="text-[11px] text-gray-500">Select an invoice to attach vehicle & transporter details.</p>
                             </div>
-                            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700">
+                            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-teal-50 text-teal-700">
                                 {pendingInvoices.length} pending
                             </span>
                         </div>
@@ -173,7 +173,7 @@ export default function EWayBillsPage() {
                         <div className="divide-y divide-gray-100 max-h-[500px] overflow-y-auto">
                             {isLoading ? (
                                 <div className="p-12 text-center text-[12px] text-gray-400">
-                                    <Loader2 size={24} className="animate-spin text-blue-600 mx-auto mb-2" />
+                                    <Loader2 size={24} className="animate-spin text-teal-600 mx-auto mb-2" />
                                     Loading consignments...
                                 </div>
                             ) : pendingInvoices.length === 0 ? (
@@ -188,7 +188,7 @@ export default function EWayBillsPage() {
                                             key={inv.id}
                                             onClick={() => setSelectedInvoice(inv)}
                                             className={`p-3.5 cursor-pointer transition-colors hover:bg-gray-50/80 ${
-                                                isSelected ? 'bg-blue-50/60 border-l-4 border-l-blue-600' : ''
+                                                isSelected ? 'bg-teal-50/60 border-l-4 border-l-teal-600' : ''
                                             }`}
                                         >
                                             <div className="flex justify-between items-start">
@@ -196,7 +196,7 @@ export default function EWayBillsPage() {
                                                     <h4 className="font-medium text-[13px] text-gray-900">{inv.customer?.name || 'Customer'}</h4>
                                                     <span className="font-mono text-[11px] text-gray-500">{inv.number}</span>
                                                 </div>
-                                                <span className="font-semibold text-[13px] text-emerald-600 tabular-nums">
+                                                <span className="font-semibold text-[13px] text-teal-600 tabular-nums">
                                                     ₹{Number(inv.grandTotal || 0).toLocaleString('en-IN')}
                                                 </span>
                                             </div>
@@ -221,7 +221,7 @@ export default function EWayBillsPage() {
                                     <h3 className="text-[14px] font-semibold text-gray-900">Attach Part-B Logistics Details</h3>
                                     <p className="text-[11px] text-gray-500">Invoice: <span className="font-mono font-medium text-gray-800">{selectedInvoice.number}</span> • ₹{Number(selectedInvoice.grandTotal || 0).toLocaleString('en-IN')}</p>
                                 </div>
-                                <div className="p-2 bg-blue-50 text-blue-600 rounded-lg">
+                                <div className="p-2 bg-teal-50 text-teal-600 rounded-lg">
                                     <Truck size={20} />
                                 </div>
                             </div>
@@ -234,7 +234,7 @@ export default function EWayBillsPage() {
                                             type="text"
                                             value={transporterGstin}
                                             onChange={(e) => setTransporterGstin(e.target.value.toUpperCase())}
-                                            className="w-full px-3 h-8 text-[12px] font-mono border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500"
+                                            className="w-full px-3 h-8 text-[12px] font-mono border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-teal-500"
                                             placeholder="15-digit GSTIN (e.g. 29ABCDE1234F1Z5)"
                                         />
                                     </div>
@@ -244,7 +244,7 @@ export default function EWayBillsPage() {
                                             type="text"
                                             value={transporterName}
                                             onChange={(e) => setTransporterName(e.target.value)}
-                                            className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500"
+                                            className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-teal-500"
                                             placeholder="e.g. VRL Logistics"
                                         />
                                     </div>
@@ -254,7 +254,7 @@ export default function EWayBillsPage() {
                                             type="number"
                                             value={distance}
                                             onChange={(e) => setDistance(e.target.value)}
-                                            className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500"
+                                            className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-teal-500"
                                             placeholder="e.g. 120"
                                         />
                                     </div>
@@ -265,7 +265,7 @@ export default function EWayBillsPage() {
                                             required
                                             value={vehicleNo}
                                             onChange={(e) => setVehicleNo(e.target.value.toUpperCase())}
-                                            className="w-full px-3 h-8 text-[12px] font-mono border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500"
+                                            className="w-full px-3 h-8 text-[12px] font-mono border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-teal-500"
                                             placeholder="e.g. TN 01 AB 1234 / MH 12 CD 5678"
                                         />
                                     </div>
@@ -286,7 +286,7 @@ export default function EWayBillsPage() {
                                         variant="fresh"
                                         size="sm"
                                         disabled={isActioning}
-                                        className="h-8 !bg-blue-600 text-white hover:!bg-blue-700 text-[12px]"
+                                        className="h-8 !bg-teal-600 text-white hover:!bg-teal-700 text-[12px]"
                                         leftIcon={isActioning ? <Loader2 size={13} className="animate-spin" /> : <PlayCircle size={13} />}
                                     >
                                         {isActioning ? 'Generating...' : 'Generate E-Way Bill'}

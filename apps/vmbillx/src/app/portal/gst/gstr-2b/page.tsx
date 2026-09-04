@@ -86,13 +86,13 @@ export default function GSTR2BPage() {
     const filteredRows = statusFilter === 'ALL' ? allRows : allRows.filter(r => r.status === statusFilter);
 
     return (
-        <div className="mx-auto w-full max-w-[1400px] px-4 sm:px-6 py-6 pb-12">
+        <div className="mx-auto w-full px-4 sm:px-6 py-6 pb-12">
             {/* 1. Header */}
             <header className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                 <div>
                     <div className="flex items-center gap-2">
                         <h1 className="text-[20px] font-semibold leading-6 text-gray-900">GSTR-2B ITC Reconciliation</h1>
-                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-200/60">
+                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-teal-50 text-teal-700 border border-teal-200/60">
                             Auto-Drafted ITC
                         </span>
                     </div>
@@ -105,7 +105,7 @@ export default function GSTR2BPage() {
                     <select 
                         value={month} 
                         onChange={(e) => setMonth(e.target.value)}
-                        className="h-9 px-3 text-[12px] font-medium rounded-md border border-gray-200 bg-white text-gray-800 focus:outline-none focus:border-blue-500 shadow-sm"
+                        className="h-9 px-3 text-[12px] font-medium rounded-md border border-gray-200 bg-white text-gray-800 focus:outline-none focus:border-teal-500 shadow-sm"
                     >
                         <option value="August 2026">August 2026 Period</option>
                         <option value="July 2026">July 2026 Period</option>
@@ -115,7 +115,7 @@ export default function GSTR2BPage() {
                     <Button 
                         variant="fresh"
                         size="sm"
-                        className="h-9 rounded-md !bg-blue-600 px-4 text-[12px] font-medium text-white hover:!bg-blue-700 shadow-sm"
+                        className="h-9 rounded-md !bg-teal-600 px-4 text-[12px] font-medium text-white hover:!bg-teal-700 shadow-sm"
                         onClick={pullFromPortal}
                         disabled={loading}
                         leftIcon={loading ? <Loader2 className="animate-spin" size={14} /> : <CloudDownload size={14} />}
@@ -136,7 +136,7 @@ export default function GSTR2BPage() {
                 </div>
                 <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
                     <span className="text-[12px] font-medium text-gray-500">Matched (100% Exact)</span>
-                    <span className="text-[20px] font-semibold text-emerald-600 font-sans tabular-nums">
+                    <span className="text-[20px] font-semibold text-teal-600 font-sans tabular-nums">
                         {kpis.matched}
                     </span>
                     <span className="text-[11px] text-gray-400">Claimable ITC verified in books</span>
@@ -168,25 +168,25 @@ export default function GSTR2BPage() {
                     <div className="flex items-center gap-1 bg-gray-100 p-1 rounded-md border border-gray-200 text-[11px]">
                         <button
                             onClick={() => setStatusFilter('ALL')}
-                            className={`px-2.5 py-1 rounded font-medium transition-all ${statusFilter === 'ALL' ? 'bg-white text-blue-700 shadow-xs font-semibold' : 'text-gray-600'}`}
+                            className={`px-2.5 py-1 rounded font-medium transition-all ${statusFilter === 'ALL' ? 'bg-teal-600 text-white shadow-xs font-semibold' : 'text-gray-600 hover:text-gray-900'}`}
                         >
                             All ({allRows.length})
                         </button>
                         <button
                             onClick={() => setStatusFilter('matched')}
-                            className={`px-2.5 py-1 rounded font-medium transition-all ${statusFilter === 'matched' ? 'bg-white text-emerald-700 shadow-xs font-semibold' : 'text-gray-600'}`}
+                            className={`px-2.5 py-1 rounded font-medium transition-all ${statusFilter === 'matched' ? 'bg-teal-600 text-white shadow-xs font-semibold' : 'text-gray-600 hover:text-gray-900'}`}
                         >
                             Matched ({kpis.matched})
                         </button>
                         <button
                             onClick={() => setStatusFilter('unmatched')}
-                            className={`px-2.5 py-1 rounded font-medium transition-all ${statusFilter === 'unmatched' ? 'bg-white text-rose-700 shadow-xs font-semibold' : 'text-gray-600'}`}
+                            className={`px-2.5 py-1 rounded font-medium transition-all ${statusFilter === 'unmatched' ? 'bg-teal-600 text-white shadow-xs font-semibold' : 'text-gray-600 hover:text-gray-900'}`}
                         >
                             Mismatch ({kpis.unmatched})
                         </button>
                         <button
                             onClick={() => setStatusFilter('missingInBiz')}
-                            className={`px-2.5 py-1 rounded font-medium transition-all ${statusFilter === 'missingInBiz' ? 'bg-white text-amber-700 shadow-xs font-semibold' : 'text-gray-600'}`}
+                            className={`px-2.5 py-1 rounded font-medium transition-all ${statusFilter === 'missingInBiz' ? 'bg-teal-600 text-white shadow-xs font-semibold' : 'text-gray-600 hover:text-gray-900'}`}
                         >
                             Missing ({kpis.missingInBiz})
                         </button>
@@ -198,7 +198,7 @@ export default function GSTR2BPage() {
                         <div className="p-16 text-center text-[12px] text-gray-500 space-y-3">
                             <CloudDownload size={36} className="text-gray-300 mx-auto" />
                             <h4 className="font-semibold text-gray-800 text-[14px]">Click &quot;Pull from GSTN Portal&quot; to Begin</h4>
-                            <p className="text-[11px] text-gray-400 max-w-sm mx-auto">
+                            <p className="text-[11px] text-gray-400 mx-auto">
                                 Sync active 2B returns for the selected month to automatically identify eligible vs disputed ITC vouchers.
                             </p>
                         </div>
@@ -238,7 +238,7 @@ export default function GSTR2BPage() {
                                         </td>
                                         <td className="px-3 py-2 text-center">
                                             {row.status === 'matched' && (
-                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/60">
+                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-teal-50 text-teal-700 border border-teal-200/60">
                                                     <CheckCircle2 size={11} /> Matched
                                                 </span>
                                             )}
@@ -255,7 +255,7 @@ export default function GSTR2BPage() {
                                         </td>
                                         <td className="px-3 py-2 text-right">
                                             {row.status === 'missingInBiz' ? (
-                                                <Button variant="fresh" size="sm" className="h-7 text-[11px] !bg-blue-600 px-2.5 text-white hover:!bg-blue-700">
+                                                <Button variant="fresh" size="sm" className="h-7 text-[11px] !bg-teal-600 px-2.5 text-white hover:!bg-teal-700">
                                                     + Create Purchase
                                                 </Button>
                                             ) : row.status === 'unmatched' ? (
@@ -263,7 +263,7 @@ export default function GSTR2BPage() {
                                                     Update Books
                                                 </Button>
                                             ) : (
-                                                <span className="text-[11px] font-semibold text-emerald-600 inline-flex items-center gap-1">
+                                                <span className="text-[11px] font-semibold text-teal-600 inline-flex items-center gap-1">
                                                     <CheckCircle2 size={12} /> Verified
                                                 </span>
                                             )}

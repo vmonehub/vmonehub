@@ -64,7 +64,7 @@ describe('TaskX repository tenant scoping', () => {
     } as any;
     const repository = new TaskRepository(prisma);
 
-    await repository.update('tenant-1', 'task-1', { title: 'Updated' } as any);
+    await repository.update('tenant-1', 'task-1', { title: 'Updated' });
 
     expect(prisma.task.update).toHaveBeenCalledWith(
       expect.objectContaining({

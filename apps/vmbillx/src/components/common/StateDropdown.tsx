@@ -81,7 +81,7 @@ export function StateDropdown({ value, onChange, className = '', required = fals
             value={value}
             onChange={handleChange}
             required={required}
-            className={`w-full border rounded px-3 py-2.5 focus:ring-2 focus:ring-emerald-500 outline-none transition-all ${className}`}
+            className={`w-full border rounded px-3 py-2.5 focus:ring-2 focus:ring-teal-500 outline-none transition-all ${className}`}
             style={{ backgroundColor: 'var(--glass-bg)', borderColor: 'var(--glass-border)', color: 'var(--text-primary)' }}
         >
             <option value="">Select State</option>

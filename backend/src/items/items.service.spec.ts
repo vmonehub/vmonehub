@@ -103,7 +103,11 @@ describe('ItemsService', () => {
       });
       prismaMock.item.update.mockResolvedValueOnce(updatedItem);
 
-      const result = await service.update('1', { name: 'New Name' }, 'tenant-1');
+      const result = await service.update(
+        '1',
+        { name: 'New Name' },
+        'tenant-1',
+      );
 
       expect(result.name).toBe('New Name');
       expect(prismaMock.item.update).toHaveBeenCalled();

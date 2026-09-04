@@ -12,8 +12,15 @@ const normalizeOptionalText = ({ value }: { value: unknown }) => {
   return normalized.length ? normalized : undefined;
 };
 
-const resolveTeamId = ({ value, obj }: { value: unknown; obj: Record<string, unknown> }) => {
-  const resolved = typeof value === 'string' && value.trim().length ? value : obj.team_id;
+const resolveTeamId = ({
+  value,
+  obj,
+}: {
+  value: unknown;
+  obj: Record<string, unknown>;
+}) => {
+  const resolved =
+    typeof value === 'string' && value.trim().length ? value : obj.team_id;
   return typeof resolved === 'string' ? resolved.trim() : resolved;
 };
 

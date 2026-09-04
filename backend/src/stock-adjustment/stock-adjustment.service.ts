@@ -103,7 +103,7 @@ export class StockAdjustmentService {
             reason: String(reason || '').trim() || null,
             absoluteTargetQty:
               type === AdjustmentType.SET_ABSOLUTE ? adjQty : undefined,
-          } as Prisma.InputJsonValue,
+          },
         });
       }
 

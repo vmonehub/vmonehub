@@ -76,7 +76,7 @@ export default function POSBillingPage() {
             {/* 1. Header Bar */}
             <div className="flex-none border-b border-gray-200 bg-white px-5 py-3 flex items-center justify-between shadow-xs z-20">
                 <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-lg bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-600">
+                    <div className="w-8 h-8 rounded-lg bg-teal-50 border border-teal-200 flex items-center justify-center text-teal-600">
                         <MonitorCheck size={16} />
                     </div>
                     <div>
@@ -85,12 +85,12 @@ export default function POSBillingPage() {
                     </div>
                 </div>
 
-                <div className="flex-1 max-w-xl px-6">
+                <div className="flex-1 px-6">
                     <div className="relative">
                         <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
                         <input 
                             type="text" 
-                            className="w-full bg-gray-50 border border-gray-200 rounded-md h-8 pl-9 pr-14 text-[12px] text-gray-900 focus:bg-white focus:outline-none focus:border-blue-500 transition-all placeholder:text-gray-400"
+                            className="w-full bg-gray-50 border border-gray-200 rounded-md h-8 pl-9 pr-14 text-[12px] text-gray-900 focus:bg-white focus:outline-none focus:border-teal-500 transition-all placeholder:text-gray-400"
                             placeholder="Scan barcode or search SKU / Item name..."
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
@@ -131,7 +131,7 @@ export default function POSBillingPage() {
                                     onClick={() => setSelectedCategory(cat)}
                                     className={`px-3 py-1 rounded-md text-[12px] font-medium transition-all ${
                                         selectedCategory === cat 
-                                        ? 'bg-blue-600 text-white shadow-xs' 
+                                        ? 'bg-teal-600 text-white shadow-xs' 
                                         : 'bg-white border border-gray-200 text-gray-600 hover:text-gray-900 hover:bg-gray-50'
                                     }`}
                                 >
@@ -148,7 +148,7 @@ export default function POSBillingPage() {
                                 <div 
                                     key={product.id}
                                     onClick={() => addToCart(product)}
-                                    className="bg-white border border-gray-200 rounded-lg p-3 cursor-pointer hover:border-blue-500 hover:shadow-sm transition-all flex flex-col justify-between h-36 relative group"
+                                    className="bg-white border border-gray-200 rounded-lg p-3 cursor-pointer hover:border-teal-500 hover:shadow-sm transition-all flex flex-col justify-between h-36 relative group"
                                 >
                                     <div>
                                         <div className="flex items-center justify-between">
@@ -161,7 +161,7 @@ export default function POSBillingPage() {
                                     </div>
                                     <div className="flex items-end justify-between mt-auto pt-2 border-t border-gray-50">
                                         <p className="text-[14px] font-bold text-gray-900 font-sans tabular-nums">{formatInr(product.price)}</p>
-                                        <span className="text-[10px] font-medium text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
+                                        <span className="text-[10px] font-medium text-teal-700 bg-teal-50 px-1.5 py-0.5 rounded">
                                             {product.stock} in stock
                                         </span>
                                     </div>
@@ -175,7 +175,7 @@ export default function POSBillingPage() {
                 <div className="w-[380px] xl:w-[420px] flex-none flex flex-col bg-white border-l border-gray-200 shadow-sm z-10">
                     <div className="p-3 border-b border-gray-200 bg-gray-50/80 flex items-center justify-between">
                         <div className="flex items-center gap-2">
-                            <ShoppingCart size={15} className="text-blue-600" />
+                            <ShoppingCart size={15} className="text-teal-600" />
                             <span className="text-[13px] font-semibold text-gray-900">Current Order ({cart.length})</span>
                         </div>
                         {cart.length > 0 && (
@@ -249,7 +249,7 @@ export default function POSBillingPage() {
                             </div>
                             <div className="flex justify-between font-semibold text-[14px] text-gray-900 pt-2 border-t border-gray-200">
                                 <span>Net Total Payable</span>
-                                <span className="text-blue-700 tabular-nums">{formatInr(total)}</span>
+                                <span className="text-teal-700 tabular-nums">{formatInr(total)}</span>
                             </div>
                         </div>
 
@@ -259,7 +259,7 @@ export default function POSBillingPage() {
                                 onClick={() => setPaymentMode('CASH')}
                                 className={`flex items-center justify-center gap-1.5 py-2 rounded-md border text-[11px] font-semibold transition-all ${
                                     paymentMode === 'CASH' 
-                                    ? 'bg-blue-50 border-blue-500 text-blue-700' 
+                                    ? 'bg-teal-50 border-teal-500 text-teal-700' 
                                     : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50'
                                 }`}
                             >
@@ -269,7 +269,7 @@ export default function POSBillingPage() {
                                 onClick={() => setPaymentMode('CARD')}
                                 className={`flex items-center justify-center gap-1.5 py-2 rounded-md border text-[11px] font-semibold transition-all ${
                                     paymentMode === 'CARD' 
-                                    ? 'bg-blue-50 border-blue-500 text-blue-700' 
+                                    ? 'bg-teal-50 border-teal-500 text-teal-700' 
                                     : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50'
                                 }`}
                             >
@@ -279,7 +279,7 @@ export default function POSBillingPage() {
                                 onClick={() => setPaymentMode('UPI')}
                                 className={`flex items-center justify-center gap-1.5 py-2 rounded-md border text-[11px] font-semibold transition-all ${
                                     paymentMode === 'UPI' 
-                                    ? 'bg-blue-50 border-blue-500 text-blue-700' 
+                                    ? 'bg-teal-50 border-teal-500 text-teal-700' 
                                     : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50'
                                 }`}
                             >
@@ -291,7 +291,7 @@ export default function POSBillingPage() {
                             onClick={handleCompleteSale}
                             variant="fresh"
                             size="lg"
-                            className="w-full h-10 text-[13px] font-semibold !bg-blue-600 hover:!bg-blue-700 text-white shadow-sm"
+                            className="w-full h-10 text-[13px] font-semibold !bg-teal-600 hover:!bg-teal-700 text-white shadow-sm"
                             disabled={cart.length === 0}
                             leftIcon={<CheckCircle2 size={15} />}
                         >

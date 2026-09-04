@@ -15,7 +15,9 @@ export { Logger as AppLogger };
  */
 export const pinoHttpOptions = {
   pinoHttp: {
-    level: process.env.LOG_LEVEL || (process.env.NODE_ENV === 'production' ? 'info' : 'debug'),
+    level:
+      process.env.LOG_LEVEL ||
+      (process.env.NODE_ENV === 'production' ? 'info' : 'debug'),
     transport:
       process.env.NODE_ENV !== 'production'
         ? {
@@ -64,7 +66,10 @@ export const pinoHttpOptions = {
       censor: '[REDACTED]',
     },
     genReqId: (req: any) => {
-      return req.headers['x-request-id'] || `req-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      return (
+        req.headers['x-request-id'] ||
+        `req-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+      );
     },
     customLogLevel: (_req: any, res: any, err: any) => {
       if (err || res.statusCode >= 500) return 'error';

@@ -943,7 +943,7 @@ function SubscriptionPageContent() {
 
     if (!plans.length) {
         return (
-            <div className="max-w-xl mx-auto py-16">
+            <div className="mx-auto py-16">
                 <GlassCard>
                     <h2 className="text-xl font-bold text-foreground">Plans not configured</h2>
                     <p className="text-sm text-muted mt-2">
@@ -955,7 +955,7 @@ function SubscriptionPageContent() {
     }
 
     return (
-        <div className="max-w-7xl mx-auto space-y-6 pb-12">
+        <div className="mx-auto space-y-6 pb-12">
             {isExpiredRedirect && (
                 <div className="rounded-xl border border-amber-400/40 bg-amber-500/10 p-4 md:p-5 flex gap-3 items-start">
                     <div className="bg-amber-100 p-2 rounded-full text-amber-600 mt-1"><Zap size={18} /></div>
@@ -990,7 +990,7 @@ function SubscriptionPageContent() {
                         <h1 className="text-2xl font-black text-foreground">Subscription</h1>
                         <p className="text-sm text-muted mt-1">Choose Starter, Standard, or Premium with 1/2/3 year terms.</p>
                     </div>
-                    <div className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-700">
+                    <div className="rounded-full border border-teal-500/30 bg-teal-500/10 px-3 py-1.5 text-xs font-semibold text-teal-700">
                         Current Plan: {currentPlanName}
                     </div>
                 </div>
@@ -1027,16 +1027,16 @@ function SubscriptionPageContent() {
                                 <div
                                     key={item.key}
                                     className={`rounded-md border px-3 py-2 ${isActive
-                                        ? 'border-indigo-500 bg-indigo-50'
+                                        ? 'border-teal-500 bg-teal-50'
                                         : isCompleted
-                                            ? 'border-emerald-300 bg-success/10'
+                                            ? 'border-teal-300 bg-success/10'
                                             : 'border-border bg-background'
                                         }`}
                                 >
                                     <p className={`text-xs font-bold ${isActive
-                                        ? 'text-indigo-700'
+                                        ? 'text-teal-700'
                                         : isCompleted
-                                            ? 'text-emerald-700'
+                                            ? 'text-teal-700'
                                             : 'text-muted'
                                         }`}>
                                         {index + 1}. {item.label}
@@ -1064,8 +1064,8 @@ function SubscriptionPageContent() {
                                 <GlassCard
                                     key={plan.id}
                                     className={`p-5 border-2 transition-all cursor-pointer ${isSelected
-                                        ? 'border-indigo-600 bg-gradient-to-br from-indigo-50 to-white ring-2 ring-indigo-500/60 shadow-xl -translate-y-0.5'
-                                        : 'border-border hover:border-indigo-300 hover:shadow-sm'
+                                        ? 'border-teal-600 bg-gradient-to-br from-teal-50 to-white ring-2 ring-teal-500/60 shadow-xl -translate-y-0.5'
+                                        : 'border-border hover:border-teal-300 hover:shadow-sm'
                                         } ${isCurrent ? 'bg-success/10/40' : ''}`}
                                     onClick={() => handlePlanChange(plan.id)}
                                 >
@@ -1076,10 +1076,10 @@ function SubscriptionPageContent() {
                                         </div>
                                         <div className="flex gap-1.5">
                                             {isCurrent && (
-                                                <span className="rounded-full px-2 py-1 text-caption font-bold bg-emerald-600 text-white">CURRENT</span>
+                                                <span className="rounded-full px-2 py-1 text-caption font-bold bg-teal-600 text-white">CURRENT</span>
                                             )}
                                             {isSelected && (
-                                                <span className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-caption font-bold bg-indigo-600 text-white">
+                                                <span className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-caption font-bold bg-teal-600 text-white">
                                                     <Check size={11} /> SELECTED
                                                 </span>
                                             )}
@@ -1108,14 +1108,14 @@ function SubscriptionPageContent() {
                                     </div>
 
                                     {code === 'PREMIUM' && (
-                                        <div className="mt-4 rounded-xl border border-indigo-200/70 bg-gradient-to-br from-indigo-50 via-white to-teal-50 p-3">
-                                            <p className="text-caption font-semibold uppercase tracking-[0.08em] text-indigo-700">
+                                        <div className="mt-4 rounded-xl border border-teal-200/70 bg-gradient-to-br from-teal-50 via-white to-teal-50 p-3">
+                                            <p className="text-caption font-semibold uppercase tracking-[0.08em] text-teal-700">
                                                 Website Plan Details
                                             </p>
                                             <div className="mt-2 space-y-1">
                                                 {['Premium Website Builder', 'Integrated E-Commerce Store', 'Custom Domain Support', 'SEO & Analytics Tools'].map((entry) => (
-                                                    <div key={entry} className="flex items-center gap-2 text-xs text-indigo-900/80">
-                                                        <Check size={14} className="text-indigo-600" /> {entry}
+                                                    <div key={entry} className="flex items-center gap-2 text-xs text-teal-900/80">
+                                                        <Check size={14} className="text-teal-600" /> {entry}
                                                     </div>
                                                 ))}
                                             </div>
@@ -1124,13 +1124,13 @@ function SubscriptionPageContent() {
                                 </GlassCard>
                             );
                         })}
-                        <GlassCard className="p-5 border border-dashed border-border bg-gradient-to-br from-slate-50 to-indigo-50">
+                        <GlassCard className="p-5 border border-dashed border-border bg-gradient-to-br from-slate-50 to-teal-50">
                             <div className="flex items-start justify-between gap-3">
                                 <div>
                                     <h3 className="text-xl font-bold text-foreground">ENTERPRISE</h3>
                                     <p className="text-xs text-muted mt-1">Custom deployment, custom limits, custom commercial terms.</p>
                                 </div>
-                                <span className="rounded-full px-2 py-1 text-caption font-bold bg-indigo-600 text-white">CONTACT SALES</span>
+                                <span className="rounded-full px-2 py-1 text-caption font-bold bg-teal-600 text-white">CONTACT SALES</span>
                             </div>
                             <div className="mt-4 space-y-1 text-xs text-muted">
                                 <div>Custom users, branches, invoice quotas</div>
@@ -1161,7 +1161,7 @@ function SubscriptionPageContent() {
                                             key={term.years}
                                             onClick={() => setSelectedTermYears(term.years)}
                                             className={`px-4 py-2 rounded-lg text-sm font-semibold border ${selectedTermYears === term.years
-                                                ? 'bg-indigo-600 text-white border-indigo-600'
+                                                ? 'bg-teal-600 text-white border-teal-600'
                                                 : 'border-border text-muted hover:bg-surface'
                                                 }`}
                                         >
@@ -1189,15 +1189,15 @@ function SubscriptionPageContent() {
             )}
 
             {step === 'review' && preview && (
-                <GlassCard className="p-0 overflow-hidden max-w-5xl mx-auto border-2 border-border shadow-xl shadow-indigo-500/10">
+                <GlassCard className="p-0 overflow-hidden mx-auto border-2 border-border shadow-xl shadow-teal-500/10">
                     <div className="relative">
-                        <div className="pointer-events-none absolute -top-20 -right-20 h-64 w-64 rounded-full bg-indigo-400/20 blur-3xl" />
+                        <div className="pointer-events-none absolute -top-20 -right-20 h-64 w-64 rounded-full bg-teal-400/20 blur-3xl" />
                         <div className="pointer-events-none absolute -bottom-16 -left-16 h-64 w-64 rounded-full bg-teal-400/20 blur-3xl" />
 
                         <div className="relative grid grid-cols-1 lg:grid-cols-[1.35fr_1fr] gap-6 p-5 md:p-8">
                             <div className="space-y-5">
                                 <div>
-                                    <span className="inline-flex items-center gap-2 rounded-full border border-indigo-300 bg-indigo-500/10 px-3 py-1 text-xs font-semibold text-indigo-700">
+                                    <span className="inline-flex items-center gap-2 rounded-full border border-teal-300 bg-teal-500/10 px-3 py-1 text-xs font-semibold text-teal-700">
                                         <Check size={14} />
                                         Secure Billing Preview
                                     </span>
@@ -1227,14 +1227,14 @@ function SubscriptionPageContent() {
                                 </div>
 
                                 {isPremiumSelection && (
-                                    <div className="rounded-xl border border-indigo-200/70 bg-gradient-to-br from-indigo-50 via-white to-teal-50 p-3">
-                                        <p className="text-caption font-semibold uppercase tracking-[0.08em] text-indigo-700">
+                                    <div className="rounded-xl border border-teal-200/70 bg-gradient-to-br from-teal-50 via-white to-teal-50 p-3">
+                                        <p className="text-caption font-semibold uppercase tracking-[0.08em] text-teal-700">
                                             Website Plan Details
                                         </p>
                                         <div className="mt-2 space-y-1">
                                             {['Premium Website Builder', 'Integrated E-Commerce Store', 'Custom Domain Support', 'SEO & Analytics Tools'].map((entry) => (
-                                                <div key={entry} className="flex items-center gap-2 text-xs text-indigo-900/80">
-                                                    <Check size={14} className="text-indigo-600" /> {entry}
+                                                <div key={entry} className="flex items-center gap-2 text-xs text-teal-900/80">
+                                                    <Check size={14} className="text-teal-600" /> {entry}
                                                 </div>
                                             ))}
                                         </div>
@@ -1267,15 +1267,15 @@ function SubscriptionPageContent() {
             )}
 
             {step === 'payment' && paymentRequest && (
-                <GlassCard className="p-0 overflow-hidden max-w-5xl mx-auto border-2 border-border shadow-2xl shadow-indigo-500/10">
+                <GlassCard className="p-0 overflow-hidden mx-auto border-2 border-border shadow-2xl shadow-teal-500/10">
                     <div className="relative">
                         <div className="pointer-events-none absolute -top-24 -right-24 h-72 w-72 rounded-full bg-teal-400/20 blur-3xl" />
-                        <div className="pointer-events-none absolute -bottom-20 -left-20 h-72 w-72 rounded-full bg-indigo-400/20 blur-3xl" />
+                        <div className="pointer-events-none absolute -bottom-20 -left-20 h-72 w-72 rounded-full bg-teal-400/20 blur-3xl" />
 
                         <div className="relative grid grid-cols-1 lg:grid-cols-[1.45fr_1fr] gap-6 p-5 md:p-8">
                             <div className="space-y-5">
                                 <div>
-                                    <span className="inline-flex items-center gap-2 rounded-full border border-emerald-300 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-700">
+                                    <span className="inline-flex items-center gap-2 rounded-full border border-teal-300 bg-teal-500/10 px-3 py-1 text-xs font-semibold text-teal-700">
                                         <ShieldCheck size={14} />
                                         Secure Gateway Checkout
                                     </span>
@@ -1287,7 +1287,7 @@ function SubscriptionPageContent() {
                                     </p>
                                 </div>
 
-                                <div className="rounded-2xl border border-indigo-300/50 bg-gradient-to-br from-indigo-50 via-white to-teal-50 p-5 md:p-6">
+                                <div className="rounded-2xl border border-teal-300/50 bg-gradient-to-br from-teal-50 via-white to-teal-50 p-5 md:p-6">
                                     <div className="flex flex-wrap items-start justify-between gap-4">
                                         <div>
                                             <p className="text-xs font-semibold tracking-[0.12em] uppercase text-muted">
@@ -1313,7 +1313,7 @@ function SubscriptionPageContent() {
                                         </div>
                                     </div>
 
-                                    <div className="mt-5 flex items-center gap-2 text-sm font-semibold text-indigo-700">
+                                    <div className="mt-5 flex items-center gap-2 text-sm font-semibold text-teal-700">
                                         <Loader2 className="animate-spin" size={16} />
                                         {paymentStatusMessage}
                                     </div>
@@ -1341,14 +1341,14 @@ function SubscriptionPageContent() {
                                 </div>
 
                                 {isPremiumSelection && (
-                                    <div className="rounded-xl border border-indigo-200/70 bg-gradient-to-br from-indigo-50 via-white to-teal-50 p-3">
-                                        <p className="text-caption font-semibold uppercase tracking-[0.08em] text-indigo-700">
+                                    <div className="rounded-xl border border-teal-200/70 bg-gradient-to-br from-teal-50 via-white to-teal-50 p-3">
+                                        <p className="text-caption font-semibold uppercase tracking-[0.08em] text-teal-700">
                                             Website Plan Details
                                         </p>
                                         <div className="mt-2 space-y-1">
                                             {['Premium Website Builder', 'Integrated E-Commerce Store', 'Custom Domain Support', 'SEO & Analytics Tools'].map((entry) => (
-                                                <div key={entry} className="flex items-center gap-2 text-xs text-indigo-900/80">
-                                                    <Check size={14} className="text-indigo-600" /> {entry}
+                                                <div key={entry} className="flex items-center gap-2 text-xs text-teal-900/80">
+                                                    <Check size={14} className="text-teal-600" /> {entry}
                                                 </div>
                                             ))}
                                         </div>
@@ -1403,7 +1403,7 @@ function SubscriptionPageContent() {
                                         variant="cosmos"
                                         onClick={handleGatewayPayment}
                                         disabled={busy}
-                                        className="w-full h-11 text-base font-bold shadow-lg shadow-indigo-500/25"
+                                        className="w-full h-11 text-base font-bold shadow-lg shadow-teal-500/25"
                                     >
                                         {busy ? 'Opening Gateway...' : 'Pay Securely Now'}
                                     </Button>
@@ -1441,15 +1441,15 @@ function SubscriptionPageContent() {
             )}
 
             {step === 'success' && (
-                <GlassCard className="p-0 overflow-hidden max-w-3xl mx-auto border-2 border-emerald-300/40 shadow-xl shadow-emerald-500/10">
-                    <div className="bg-gradient-to-r from-emerald-600 to-teal-500 px-6 py-5">
-                        <p className="text-xs uppercase tracking-[0.12em] text-emerald-50/90">Payment Success</p>
+                <GlassCard className="p-0 overflow-hidden mx-auto border-2 border-teal-300/40 shadow-xl shadow-teal-500/10">
+                    <div className="bg-gradient-to-r from-teal-600 to-teal-500 px-6 py-5">
+                        <p className="text-xs uppercase tracking-[0.12em] text-teal-50/90">Payment Success</p>
                         <h2 className="mt-1 text-2xl md:text-3xl font-black text-white">Subscription Activated</h2>
                     </div>
                     <div className="p-6 md:p-8 space-y-5">
                         {!requiresMigrationChoice ? (
                             <div className="grid grid-cols-1 md:grid-cols-[auto_1fr] gap-5 items-center">
-                                <div className="mx-auto md:mx-0 bg-gradient-to-tr from-emerald-500 to-teal-500 w-20 h-20 rounded-2xl flex items-center justify-center">
+                                <div className="mx-auto md:mx-0 bg-gradient-to-tr from-teal-500 to-teal-500 w-20 h-20 rounded-2xl flex items-center justify-center">
                                     <ShieldCheck size={42} className="text-white" />
                                 </div>
                                 <div>
@@ -1486,7 +1486,7 @@ function SubscriptionPageContent() {
                                     <button
                                         onClick={() => setMigrationMode('CONTINUE_TRIAL_DATA')}
                                         className={`w-full text-left rounded-xl border p-4 transition ${migrationMode === 'CONTINUE_TRIAL_DATA'
-                                            ? 'border-emerald-500 bg-success/10'
+                                            ? 'border-teal-500 bg-success/10'
                                             : 'border-border bg-background'
                                             }`}
                                     >
@@ -1511,7 +1511,7 @@ function SubscriptionPageContent() {
 
                                     <div
                                         className={`rounded-xl border p-4 transition ${migrationMode === 'CONTINUE_EXTERNAL_SYSTEM'
-                                            ? 'border-indigo-500 bg-indigo-50'
+                                            ? 'border-teal-500 bg-teal-50'
                                             : 'border-border bg-background'
                                             }`}
                                     >

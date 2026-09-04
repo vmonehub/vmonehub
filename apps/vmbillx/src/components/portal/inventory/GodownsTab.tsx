@@ -114,7 +114,7 @@ export default function GodownsTab() {
     if (isLoading) {
         return (
             <div className="flex items-center justify-center p-16 rounded-lg border border-gray-200 bg-white">
-                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600" />
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-teal-600" />
             </div>
         );
     }
@@ -124,7 +124,7 @@ export default function GodownsTab() {
             {/* Header banner */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
                 <div className="flex items-center gap-3">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-teal-50 text-teal-600">
                         <Warehouse size={18} />
                     </div>
                     <div>
@@ -138,7 +138,7 @@ export default function GodownsTab() {
                 <Button 
                     variant="fresh"
                     size="sm"
-                    className="h-9 rounded-md !bg-blue-600 px-3.5 text-[12px] font-medium text-white hover:!bg-blue-700 shadow-sm"
+                    className="h-9 rounded-md !bg-teal-600 px-3.5 text-[12px] font-medium text-white hover:!bg-teal-700 shadow-sm"
                     onClick={() => setShowTransfer(true)}
                     leftIcon={<ArrowRightLeft size={14} />}
                 >
@@ -151,7 +151,7 @@ export default function GodownsTab() {
                 {locations.map((loc) => (
                     <div key={loc.id} className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm space-y-3">
                         <div className="flex justify-between items-start">
-                            <div className="p-2 bg-blue-50 text-blue-600 rounded-md">
+                            <div className="p-2 bg-teal-50 text-teal-600 rounded-md">
                                 {loc.type === 'WAREHOUSE' ? <Warehouse size={18} /> : loc.type === 'STOREFRONT' ? <Store size={18} /> : <Navigation size={18} />}
                             </div>
                             <span className="text-[10px] uppercase font-semibold text-gray-500 bg-gray-100 px-2 py-0.5 rounded">
@@ -173,7 +173,7 @@ export default function GodownsTab() {
                                 <span className="text-[11px] font-medium text-gray-400 block mb-0.5">Utilization</span>
                                 <div className="flex items-center gap-1.5">
                                     <div className="h-1.5 w-14 bg-gray-100 rounded-full overflow-hidden">
-                                        <div className={`h-full ${loc.utilization > 80 ? 'bg-amber-500' : 'bg-blue-600'}`} style={{ width: `${loc.utilization || 0}%` }}></div>
+                                        <div className={`h-full ${loc.utilization > 80 ? 'bg-amber-500' : 'bg-teal-600'}`} style={{ width: `${loc.utilization || 0}%` }}></div>
                                     </div>
                                     <span className="text-[11px] font-semibold text-gray-700">{loc.utilization || 0}%</span>
                                 </div>
@@ -219,7 +219,7 @@ export default function GodownsTab() {
                                         <td className="px-3 py-2 text-gray-700">{tx.toBranchName || tx.toBranchId}</td>
                                         <td className="px-3 py-2 text-right font-medium text-gray-900 tabular-nums">{tx.quantity || 1} units</td>
                                         <td className="px-3 py-2">
-                                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/60">
+                                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-teal-50 text-teal-700 border border-teal-200/60">
                                                 Completed
                                             </span>
                                         </td>
@@ -237,7 +237,7 @@ export default function GodownsTab() {
                     <div className="bg-white rounded-xl shadow-2xl border border-gray-200 overflow-hidden flex flex-col max-h-[90vh]">
                         <div className="px-5 py-3.5 border-b border-gray-200 flex justify-between items-center bg-gray-50/50">
                             <h3 className="font-semibold text-[14px] text-gray-900 flex items-center gap-2">
-                                <ArrowRightLeft size={16} className="text-blue-600" />
+                                <ArrowRightLeft size={16} className="text-teal-600" />
                                 Transfer Stock Between Godowns
                             </h3>
                             <button onClick={() => setShowTransfer(false)} className="text-gray-400 hover:text-gray-600">
@@ -249,7 +249,7 @@ export default function GodownsTab() {
                             <div>
                                 <label className="block text-[11px] font-medium text-gray-500 mb-1">Select Product *</label>
                                 <select
-                                    className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500"
+                                    className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-teal-500"
                                     value={transferForm.itemId}
                                     onChange={(e) => setTransferForm({ ...transferForm, itemId: e.target.value })}
                                 >
@@ -264,7 +264,7 @@ export default function GodownsTab() {
                                 <div>
                                     <label className="block text-[11px] font-medium text-gray-500 mb-1">From Location *</label>
                                     <select
-                                        className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500"
+                                        className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-teal-500"
                                         value={transferForm.fromBranchId}
                                         onChange={(e) => setTransferForm({ ...transferForm, fromBranchId: e.target.value })}
                                     >
@@ -277,7 +277,7 @@ export default function GodownsTab() {
                                 <div>
                                     <label className="block text-[11px] font-medium text-gray-500 mb-1">To Destination *</label>
                                     <select
-                                        className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500"
+                                        className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-teal-500"
                                         value={transferForm.toBranchId}
                                         onChange={(e) => setTransferForm({ ...transferForm, toBranchId: e.target.value })}
                                     >
@@ -296,7 +296,7 @@ export default function GodownsTab() {
                                         type="number"
                                         step="any"
                                         placeholder="0.00"
-                                        className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500"
+                                        className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-teal-500"
                                         value={transferForm.quantity}
                                         onChange={(e) => setTransferForm({ ...transferForm, quantity: e.target.value })}
                                     />
@@ -306,7 +306,7 @@ export default function GodownsTab() {
                                     <input
                                         type="text"
                                         placeholder="Ex: DC-2026-001"
-                                        className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500"
+                                        className="w-full px-3 h-8 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-teal-500"
                                         value={transferForm.referenceNo}
                                         onChange={(e) => setTransferForm({ ...transferForm, referenceNo: e.target.value })}
                                     />
@@ -318,7 +318,7 @@ export default function GodownsTab() {
                                 <textarea
                                     rows={2}
                                     placeholder="Dispatch driver, vehicle #, or logistics notes..."
-                                    className="w-full p-2.5 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-blue-500"
+                                    className="w-full p-2.5 text-[12px] border border-gray-200 rounded-md bg-white text-gray-900 outline-none focus:border-teal-500"
                                     value={transferForm.note}
                                     onChange={(e) => setTransferForm({ ...transferForm, note: e.target.value })}
                                 />
@@ -337,7 +337,7 @@ export default function GodownsTab() {
                             <Button
                                 variant="fresh"
                                 size="sm"
-                                className="h-8 !bg-blue-600 text-white hover:!bg-blue-700 text-[12px]"
+                                className="h-8 !bg-teal-600 text-white hover:!bg-teal-700 text-[12px]"
                                 disabled={isSubmitting}
                                 onClick={handleTransfer}
                                 leftIcon={<CheckCircle size={13} />}

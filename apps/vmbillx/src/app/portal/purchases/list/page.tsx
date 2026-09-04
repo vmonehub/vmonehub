@@ -307,7 +307,7 @@ export default function PurchaseDashboard() {
     const totalItc = purchases.reduce((sum, p) => sum + (Number(p.taxAmount) || 0), 0);
 
     return (
-        <div className="mx-auto w-full max-w-[1400px] px-4 sm:px-6 py-6 pb-16 space-y-6">
+        <div className="mx-auto w-full px-4 sm:px-6 py-6 pb-16 space-y-6">
             {/* 1. Header */}
             <header className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                 <div>
@@ -341,7 +341,7 @@ export default function PurchaseDashboard() {
                             <Button 
                                 variant="fresh"
                                 size="sm"
-                                className="h-8 text-[12px] !bg-blue-600 hover:!bg-blue-700 text-white shadow-sm"
+                                className="h-8 text-[12px] !bg-teal-600 hover:!bg-teal-700 text-white shadow-sm"
                                 leftIcon={<Plus size={13} />}
                             >
                                 Record Purchase Bill
@@ -362,7 +362,7 @@ export default function PurchaseDashboard() {
                             onClick={() => setFilter(f)}
                             className={`whitespace-nowrap rounded-md px-3.5 py-1.5 text-[12px] font-medium transition-all ${
                                 isActive
-                                    ? 'bg-white text-blue-700 shadow-sm border border-gray-200/80 font-semibold'
+                                    ? 'bg-teal-600 text-white shadow-sm border-transparent font-semibold'
                                     : 'text-gray-600 hover:text-gray-900 hover:bg-white/50'
                             }`}
                         >
@@ -397,7 +397,7 @@ export default function PurchaseDashboard() {
                 </div>
                 <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
                     <span className="text-[12px] font-medium text-gray-500">Total ITC Claimable</span>
-                    <span className="text-[20px] font-semibold text-emerald-600 font-sans tabular-nums">
+                    <span className="text-[20px] font-semibold text-teal-600 font-sans tabular-nums">
                         {formatCurrency(totalItc)}
                     </span>
                     <span className="text-[11px] text-gray-400">Eligible GST Input Tax Credit</span>
@@ -407,14 +407,14 @@ export default function PurchaseDashboard() {
             {/* 4. Action & Filter Toolbar */}
             <div className="rounded-lg border border-gray-200 bg-white p-3 shadow-sm flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[280px]">
-                    <div className="relative flex-1 min-w-[220px] max-w-sm">
+                    <div className="relative flex-1 min-w-[220px] ">
                         <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={14} />
                         <input
                             type="text"
                             placeholder="Search supplier or invoice #..."
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
-                            className="w-full pl-9 pr-3 h-8 bg-gray-50/50 border border-gray-200 rounded-md text-[12px] text-gray-900 placeholder:text-gray-400 focus:bg-white focus:border-blue-500 outline-none transition-colors"
+                            className="w-full pl-9 pr-3 h-8 bg-gray-50/50 border border-gray-200 rounded-md text-[12px] text-gray-900 placeholder:text-gray-400 focus:bg-white focus:border-teal-500 outline-none transition-colors"
                         />
                     </div>
 
@@ -423,14 +423,14 @@ export default function PurchaseDashboard() {
                             type="date"
                             value={dateRange.from}
                             onChange={(e) => setDateRange(prev => ({ ...prev, from: e.target.value }))}
-                            className="w-[130px] h-8 px-2 text-[12px] bg-white border border-gray-200 rounded-md text-gray-900 outline-none focus:border-blue-500"
+                            className="w-[130px] h-8 px-2 text-[12px] bg-white border border-gray-200 rounded-md text-gray-900 outline-none focus:border-teal-500"
                         />
                         <span className="text-gray-400 text-xs">-</span>
                         <input
                             type="date"
                             value={dateRange.to}
                             onChange={(e) => setDateRange(prev => ({ ...prev, to: e.target.value }))}
-                            className="w-[130px] h-8 px-2 text-[12px] bg-white border border-gray-200 rounded-md text-gray-900 outline-none focus:border-blue-500"
+                            className="w-[130px] h-8 px-2 text-[12px] bg-white border border-gray-200 rounded-md text-gray-900 outline-none focus:border-teal-500"
                         />
                     </div>
 
@@ -438,7 +438,7 @@ export default function PurchaseDashboard() {
                         variant="outline"
                         size="sm"
                         onClick={() => setShowFilterPanel(prev => !prev)}
-                        className={`h-8 text-[12px] border-gray-200 ${showFilterPanel ? 'bg-blue-50 text-blue-700 border-blue-300' : 'bg-white'}`}
+                        className={`h-8 text-[12px] border-gray-200 ${showFilterPanel ? 'bg-teal-50 text-teal-700 border-teal-300' : 'bg-white'}`}
                         leftIcon={<Filter size={13} />}
                     >
                         More Filters
@@ -451,7 +451,7 @@ export default function PurchaseDashboard() {
                             <Button
                                 variant="fresh"
                                 size="sm"
-                                className="h-8 text-[12px] !bg-blue-600 hover:!bg-blue-700 text-white shadow-sm"
+                                className="h-8 text-[12px] !bg-teal-600 hover:!bg-teal-700 text-white shadow-sm"
                                 onClick={() => setShowBulkActionsMenu((prev) => !prev)}
                                 disabled={bulkActionLoading !== null || bulkConfirmAction !== null}
                                 rightIcon={<ChevronDown size={14} />}
@@ -476,7 +476,7 @@ export default function PurchaseDashboard() {
                                     </button>
                                     <button
                                         type="button"
-                                        className="w-full text-left px-3 py-2 text-emerald-700 hover:bg-emerald-50 rounded font-medium"
+                                        className="w-full text-left px-3 py-2 text-teal-700 hover:bg-teal-50 rounded font-medium"
                                         onClick={() => {
                                             setShowBulkActionsMenu(false);
                                             setBulkConfirmAction('MARK_PAID');
@@ -519,7 +519,7 @@ export default function PurchaseDashboard() {
                             type="checkbox"
                             checked={extraFilters.overdueOnly}
                             onChange={(e) => setExtraFilters((prev) => ({ ...prev, overdueOnly: e.target.checked }))}
-                            className="w-3.5 h-3.5 accent-blue-600 rounded"
+                            className="w-3.5 h-3.5 accent-teal-600 rounded"
                         />
                         Overdue bills only
                     </label>
@@ -528,7 +528,7 @@ export default function PurchaseDashboard() {
                             type="checkbox"
                             checked={extraFilters.withBalanceOnly}
                             onChange={(e) => setExtraFilters((prev) => ({ ...prev, withBalanceOnly: e.target.checked }))}
-                            className="w-3.5 h-3.5 accent-blue-600 rounded"
+                            className="w-3.5 h-3.5 accent-teal-600 rounded"
                         />
                         Pending balance only
                     </label>
@@ -566,7 +566,7 @@ export default function PurchaseDashboard() {
             {actionFeedback && (
                 <div className="fixed top-20 right-4 z-50">
                     <div className={`rounded-lg px-4 py-2.5 text-[12px] font-medium shadow-lg ${
-                        actionFeedback.type === 'success' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200'
+                        actionFeedback.type === 'success' ? 'bg-teal-50 text-teal-700 border border-teal-200' : 'bg-rose-50 text-rose-700 border border-rose-200'
                     }`}>
                         {actionFeedback.message}
                     </div>
@@ -580,7 +580,7 @@ export default function PurchaseDashboard() {
                         <EmptyState
                             title="No Purchase Invoices Found"
                             message="Record your incoming procurement bills from suppliers."
-                            action={!isCAAccount ? <Link href="/portal/purchases/new"><Button variant="fresh" className="!bg-blue-600 hover:!bg-blue-700 text-white" leftIcon={<Plus size={14} />}>+ Record First Bill</Button></Link> : undefined}
+                            action={!isCAAccount ? <Link href="/portal/purchases/new"><Button variant="fresh" className="!bg-teal-600 hover:!bg-teal-700 text-white" leftIcon={<Plus size={14} />}>+ Record First Bill</Button></Link> : undefined}
                         />
                     </div>
                 ) : (
@@ -593,7 +593,7 @@ export default function PurchaseDashboard() {
                                             type="checkbox"
                                             checked={allFilteredSelected}
                                             onChange={toggleSelectAll}
-                                            className="w-3.5 h-3.5 accent-blue-600 rounded cursor-pointer"
+                                            className="w-3.5 h-3.5 accent-teal-600 rounded cursor-pointer"
                                         />
                                     </th>
                                     <th className="px-3 py-2.5">Supplier &amp; GSTIN</th>
@@ -614,7 +614,7 @@ export default function PurchaseDashboard() {
                                     const isBillOverdue = isOverdue(row);
                                     const statusBadgeClass =
                                         row.status === 'PAID'
-                                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                            ? 'bg-teal-50 text-teal-700 border border-teal-200'
                                             : row.status === 'PARTIAL'
                                                 ? 'bg-amber-50 text-amber-700 border border-amber-200'
                                                 : row.status === 'DRAFT'
@@ -622,7 +622,7 @@ export default function PurchaseDashboard() {
                                                     : 'bg-rose-50 text-rose-700 border border-rose-200';
 
                                     return (
-                                        <tr key={row.id} className={`h-10 hover:bg-gray-50/80 transition-colors ${isSelected ? 'bg-blue-50/40' : ''}`}>
+                                        <tr key={row.id} className={`h-10 hover:bg-gray-50/80 transition-colors ${isSelected ? 'bg-teal-50/40' : ''}`}>
                                             <td className="px-3 py-2 text-center">
                                                 <input
                                                     type="checkbox"
@@ -631,10 +631,10 @@ export default function PurchaseDashboard() {
                                                         if (e.target.checked) setSelectedIds([...selectedIds, row.id]);
                                                         else setSelectedIds(selectedIds.filter(id => id !== row.id));
                                                     }}
-                                                    className="w-3.5 h-3.5 accent-blue-600 rounded cursor-pointer"
+                                                    className="w-3.5 h-3.5 accent-teal-600 rounded cursor-pointer"
                                                 />
                                             </td>
-                                            <td className="px-3 py-2 max-w-[200px]">
+                                            <td className="px-3 py-2">
                                                 <div className="font-medium text-gray-900 truncate">{row.supplierName}</div>
                                                 <div className="text-[10px] font-mono text-gray-400 truncate mt-0.5">
                                                     {row.supplierGstin || 'Unregistered'}
@@ -652,7 +652,7 @@ export default function PurchaseDashboard() {
                                             <td className="px-3 py-2 text-right font-medium text-gray-900 tabular-nums">
                                                 {formatCurrency(row.totalAmount)}
                                             </td>
-                                            <td className="px-3 py-2 text-right text-[11px] font-medium text-blue-700 tabular-nums">
+                                            <td className="px-3 py-2 text-right text-[11px] font-medium text-teal-700 tabular-nums">
                                                 {formatCurrency(row.taxAmount)}
                                             </td>
                                             <td className="px-3 py-2 text-center">
@@ -660,7 +660,7 @@ export default function PurchaseDashboard() {
                                                     {row.status}
                                                 </span>
                                             </td>
-                                            <td className="px-3 py-2 text-right font-medium text-emerald-700 tabular-nums">
+                                            <td className="px-3 py-2 text-right font-medium text-teal-700 tabular-nums">
                                                 {formatCurrency(row.paidAmount)}
                                             </td>
                                             <td className="px-3 py-2 text-right font-semibold tabular-nums">
@@ -673,7 +673,7 @@ export default function PurchaseDashboard() {
                                                     <button
                                                         type="button"
                                                         onClick={() => setSelectedPurchase(row)}
-                                                        className="p-1 hover:bg-gray-100 rounded text-gray-500 hover:text-blue-600 transition-colors"
+                                                        className="p-1 hover:bg-gray-100 rounded text-gray-500 hover:text-teal-600 transition-colors"
                                                         title="View Bill Details"
                                                     >
                                                         <Eye size={14} />
@@ -681,7 +681,7 @@ export default function PurchaseDashboard() {
                                                     <button
                                                         type="button"
                                                         onClick={() => router.push(`/portal/purchases/ledger?supplierId=${encodeURIComponent(row.supplierId)}`)}
-                                                        className="p-1 hover:bg-gray-100 rounded text-gray-500 hover:text-blue-600 transition-colors"
+                                                        className="p-1 hover:bg-gray-100 rounded text-gray-500 hover:text-teal-600 transition-colors"
                                                         title="Vendor Ledger"
                                                     >
                                                         <Wallet size={14} />
@@ -729,7 +729,7 @@ export default function PurchaseDashboard() {
                                                                                 setOpenActionMenuId(null);
                                                                                 router.push(`/portal/purchases/edit/${row.id}?post=true`);
                                                                             }}
-                                                                            className="w-full text-left px-3 py-1.5 text-blue-600 hover:bg-blue-50 rounded font-medium"
+                                                                            className="w-full text-left px-3 py-1.5 text-teal-600 hover:bg-teal-50 rounded font-medium"
                                                                         >
                                                                             Post Bill
                                                                         </button>
@@ -740,7 +740,7 @@ export default function PurchaseDashboard() {
                                                                                 setOpenActionMenuId(null);
                                                                                 setPaymentModalData({ id: row.id, balance: row.totalAmount - row.paidAmount });
                                                                             }}
-                                                                            className="w-full text-left px-3 py-1.5 text-emerald-700 hover:bg-emerald-50 rounded font-medium"
+                                                                            className="w-full text-left px-3 py-1.5 text-teal-700 hover:bg-teal-50 rounded font-medium"
                                                                         >
                                                                             Record Payment
                                                                         </button>
@@ -844,7 +844,7 @@ export default function PurchaseDashboard() {
                         <Button
                             variant="fresh"
                             size="sm"
-                            className={`h-8 text-[12px] text-white ${bulkConfirmAction === 'DELETE' ? '!bg-rose-600 hover:!bg-rose-700' : '!bg-blue-600 hover:!bg-blue-700'}`}
+                            className={`h-8 text-[12px] text-white ${bulkConfirmAction === 'DELETE' ? '!bg-rose-600 hover:!bg-rose-700' : '!bg-teal-600 hover:!bg-teal-700'}`}
                             onClick={executeBulkConfirmAction}
                             disabled={bulkActionLoading !== null}
                         >
@@ -880,7 +880,7 @@ export default function PurchaseDashboard() {
             {/* 8. Details Modal */}
             {selectedPurchase && (
                 <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
-                    <div className="w-full max-w-3xl bg-white border border-gray-200 rounded-xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
+                    <div className="w-full bg-white border border-gray-200 rounded-xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
                         <div className="px-5 py-3.5 border-b border-gray-200 bg-gray-50/50 flex items-center justify-between">
                             <div>
                                 <h3 className="font-semibold text-[14px] text-gray-900">Purchase Bill Details</h3>

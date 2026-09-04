@@ -55,7 +55,7 @@ export function RecordPaymentModal({ purchaseId, currentBalance, onClose }: Reco
                                 max={currentBalance}
                                 value={amount}
                                 onChange={(e) => setAmount(e.target.value)}
-                                className="w-full pl-8 pr-4 py-2 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg outline-none focus:ring-2 focus:ring-indigo-500 text-[var(--text-primary)]"
+                                className="w-full pl-8 pr-4 py-2 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg outline-none focus:ring-2 focus:ring-teal-500 text-[var(--text-primary)]"
                                 placeholder="Enter amount"
                             />
                         </div>
@@ -81,7 +81,7 @@ export function RecordPaymentModal({ purchaseId, currentBalance, onClose }: Reco
                             type="text"
                             value={paymentRef}
                             onChange={(e) => setPaymentRef(e.target.value)}
-                            className="w-full p-2 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg outline-none focus:ring-2 focus:ring-indigo-500 text-[var(--text-primary)]"
+                            className="w-full p-2 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg outline-none focus:ring-2 focus:ring-teal-500 text-[var(--text-primary)]"
                             placeholder="e.g. UPI Transaction ID"
                         />
                     </div>

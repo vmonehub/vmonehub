@@ -95,23 +95,23 @@ export default function EInvoiceSuccessPage() {
     };
 
     return (
-        <div className="min-h-screen bg-surface flex flex-col items-center justify-center p-5">
-            <div className="w-full max-w-lg bg-background rounded-[48px] p-5 border border-border shadow-2xl text-center space-y-8 animate-fade-in">
+        <div className="min-h-screen bg-surface flex flex-col items-center justify-center p-4">
+            <div className="w-full max-w-[800px] bg-background rounded-3xl p-6 sm:p-8 border border-border shadow-sm text-center space-y-6 animate-fade-in">
                 {/* Success Animation Container */}
-                <div className="relative mx-auto w-32 h-32">
-                    <div className="absolute inset-0 bg-emerald-100 rounded-xl animate-ping opacity-25" />
-                    <div className="relative w-32 h-32 bg-emerald-500 text-white rounded-xl flex items-center justify-center shadow-xl shadow-emerald-500/20">
-                        <CheckCircle2 size={64} />
+                <div className="relative mx-auto w-20 h-20">
+                    <div className="absolute inset-0 bg-teal-100 rounded-xl animate-ping opacity-25" />
+                    <div className="relative w-20 h-20 bg-teal-500 text-white rounded-xl flex items-center justify-center shadow-md shadow-teal-500/20">
+                        <CheckCircle2 size={40} />
                     </div>
                 </div>
 
                 <div>
-                    <h1 className="text-2xl font-black text-[var(--text-primary)] tracking-tight">Government Authenticated!</h1>
-                    <p className="text-[var(--text-muted)] font-bold mt-2 uppercase tracking-widest text-xs">NIC IRP Compliance Success</p>
+                    <h1 className="text-xl font-bold text-[var(--text-primary)] tracking-tight">Government Authenticated!</h1>
+                    <p className="text-[11px] text-gray-500 font-bold mt-1 uppercase tracking-wider">NIC IRP Compliance Success</p>
                 </div>
 
-                <div className="bg-surface/50 rounded-3xl p-5 border border-border text-left space-y-4">
-                    <div className="flex justify-between items-center text-xs font-black uppercase tracking-wider text-[var(--text-muted)]">
+                <div className="bg-surface/50 rounded-2xl p-5 border border-border text-left space-y-4">
+                    <div className="flex justify-between items-center text-[10px] font-bold uppercase tracking-wider text-gray-500">
                         <span>Invoice Status</span>
                         <span className="text-success flex items-center gap-1"><Zap size={12} /> Live / IRN Generated</span>
                     </div>
@@ -130,7 +130,7 @@ export default function EInvoiceSuccessPage() {
                                             <FileText size={20} />
                                         </div>
                                         <div>
-                                            <p className="text-caption font-black text-[var(--text-muted)] uppercase tracking-widest">Invoice Number</p>
+                                            <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Invoice Number</p>
                                             <p className="font-mono text-sm font-bold text-[var(--text-primary)]">{invoice.number}</p>
                                         </div>
                                     </div>
@@ -139,8 +139,8 @@ export default function EInvoiceSuccessPage() {
                                         <>
                                             <div className="h-px bg-[var(--card-border)]" />
                                             <div className="space-y-1">
-                                                <p className="text-caption font-black text-[var(--text-muted)] uppercase tracking-widest">IRN Hash</p>
-                                                <p className="font-mono text-caption break-all bg-surface p-3 rounded-xl border border-border text-[var(--text-muted)] uppercase select-all">{invoice.irn}</p>
+                                                <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">IRN Hash</p>
+                                                <p className="font-mono text-xs break-all bg-surface p-3 rounded-lg border border-border text-[var(--text-primary)] uppercase select-all">{invoice.irn}</p>
                                             </div>
                                         </>
                                     )}
@@ -150,12 +150,12 @@ export default function EInvoiceSuccessPage() {
                                             <div className="h-px bg-[var(--card-border)]" />
                                             <div className="grid grid-cols-2 gap-4">
                                                 <div>
-                                                    <p className="text-caption font-black text-[var(--text-muted)] uppercase tracking-widest">Ack No</p>
+                                                    <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Ack No</p>
                                                     <p className="font-mono text-xs font-bold text-[var(--text-primary)]">{invoice.ackNo}</p>
                                                 </div>
                                                 {invoice.ackDate && (
                                                     <div>
-                                                        <p className="text-caption font-black text-[var(--text-muted)] uppercase tracking-widest">Ack Date</p>
+                                                        <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Ack Date</p>
                                                         <p className="font-mono text-xs font-bold text-[var(--text-primary)]">
                                                             {new Date(invoice.ackDate).toLocaleString('en-IN')}
                                                         </p>
@@ -171,7 +171,7 @@ export default function EInvoiceSuccessPage() {
                                 <>
                                     <div className="h-px bg-[var(--card-border)]" />
                                     <div className="space-y-1.5">
-                                        <p className="text-caption font-black text-[var(--text-muted)] uppercase tracking-widest">E-Invoice Share Token Key</p>
+                                        <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">E-Invoice Share Token Key</p>
                                         <div className="flex gap-2">
                                             <input 
                                                 type="text" 
@@ -181,13 +181,13 @@ export default function EInvoiceSuccessPage() {
                                             />
                                             <button 
                                                 onClick={handleCopyToken}
-                                                className="h-[42px] px-4 bg-primary text-white text-xs font-black uppercase tracking-wider rounded-xl hover:scale-105 active:scale-95 transition-all shadow-md shadow-[var(--primary)]/15 shrink-0"
+                                                className="h-10 px-4 bg-primary text-white text-xs font-bold rounded-lg hover:scale-[1.02] active:scale-95 transition-all shrink-0"
                                             >
                                                 {tokenCopied ? 'Copied' : 'Copy'}
                                             </button>
                                         </div>
                                         {shareData.publicUrl && (
-                                            <p className="text-caption text-[var(--text-muted)] mt-1">
+                                            <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wider mt-2">
                                                 Public Link: <a href={shareData.publicUrl} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline break-all font-mono font-bold">{shareData.publicUrl}</a>
                                             </p>
                                         )}
@@ -198,43 +198,43 @@ export default function EInvoiceSuccessPage() {
                     )}
                 </div>
 
-                <div className="grid grid-cols-1 gap-4">
+                <div className="grid grid-cols-1 gap-3">
                     <button 
                         onClick={() => router.push(`/portal/billing/list?view=${id}`)}
-                        className="w-full h-16 bg-primary text-white rounded-xl font-black text-lg shadow-lg shadow-[var(--primary)]/20 hover:scale-[1.02] active:scale-95 transition-all flex items-center justify-center gap-3"
+                        className="w-full h-11 bg-primary text-white rounded-lg font-bold text-sm hover:scale-[1.01] active:scale-95 transition-all flex items-center justify-center gap-2"
                     >
-                        <FileText size={24} />
+                        <FileText size={18} />
                         View Full Invoice
                     </button>
                     
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="grid grid-cols-2 gap-3">
                          <button 
                             onClick={handlePrint}
-                            className="h-14 border-2 border-border text-[var(--text-muted)] rounded-xl font-bold hover:bg-surface transition-all flex items-center justify-center gap-2"
+                            className="h-11 border border-border text-gray-700 rounded-lg font-medium text-sm hover:bg-gray-50 transition-all flex items-center justify-center gap-2"
                          >
-                             <Download size={18} />
+                             <Download size={16} />
                              Print / Download
                          </button>
                          <button 
                             onClick={handleShare}
-                            className="h-14 border-2 border-border text-[var(--text-muted)] rounded-xl font-bold hover:bg-surface transition-all flex items-center justify-center gap-2"
+                            className="h-11 border border-border text-gray-700 rounded-lg font-medium text-sm hover:bg-gray-50 transition-all flex items-center justify-center gap-2"
                          >
-                             <Share2 size={18} />
+                             <Share2 size={16} />
                              {copied ? 'Copied Link!' : 'Share'}
                          </button>
                     </div>
                 </div>
 
-                <div className="pt-4 flex justify-between items-center px-4">
+                <div className="pt-2 flex justify-between items-center px-2">
                     <button 
                         onClick={() => router.push('/portal/gst/e-invoicing/create')}
-                        className="text-xs font-black text-[var(--text-muted)] uppercase tracking-widest hover:text-primary transition-colors flex items-center gap-1.5"
+                        className="text-[11px] font-bold text-gray-500 hover:text-primary transition-colors flex items-center gap-1.5"
                     >
                         <ArrowLeft size={14} /> Create New
                     </button>
                     <button 
                         onClick={() => router.push('/portal/dashboard')}
-                        className="text-xs font-black text-[var(--text-muted)] uppercase tracking-widest hover:text-primary transition-colors"
+                        className="text-[11px] font-bold text-gray-500 hover:text-primary transition-colors"
                     >
                         Return to Dashboard
                     </button>

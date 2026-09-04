@@ -618,8 +618,9 @@ export const normalizePlanConfig = (args: {
     raw.productCode || rawProduct.code || args.plan?.productCode,
   );
   const productLabel =
-    String(raw.productLabel || rawProduct.label || getProductLabel(productCode))
-      .trim() || getProductLabel(productCode);
+    String(
+      raw.productLabel || rawProduct.label || getProductLabel(productCode),
+    ).trim() || getProductLabel(productCode);
 
   const rawProductSettings =
     raw.productSettings && typeof raw.productSettings === 'object'

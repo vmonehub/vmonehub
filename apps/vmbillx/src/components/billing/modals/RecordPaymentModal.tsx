@@ -71,7 +71,7 @@ export const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
         <PortalModal isOpen={isOpen} onClose={onClose} title="Record Payment">
             <div className="p-6 md:p-8 space-y-6">
                 <div className="bg-[var(--bg-secondary)] rounded-2xl p-4 border border-[var(--card-border)] flex items-center gap-4">
-                    <div className="w-12 h-12 bg-emerald-100 text-emerald-600 rounded-xl flex items-center justify-center shadow-sm">
+                    <div className="w-12 h-12 bg-teal-100 text-teal-600 rounded-xl flex items-center justify-center shadow-sm">
                         <Wallet size={24} />
                     </div>
                     <div>

@@ -7,7 +7,7 @@ interface CategorySalesChartProps {
     data: any[];
 }
 
-const COLORS = ['#0BA97F', '#12B76A', '#14B8A6', '#0F766E', '#34D399'];
+const COLORS = ['#0D9488', '#12B76A', '#14B8A6', '#0F766E', '#34D399'];
 
 interface CategoryTooltipProps {
     active?: boolean;

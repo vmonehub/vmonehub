@@ -119,7 +119,7 @@ const getInvoiceStatus = (invoice: DashboardInvoice) => {
         return { label: 'Draft', className: 'border-gray-200 bg-gray-50 text-gray-600' };
     }
     if (paymentStatus === 'PAID' || (balanceDue <= 0 && Number(invoice.amountPaid || 0) > 0)) {
-        return { label: 'Paid', className: 'border-green-200 bg-green-50 text-green-700' };
+        return { label: 'Paid', className: 'border-teal-200 bg-teal-50 text-teal-700' };
     }
     if (paymentStatus.includes('PARTIAL') || Number(invoice.amountPaid || 0) > 0) {
         return { label: 'Partially paid', className: 'border-amber-200 bg-amber-50 text-amber-700' };
@@ -348,13 +348,13 @@ function CustomerDashboardContent() {
     if (loading) {
         return (
             <div className="flex min-h-[420px] items-center justify-center">
-                <div className="h-8 w-8 animate-spin rounded-full border-2 border-gray-200 border-t-blue-600" />
+                <div className="h-8 w-8 animate-spin rounded-full border-2 border-gray-200 border-t-teal-600" />
             </div>
         );
     }
 
     return (
-        <div className="mx-auto w-full max-w-[1100px] pb-8">
+        <div className="mx-auto w-full pb-8">
             <header className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                 <div>
                     <h1 className="text-[20px] font-semibold leading-6 text-gray-900">Dashboard</h1>
@@ -364,7 +364,7 @@ function CustomerDashboardContent() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                    <div className="flex h-9 max-w-full items-center rounded-md border border-gray-200 bg-white p-0.5" aria-label="Dashboard date range">
+                    <div className="flex h-9 items-center rounded-md border border-gray-200 bg-white p-0.5" aria-label="Dashboard date range">
                         {PRESET_OPTIONS.map((option) => (
                             <button
                                 key={option.id}
@@ -373,7 +373,7 @@ function CustomerDashboardContent() {
                                 onClick={() => applyDatePreset(option.id)}
                                 className={`h-7 whitespace-nowrap rounded px-2.5 text-[12px] font-medium transition-colors ${
                                     datePreset === option.id
-                                        ? 'bg-blue-50 text-blue-700'
+                                        ? 'bg-teal-600 text-white font-semibold shadow-sm'
                                         : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
                                 }`}
                             >
@@ -403,7 +403,7 @@ function CustomerDashboardContent() {
                         <Button
                             variant="fresh"
                             size="sm"
-                            className="h-9 rounded-md !bg-blue-600 px-3 text-[13px] text-white hover:!bg-blue-700"
+                            className="h-9 rounded-md !bg-teal-600 px-3 text-[13px] text-white hover:!bg-teal-700"
                             leftIcon={<Plus size={15} />}
                             onClick={() => router.push('/portal/billing')}
                         >
@@ -414,14 +414,14 @@ function CustomerDashboardContent() {
             </header>
 
             {needsSetup && (
-                <section className="mb-5 rounded-lg border border-blue-200 bg-blue-50/60 px-4 py-3.5">
+                <section className="mb-5 rounded-lg border border-teal-200 bg-teal-50/60 px-4 py-3.5">
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <div>
                             <h2 className="text-sm font-bold text-[var(--text-primary)]">Complete your business setup</h2>
                             <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1.5">
                                 {setupSteps.map((step) => (
-                                    <span key={step.label} className={`inline-flex items-center gap-1.5 text-[12px] ${step.complete ? 'text-green-700' : 'text-gray-600'}`}>
-                                        <CheckCircle2 size={14} className={step.complete ? 'text-green-600' : 'text-gray-400'} />
+                                    <span key={step.label} className={`inline-flex items-center gap-1.5 text-[12px] ${step.complete ? 'text-teal-700' : 'text-gray-600'}`}>
+                                        <CheckCircle2 size={14} className={step.complete ? 'text-teal-600' : 'text-gray-400'} />
                                         {step.label}
                                     </span>
                                 ))}
@@ -441,18 +441,18 @@ function CustomerDashboardContent() {
 
             {!hasBusinessData ? (
                 <section className="rounded-lg border border-gray-200 bg-white px-6 py-10 text-center">
-                    <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-md bg-blue-50 text-blue-600">
+                    <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-md bg-teal-50 text-teal-600">
                         <FileText size={20} />
                     </div>
                     <h2 className="mt-4 text-[16px] font-semibold text-gray-900">{datePreset === 'all' ? 'No invoices yet' : `No invoices for ${periodLabel}`}</h2>
-                    <p className="mx-auto mt-1 max-w-md text-[13px] leading-5 text-gray-500">
+                    <p className="mx-auto mt-1 text-[13px] leading-5 text-gray-500">
                         Create your first invoice to start tracking sales, collections, and receivables.
                     </p>
                     {!isCAAccount && (
                         <Button
                             variant="fresh"
                             size="sm"
-                            className="mt-5 h-9 rounded-md !bg-blue-600 px-3 text-[13px] text-white hover:!bg-blue-700"
+                            className="mt-5 h-9 rounded-md !bg-teal-600 px-3 text-[13px] text-white hover:!bg-teal-700"
                             leftIcon={<Plus size={15} />}
                             onClick={() => router.push('/portal/billing')}
                         >
@@ -464,12 +464,12 @@ function CustomerDashboardContent() {
                 <>
                     <section aria-label="Key business metrics" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                         <div className="flex min-h-[118px] flex-col justify-between rounded-lg border border-gray-200 bg-white p-4">
-                            <div className="flex items-center justify-between gap-3"><span className="text-[13px] font-medium text-gray-600">Sales</span><TrendingUp size={16} className="text-blue-600" /></div>
+                            <div className="flex items-center justify-between gap-3"><span className="text-[13px] font-medium text-gray-600">Sales</span><TrendingUp size={16} className="text-teal-600" /></div>
                             <p className="text-[22px] font-semibold leading-6 tabular-nums text-gray-900">{formatCurrency(totalSales)}</p>
                             <p className="text-[12px] text-gray-500">Issued invoices in {periodLabel}</p>
                         </div>
                         <div className="flex min-h-[118px] flex-col justify-between rounded-lg border border-gray-200 bg-white p-4">
-                            <div className="flex items-center justify-between gap-3"><span className="text-[13px] font-medium text-gray-600">Collections</span><Wallet size={16} className="text-green-600" /></div>
+                            <div className="flex items-center justify-between gap-3"><span className="text-[13px] font-medium text-gray-600">Collections</span><Wallet size={16} className="text-teal-600" /></div>
                             <p className="text-[22px] font-semibold leading-6 tabular-nums text-gray-900">{formatCurrency(totalPaid)}</p>
                             <p className="text-[12px] text-gray-500">{totalSales > 0 ? `${collectionRate.toFixed(1)}% of sales collected` : `Recorded in ${periodLabel}`}</p>
                         </div>
@@ -498,7 +498,7 @@ function CustomerDashboardContent() {
                         <aside className="rounded-lg border border-gray-200 bg-white p-4">
                             <div className="mb-3"><h2 className="text-sm font-bold text-[var(--text-primary)]">Quick actions</h2><p className="mt-1 text-[12px] text-gray-500">Common billing tasks</p></div>
                             <div className="space-y-1.5">
-                                {!isCAAccount && <button type="button" onClick={() => router.push('/portal/billing')} className="flex w-full items-center gap-3 rounded-md bg-blue-600 px-3 py-2.5 text-left text-white transition-colors hover:bg-blue-700"><Plus size={16} /><span className="flex-1 text-[13px] font-medium">Create invoice</span><ChevronRight size={15} /></button>}
+                                {!isCAAccount && <button type="button" onClick={() => router.push('/portal/billing')} className="flex w-full items-center gap-3 rounded-md bg-teal-600 px-3 py-2.5 text-left text-white transition-colors hover:bg-teal-700"><Plus size={16} /><span className="flex-1 text-[13px] font-medium">Create invoice</span><ChevronRight size={15} /></button>}
                                 {!isCAAccount && <button type="button" onClick={() => router.push('/portal/billing?doc=quotation')} className="flex w-full items-center gap-3 rounded-md border border-gray-200 px-3 py-2.5 text-left text-gray-700 transition-colors hover:bg-gray-50"><FileText size={16} className="text-gray-500" /><span className="flex-1 text-[13px] font-medium">Create quotation</span><ChevronRight size={15} className="text-gray-400" /></button>}
                                 <button type="button" onClick={() => router.push('/portal/contacts?tab=customers')} className="flex w-full items-center gap-3 rounded-md border border-gray-200 px-3 py-2.5 text-left text-gray-700 transition-colors hover:bg-gray-50"><Users size={16} className="text-gray-500" /><span className="flex-1 text-[13px] font-medium">Customers</span><ChevronRight size={15} className="text-gray-400" /></button>
                                 <button type="button" onClick={() => router.push('/portal/billing/list')} className="flex w-full items-center gap-3 rounded-md border border-gray-200 px-3 py-2.5 text-left text-gray-700 transition-colors hover:bg-gray-50"><FileText size={16} className="text-gray-500" /><span className="flex-1 text-[13px] font-medium">Sales register</span><ChevronRight size={15} className="text-gray-400" /></button>
@@ -508,19 +508,19 @@ function CustomerDashboardContent() {
 
                     <section className="mt-5 grid gap-5 lg:grid-cols-2">
                         <div className="rounded-lg border border-gray-200 bg-white">
-                            <div className="flex items-start justify-between border-b border-gray-100 px-5 py-4"><div><h2 className="text-sm font-bold text-[var(--text-primary)]">Receivables</h2><p className="mt-1 text-[12px] text-gray-500">Outstanding amount by invoice age</p></div><button type="button" onClick={() => router.push('/portal/reports?tab=outstanding')} className="inline-flex items-center gap-1 text-[12px] font-medium text-blue-600 hover:text-blue-700">View report <ArrowUpRight size={14} /></button></div>
+                            <div className="flex items-start justify-between border-b border-gray-100 px-5 py-4"><div><h2 className="text-sm font-bold text-[var(--text-primary)]">Receivables</h2><p className="mt-1 text-[12px] text-gray-500">Outstanding amount by invoice age</p></div><button type="button" onClick={() => router.push('/portal/reports?tab=outstanding')} className="inline-flex items-center gap-1 text-[12px] font-medium text-teal-600 hover:text-teal-700">View report <ArrowUpRight size={14} /></button></div>
                             {hasOutstandingData ? (
                                 <div className="h-[250px] p-4"><OutstandingAgeingChart data={outstandingByAge} title="" embedded /></div>
                             ) : (
-                                <div className="flex h-[250px] flex-col items-center justify-center px-6 text-center"><CheckCircle2 size={20} className="text-green-600" /><p className="mt-3 text-[13px] font-medium text-gray-700">No outstanding receivables</p><p className="mt-1 text-[12px] text-gray-500">All issued invoices are currently settled.</p></div>
+                                <div className="flex h-[250px] flex-col items-center justify-center px-6 text-center"><CheckCircle2 size={20} className="text-teal-600" /><p className="mt-3 text-[13px] font-medium text-gray-700">No outstanding receivables</p><p className="mt-1 text-[12px] text-gray-500">All issued invoices are currently settled.</p></div>
                             )}
                         </div>
 
                         <div className="rounded-lg border border-gray-200 bg-white">
                             <div className="border-b border-gray-100 px-5 py-4"><h2 className="text-sm font-bold text-[var(--text-primary)]">Business insights</h2><p className="mt-1 text-[12px] text-gray-500">A compact view of the available data</p></div>
                             <div className="divide-y divide-gray-100">
-                                {topProduct && <div className="flex items-center gap-3 px-5 py-3.5"><div className="flex h-8 w-8 items-center justify-center rounded-md bg-blue-50 text-blue-600"><Package size={16} /></div><div className="min-w-0 flex-1"><p className="text-[13px] font-medium text-gray-900">{topProduct.name}</p><p className="mt-0.5 text-[12px] text-gray-500">Top product by quantity in {periodLabel}</p></div><span className="text-[13px] font-semibold tabular-nums text-gray-900">{Number(topProduct.quantity || 0).toLocaleString('en-IN')}</span></div>}
-                                {topPayment && Number(topPayment.value || 0) > 0 && <div className="flex items-center gap-3 px-5 py-3.5"><div className="flex h-8 w-8 items-center justify-center rounded-md bg-green-50 text-green-600"><CreditCard size={16} /></div><div className="min-w-0 flex-1"><p className="text-[13px] font-medium text-gray-900">{topPayment.name || 'Payment method'}</p><p className="mt-0.5 text-[12px] text-gray-500">Most-used payment method in {periodLabel}</p></div><span className="text-[13px] font-semibold tabular-nums text-gray-900">{formatCurrency(Number(topPayment.value || 0))}</span></div>}
+                                {topProduct && <div className="flex items-center gap-3 px-5 py-3.5"><div className="flex h-8 w-8 items-center justify-center rounded-md bg-teal-50 text-teal-600"><Package size={16} /></div><div className="min-w-0 flex-1"><p className="text-[13px] font-medium text-gray-900">{topProduct.name}</p><p className="mt-0.5 text-[12px] text-gray-500">Top product by quantity in {periodLabel}</p></div><span className="text-[13px] font-semibold tabular-nums text-gray-900">{Number(topProduct.quantity || 0).toLocaleString('en-IN')}</span></div>}
+                                {topPayment && Number(topPayment.value || 0) > 0 && <div className="flex items-center gap-3 px-5 py-3.5"><div className="flex h-8 w-8 items-center justify-center rounded-md bg-teal-50 text-teal-600"><CreditCard size={16} /></div><div className="min-w-0 flex-1"><p className="text-[13px] font-medium text-gray-900">{topPayment.name || 'Payment method'}</p><p className="mt-0.5 text-[12px] text-gray-500">Most-used payment method in {periodLabel}</p></div><span className="text-[13px] font-semibold tabular-nums text-gray-900">{formatCurrency(Number(topPayment.value || 0))}</span></div>}
                                 {periodExpenses > 0 && <div className="flex items-center gap-3 px-5 py-3.5"><div className="flex h-8 w-8 items-center justify-center rounded-md bg-gray-100 text-gray-600"><Wallet size={16} /></div><div className="min-w-0 flex-1"><p className="text-[13px] font-medium text-gray-900">Operating expenses</p><p className="mt-0.5 text-[12px] text-gray-500">Recorded expenses in {periodLabel}</p></div><span className="text-[13px] font-semibold tabular-nums text-gray-900">{formatCurrency(periodExpenses)}</span></div>}
                                 {!topProduct && !topPayment && periodExpenses <= 0 && <div className="flex h-[190px] flex-col items-center justify-center px-6 text-center"><BarChart3 size={20} className="text-gray-300" /><p className="mt-3 text-[13px] font-medium text-gray-700">More insights will appear here</p><p className="mt-1 text-[12px] text-gray-500">They become available as you record sales and expenses.</p></div>}
                             </div>
@@ -528,7 +528,7 @@ function CustomerDashboardContent() {
                     </section>
 
                     <section className="mt-5 rounded-lg border border-gray-200 bg-white">
-                        <div className="flex items-center justify-between gap-4 border-b border-gray-100 px-5 py-4"><div><h2 className="text-sm font-bold text-[var(--text-primary)]">Recent invoices</h2><p className="mt-1 text-[12px] text-gray-500">Most recently issued invoices in {periodLabel}</p></div><button type="button" onClick={() => router.push('/portal/billing/list')} className="inline-flex shrink-0 items-center gap-1 text-[12px] font-medium text-blue-600 hover:text-blue-700">View all <ArrowUpRight size={14} /></button></div>
+                        <div className="flex items-center justify-between gap-4 border-b border-gray-100 px-5 py-4"><div><h2 className="text-sm font-bold text-[var(--text-primary)]">Recent invoices</h2><p className="mt-1 text-[12px] text-gray-500">Most recently issued invoices in {periodLabel}</p></div><button type="button" onClick={() => router.push('/portal/billing/list')} className="inline-flex shrink-0 items-center gap-1 text-[12px] font-medium text-teal-600 hover:text-teal-700">View all <ArrowUpRight size={14} /></button></div>
                         {recentInvoices.length > 0 ? (
                             <div className="overflow-x-auto">
                                 <table className="min-w-[700px] w-full text-left text-[12px]">
@@ -540,11 +540,11 @@ function CustomerDashboardContent() {
                                             return (
                                                 <tr key={invoice.id} className="h-11 hover:bg-gray-50">
                                                     <td className="px-5 font-medium text-gray-900">{invoice.number || '—'}</td>
-                                                    <td className="max-w-[220px] truncate px-3" title={customerName}>{customerName}</td>
+                                                    <td className=" truncate px-3" title={customerName}>{customerName}</td>
                                                     <td className="px-3 text-gray-500">{formatInvoiceDate(invoice.date)}</td>
                                                     <td className="px-3 text-right font-medium tabular-nums text-gray-900">{formatCurrency(Number(invoice.grandTotal ?? invoice.amount ?? 0))}</td>
                                                     <td className="px-3"><span className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-medium ${invoiceStatus.className}`}>{invoiceStatus.label}</span></td>
-                                                    <td className="px-3"><button type="button" onClick={() => router.push(`/portal/billing/list?view=${invoice.id}`)} className="rounded p-1 text-gray-400 transition-colors hover:bg-gray-100 hover:text-blue-600" aria-label={`View invoice ${invoice.number || ''}`}><ArrowUpRight size={15} /></button></td>
+                                                    <td className="px-3"><button type="button" onClick={() => router.push(`/portal/billing/list?view=${invoice.id}`)} className="rounded p-1 text-gray-400 transition-colors hover:bg-gray-100 hover:text-teal-600" aria-label={`View invoice ${invoice.number || ''}`}><ArrowUpRight size={15} /></button></td>
                                                 </tr>
                                             );
                                         })}
@@ -561,7 +561,7 @@ function CustomerDashboardContent() {
                             <div className="flex items-center gap-2 border-b border-gray-100 px-5 py-4"><CircleAlert size={16} className="text-amber-600" /><div><h2 className="text-sm font-bold text-[var(--text-primary)]">Needs attention</h2><p className="mt-1 text-[12px] text-gray-500">Items that may need a follow-up</p></div></div>
                             <div className="divide-y divide-gray-100">
                                 {attentionItems.map((item) => (
-                                    <div key={item.title} className="flex flex-col gap-3 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between"><div className="flex min-w-0 items-start gap-3"><span className={`mt-0.5 h-2 w-2 shrink-0 rounded-full ${item.tone === 'red' ? 'bg-red-500' : item.tone === 'blue' ? 'bg-blue-500' : 'bg-amber-500'}`} /><div><p className="text-[13px] font-medium text-gray-900">{item.title}</p><p className="mt-0.5 text-[12px] text-gray-500">{item.detail}</p></div></div><button type="button" onClick={() => router.push(item.href)} className="inline-flex shrink-0 items-center gap-1 self-start text-[12px] font-medium text-blue-600 hover:text-blue-700 sm:self-auto">{item.action} <ChevronRight size={14} /></button></div>
+                                    <div key={item.title} className="flex flex-col gap-3 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between"><div className="flex min-w-0 items-start gap-3"><span className={`mt-0.5 h-2 w-2 shrink-0 rounded-full ${item.tone === 'red' ? 'bg-red-500' : item.tone === 'blue' ? 'bg-teal-500' : 'bg-amber-500'}`} /><div><p className="text-[13px] font-medium text-gray-900">{item.title}</p><p className="mt-0.5 text-[12px] text-gray-500">{item.detail}</p></div></div><button type="button" onClick={() => router.push(item.href)} className="inline-flex shrink-0 items-center gap-1 self-start text-[12px] font-medium text-teal-600 hover:text-teal-700 sm:self-auto">{item.action} <ChevronRight size={14} /></button></div>
                                 ))}
                             </div>
                         </section>
@@ -585,7 +585,7 @@ function CustomerDashboardContent() {
                     <div className="flex items-center gap-2 border-b border-gray-100 px-5 py-4"><CircleAlert size={16} className="text-amber-600" /><div><h2 className="text-sm font-bold text-[var(--text-primary)]">Needs attention</h2><p className="mt-1 text-[12px] text-gray-500">Items that may need a follow-up</p></div></div>
                     <div className="divide-y divide-gray-100">
                         {attentionItems.map((item) => (
-                            <div key={item.title} className="flex flex-col gap-3 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between"><div className="flex min-w-0 items-start gap-3"><span className={`mt-0.5 h-2 w-2 shrink-0 rounded-full ${item.tone === 'red' ? 'bg-red-500' : item.tone === 'blue' ? 'bg-blue-500' : 'bg-amber-500'}`} /><div><p className="text-[13px] font-medium text-gray-900">{item.title}</p><p className="mt-0.5 text-[12px] text-gray-500">{item.detail}</p></div></div><button type="button" onClick={() => router.push(item.href)} className="inline-flex shrink-0 items-center gap-1 self-start text-[12px] font-medium text-blue-600 hover:text-blue-700 sm:self-auto">{item.action} <ChevronRight size={14} /></button></div>
+                            <div key={item.title} className="flex flex-col gap-3 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between"><div className="flex min-w-0 items-start gap-3"><span className={`mt-0.5 h-2 w-2 shrink-0 rounded-full ${item.tone === 'red' ? 'bg-red-500' : item.tone === 'blue' ? 'bg-teal-500' : 'bg-amber-500'}`} /><div><p className="text-[13px] font-medium text-gray-900">{item.title}</p><p className="mt-0.5 text-[12px] text-gray-500">{item.detail}</p></div></div><button type="button" onClick={() => router.push(item.href)} className="inline-flex shrink-0 items-center gap-1 self-start text-[12px] font-medium text-teal-600 hover:text-teal-700 sm:self-auto">{item.action} <ChevronRight size={14} /></button></div>
                         ))}
                     </div>
                 </section>
@@ -596,7 +596,7 @@ function CustomerDashboardContent() {
 
 export default function CustomerDashboard() {
     return (
-        <Suspense fallback={<div className="flex min-h-[420px] items-center justify-center"><div className="h-8 w-8 animate-spin rounded-full border-2 border-gray-200 border-t-blue-600" /></div>}>
+        <Suspense fallback={<div className="flex min-h-[420px] items-center justify-center"><div className="h-8 w-8 animate-spin rounded-full border-2 border-gray-200 border-t-teal-600" /></div>}>
             <CustomerDashboardContent />
         </Suspense>
     );

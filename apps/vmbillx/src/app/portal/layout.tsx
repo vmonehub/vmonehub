@@ -303,7 +303,7 @@ function PortalLayoutContent({ children }: { children: React.ReactNode }) {
         {
             label: 'Purchases',
             href: '/portal/purchases',
-            icon: <ShoppingCart size={20} className="text-blue-500" />,
+            icon: <ShoppingCart size={20} className="text-teal-500" />,
             locked: !loadingCapabilities && !hasCapability('purchases_basic'),
             lockReason: 'Requires Purchases module in your subscription.',
             onLockedClick: goToUpgrade,
@@ -351,7 +351,7 @@ function PortalLayoutContent({ children }: { children: React.ReactNode }) {
         {
             label: 'Banking & Feeds',
             href: '/portal/banking',
-            icon: <Landmark size={20} className="text-blue-500" />,
+            icon: <Landmark size={20} className="text-teal-500" />,
             locked: false,
         },
         ...((loadingCapabilities || hasCapability('reports_advanced'))
@@ -476,7 +476,7 @@ function PortalLayoutContent({ children }: { children: React.ReactNode }) {
                 />
 
                 <main className="flex-1 lg:flex lg:flex-col lg:min-h-0 p-4 md:p-6 lg:p-8 overflow-y-auto overflow-x-hidden">
-                    <div className="max-w-[1600px] mx-auto w-full animate-fade-in lg:flex-1 lg:flex lg:flex-col lg:min-h-0">
+                    <div className="max-w-[1400px] mx-auto w-full animate-fade-in lg:flex-1 lg:flex lg:flex-col lg:min-h-0">
                         {isTrialBlocked && (
                             <div className="mb-4 rounded-xl border border-amber-400/40 bg-amber-500/10 p-4 md:p-5">
                                 <p className="font-bold text-foreground">Trial expired: read-only mode enabled.</p>

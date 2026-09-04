@@ -233,24 +233,7 @@ const resolveBillingTypeFromQuery = (value: string | null): BillingType => {
 };
 
 export const ONEPAGE_PRINT_ROOT_ID = "onepage-billing-print-root";
-const INVOICE_COPY_VARIANTS = [
-  { key: "original", label: "ORIGINAL FOR RECIPIENT" },
-  { key: "duplicate", label: "DUPLICATE" },
-  { key: "triplicate", label: "TRIPLICATE" },
-] as const;
-
-const INVOICE_COPY_PAGE_BREAK_STYLE = `
-  @media print {
-    .invoice-copy-page-break {
-      page-break-after: always;
-      break-after: page;
-    }
-    .invoice-copy-page-break:last-child {
-      page-break-after: auto;
-      break-after: auto;
-    }
-  }
-`;
+import { getActiveInvoiceCopies, INVOICE_COPY_PAGE_BREAK_STYLE, INVOICE_COPY_VARIANTS } from "@/data/billingConstants";
 
 
 // ─── component ───────────────────────────────────────────────────────────────
@@ -1463,8 +1446,8 @@ export function OnepageBillingForm() {
                                     onChange={e => {
                                         billing.setCustomer({...customer, billingAddress: e.target.value});
                                     }}
-                                    rows={1}
-                                    className="w-full rounded-lg border border-[var(--card-border)] bg-[var(--bg-secondary)] px-2 py-1.5 text-xs font-medium text-[var(--text-primary)] outline-none focus:border-[var(--primary)] resize-none"
+                                    rows={2}
+                                    className="w-full rounded-lg border border-[var(--card-border)] bg-[var(--bg-secondary)] px-2 py-1.5 text-xs font-medium text-[var(--text-primary)] outline-none focus:border-[var(--primary)] resize-y"
                                 />
                             </div>
                             
@@ -1492,14 +1475,14 @@ export function OnepageBillingForm() {
                                         onChange={e => {
                                             billing.setCustomer({...customer, shippingAddress: e.target.value});
                                         }}
-                                        rows={1}
-                                        className="w-full rounded-lg border border-[var(--card-border)] bg-[var(--bg-secondary)] px-2 py-1.5 text-xs font-medium text-[var(--text-primary)] outline-none focus:border-[var(--primary)] resize-none"
+                                        rows={2}
+                                        className="w-full rounded-lg border border-[var(--card-border)] bg-[var(--bg-secondary)] px-2 py-1.5 text-xs font-medium text-[var(--text-primary)] outline-none focus:border-[var(--primary)] resize-y"
                                     />
                                 ) : (
                                     <textarea 
                                         value="Same as Billing" 
                                         disabled
-                                        rows={1}
+                                        rows={2}
                                         className="w-full rounded-lg border border-[var(--card-border)] bg-gray-50 px-2 py-1.5 text-xs font-medium text-[var(--text-muted)] outline-none resize-none cursor-not-allowed"
                                     />
                                 )}
@@ -1758,7 +1741,7 @@ export function OnepageBillingForm() {
                 </div>
                 <button
                   onClick={addCustomItem}
-                  className="flex items-center gap-1.5 h-9 px-3 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-black hover:bg-emerald-100 border border-emerald-200 transition-colors shrink-0"
+                  className="flex items-center gap-1.5 h-9 px-3 rounded-lg bg-teal-50 text-teal-700 text-xs font-black hover:bg-teal-100 border border-teal-200 transition-colors shrink-0"
                 >
                   <Plus size={13} /> Add Row
                 </button>
@@ -2058,7 +2041,7 @@ export function OnepageBillingForm() {
                 <button
                   type="button"
                   onClick={addCustomItem}
-                  className="flex items-center gap-2 h-9 px-4 rounded-lg bg-emerald-50 text-emerald-700 text-sm font-bold hover:bg-emerald-100 border border-emerald-200 transition-all shadow-sm"
+                  className="flex items-center gap-2 h-9 px-4 rounded-lg bg-teal-50 text-teal-700 text-sm font-bold hover:bg-teal-100 border border-teal-200 transition-all shadow-sm"
                 >
                   <Plus size={16} /> Add Row
                 </button>
@@ -2118,7 +2101,7 @@ export function OnepageBillingForm() {
                       </div>
                     </div>
                     {totals.itemDisc > 0 && (
-                      <div className="flex justify-between items-center text-emerald-600">
+                      <div className="flex justify-between items-center text-teal-600">
                         <span className="text-xs font-medium uppercase tracking-tight">Item Discount</span>
                         <div className="flex items-center gap-2">
                           <span className="font-black text-[10px] w-4 text-center">-</span>
@@ -2129,7 +2112,7 @@ export function OnepageBillingForm() {
                       </div>
                     )}
                     {totals.billDisc > 0 && (
-                      <div className="flex justify-between items-center text-emerald-600">
+                      <div className="flex justify-between items-center text-teal-600">
                         <span className="text-xs font-medium uppercase tracking-tight">Bill Discount</span>
                         <div className="flex items-center gap-2">
                           <span className="font-black text-[10px] w-4 text-center">-</span>
@@ -2350,7 +2333,7 @@ export function OnepageBillingForm() {
                     <div className="rounded-xl bg-[var(--bg-secondary)] p-4 space-y-2 text-xs border border-[var(--card-border)]/50">
                       <div className="flex justify-between font-bold">
                         <span className="text-[var(--text-secondary)]">Amount Paid</span>
-                        <span className="text-emerald-600">{fmt(previewAmountPaid)}</span>
+                        <span className="text-teal-600">{fmt(previewAmountPaid)}</span>
                       </div>
                       <div className="flex justify-between font-bold">
                         <span className="text-[var(--text-secondary)]">Balance Due</span>

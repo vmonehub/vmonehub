@@ -21,13 +21,27 @@ const normalizeOptionalText = ({ value }: { value: unknown }) => {
   return normalized.length ? normalized : undefined;
 };
 
-const resolveProjectId = ({ value, obj }: { value: unknown; obj: Record<string, unknown> }) => {
-  const resolved = typeof value === 'string' && value.trim().length ? value : obj.project_id;
+const resolveProjectId = ({
+  value,
+  obj,
+}: {
+  value: unknown;
+  obj: Record<string, unknown>;
+}) => {
+  const resolved =
+    typeof value === 'string' && value.trim().length ? value : obj.project_id;
   return typeof resolved === 'string' ? resolved.trim() : resolved;
 };
 
-const resolveAssigneeId = ({ value, obj }: { value: unknown; obj: Record<string, unknown> }) => {
-  const resolved = typeof value === 'string' && value.trim().length ? value : obj.assignee_id;
+const resolveAssigneeId = ({
+  value,
+  obj,
+}: {
+  value: unknown;
+  obj: Record<string, unknown>;
+}) => {
+  const resolved =
+    typeof value === 'string' && value.trim().length ? value : obj.assignee_id;
   return typeof resolved === 'string' ? resolved.trim() : resolved;
 };
 

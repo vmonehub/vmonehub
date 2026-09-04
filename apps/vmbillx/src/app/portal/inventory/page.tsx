@@ -1,5 +1,6 @@
 'use client';
 import { Button } from '@/components/ui/Button';
+import { GlassCard } from '@/components/ui/GlassCard';
 import { GlassTable } from '@/components/ui/GlassTable';
 import React, { useState, useEffect, useRef, Suspense } from 'react';
 import { PortalModal } from '@/components/ui/PortalModal';
@@ -911,130 +912,6 @@ function InventoryPageContent() {
     useEffect(() => {
         setCurrentPage(1);
     }, [search]);
-
-    const columns = [
-        {
-            header: (
-                <input
-                    type="checkbox"
-                    checked={filteredProducts.length > 0 && selectedIds.length === filteredProducts.length}
-                    onChange={(e) => {
-                        if (e.target.checked) {
-                            setSelectedIds(filteredProducts.map(p => p.id));
-                        } else {
-                            setSelectedIds([]);
-                        }
-                    }}
-                    className="w-4 h-4 accent-emerald-600 rounded cursor-pointer"
-                />
-            ),
-            accessorKey: "id" as const,
-            className: "w-10",
-            render: (row: any) => (
-                <input
-                    type="checkbox"
-                    checked={selectedIds.includes(row.id)}
-                    onChange={(e) => {
-                        if (e.target.checked) {
-                            setSelectedIds(prev => [...prev, row.id]);
-                        } else {
-                            setSelectedIds(prev => prev.filter(id => id !== row.id));
-                        }
-                    }}
-                    className="w-4 h-4 accent-emerald-600 rounded cursor-pointer"
-                />
-            )
-        },
-        { header: "Item Name", accessorKey: "name" as const, render: (row: any) => <div className="font-bold text-foreground">{row.name}</div> },
-        { header: "Material Code", accessorKey: "sku" as const, render: (row: any) => <span className="text-xs font-mono text-muted">{row.sku || '-'}</span> },
-        ...(isGstMode
-            ? [{
-                header: "HSN Code",
-                accessorKey: "hsn" as const,
-                render: (row: any) => <span className="font-mono text-xs px-2 py-1 rounded bg-[var(--glass-border)] text-muted">{row.hsn || '-'}</span>
-            }]
-            : []),
-        { header: "Sales Price", accessorKey: "price" as const, render: (row: any) => `₹ ${row.price}` },
-        { header: "Last Price", accessorKey: "standardCost" as const, render: (row: any) => <span className="font-semibold text-muted">₹ {row.standardCost || '0.00'}</span> },
-        { header: "Avg. Cost", accessorKey: "averageCost" as const, render: (row: any) => <span className="font-bold text-success">₹ {row.averageCost || row.standardCost || '0.00'}</span> },
-        {
-            header: "Default Discount",
-            render: (row: any) => {
-                const type = String(row.defaultDiscountType || 'NONE').toUpperCase();
-                const value = Number(row.defaultDiscountValue || 0);
-                if (!value || type === 'NONE') return '-';
-                return type === 'PERCENT'
-                    ? `${value.toFixed(2)}%`
-                    : `₹ ${value.toFixed(2)}`;
-            }
-        },
-        { header: "Current Stock", accessorKey: "stock" as const, render: (row: any) => <span>{row.stock} <span className="text-[11px] font-bold text-[var(--text-muted)] ml-1 uppercase">{row.unit || 'PCS'}</span></span> },
-        {
-            header: "Status",
-            render: (row: any) => (
-                <div className="flex flex-col gap-1">
-                    <span className="px-2 py-0.5 rounded text-[11px] font-bold uppercase w-fit"
-                        style={{
-                            backgroundColor: row.isActive === false ? 'var(--hover-overlay)' : 'rgba(16, 185, 129, 0.1)',
-                            color: row.isActive === false ? 'var(--text-muted)' : '#10B981'
-                        }}>
-                        {row.isActive === false ? 'Inactive' : 'Active'}
-                    </span>
-                    {row.isLowStock && (
-                        <span className="px-2 py-0.5 rounded text-[11px] font-bold uppercase bg-amber-500/10 text-amber-600 w-fit">
-                            Low Stock
-                        </span>
-                    )}
-                </div>
-            )
-        },
-        {
-            header: "Action",
-            render: (row: any) => (
-                <div className="flex gap-2">
-                    <button
-                        onClick={() => {
-                            setEditingId(row.id);
-                            setNewItem({
-                                name: row.name,
-                                sku: row.sku || '',
-                                hsnCode: isGstMode ? (row.hsnCode || row.hsn || '') : '',
-                                unit: row.unit,
-                                purchaseUnit: row.purchaseUnit || '',
-                                conversionFactor: String(row.conversionFactor || 1),
-                                price: sanitizeDecimalInput(String(row.price || 0)),
-                                purchasePrice: sanitizeDecimalInput(String(row.standardCost || 0)),
-                                stock: sanitizeDecimalInput(String(row.stock || 0)),
-                                taxRate: isGstMode
-                                    ? String(row.taxRate || row.gstRate || defaultGstRate)
-                                    : '0',
-                                defaultDiscountType: String(row.defaultDiscountType || 'NONE').toUpperCase() as 'NONE' | 'PERCENT' | 'AMOUNT',
-                                defaultDiscountValue: sanitizeDecimalInput(String(row.defaultDiscountValue || 0)),
-                                lowStockThreshold: row.lowStockThreshold !== null
-                                    ? sanitizeDecimalInput(String(row.lowStockThreshold || 0))
-                                    : '',
-                                itemType: row.hsnCode ? 'GOOD' : 'SERVICE', // Heuristic
-                                trackingType: row.trackingType || 'NONE',
-                                isActive: row.isActive ?? true
-                            });
-                            setShowAdd(true);
-                        }}
-                        className="p-1.5 hover:bg-gray-100 rounded text-primary transition-colors"
-                        title="Edit Item"
-                    >
-                        <Edit size={16} />
-                    </button>
-                    <button
-                        onClick={() => handleDelete(row.id)}
-                        className="p-1.5 hover:bg-danger/10 rounded text-danger transition-colors"
-                        title="Delete Item"
-                    >
-                        <Trash2 size={16} />
-                    </button>
-                </div>
-            )
-        }
-    ];
     const lowStockCount = products.filter((p) => p.isLowStock).length;
     const inventoryBulkImportSource = getCapabilitySource('inventory_bulk_import');
     const inventoryImportBlockedReason = loadingCapabilities
@@ -1049,7 +926,7 @@ function InventoryPageContent() {
         <div className="relative">
             {/* Bulk Import Modal handled by PortalModal */}
             <PortalModal isOpen={showImport} onClose={() => { if (!isImporting) { setShowImport(false); setPreviewData(null); } }}>
-                <div className="relative w-full md:w-screen md:max-w-lg my-auto">
+                <div className="relative w-full md:w-screen md:my-auto">
                     <div className="shadow-2xl border-none overflow-auto flex flex-col max-h-[90vh] bg-[var(--card-bg)] border border-[var(--card-border)] rounded-xl shadow-sm">
                         <div className="px-6 py-4 border-b border-border flex justify-between items-center bg-surface">
                             <h2 className="font-bold text-lg text-foreground">
@@ -1095,17 +972,17 @@ function InventoryPageContent() {
                                             <button
                                                 type="button"
                                                 onClick={() => setImportMode('create')}
-                                                className={`p-4 rounded-xl border-2 text-left transition-all ${importMode === 'create' ? 'border-emerald-500 bg-success/10' : 'border-gray-100 hover:border-emerald-100 hover:bg-surface'}`}
+                                                className={`p-4 rounded-xl border-2 text-left transition-all ${importMode === 'create' ? 'border-teal-500 bg-success/10' : 'border-gray-100 hover:border-teal-100 hover:bg-surface'}`}
                                             >
-                                                <div className={`font-bold text-sm ${importMode === 'create' ? 'text-emerald-700' : 'text-foreground'}`}>Create New</div>
+                                                <div className={`font-bold text-sm ${importMode === 'create' ? 'text-teal-700' : 'text-foreground'}`}>Create New</div>
                                                 <div className="text-[11px] text-[var(--text-muted)] mt-0.5">Add as new items</div>
                                             </button>
                                             <button
                                                 type="button"
                                                 onClick={() => setImportMode('update')}
-                                                className={`p-4 rounded-xl border-2 text-left transition-all ${importMode === 'update' ? 'border-blue-500 bg-primary/10' : 'border-gray-100 hover:border-blue-100 hover:bg-surface'}`}
+                                                className={`p-4 rounded-xl border-2 text-left transition-all ${importMode === 'update' ? 'border-teal-500 bg-primary/10' : 'border-gray-100 hover:border-teal-100 hover:bg-surface'}`}
                                             >
-                                                <div className={`font-bold text-sm ${importMode === 'update' ? 'text-blue-700' : 'text-foreground'}`}>Update Existing</div>
+                                                <div className={`font-bold text-sm ${importMode === 'update' ? 'text-teal-700' : 'text-foreground'}`}>Update Existing</div>
                                                 <div className="text-[11px] text-[var(--text-muted)] mt-0.5">Match by name</div>
                                             </button>
                                         </div>
@@ -1121,7 +998,7 @@ function InventoryPageContent() {
                                         />
                                         <label
                                             htmlFor="import-input-primary"
-                                            className="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-8 py-3 rounded-xl font-bold cursor-pointer transition-all active:scale-95 shadow-lg shadow-emerald-200"
+                                            className="inline-flex items-center gap-2 bg-teal-600 hover:bg-teal-700 text-white px-8 py-3 rounded-xl font-bold cursor-pointer transition-all active:scale-95 shadow-lg shadow-teal-200"
                                         >
                                             <FileText size={18} />
                                             Select File
@@ -1131,16 +1008,16 @@ function InventoryPageContent() {
                             ) : (
                                 <div className="space-y-4">
                                     {isImporting && (
-                                        <div className="p-3 bg-primary/10 border border-blue-100 rounded-lg flex items-center gap-3">
-                                            <div className="w-5 h-5 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
-                                            <p className="text-xs font-bold text-blue-700">Importing items. Please wait...</p>
+                                        <div className="p-3 bg-primary/10 border border-teal-100 rounded-lg flex items-center gap-3">
+                                            <div className="w-5 h-5 border-2 border-teal-500 border-t-transparent rounded-full animate-spin" />
+                                            <p className="text-xs font-bold text-teal-700">Importing items. Please wait...</p>
                                         </div>
                                     )}
-                                    <div className="p-3 bg-success/10 border border-emerald-100 rounded-lg flex items-center gap-3">
-                                        <div className="w-6 h-6 bg-emerald-500 text-white rounded-full flex items-center justify-center">
+                                    <div className="p-3 bg-success/10 border border-teal-100 rounded-lg flex items-center gap-3">
+                                        <div className="w-6 h-6 bg-teal-500 text-white rounded-full flex items-center justify-center">
                                             <CheckCircle size={14} />
                                         </div>
-                                        <p className="text-xs font-bold text-emerald-700">{previewData.length} items found in file</p>
+                                        <p className="text-xs font-bold text-teal-700">{previewData.length} items found in file</p>
                                     </div>
 
                                     <div className="border border-gray-100 rounded-xl overflow-auto shadow-inner bg-background">
@@ -1160,7 +1037,7 @@ function InventoryPageContent() {
                                                 <tbody className="divide-y divide-gray-50">
                                                     {previewData.slice(0, 100).map((item, i) => (
                                                         <tr key={i} className="hover:bg-surface/50 transition-colors">
-                                                            <td className="px-4 py-2 text-foreground font-medium truncate max-w-[200px]">{item.name}</td>
+                                                            <td className="px-4 py-2 text-foreground font-medium truncate">{item.name}</td>
                                                             <td className="px-4 py-2 text-muted text-center font-mono text-[11px]">{item.sku || '-'}</td>
                                                             {isGstMode && (
                                                                 <td className="px-4 py-2 text-muted text-center font-mono text-[11px]">{item.hsn || '-'}</td>
@@ -1198,7 +1075,7 @@ function InventoryPageContent() {
                 </div>
             </PortalModal>
 
-                    <div className="mx-auto w-full max-w-[1400px] px-4 sm:px-6 py-6 pb-12">
+                    <div className="mx-auto w-full px-4 sm:px-6 py-6 pb-12">
             {/* 1. Header with Inline Actions */}
             <header className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                 <div>
@@ -1247,7 +1124,7 @@ function InventoryPageContent() {
                                         setShowExportMenu(false);
                                     }}
                                 >
-                                    <FileText size={14} className="text-blue-600" />
+                                    <FileText size={14} className="text-teal-600" />
                                     CSV / Excel
                                 </button>
                                 <button
@@ -1257,7 +1134,7 @@ function InventoryPageContent() {
                                         setShowExportMenu(false);
                                     }}
                                 >
-                                    <Box size={14} className="text-emerald-600" />
+                                    <Box size={14} className="text-teal-600" />
                                     Tally XML
                                 </button>
                             </div>
@@ -1284,7 +1161,7 @@ function InventoryPageContent() {
                     <Button
                         variant="fresh"
                         size="sm"
-                        className="h-9 rounded-md !bg-blue-600 px-3.5 text-[12px] font-medium text-white hover:!bg-blue-700 shadow-sm"
+                        className="h-9 rounded-md !bg-teal-600 px-3.5 text-[12px] font-medium text-white hover:!bg-teal-700 shadow-sm"
                         leftIcon={<Plus size={14} />}
                         onClick={() => {
                             setEditingId(null);
@@ -1338,11 +1215,11 @@ function InventoryPageContent() {
                             }}
                             className={`flex items-center gap-2 whitespace-nowrap rounded-md px-3.5 py-1.5 text-[12px] font-medium transition-all ${
                                 isActive
-                                    ? 'bg-white text-blue-700 shadow-sm border border-gray-200/80 font-semibold'
+                                    ? 'bg-teal-600 text-white shadow-sm border-transparent font-semibold'
                                     : 'text-gray-600 hover:text-gray-900 hover:bg-white/50'
                             }`}
                         >
-                            <Icon size={14} className={isActive ? 'text-blue-600' : 'text-gray-400'} />
+                            <Icon size={14} className={isActive ? 'text-teal-600' : 'text-gray-400'} />
                             <span>{tab.label}</span>
                             {tab.id === 'products' && lowStockCount > 0 && (
                                 <span className="ml-1 rounded-full bg-amber-100 px-1.5 py-0.2 text-[10px] font-bold text-amber-700">
@@ -1369,7 +1246,7 @@ function InventoryPageContent() {
                     </div>
                     <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
                         <span className="text-[12px] font-medium text-gray-500">Stock Valuation</span>
-                        <span className="text-[20px] font-semibold text-emerald-600 font-sans tabular-nums">
+                        <span className="text-[20px] font-semibold text-teal-600 font-sans tabular-nums">
                             {valuation?.totalStockValue ? `₹${Number(valuation.totalStockValue).toLocaleString('en-IN', { maximumFractionDigits: 0 })}` : `₹${products.reduce((acc, p) => acc + (p.stock * (p.price || 0)), 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`}
                         </span>
                         <span className="text-[11px] text-gray-400">Estimated total book value</span>
@@ -1382,27 +1259,286 @@ function InventoryPageContent() {
                 </div>
             )}
 
+            {/* Add Item Modal */}
+            <PortalModal isOpen={showAdd} onClose={() => { setShowAdd(false); setEditingId(null); }}>
+                <div className="relative w-full my-auto p-4">
+                    <GlassCard variant="fresh" className="shadow-2xl border-none overflow-auto flex flex-col max-h-[90vh]">
+                        <div className="px-6 py-4 border-b border-[var(--border-primary)] flex justify-between items-center bg-[var(--bg-secondary)]">
+                            <h2 className="font-bold text-lg text-gray-800">
+                                {editingId ? 'Edit Product' : 'Add New Product'}
+                            </h2>
+                            <button onClick={() => { setShowAdd(false); setEditingId(null); }} className="text-gray-400 hover:text-red-500 transition-colors">
+                                <X size={20} />
+                            </button>
+                        </div>
+
+                        <div className="p-6 overflow-y-auto overflow-x-hidden custom-scrollbar flex-1">
+                            <div className="space-y-5">
+                                <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
+                                    <div className="flex bg-gray-100 p-1 rounded-lg">
+                                        <button
+                                            onClick={() => setNewItem({ ...newItem, itemType: 'GOOD', hsnCode: '' })}
+                                            className={`px-4 py-1.5 text-xs font-bold rounded-md transition-all ${newItem.itemType === 'GOOD' ? 'bg-white text-teal-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
+                                        >
+                                            Goods
+                                        </button>
+                                        <button
+                                            onClick={() => setNewItem({ ...newItem, itemType: 'SERVICE', hsnCode: '' })}
+                                            className={`px-4 py-1.5 text-xs font-bold rounded-md transition-all ${newItem.itemType === 'SERVICE' ? 'bg-white text-teal-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
+                                        >
+                                            Service
+                                        </button>
+                                    </div>
+
+                                    <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
+                                        <span className="text-[10px] font-bold uppercase text-gray-500">Status</span>
+                                        <div className="flex bg-gray-100 p-1 rounded-lg">
+                                            <button
+                                                type="button"
+                                                onClick={() => setNewItem({ ...newItem, isActive: true })}
+                                                className={`px-3 py-1.5 text-[11px] font-bold rounded-md transition-all ${newItem.isActive ? 'bg-white text-teal-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
+                                            >
+                                                Active
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setNewItem({ ...newItem, isActive: false })}
+                                                className={`px-3 py-1.5 text-[11px] font-bold rounded-md transition-all ${!newItem.isActive ? 'bg-white text-red-500 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
+                                            >
+                                                Inactive
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="space-y-4">
+                                    <div>
+                                        <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Product Name *</label>
+                                        <input
+                                            className="w-full mt-1.5 bg-gray-50 border border-gray-200 rounded-lg px-4 py-2.5 text-sm focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 outline-none transition-all"
+                                            placeholder="Ex: Maggi Noodles"
+                                            value={newItem.name}
+                                            onChange={e => setNewItem({ ...newItem, name: e.target.value })}
+                                            autoFocus
+                                        />
+                                    </div>
+
+                                    <div className={`grid grid-cols-1 ${isGstMode ? 'md:grid-cols-2' : ''} gap-4 items-end`}>
+                                        <div>
+                                            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Material Code (SKU)</label>
+                                            <input
+                                                className="w-full mt-1.5 bg-gray-50 border border-gray-200 rounded-lg px-4 py-2 text-sm focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 outline-none transition-all"
+                                                placeholder="Ex: ITEM-001"
+                                                value={newItem.sku}
+                                                onChange={e => setNewItem({ ...newItem, sku: e.target.value })}
+                                            />
+                                        </div>
+                                        {isGstMode && (
+                                            <div className="relative">
+                                                <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">{newItem.itemType === 'GOOD' ? 'HSN Code' : 'SAC Code'}</label>
+                                                <div className="relative">
+                                                    <input
+                                                        className="w-full mt-1.5 bg-gray-50 border border-gray-200 rounded-lg px-4 py-2 text-sm focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 outline-none transition-all"
+                                                        placeholder={newItem.itemType === 'GOOD' ? "Search HSN..." : "Search SAC..."}
+                                                        value={newItem.hsnCode}
+                                                        onChange={e => handleHsnSearch(e.target.value)}
+                                                        onFocus={() => newItem.hsnCode && handleHsnSearch(newItem.hsnCode)}
+                                                    />
+                                                    <Search className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" size={14} />
+                                                </div>
+                                                {showHsnDropdown && hsnSuggestions.length > 0 && (
+                                                    <div className="absolute top-full left-0 w-full mt-1 bg-white border border-gray-100 rounded-lg shadow-2xl max-h-48 overflow-y-auto z-50 animate-fade-in custom-scrollbar">
+                                                        {hsnSuggestions.map((hsn) => (
+                                                            <div
+                                                                key={hsn.code}
+                                                                className="px-4 py-2.5 hover:bg-teal-50 cursor-pointer border-b border-gray-50 last:border-0 group transition-colors"
+                                                                onClick={() => selectHSN(hsn)}
+                                                            >
+                                                                <div className="font-bold text-xs text-gray-800 group-hover:text-teal-700">{hsn.code}</div>
+                                                                <div className="text-[10px] text-gray-500 truncate" title={hsn.description}>{hsn.description}</div>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
+                                        <div>
+                                            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Sales Price (₹) *</label>
+                                            <input
+                                                type="text"
+                                                inputMode="decimal"
+                                                step="0.01"
+                                                className="w-full mt-1.5 bg-gray-50 border border-gray-200 rounded-lg px-4 py-2 text-sm focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 outline-none transition-all font-bold"
+                                                placeholder="0.00"
+                                                value={newItem.price}
+                                                onChange={e => setNewItem({ ...newItem, price: sanitizeDecimalInput(e.target.value) })}
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Purchase Price (₹) *</label>
+                                            <input
+                                                type="text"
+                                                inputMode="decimal"
+                                                step="0.01"
+                                                className="w-full mt-1.5 bg-gray-50 border border-gray-200 rounded-lg px-4 py-2 text-sm focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 outline-none transition-all font-bold text-teal-600"
+                                                placeholder="0.00"
+                                                value={newItem.purchasePrice}
+                                                onChange={e => setNewItem({ ...newItem, purchasePrice: sanitizeDecimalInput(e.target.value) })}
+                                            />
+                                        </div>
+                                    </div>
+                                    {isGstMode && (
+                                        <div>
+                                            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">GST Rate (%)</label>
+                                            <select
+                                                className="w-full mt-1.5 bg-gray-50 border border-gray-200 rounded-lg px-4 py-2 text-sm focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 outline-none transition-all"
+                                                value={newItem.taxRate}
+                                                onChange={e => setNewItem({ ...newItem, taxRate: e.target.value })}
+                                            >
+                                                {buildGstRateOptions(gstRates, newItem.taxRate).map(rate => (
+                                                    <option key={rate} value={rate}>{rate}%</option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                    )}
+
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
+                                        <div>
+                                            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Default Discount Type</label>
+                                            <select
+                                                className="w-full mt-1.5 bg-gray-50 border border-gray-200 rounded-lg px-4 py-2 text-sm focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 outline-none transition-all"
+                                                value={newItem.defaultDiscountType}
+                                                onChange={e => setNewItem({ ...newItem, defaultDiscountType: e.target.value as 'NONE' | 'PERCENT' | 'AMOUNT' })}
+                                            >
+                                                <option value="NONE">None</option>
+                                                <option value="PERCENT">Percentage</option>
+                                                <option value="AMOUNT">Amount</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Default Discount Value</label>
+                                            <div className="relative mt-1.5">
+                                                {newItem.defaultDiscountType === 'AMOUNT' && (
+                                                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-gray-400">₹</span>
+                                                )}
+                                                {newItem.defaultDiscountType === 'PERCENT' && (
+                                                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-gray-400">%</span>
+                                                )}
+                                                <input
+                                                    type="text"
+                                                    inputMode="decimal"
+                                                    className={`w-full bg-gray-50 border border-gray-200 rounded-lg py-2 text-sm focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 outline-none transition-all ${newItem.defaultDiscountType === 'AMOUNT' ? 'pl-7 pr-3' : 'px-4'} ${newItem.defaultDiscountType === 'PERCENT' ? 'pr-7' : ''}`}
+                                                    placeholder="0.00"
+                                                    disabled={newItem.defaultDiscountType === 'NONE'}
+                                                    value={newItem.defaultDiscountValue}
+                                                    onChange={e => setNewItem({ ...newItem, defaultDiscountValue: sanitizeDecimalInput(e.target.value) })}
+                                                />
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                        <div>
+                                            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Opening Stock</label>
+                                            <div className="grid grid-cols-[minmax(0,1fr)_80px] gap-2 mt-1.5">
+                                                <input
+                                                    type="text"
+                                                    inputMode="decimal"
+                                                    step="0.01"
+                                                    min="0"
+                                                    className="w-full min-w-0 bg-gray-50 border border-gray-200 rounded-lg px-4 py-2 text-sm focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 outline-none transition-all"
+                                                    placeholder="0"
+                                                    value={newItem.stock}
+                                                    onChange={e => setNewItem({ ...newItem, stock: sanitizeDecimalInput(e.target.value) })}
+                                                />
+                                                <select
+                                                    className="w-full bg-gray-50 border border-gray-200 rounded-lg px-2 py-2 text-sm focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 outline-none transition-all"
+                                                    value={newItem.unit || 'PCS'}
+                                                    onChange={e => setNewItem({ ...newItem, unit: e.target.value })}
+                                                >
+                                                    {(uqcList.length > 0 ? uqcList : [{ code: 'PCS' }, { code: 'KGS' }, { code: 'NOS' }]).map((u: any) => (
+                                                        <option key={u.code} value={u.code}>{u.code}</option>
+                                                    ))}
+                                                </select>
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Low Stock Threshold</label>
+                                            <div className="grid grid-cols-[minmax(0,1fr)_80px] gap-2 mt-1.5">
+                                                <input
+                                                    type="text"
+                                                    inputMode="decimal"
+                                                    step="0.01"
+                                                    min="0"
+                                                    className="w-full min-w-0 bg-gray-50 border border-gray-200 rounded-lg px-4 py-2 text-sm focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 outline-none transition-all"
+                                                    placeholder={`Global: ${shopDetails.lowStockThreshold || 0}`}
+                                                    value={newItem.lowStockThreshold}
+                                                    onChange={e => setNewItem({ ...newItem, lowStockThreshold: sanitizeDecimalInput(e.target.value) })}
+                                                />
+                                                <select
+                                                    className="w-full bg-gray-50 border border-gray-200 rounded-lg px-2 py-2 text-sm focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 outline-none transition-all"
+                                                    value={newItem.unit || 'PCS'}
+                                                    onChange={e => setNewItem({ ...newItem, unit: e.target.value })}
+                                                >
+                                                    {(uqcList.length > 0 ? uqcList : [{ code: 'PCS' }, { code: 'KGS' }, { code: 'NOS' }]).map((u: any) => (
+                                                        <option key={u.code} value={u.code}>{u.code}</option>
+                                                    ))}
+                                                </select>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <p className="text-[11px] leading-4 text-gray-500">
+                                        Leave threshold empty to use global value ({shopDetails.lowStockThreshold || 0} {newItem.unit || 'PCS'}).
+                                    </p>
+
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="sticky bottom-0 px-6 py-4 bg-gray-50 border-t border-gray-100 flex flex-wrap justify-end gap-3 z-10">
+                            <button
+                                onClick={() => { setShowAdd(false); setEditingId(null); }}
+                                className="px-4 py-2 text-sm font-bold text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
+                            >
+                                Cancel
+                            </button>
+                            <Button
+                                variant="cosmos"
+                                onClick={handleSaveItem}
+                                className="px-8 min-w-[170px] justify-center shadow-md"
+                                leftIcon={<CheckCircle size={16} />}
+                            >
+                                {editingId ? 'Update Product' : 'Save Product'}
+                            </Button>
+                        </div>
+                    </GlassCard>
+                </div>
+            </PortalModal>
+
             {/* 4. Products Tab Content */}
             {activeTab === 'products' ? (
                 <div className="space-y-4">
                     {/* Search and Bulk Selection Toolbar */}
                     <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gray-200 bg-white p-3 shadow-sm">
-                        <div className="relative flex-1 min-w-[240px] max-w-md">
+                        <div className="relative flex-1 min-w-[240px] ">
                             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={15} />
                             <input
                                 type="text"
                                 placeholder="Search products by name, SKU, or HSN..."
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
-                                className="w-full pl-9 pr-3 h-8 bg-gray-50/50 border border-gray-200 rounded-md text-[12px] text-gray-900 placeholder:text-gray-400 focus:bg-white focus:border-blue-500 outline-none transition-colors"
+                                className="w-full pl-9 pr-3 h-8 bg-gray-50/50 border border-gray-200 rounded-md text-[12px] text-gray-900 placeholder:text-gray-400 focus:bg-white focus:border-teal-500 outline-none transition-colors"
                             />
                         </div>
 
                         {selectedIds.length > 0 && (
-                            <div className="flex items-center gap-2 px-3 py-1 bg-blue-50 rounded-md border border-blue-100 text-[12px]">
-                                <span className="font-semibold text-blue-700">{selectedIds.length} selected</span>
+                            <div className="flex items-center gap-2 px-3 py-1 bg-teal-50 rounded-md border border-teal-100 text-[12px]">
+                                <span className="font-semibold text-teal-700">{selectedIds.length} selected</span>
                                 <button onClick={() => setSelectedIds([])} className="text-gray-500 hover:text-gray-800 text-[11px] underline ml-1">Clear</button>
-                                <div className="h-4 w-px bg-blue-200 mx-1" />
+                                <div className="h-4 w-px bg-teal-200 mx-1" />
                                 <Button
                                     variant="outline"
                                     size="sm"
@@ -1434,7 +1570,7 @@ function InventoryPageContent() {
                                         setSelectedIds(filteredIds);
                                     }
                                 }}
-                                className="text-[11px] font-semibold text-blue-600 hover:text-blue-800 transition-colors"
+                                className="text-[11px] font-semibold text-teal-600 hover:text-teal-800 transition-colors"
                             >
                                 {selectedIds.length > 0 && selectedIds.length === filteredProducts.length
                                     ? 'Deselect All'
@@ -1446,7 +1582,7 @@ function InventoryPageContent() {
                     {/* Table View */}
                     {loading ? (
                         <div className="flex items-center justify-center p-16 rounded-lg border border-gray-200 bg-white">
-                            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+                            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-teal-600"></div>
                         </div>
                     ) : filteredProducts.length === 0 ? (
                         <div className="p-8 rounded-lg border border-gray-200 bg-white">
@@ -1459,7 +1595,7 @@ function InventoryPageContent() {
                     ) : (
                         <div className="rounded-lg border border-gray-200 bg-white shadow-sm overflow-hidden">
                             <div className="overflow-x-auto">
-                                <table className="w-full text-left border-collapse">
+                                <table className="w-full text-left border-collapse table-fixed">
                                     <thead>
                                         <tr className="bg-gray-50/80 border-b border-gray-200 text-[11px] font-semibold uppercase tracking-wider text-gray-500">
                                             <th className="w-10 px-3 py-2.5">
@@ -1473,18 +1609,18 @@ function InventoryPageContent() {
                                                             setSelectedIds([]);
                                                         }
                                                     }}
-                                                    className="w-3.5 h-3.5 accent-blue-600 rounded cursor-pointer"
+                                                    className="w-3.5 h-3.5 accent-teal-600 rounded cursor-pointer"
                                                 />
                                             </th>
-                                            <th className="px-3 py-2.5">Item Name</th>
-                                            <th className="px-3 py-2.5">SKU / Code</th>
-                                            {isGstMode && <th className="px-3 py-2.5">HSN / SAC</th>}
-                                            <th className="px-3 py-2.5 text-right">Sales Price</th>
-                                            <th className="px-3 py-2.5 text-right">Standard Cost</th>
-                                            <th className="px-3 py-2.5 text-right">Avg Cost</th>
-                                            <th className="px-3 py-2.5 text-right">Current Stock</th>
-                                            <th className="px-3 py-2.5 text-center">Status</th>
-                                            <th className="px-3 py-2.5 text-right">Actions</th>
+                                            <th className="w-[20%] px-3 py-2.5 truncate">Item Name</th>
+                                            <th className="w-[12%] px-3 py-2.5 truncate">SKU / Code</th>
+                                            {isGstMode && <th className="w-[10%] px-3 py-2.5 truncate">HSN / SAC</th>}
+                                            <th className="w-[12%] px-3 py-2.5 text-right truncate">Sales Price</th>
+                                            <th className="w-[12%] px-3 py-2.5 text-right truncate">Standard Cost</th>
+                                            <th className="w-[10%] px-3 py-2.5 text-right truncate">Avg Cost</th>
+                                            <th className="w-[12%] px-3 py-2.5 text-right truncate">Current Stock</th>
+                                            <th className="w-[8%] px-3 py-2.5 text-center truncate">Status</th>
+                                            <th className="w-[8%] px-3 py-2.5 text-right truncate">Actions</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-gray-100 text-[12px] text-gray-700">
@@ -1501,10 +1637,10 @@ function InventoryPageContent() {
                                                                 setSelectedIds(prev => prev.filter(id => id !== row.id));
                                                             }
                                                         }}
-                                                        className="w-3.5 h-3.5 accent-blue-600 rounded cursor-pointer"
+                                                        className="w-3.5 h-3.5 accent-teal-600 rounded cursor-pointer"
                                                     />
                                                 </td>
-                                                <td className="px-3 py-2 font-medium text-gray-900 max-w-[240px] truncate">
+                                                <td className="px-3 py-2 font-medium text-gray-900 truncate">
                                                     {row.name}
                                                 </td>
                                                 <td className="px-3 py-2 font-mono text-[11px] text-gray-500">
@@ -1525,7 +1661,7 @@ function InventoryPageContent() {
                                                 <td className="px-3 py-2 text-right text-gray-600 tabular-nums">
                                                     ₹{Number(row.standardCost || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                                                 </td>
-                                                <td className="px-3 py-2 text-right font-medium text-emerald-600 tabular-nums">
+                                                <td className="px-3 py-2 text-right font-medium text-teal-600 tabular-nums">
                                                     ₹{Number(row.averageCost || row.standardCost || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                                                 </td>
                                                 <td className="px-3 py-2 text-right font-medium text-gray-900 tabular-nums">
@@ -1536,7 +1672,7 @@ function InventoryPageContent() {
                                                         <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
                                                             row.isActive === false
                                                                 ? 'bg-gray-50 text-gray-600 border-gray-200'
-                                                                : 'bg-emerald-50 text-emerald-700 border-emerald-200/60'
+                                                                : 'bg-teal-50 text-teal-700 border-teal-200/60'
                                                         }`}>
                                                             {row.isActive === false ? 'Inactive' : 'Active'}
                                                         </span>
@@ -1576,7 +1712,7 @@ function InventoryPageContent() {
                                                                 });
                                                                 setShowAdd(true);
                                                             }}
-                                                            className="p-1 hover:bg-gray-100 rounded text-gray-500 hover:text-blue-600 transition-colors"
+                                                            className="p-1 hover:bg-gray-100 rounded text-gray-500 hover:text-teal-600 transition-colors"
                                                             title="Edit Item"
                                                         >
                                                             <Edit size={14} />
@@ -1609,7 +1745,7 @@ function InventoryPageContent() {
                                                 setPageSize(Number(e.target.value));
                                                 setCurrentPage(1);
                                             }}
-                                            className="h-7 border border-gray-200 rounded px-2 text-[11px] bg-white outline-none focus:border-blue-500 text-gray-700"
+                                            className="h-7 border border-gray-200 rounded px-2 text-[11px] bg-white outline-none focus:border-teal-500 text-gray-700"
                                         >
                                             <option value={10}>10 / page</option>
                                             <option value={20}>20 / page</option>

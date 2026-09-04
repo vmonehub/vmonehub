@@ -333,7 +333,7 @@ export default function ImportsPage() {
   const totalIngested = history.reduce((acc, h) => acc + (h.successRows || 0), 0);
 
   return (
-    <div className="mx-auto w-full max-w-[1400px] px-4 sm:px-6 py-6 pb-16 space-y-6">
+    <div className="mx-auto w-full px-4 sm:px-6 py-6 pb-16 space-y-6">
       {/* 1. Header */}
       <header className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
@@ -382,7 +382,7 @@ export default function ImportsPage() {
               }}
               className={`whitespace-nowrap rounded-md px-3.5 py-1.5 text-[12px] font-medium transition-all ${
                 isActive
-                  ? 'bg-white text-blue-700 shadow-sm border border-gray-200/80 font-semibold'
+                  ? 'bg-teal-600 text-white shadow-sm border-transparent font-semibold'
                   : isLocked
                   ? 'text-gray-400 cursor-not-allowed'
                   : 'text-gray-600 hover:text-gray-900 hover:bg-white/50'
@@ -405,14 +405,14 @@ export default function ImportsPage() {
         </div>
         <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
           <span className="text-[12px] font-medium text-gray-500">Ingested Records</span>
-          <span className="text-[20px] font-semibold text-blue-700 font-sans tabular-nums">
+          <span className="text-[20px] font-semibold text-teal-700 font-sans tabular-nums">
             {totalIngested.toLocaleString()}
           </span>
           <span className="text-[11px] text-gray-400">Total rows committed to database</span>
         </div>
         <div className="min-h-[96px] rounded-lg border border-gray-200 bg-white p-3.5 shadow-sm flex flex-col justify-between">
           <span className="text-[12px] font-medium text-gray-500">Auto-Map Confidence</span>
-          <span className="text-[20px] font-semibold text-emerald-600 font-sans tabular-nums">
+          <span className="text-[20px] font-semibold text-teal-600 font-sans tabular-nums">
             98.5%
           </span>
           <span className="text-[11px] text-gray-400">Exact header match accuracy</span>
@@ -445,14 +445,14 @@ export default function ImportsPage() {
             size="sm"
             onClick={analyzeImport}
             loading={isAnalyzing}
-            className="h-8 text-[12px] !bg-blue-600 hover:!bg-blue-700 text-white shadow-sm shrink-0"
+            className="h-8 text-[12px] !bg-teal-600 hover:!bg-teal-700 text-white shadow-sm shrink-0"
             leftIcon={<Sparkles size={13} />}
           >
             Analyze &amp; Map Schema
           </Button>
         </div>
 
-        {feedback && <p className="text-[12px] text-emerald-700 font-medium">{feedback}</p>}
+        {feedback && <p className="text-[12px] text-teal-700 font-medium">{feedback}</p>}
         {errorText && <p className="text-[12px] text-rose-600 font-medium">{errorText}</p>}
       </div>
 
@@ -465,7 +465,7 @@ export default function ImportsPage() {
               <p className="text-[11px] text-gray-500">Ensure all destination system fields map accurately to your uploaded columns.</p>
             </div>
             <div className="text-[12px] font-medium text-gray-600">
-              Total Rows: <strong className="text-gray-900">{analysis.previewSummary.totalRows}</strong> | Valid: <strong className="text-emerald-700">{analysis.previewSummary.validRows}</strong> | Issues: <strong className="text-rose-600">{analysis.previewSummary.invalidRows}</strong>
+              Total Rows: <strong className="text-gray-900">{analysis.previewSummary.totalRows}</strong> | Valid: <strong className="text-teal-700">{analysis.previewSummary.validRows}</strong> | Issues: <strong className="text-rose-600">{analysis.previewSummary.invalidRows}</strong>
             </div>
           </div>
 
@@ -491,7 +491,7 @@ export default function ImportsPage() {
                         <select
                           value={selectedColumn}
                           onChange={(e) => setMappingOverrides(prev => ({ ...prev, [suggestion.field]: e.target.value || null }))}
-                          className="h-7 px-2 text-[11px] bg-white border border-gray-200 rounded-md text-gray-900 outline-none focus:border-blue-500 w-full max-w-xs"
+                          className="h-7 px-2 text-[11px] bg-white border border-gray-200 rounded-md text-gray-900 outline-none focus:border-teal-500 w-full max-w-xs"
                         >
                           <option value="">-- Do Not Import --</option>
                           {analysis.headers.map((h) => (
@@ -504,7 +504,7 @@ export default function ImportsPage() {
                           needsRequired 
                             ? 'bg-rose-50 text-rose-700 border border-rose-200 font-semibold' 
                             : selectedColumn 
-                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' 
+                            ? 'bg-teal-50 text-teal-700 border border-teal-200' 
                             : 'bg-gray-100 text-gray-500'
                         }`}>
                           {needsRequired ? 'Required Field' : selectedColumn ? `Matched (${suggestion.confidence}%)` : 'Unmapped'}
@@ -549,7 +549,7 @@ export default function ImportsPage() {
                 size="sm"
                 onClick={startImport}
                 loading={isStarting}
-                className="w-full h-8 text-[12px] !bg-blue-600 hover:!bg-blue-700 text-white shadow-sm"
+                className="w-full h-8 text-[12px] !bg-teal-600 hover:!bg-teal-700 text-white shadow-sm"
                 leftIcon={<Play size={13} />}
               >
                 Execute Bulk Ingestion
@@ -587,7 +587,7 @@ export default function ImportsPage() {
           <div className="space-y-1.5">
             <div className="h-2 rounded-full bg-gray-100 overflow-hidden">
               <div 
-                className="h-full bg-blue-600 transition-all duration-300"
+                className="h-full bg-teal-600 transition-all duration-300"
                 style={{ width: `${Math.max(0, Math.min(100, Number(activeLog.progress || 0)))}%` }}
               />
             </div>
@@ -628,9 +628,9 @@ export default function ImportsPage() {
                   </td>
                   <td className="px-3 py-2 text-center">
                     <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                      item.status === 'COMPLETED' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :
+                      item.status === 'COMPLETED' ? 'bg-teal-50 text-teal-700 border border-teal-200' :
                       item.status === 'FAILED' ? 'bg-rose-50 text-rose-700 border border-rose-200' :
-                      'bg-blue-50 text-blue-700 border border-blue-200'
+                      'bg-teal-50 text-teal-700 border border-teal-200'
                     }`}>
                       {item.status}
                     </span>
@@ -646,7 +646,7 @@ export default function ImportsPage() {
                         setActiveImportId(item.id);
                         setErrorText(null);
                       }}
-                      className="h-7 text-[11px] px-2 text-blue-600 hover:text-blue-700 hover:bg-blue-50"
+                      className="h-7 text-[11px] px-2 text-teal-600 hover:text-teal-700 hover:bg-teal-50"
                     >
                       View Details
                     </Button>

@@ -154,13 +154,13 @@ export const PRIORITY_LABELS: Record<TaskPriority, string> = {
 
 export const PRIORITY_COLORS: Record<TaskPriority, string> = {
   LOW: 'text-muted bg-gray-100',
-  MEDIUM: 'text-primary bg-blue-100',
+  MEDIUM: 'text-primary bg-teal-100',
   HIGH: 'text-orange-600 bg-orange-100',
   URGENT: 'text-danger bg-red-100',
 };
 
 export const STATUS_COLORS: Record<TaskStatus, string> = {
   TODO: 'text-gray-600 bg-gray-100',
-  IN_PROGRESS: 'text-primary bg-blue-100',
-  DONE: 'text-success bg-green-100',
+  IN_PROGRESS: 'text-primary bg-teal-100',
+  DONE: 'text-success bg-teal-100',
 };

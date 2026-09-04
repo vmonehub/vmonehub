@@ -11,6 +11,14 @@ export const INVOICE_COPY_VARIANTS = [
     { key: 'triplicate', label: 'TRIPLICATE' },
 ] as const;
 
+export const getActiveInvoiceCopies = (shopDetails?: { printDuplicateCopy?: boolean; printTriplicateCopy?: boolean }) => {
+    return INVOICE_COPY_VARIANTS.filter(copy => {
+        if (copy.key === 'duplicate' && shopDetails?.printDuplicateCopy === false) return false;
+        if (copy.key === 'triplicate' && shopDetails?.printTriplicateCopy === false) return false;
+        return true;
+    });
+};
+
 export const INVOICE_COPY_PAGE_BREAK_STYLE = `
     @media print {
         .invoice-copy-page-break {

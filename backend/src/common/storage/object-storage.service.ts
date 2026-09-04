@@ -4,7 +4,11 @@ import {
   InternalServerErrorException,
   Logger,
 } from '@nestjs/common';
-import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import {
+  GetObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
 import { randomUUID } from 'crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { dirname, extname, isAbsolute, join } from 'path';
@@ -33,7 +37,9 @@ export class ObjectStorageService {
     .trim()
     .toLowerCase();
   private readonly isProduction = this.nodeEnv === 'production';
-  private readonly region = String(process.env.AWS_REGION || 'us-east-1').trim();
+  private readonly region = String(
+    process.env.AWS_REGION || 'us-east-1',
+  ).trim();
   private readonly bucket = String(process.env.AWS_S3_BUCKET || '').trim();
   private readonly endpoint = String(process.env.AWS_S3_ENDPOINT || '').trim();
   private readonly publicBaseUrl = String(
@@ -142,7 +148,9 @@ export class ObjectStorageService {
       return null;
     }
 
-    const explicitAccessKey = String(process.env.AWS_ACCESS_KEY_ID || '').trim();
+    const explicitAccessKey = String(
+      process.env.AWS_ACCESS_KEY_ID || '',
+    ).trim();
     const explicitSecretKey = String(
       process.env.AWS_SECRET_ACCESS_KEY || '',
     ).trim();

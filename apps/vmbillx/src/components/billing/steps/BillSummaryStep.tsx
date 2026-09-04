@@ -194,7 +194,7 @@ export function BillSummaryStep({
                                 <span className="font-medium" style={{ color: 'var(--text-primary)' }}>₹{Number(totals.subtotal).toFixed(2)}</span>
                             </div>
                             {isInterState ? (
-                                <div className="flex justify-between text-blue-600">
+                                <div className="flex justify-between text-teal-600">
                                     <span>IGST:</span>
                                     <span className="font-medium">₹{Number(totals.igst).toFixed(2)}</span>
                                 </div>
@@ -217,7 +217,7 @@ export function BillSummaryStep({
                         </div>
 
                         {isInterState && (
-                            <div className="mt-3 p-2 bg-blue-50 border border-blue-200 rounded text-xs text-blue-700">
+                            <div className="mt-3 p-2 bg-teal-50 border border-teal-200 rounded text-xs text-teal-700">
                                 ℹ️ Inter-state transaction - IGST applied
                             </div>
                         )}

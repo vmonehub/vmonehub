@@ -1,4 +1,8 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import * as XLSX from 'xlsx';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -119,7 +123,7 @@ export class PurchasesService {
       normalized === 'UNPAID' ||
       normalized === 'OVERDUE'
     ) {
-      return normalized as any;
+      return normalized;
     }
     return null;
   }
@@ -157,16 +161,20 @@ export class PurchasesService {
       paidAmount = Math.max(0, fallbackPaidAmount + incrementalPaidRaw);
     }
 
-    // Determine target status. 
+    // Determine target status.
     // If explicitStatus is provided, use it.
     // Otherwise, if current (fallback) status was DRAFT, stick to DRAFT.
-    const normalizedExplicit = this.normalizePurchaseStatus(params.explicitStatus);
+    const normalizedExplicit = this.normalizePurchaseStatus(
+      params.explicitStatus,
+    );
     const currentStatus = this.normalizePurchaseStatus(params.fallbackStatus);
-    
+
     const targetStatus = normalizedExplicit || currentStatus;
 
     if (targetStatus === 'DRAFT') {
-      const draftBalance = this.roundMoney(Math.max(0, totalAmount - Number(paidAmount || 0)));
+      const draftBalance = this.roundMoney(
+        Math.max(0, totalAmount - Number(paidAmount || 0)),
+      );
       return {
         paidAmount: Number(paidAmount || 0),
         balanceDue: draftBalance,
@@ -2653,7 +2661,7 @@ export class PurchasesService {
               referenceId: purchase.id,
               metadata: {
                 purchaseInvoiceNo: invoiceNo,
-              } as Prisma.InputJsonValue,
+              },
             });
 
             // Create layer for FIFO/FEFO/Batch-Lot policies.
@@ -2709,7 +2717,9 @@ export class PurchasesService {
     // If items are not provided, it's likely just a payment/status update
     if (!data.items || data.items.length === 0) {
       return this.prisma.$transaction(async (tx) => {
-        const currentM = await tx.purchase.findFirst({ where: { id, tenantId } });
+        const currentM = await tx.purchase.findFirst({
+          where: { id, tenantId },
+        });
         if (!currentM) throw new Error('Purchase not found');
 
         const paymentSnapshot = this.resolvePurchasePaymentSnapshot({
@@ -2836,7 +2846,7 @@ export class PurchasesService {
               metadata: {
                 reason: 'Purchase edit reversal',
                 purchaseId: id,
-              } as Prisma.InputJsonValue,
+              },
             });
           }
         }
@@ -2859,7 +2869,10 @@ export class PurchasesService {
       });
 
       const supplierRecord = await tx.supplier.findFirst({
-        where: { id: String(data.supplierId || existingPurchase.supplierId), tenantId },
+        where: {
+          id: String(data.supplierId || existingPurchase.supplierId),
+          tenantId,
+        },
         select: { gstin: true },
       });
       const supplierGstinSnapshot =
@@ -2975,7 +2988,11 @@ export class PurchasesService {
         });
 
         // Skip stock updates if NEW status is DRAFT
-        if (existingItem && linkedItemId && updatedPurchase.status !== 'DRAFT') {
+        if (
+          existingItem &&
+          linkedItemId &&
+          updatedPurchase.status !== 'DRAFT'
+        ) {
           const currentStock = Number(existingItem.stock || 0);
           const currentAverageCost =
             existingItem.averageCost !== null &&
@@ -3013,7 +3030,7 @@ export class PurchasesService {
             metadata: {
               reason: 'Purchase edit re-apply',
               purchaseId: id,
-            } as Prisma.InputJsonValue,
+            },
           });
 
           if (qty > 0) {
@@ -3177,10 +3194,8 @@ export class PurchasesService {
         throw new BadRequestException('Unauthorized deletion attempt.');
       }
 
-      const purchaseBranchId = await this.branchInventoryService.resolvePrimaryBranchId(
-        tenantId,
-        tx,
-      );
+      const purchaseBranchId =
+        await this.branchInventoryService.resolvePrimaryBranchId(tenantId, tx);
 
       // 2. Revert Stock for items
       for (const item of existingPurchase.items) {
@@ -3203,7 +3218,7 @@ export class PurchasesService {
             metadata: {
               reason: 'Purchase deletion reversal',
               purchaseId: id,
-            } as Prisma.InputJsonValue,
+            },
           });
         }
       }
