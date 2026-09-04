@@ -1,5 +1,8 @@
 import { Module, MiddlewareConsumer, NestModule } from '@nestjs/common';
+import { EventEmitterModule } from '@nestjs/event-emitter';
 import { ProductsModule } from './core/products/products.module';
+import { OutboxModule } from './core/outbox/outbox.module';
+import { BillxListenersModule } from './products/billx/listeners/billx-listeners.module';
 import { ConfigModule } from '@nestjs/config';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
 import { APP_GUARD } from '@nestjs/core';
@@ -41,7 +44,10 @@ import { CommentModule } from './products/taskx/comment/comment.module';
 
 @Module({
   imports: [
+    EventEmitterModule.forRoot(),
+    OutboxModule,
     ProductsModule,
+    BillxListenersModule,
     ConfigModule.forRoot({ isGlobal: true }),
     ThrottlerModule.forRoot([{ ttl: 60000, limit: 100 }]),
     AppCacheModule,

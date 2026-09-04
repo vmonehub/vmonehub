@@ -31,12 +31,14 @@ import {
   toLegacyBankDetails,
 } from '../common/config/payment-profile.config';
 import { normalizePlanConfig } from '../subscriptions/subscription-config.util';
+import { OutboxService } from '../outbox/outbox.service';
 
 @Injectable()
 export class TenantsService {
   constructor(
     private prisma: PrismaService,
     private salesService: SalesService,
+    private outboxService: OutboxService,
   ) {}
 
   private normalizeInventoryCostingMethod(value: unknown) {
@@ -172,17 +174,22 @@ export class TenantsService {
     tx: Prisma.TransactionClient,
     tenantId: string,
   ) {
-    await tx.invoiceShareLog.deleteMany({ where: { tenantId } });
-    await tx.featureUsageLog.deleteMany({ where: { tenantId } });
-    await tx.importRowLog.deleteMany({ where: { tenantId } });
-    await tx.importLog.deleteMany({ where: { tenantId } });
+    // 1. Core data purge
     await tx.bankStatementEntry.deleteMany({ where: { tenantId } });
     await tx.journalLine.deleteMany({
       where: { journalEntry: { tenantId } },
     });
     await tx.journalEntry.deleteMany({ where: { tenantId } });
-    await tx.customerLedger.deleteMany({ where: { tenantId } });
-    await tx.inventoryLedger.deleteMany({ where: { tenantId } });
+
+    // 2. Dispatch domain event to notify other modules (BillX, TaskX) to delete their own data
+    await this.outboxService.createEvent(tx, {
+      eventType: 'TenantDeletedEvent',
+      aggregateType: 'Tenant',
+      aggregateId: tenantId,
+      tenantId: tenantId,
+      payload: { tenantId },
+    });
+
     await tx.branchInventoryBalance.deleteMany({ where: { tenantId } });
     await tx.stockAdjustment.deleteMany({ where: { tenantId } });
     await tx.stockTransferItem.deleteMany({
@@ -292,9 +299,11 @@ export class TenantsService {
       trialEndDate = date;
     }
 
-    // 1. Create Tenant
-    // Note: We use any cast for enum values to avoid TS errors until client is fully regenerated in IDE context
-    const tenant = await this.prisma.tenant.create({
+    // Wrap in transaction to support outbox pattern
+    const tenant = await this.prisma.$transaction(async (tx) => {
+      // 1. Create Tenant
+      // Note: We use any cast for enum values to avoid TS errors until client is fully regenerated in IDE context
+      const tenantRow = await tx.tenant.create({
       data: {
         name: data.name,
         businessType: data.businessType,
@@ -349,10 +358,10 @@ export class TenantsService {
       },
     });
 
-    // 2. Handle Subscription if chosen
-    if (onboardingChoice === 'SUBSCRIPTION' && data.planId) {
-      const plan = await this.prisma.plan.findUnique({
-        where: { id: data.planId },
+      // 2. Handle Subscription if chosen
+      if (onboardingChoice === 'SUBSCRIPTION' && data.planId) {
+        const plan = await tx.plan.findUnique({
+          where: { id: data.planId },
         include: {
           features: true,
         },
@@ -376,9 +385,9 @@ export class TenantsService {
         const endDate = new Date();
         endDate.setFullYear(endDate.getFullYear() + 1);
 
-        await this.prisma.subscription.create({
-          data: {
-            tenantId: tenant.id,
+          await tx.subscription.create({
+            data: {
+            tenantId: tenantRow.id,
             planId: data.planId,
             productCode: plan.productCode,
             termYears: 1,
@@ -402,16 +411,16 @@ export class TenantsService {
       // Safe to assume it's `userId` usually in this context, but let's check.
       // If it's the SalesExecutive ID (profile ID), we update directly.
 
-      // Try to find matching SalesExecutive by ID or UserID
-      const salesExec = await this.prisma.salesExecutive.findFirst({
-        where: {
+        // Try to find matching SalesExecutive by ID or UserID
+        const salesExec = await tx.salesExecutive.findFirst({
+          where: {
           OR: [{ id: data.onboardedById }, { userId: data.onboardedById }],
         },
       });
 
-      if (salesExec) {
-        await this.prisma.salesExecutive.update({
-          where: { id: salesExec.id },
+        if (salesExec) {
+          await tx.salesExecutive.update({
+            where: { id: salesExec.id },
           data: {
             totalTenantsOnboarded: { increment: 1 },
             activeTenantsCount: { increment: 1 },
@@ -420,12 +429,12 @@ export class TenantsService {
       }
     }
 
-    // Tenant admin can own multiple tenants under a single global login.
-    if (options?.actorUserId && options?.actorRole === TenantRole.ADMIN) {
-      await this.prisma.tenantUser.upsert({
-        where: {
+      // Tenant admin can own multiple tenants under a single global login.
+      if (options?.actorUserId && options?.actorRole === TenantRole.ADMIN) {
+        await tx.tenantUser.upsert({
+          where: {
           tenantId_userId: {
-            tenantId: tenant.id,
+            tenantId: tenantRow.id,
             userId: options.actorUserId,
           },
         },
@@ -434,24 +443,24 @@ export class TenantsService {
           isDefault: false,
         },
         create: {
-          tenantId: tenant.id,
+          tenantId: tenantRow.id,
           userId: options.actorUserId,
           role: TenantRole.ADMIN,
           isDefault: false,
         },
       });
 
-      // Dual Write to new TenantProductRole
-      const productCodeToAssign = 'VMBILLX';
-      
-      let product = await this.prisma.product.findUnique({
-        where: { code: productCodeToAssign }
+        // Dual Write to new TenantProductRole
+        const productCodeToAssign = 'VMBILLX';
+        
+        let product = await tx.product.findUnique({
+          where: { code: productCodeToAssign }
       });
       
-      // Auto-seed for development/migration phase if missing
-      if (!product) {
-        product = await this.prisma.product.create({
-          data: {
+        // Auto-seed for development/migration phase if missing
+        if (!product) {
+          product = await tx.product.create({
+            data: {
             code: productCodeToAssign,
             name: 'VM BillX',
             description: 'Invoicing and Billing software',
@@ -459,26 +468,37 @@ export class TenantsService {
         });
       }
 
-      await this.prisma.tenantProductRole.upsert({
-        where: {
+        await tx.tenantProductRole.upsert({
+          where: {
           tenantId_userId_productId: {
-            tenantId: tenant.id,
+            tenantId: tenantRow.id,
             userId: options.actorUserId,
             productId: product.id,
           }
         },
         update: { role: 'ADMIN' },
         create: {
-          tenantId: tenant.id,
+          tenantId: tenantRow.id,
           userId: options.actorUserId,
           productId: product.id,
-          role: 'ADMIN',
+            role: 'ADMIN',
         }
       });
     }
 
-    return tenant;
-  }
+    await this.outboxService.createEvent(tx, {
+      eventType: 'TenantCreatedEvent',
+      aggregateType: 'Tenant',
+      aggregateId: tenantRow.id,
+      tenantId: tenantRow.id,
+      payload: { name: tenantRow.name, email: tenantRow.email },
+    });
+
+    return tenantRow;
+  });
+
+  return tenant;
+}
 
   async findAll(options?: {
     actorRole?: GlobalRole | TenantRole;
@@ -1053,17 +1073,23 @@ export class TenantsService {
             },
           },
         });
-
-        // Ensure it doesn't go below 0 (Postgres handles this if using check constraint, but here we trust logic or use raw query if needed.
-        // Prisma decrement handles it but won't stop at 0 if unchecked.
-        // Ideally: data: { activeTenantsCount: { set: Math.max(0, salesExec.activeTenantsCount - 1) } }
-        // But since we can't do mix of update and js calculation atomic easily without read, let's just decrement.
       }
     }
 
     // Delete tenant (cascading deletes related data)
-    return this.prisma.tenant.delete({
-      where: { id },
+    return this.prisma.$transaction(async (tx) => {
+      // Emit event for modules to react
+      await this.outboxService.createEvent(tx, {
+        eventType: 'TenantDeletedEvent',
+        aggregateType: 'Tenant',
+        aggregateId: id,
+        tenantId: id,
+        payload: { tenantId: id },
+      });
+
+      return await tx.tenant.delete({
+        where: { id },
+      });
     });
   }
 

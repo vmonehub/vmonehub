@@ -48,6 +48,7 @@ model User {
   branchId                String?
   isActive                Boolean              @default(true)
   ApiKey                  ApiKey[]
+  sessions                UserSession[]
   appNotifications        AppNotification[]
   auditLogs               AuditLog[]
   approvedCreditNotes     CreditNote[]         @relation("CreditNoteApprover")
@@ -2856,6 +2857,7 @@ model Product {
   productPlans      ProductPlan[]
   subscriptionItems SubscriptionItem[]
   tenantRoles       TenantProductRole[]
+  permissions       Permission[]
 }
 
 model ProductPlan {
@@ -2934,4 +2936,43 @@ model OutboxEvent {
 
   @@index([status, createdAt])
   @@index([tenantId])
+}
+
+model UserSession {
+  id         String    @id @default(uuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt  DateTime  @default(now())
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  lastUsedAt DateTime?
+  userAgent  String?
+  ipAddress  String?
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+}
+
+model Permission {
+  id             String           @id @default(uuid())
+  name           String           @unique
+  description    String?
+  productId      String?
+  product        Product?         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  RolePermission RolePermission[]
+
+  @@index([productId])
+}
+
+model RolePermission {
+  id           String     @id @default(uuid())
+  role         String
+  permissionId String
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  createdAt    DateTime   @default(now())
+
+  @@unique([role, permissionId])
+  @@index([role])
 }
