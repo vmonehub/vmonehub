@@ -440,6 +440,41 @@ export class TenantsService {
           isDefault: false,
         },
       });
+
+      // Dual Write to new TenantProductRole
+      const productCodeToAssign = 'VMBILLX';
+      
+      let product = await this.prisma.product.findUnique({
+        where: { code: productCodeToAssign }
+      });
+      
+      // Auto-seed for development/migration phase if missing
+      if (!product) {
+        product = await this.prisma.product.create({
+          data: {
+            code: productCodeToAssign,
+            name: 'VM BillX',
+            description: 'Invoicing and Billing software',
+          }
+        });
+      }
+
+      await this.prisma.tenantProductRole.upsert({
+        where: {
+          tenantId_userId_productId: {
+            tenantId: tenant.id,
+            userId: options.actorUserId,
+            productId: product.id,
+          }
+        },
+        update: { role: 'ADMIN' },
+        create: {
+          tenantId: tenant.id,
+          userId: options.actorUserId,
+          productId: product.id,
+          role: 'ADMIN',
+        }
+      });
     }
 
     return tenant;

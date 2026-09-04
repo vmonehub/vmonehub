@@ -385,8 +385,6 @@ export class AuthService {
       branchId: context.activeBranchId ?? null,
       tenantIds: context.tenantIds,
       tenantRolesById: context.tenantRolesById,
-      appAccess: context.appAccess,
-      products: context.products,
       globalAuth: true,
     };
 
@@ -403,6 +401,8 @@ export class AuthService {
         activeTenantRole: context.activeTenantRole,
         tenants: context.tenants,
         portal: effectivePortal,
+        appAccess: context.appAccess,
+        products: context.products,
       },
       session: {
         activeTenantId: context.activeTenantId,
@@ -456,6 +456,12 @@ export class AuthService {
       ),
     };
 
+    const appAccess = this.resolvePortalAppAccess(
+      TenantRole.ADMIN,
+      resolvedTenant.products,
+    );
+    const products = resolvedTenant.products;
+
     const payload = {
       username: superAdminUser.email,
       sub: superAdminUser.id,
@@ -465,17 +471,12 @@ export class AuthService {
       branchId: null,
       tenantIds: [targetTenant.id],
       tenantRolesById: { [targetTenant.id]: TenantRole.ADMIN },
-      appAccess: this.resolvePortalAppAccess(
-        TenantRole.ADMIN,
-        resolvedTenant.products,
-      ),
-      products: resolvedTenant.products,
       globalAuth: true,
       isImpersonated: true,
     };
 
     const requestedPortal = String(portal || '').trim() as AuthPortal;
-    const effectivePortal = payload.appAccess.includes(requestedPortal)
+    const effectivePortal = appAccess.includes(requestedPortal)
       ? requestedPortal
       : null;
 
@@ -487,14 +488,16 @@ export class AuthService {
         activeTenantRole: TenantRole.ADMIN,
         tenants: [resolvedTenant],
         portal: effectivePortal,
+        appAccess,
+        products,
       },
       session: {
         activeTenantId: targetTenant.id,
         activeTenantRole: TenantRole.ADMIN,
         tenantIds: [targetTenant.id],
         tenants: [resolvedTenant],
-        appAccess: payload.appAccess,
-        products: payload.products,
+        appAccess,
+        products,
       },
     };
   }

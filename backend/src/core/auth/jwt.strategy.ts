@@ -44,12 +44,16 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     if (!tenantId || !row.tenant) return;
 
     const existing = map.get(tenantId);
+    const productCode = row.tenant.subscription?.productCode;
+    const products = productCode ? [productCode.toLowerCase()] : ['vmbillx', 'vmtaskx'];
+
     const next = {
       tenantId,
       status: row.tenant.status,
       role: row.role,
       branchId: row.branchId || null,
       isDefault: Boolean(row.isDefault),
+      products,
     };
 
     if (!existing) {
@@ -104,6 +108,12 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
           select: {
             id: true,
             status: true,
+            subscription: {
+              select: {
+                productCode: true,
+                status: true,
+              },
+            },
           },
         },
         tenantMemberships: {
@@ -112,6 +122,12 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
               select: {
                 id: true,
                 status: true,
+                subscription: {
+                  select: {
+                    productCode: true,
+                    status: true,
+                  },
+                },
               },
             },
           },
@@ -154,6 +170,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         role: GlobalRole | TenantRole;
         branchId: string | null;
         isDefault: boolean;
+        products: string[];
       }
     >();
 
@@ -229,6 +246,14 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       tenantRolesById[membership.tenantId] = membership.role;
     }
 
+    const tenantProducts = Array.from(
+      new Set(allMemberships.flatMap((m) => m.products || [])),
+    );
+    const appAccess = new Set<string>(['mobile']);
+    if (user.role === GlobalRole.SUPER_ADMIN) appAccess.add('admin-panel');
+    if (user.role === GlobalRole.SALES_EXECUTIVE) appAccess.add('sales-panel');
+    tenantProducts.forEach((product) => appAccess.add(product));
+
     return {
       id: payload.sub, // Ensuring req.user.id exists for Controllers
       userId: payload.sub,
@@ -238,8 +263,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       branchId: activeTenant?.branchId ?? null,
       tenantIds,
       tenantRolesById,
-      appAccess: Array.isArray(payload?.appAccess) ? payload.appAccess : [],
-      products: Array.isArray(payload?.products) ? payload.products : [],
+      appAccess: Array.from(appAccess),
+      products: activeTenant?.products || [],
       globalAuth: Boolean(payload?.globalAuth),
     };
   }
