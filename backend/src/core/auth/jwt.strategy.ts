@@ -3,15 +3,14 @@ import { ExtractJwt, Strategy } from 'passport-jwt';
 import { PassportStrategy } from '@nestjs/passport';
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { Request } from 'express';
-import { TenantStatus, GlobalRole, TenantRole } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { ProductRegistryService } from '../products/product-registry.service';
+import { SessionService } from './session.service';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
   constructor(
     private prisma: PrismaService,
-    private productRegistry: ProductRegistryService,
+    private sessionService: SessionService,
   ) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
@@ -25,121 +24,22 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     return String(tenantId || '').trim();
   }
 
-  private pushTenantMembership(
-    map: Map<
-      string,
-      {
-        tenantId: string;
-        status: TenantStatus;
-        role: GlobalRole | TenantRole;
-        branchId: string | null;
-        isDefault: boolean;
-      }
-    >,
-    row: {
-      tenantId?: string | null;
-      tenant?: { status: TenantStatus } | null;
-      role: GlobalRole | TenantRole;
-      branchId?: string | null;
-      isDefault?: boolean;
-    },
-  ) {
-    const tenantId = this.normalizeTenantId(row.tenantId);
-    if (!tenantId || !row.tenant) return;
-
-    const existing = map.get(tenantId);
-    const productCode = row.tenant.subscription?.productCode;
-    const products = productCode 
-      ? [productCode.toLowerCase()] 
-      : this.productRegistry.getDefaultProductCodes().map(c => c.toLowerCase());
-
-    const next = {
-      tenantId,
-      status: row.tenant.status,
-      role: row.role,
-      branchId: row.branchId || null,
-      isDefault: Boolean(row.isDefault),
-      products,
-    };
-
-    if (!existing) {
-      map.set(tenantId, next);
-      return;
-    }
-
-    map.set(tenantId, {
-      ...existing,
-      ...next,
-      isDefault: existing.isDefault || next.isDefault,
-      branchId: existing.branchId || next.branchId || null,
-    });
-  }
-
   async validate(req: Request, payload: any) {
     if (process.env.DEBUG_AUTH_LOGS === 'true') {
-      console.log('JWT Strategy payload:', {
-        sub: payload?.sub,
-        role: payload?.role,
-        tenantId: payload?.tenantId ?? null,
-        branchId: payload?.branchId ?? null,
-        tenantIds: payload?.tenantIds ?? [],
-      });
+      console.log('JWT Strategy payload:', payload);
     }
 
-    if (payload.isImpersonated) {
-      // Impersonated tokens already contain the resolved TenantRole.ADMIN payload
-      // and do not need their memberships resolved against the DB.
-      return {
-        id: payload.sub,
-        userId: payload.sub,
-        email: payload.username,
-        role: payload.role,
-        tenantId: payload.tenantId,
-        branchId: payload.branchId,
-        tenantIds: payload.tenantIds,
-        tenantRolesById: payload.tenantRolesById,
-        appAccess: Array.isArray(payload.appAccess) ? payload.appAccess : [],
-        products: Array.isArray(payload.products) ? payload.products : [],
-        globalAuth: true,
-        isImpersonated: true,
-      };
+    if (!payload.sessionId || !payload.userId) {
+      throw new UnauthorizedException('Invalid token payload');
     }
 
-    // Dynamic Database Validation to enforce immediate logout on deletion
+    // 1-6. Validate session using SessionService (handles exists, not revoked, not expired)
+    const session = await this.sessionService.validateSession(payload.sessionId);
+
+    // 7-8. Validate user exists and is active
     const user = await this.prisma.user.findUnique({
-      where: { id: payload.sub },
-      include: {
-        salesProfile: true,
-        tenant: {
-          select: {
-            id: true,
-            status: true,
-            subscription: {
-              select: {
-                productCode: true,
-                status: true,
-              },
-            },
-          },
-        },
-        tenantMemberships: {
-          include: {
-            tenant: {
-              select: {
-                id: true,
-                status: true,
-                subscription: {
-                  select: {
-                    productCode: true,
-                    status: true,
-                  },
-                },
-              },
-            },
-          },
-          orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
-        },
-      },
+      where: { id: payload.userId },
+      include: { salesProfile: true },
     });
 
     if (!user) {
@@ -150,10 +50,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       throw new UnauthorizedException('Your account has been paused.');
     }
 
-    // Check Sales Executive Status.
-    // A SALES_EXECUTIVE MUST have an active salesProfile. If the profile is
-    // missing, removed, or inactive, access is denied to prevent orphaned accounts
-    // from authenticating.
+    // Check Sales Executive Status
     if (user.role === 'SALES_EXECUTIVE') {
       if (!user.salesProfile) {
         throw new UnauthorizedException(
@@ -168,110 +65,19 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       }
     }
 
-    const membershipMap = new Map<
-      string,
-      {
-        tenantId: string;
-        status: TenantStatus;
-        role: GlobalRole | TenantRole;
-        branchId: string | null;
-        isDefault: boolean;
-        products: string[];
-      }
-    >();
+    // Touch the session to update lastUsedAt
+    await this.sessionService.touchSession(payload.sessionId).catch((err) => {
+      console.error('Failed to touch session:', err);
+    });
 
-    if (
-      user.tenantId &&
-      (user.role === TenantRole.ADMIN ||
-        user.role === TenantRole.USER ||
-        user.role === TenantRole.CA)
-    ) {
-      this.pushTenantMembership(membershipMap, {
-        tenantId: user.tenantId,
-        tenant: user.tenant || null,
-        role: user.role,
-        branchId: user.branchId || null,
-        isDefault: true,
-      });
-    }
-
-    for (const row of user.tenantMemberships || []) {
-      this.pushTenantMembership(membershipMap, {
-        tenantId: row.tenantId,
-        tenant: row.tenant || null,
-        role: row.role,
-        branchId: row.branchId || null,
-        isDefault: Boolean(row.isDefault),
-      });
-    }
-
-    const allMemberships = Array.from(membershipMap.values());
-    const activeMemberships = allMemberships.filter(
-      (m) => m.status === TenantStatus.ACTIVE,
-    );
-
-    const isTenantRole =
-      user.role === TenantRole.ADMIN ||
-      user.role === TenantRole.USER ||
-      user.role === TenantRole.CA;
-    if (isTenantRole && activeMemberships.length === 0) {
-      if (allMemberships.some((m) => m.status === TenantStatus.SUSPENDED)) {
-        throw new UnauthorizedException(
-          'All your tenant accounts are suspended.',
-        );
-      }
-      throw new UnauthorizedException('No active tenant access found.');
-    }
-
-    const requestedTenantHeader = this.normalizeTenantId(
-      req?.headers?.['x-tenant-id'],
-    );
-    const requestedTenantPayload = this.normalizeTenantId(payload?.tenantId);
-    const requestedTenantId = requestedTenantHeader || requestedTenantPayload;
-
-    let activeTenant =
-      (requestedTenantId
-        ? activeMemberships.find((m) => m.tenantId === requestedTenantId)
-        : null) ||
-      activeMemberships.find((m) => m.isDefault) ||
-      activeMemberships.find(
-        (m) => m.tenantId === this.normalizeTenantId(user.tenantId),
-      ) ||
-      activeMemberships[0] ||
-      null;
-
-    if (requestedTenantId && !activeTenant) {
-      throw new UnauthorizedException(
-        'You do not have access to the selected tenant.',
-      );
-    }
-
-    const tenantIds = activeMemberships.map((m) => m.tenantId);
-    const tenantRolesById: Record<string, string> = {};
-    for (const membership of activeMemberships) {
-      tenantRolesById[membership.tenantId] = membership.role;
-    }
-
-    const tenantProducts = Array.from(
-      new Set(allMemberships.flatMap((m) => m.products || [])),
-    );
-    const appAccess = new Set<string>(['mobile']);
-    if (user.role === GlobalRole.SUPER_ADMIN) appAccess.add('admin-panel');
-    if (user.role === GlobalRole.SALES_EXECUTIVE) appAccess.add('sales-panel');
-    tenantProducts.forEach((product) => appAccess.add(product));
-
+    // Provide the canonical user context for downstream guards
     return {
-      id: payload.sub, // Ensuring req.user.id exists for Controllers
-      userId: payload.sub,
-      email: payload.username || user.email,
-      role: user.role,
-      tenantId: activeTenant?.tenantId ?? null,
-      branchId: activeTenant?.branchId ?? null,
-      tenantIds,
-      tenantRolesById,
-      appAccess: Array.from(appAccess),
-      products: activeTenant?.products || [],
-      globalAuth: Boolean(payload?.globalAuth),
+      id: payload.userId, // Alias for legacy support if needed
+      userId: payload.userId,
+      tenantIds: payload.tenantIds || [],
+      sessionId: payload.sessionId,
+      globalRole: payload.globalRole,
+      isImpersonated: Boolean(session.isImpersonated),
     };
   }
 }

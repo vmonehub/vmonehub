@@ -42,6 +42,8 @@ type BuiltAuthContext = {
   products: string[];
 };
 
+import { SessionService } from './session.service';
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -49,6 +51,7 @@ export class AuthService {
     private jwtService: JwtService,
     private mailService: MailService,
     private productRegistry: ProductRegistryService,
+    private sessionService: SessionService,
   ) {}
 
   private normalizeEmail(email: string) {
@@ -372,22 +375,20 @@ export class AuthService {
     options?: {
       preferredTenantId?: string | null;
       portal?: string | null;
+      metadata?: { userAgent?: string; ipAddress?: string };
     },
   ) {
     const context = this.buildAuthContextFromUser(user, {
       preferredTenantId: options?.preferredTenantId || null,
     });
 
+    const sessionId = await this.sessionService.createSession(user.id, options?.metadata);
+
     const payload = {
-      username: user.email,
-      sub: user.id,
-      id: user.id,
-      role: user.role,
-      tenantId: context.activeTenantId,
-      branchId: context.activeBranchId ?? null,
+      userId: user.id,
       tenantIds: context.tenantIds,
-      tenantRolesById: context.tenantRolesById,
-      globalAuth: true,
+      sessionId,
+      globalRole: user.role,
     };
 
     const requestedPortal = String(options?.portal || '').trim() as AuthPortal;
@@ -421,6 +422,7 @@ export class AuthService {
     superAdminUser: any,
     tenantId: string,
     portal?: string,
+    metadata?: { userAgent?: string; ipAddress?: string },
   ) {
     const targetTenant = await this.prisma.tenant.findUnique({
       where: { id: tenantId },
@@ -464,17 +466,15 @@ export class AuthService {
     );
     const products = resolvedTenant.products;
 
-    const payload = {
-      username: superAdminUser.email,
-      sub: superAdminUser.id,
-      id: superAdminUser.id,
-      role: superAdminUser.role, // GlobalRole.SUPER_ADMIN
-      tenantId: targetTenant.id,
-      branchId: null,
-      tenantIds: [targetTenant.id],
-      tenantRolesById: { [targetTenant.id]: TenantRole.ADMIN },
-      globalAuth: true,
+    const sessionId = await this.sessionService.createSession(superAdminUser.id, metadata, {
       isImpersonated: true,
+    });
+
+    const payload = {
+      userId: superAdminUser.id,
+      tenantIds: [targetTenant.id],
+      sessionId,
+      globalRole: superAdminUser.role, // GlobalRole.SUPER_ADMIN
     };
 
     const requestedPortal = String(portal || '').trim() as AuthPortal;
@@ -551,17 +551,18 @@ export class AuthService {
 
   async login(
     user: any,
-    options?: { tenantId?: string | null; portal?: string | null },
+    options?: { tenantId?: string | null; portal?: string | null; metadata?: { userAgent?: string; ipAddress?: string } },
   ) {
     return this.createLoginResponse(user, {
       preferredTenantId: options?.tenantId || null,
       portal: options?.portal || null,
+      metadata: options?.metadata,
     });
   }
 
   async loginByUserId(
     userId: string,
-    options?: { tenantId?: string | null; portal?: string | null },
+    options?: { tenantId?: string | null; portal?: string | null; metadata?: { userAgent?: string; ipAddress?: string } },
   ) {
     const user = await this.getUserForAuthById(userId);
     if (!user) {
@@ -586,6 +587,7 @@ export class AuthService {
     return this.createLoginResponse(user, {
       preferredTenantId: options?.tenantId || null,
       portal: options?.portal || null,
+      metadata: options?.metadata,
     });
   }
 

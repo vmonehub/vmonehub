@@ -2945,9 +2945,10 @@ model UserSession {
   createdAt  DateTime  @default(now())
   expiresAt  DateTime
   revokedAt  DateTime?
-  lastUsedAt DateTime?
-  userAgent  String?
-  ipAddress  String?
+  lastUsedAt     DateTime?
+  userAgent      String?
+  ipAddress      String?
+  isImpersonated Boolean   @default(false)
 
   @@index([userId, revokedAt])
   @@index([expiresAt])

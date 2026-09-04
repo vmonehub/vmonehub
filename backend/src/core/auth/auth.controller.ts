@@ -15,12 +15,14 @@ import { AuthService } from './auth.service';
 import { GlobalRole, TenantRole } from '@prisma/client';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { SettingsService } from '../settings/settings.service';
+import { SessionService } from './session.service';
 
 @Controller('auth')
 export class AuthController {
   constructor(
     private authService: AuthService,
     private settingsService: SettingsService,
+    private sessionService: SessionService,
   ) {}
 
   @SkipThrottle()
@@ -73,7 +75,16 @@ export class AuthController {
   @Get('session')
   @UseGuards(JwtAuthGuard)
   async session(@Req() req: any) {
-    return this.authService.getSession(req.user?.id);
+    return this.authService.getSession(req.user?.userId || req.user?.id);
+  }
+
+  @Post('logout')
+  @UseGuards(JwtAuthGuard)
+  async logout(@Req() req: any) {
+    if (req.user?.sessionId) {
+      await this.sessionService.revokeSession(req.user.sessionId);
+    }
+    return { success: true };
   }
 
   // Register: 5 per minute per IP — prevents automated tenant account creation.
