@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../../../core/prisma/prisma.service';
+import { ProductRegistryService } from '../../../core/products/product-registry.service';
 import {
   CommissionCalcType,
   CommissionType,
@@ -51,6 +52,7 @@ export class SalesService {
     private subscriptionsService: SubscriptionsService,
     private tenantAccountsService: TenantAccountsService,
     private notificationsService: NotificationsService,
+    private productRegistry: ProductRegistryService,
   ) {}
 
   private getScalarString(value: unknown) {
@@ -3010,7 +3012,7 @@ export class SalesService {
           data: {
             name: 'Trial',
             description: 'System trial plan',
-            productCode: 'VMBILLX',
+            productCode: this.productRegistry.getDefaultProductCodes()[0].toUpperCase(),
             monthlyPrice: 0,
             yearlyPrice: 0,
             userLimit: 50,

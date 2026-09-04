@@ -531,7 +531,7 @@ export class ImportsService {
       throw new BadRequestException('Selected sheet is not available in file.');
     }
 
-    const rows = XLSX.utils.sheet_to_json(worksheet, {
+    const rows = XLSX.utils.sheet_to_json<any[]>(worksheet, {
       header: 1,
       raw: false,
       defval: '',

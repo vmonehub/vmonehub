@@ -12,10 +12,10 @@ export const REQUIRE_PRODUCT_KEY = 'require_product';
 
 export const RequireProduct = (productCode: string) => (
   target: any,
-  key?: string,
+  key?: string | symbol,
   descriptor?: PropertyDescriptor,
 ) => {
-  Reflector.createDecorator<string>()(productCode)(target, key, descriptor);
+  Reflector.createDecorator<string>()(productCode)(target, key as any, descriptor as any);
 };
 
 @Injectable()

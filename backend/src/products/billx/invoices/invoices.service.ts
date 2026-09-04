@@ -406,7 +406,7 @@ export class InvoicesService {
             ? Number(row.lastModified)
             : undefined,
           url: String(row.url || '').trim() || undefined,
-        };
+        } as InvoiceAttachmentMeta;
       })
       .filter((row): row is InvoiceAttachmentMeta => Boolean(row));
 

@@ -15,6 +15,7 @@ import {
 } from '@prisma/client';
 import { MailService } from '../mail/mail.service';
 import * as crypto from 'crypto';
+import { ProductRegistryService } from '../products/product-registry.service';
 
 type ForgotPasswordScope = 'sales' | 'tenant' | 'all';
 type AuthPortal =
@@ -47,6 +48,7 @@ export class AuthService {
     private prisma: PrismaService,
     private jwtService: JwtService,
     private mailService: MailService,
+    private productRegistry: ProductRegistryService,
   ) {}
 
   private normalizeEmail(email: string) {
@@ -112,8 +114,8 @@ export class AuthService {
     if (productCode) {
       return [productCode.toLowerCase()];
     }
-    // Default fallback for legacy tenants without a subscription record yet
-    return ['vmbillx', 'vmtaskx'];
+    // Default fallback via central registry instead of hardcoding
+    return this.productRegistry.getDefaultProductCodes().map((c) => c.toLowerCase());
   }
 
   private async getUserForAuthByEmail(email: string) {

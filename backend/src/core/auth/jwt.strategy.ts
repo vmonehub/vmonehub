@@ -5,10 +5,14 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { Request } from 'express';
 import { TenantStatus, GlobalRole, TenantRole } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { ProductRegistryService } from '../products/product-registry.service';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
-  constructor(private prisma: PrismaService) {
+  constructor(
+    private prisma: PrismaService,
+    private productRegistry: ProductRegistryService,
+  ) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
@@ -45,7 +49,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
     const existing = map.get(tenantId);
     const productCode = row.tenant.subscription?.productCode;
-    const products = productCode ? [productCode.toLowerCase()] : ['vmbillx', 'vmtaskx'];
+    const products = productCode 
+      ? [productCode.toLowerCase()] 
+      : this.productRegistry.getDefaultProductCodes().map(c => c.toLowerCase());
 
     const next = {
       tenantId,
