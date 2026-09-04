@@ -92,6 +92,7 @@ model User {
   createdBy               User?                @relation("UserCreator", fields: [createdById], references: [id])
   createdUsers            User[]               @relation("UserCreator")
   tenant                  Tenant?              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenantProductRoles      TenantProductRole[]
 }
 
 model SalesExecutive {
@@ -322,23 +323,25 @@ model Tenant {
   tenantUsers             TenantUser[]
   users                   User[]
   Webhook                 Webhook[]
+  platformSubscription    PlatformSubscription?
+  tenantProductRoles      TenantProductRole[]
 
   @@index([productCode, status])
 }
 
 model TenantUser {
-  id          String   @id @default(uuid())
+  id          String     @id @default(uuid())
   tenantId    String
   userId      String
   role        TenantRole
   branchId    String?
-  isDefault   Boolean  @default(false)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-  permissions String[] @default([])
-  branch      Branch?  @relation(fields: [branchId], references: [id])
-  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  isDefault   Boolean    @default(false)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  permissions String[]   @default([])
+  branch      Branch?    @relation(fields: [branchId], references: [id])
+  tenant      Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, userId])
   @@index([userId])
@@ -1911,40 +1914,40 @@ model Attachment {
 }
 
 model DeliveryChallan {
-  id                  String                @id
-  tenantId            String
-  invoiceId           String?
-  customerId          String
-  godownId            String
-  status              DcStatus              @default(DRAFT)
-  date                DateTime
-  notes               String?
-  transporterName     String?
-  transporterId       String?
-  transportMode       String?
-  vehicleNo           String?
-  vehicleType         String?
-  distance            Int?
-  ewayBillNo          String?
-  ewayBillDate        DateTime?
-  ewayBillValidUpto   DateTime?
-  createdAt           DateTime              @default(now())
-  updatedAt           DateTime
-  customer            Customer              @relation(fields: [customerId], references: [id])
-  godown              Godown                @relation(fields: [godownId], references: [id])
-  invoice             Invoice?              @relation(fields: [invoiceId], references: [id])
-  tenant              Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  id                String                @id
+  tenantId          String
+  invoiceId         String?
+  customerId        String
+  godownId          String
+  status            DcStatus              @default(DRAFT)
+  date              DateTime
+  notes             String?
+  transporterName   String?
+  transporterId     String?
+  transportMode     String?
+  vehicleNo         String?
+  vehicleType       String?
+  distance          Int?
+  ewayBillNo        String?
+  ewayBillDate      DateTime?
+  ewayBillValidUpto DateTime?
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime
+  customer          Customer              @relation(fields: [customerId], references: [id])
+  godown            Godown                @relation(fields: [godownId], references: [id])
+  invoice           Invoice?              @relation(fields: [invoiceId], references: [id])
+  tenant            Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   items             DeliveryChallanItem[]
 }
 
 model DeliveryChallanItem {
-  id              String          @id
-  challanId       String
-  itemId          String
-  batchNo         String?
-  quantity        Decimal         @db.Decimal(14, 2)
-  challan         DeliveryChallan @relation(fields: [challanId], references: [id], onDelete: Cascade)
-  item            Item            @relation(fields: [itemId], references: [id])
+  id        String          @id
+  challanId String
+  itemId    String
+  batchNo   String?
+  quantity  Decimal         @db.Decimal(14, 2)
+  challan   DeliveryChallan @relation(fields: [challanId], references: [id], onDelete: Cascade)
+  item      Item            @relation(fields: [itemId], references: [id])
 }
 
 model EInvoiceMeta {
@@ -2841,3 +2844,94 @@ enum PlatformAuditAction {
   FEATURE_FLAG_CHANGED
 }
 
+model Product {
+  id          String   @id @default(uuid())
+  code        String   @unique
+  name        String
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  productPlans      ProductPlan[]
+  subscriptionItems SubscriptionItem[]
+  tenantRoles       TenantProductRole[]
+}
+
+model ProductPlan {
+  id          String   @id @default(uuid())
+  productId   String
+  name        String
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  product           Product            @relation(fields: [productId], references: [id])
+  subscriptionItems SubscriptionItem[]
+}
+
+model PlatformSubscription {
+  id        String   @id @default(uuid())
+  tenantId  String   @unique
+  status    String   @default("ACTIVE")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  items  SubscriptionItem[]
+}
+
+model SubscriptionItem {
+  id                     String   @id @default(uuid())
+  platformSubscriptionId String
+  productId              String
+  productPlanId          String
+  status                 String   @default("ACTIVE")
+  startDate              DateTime @default(now())
+  endDate                DateTime
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  platformSubscription PlatformSubscription @relation(fields: [platformSubscriptionId], references: [id], onDelete: Cascade)
+  product              Product              @relation(fields: [productId], references: [id])
+  productPlan          ProductPlan          @relation(fields: [productPlanId], references: [id])
+
+  @@unique([platformSubscriptionId, productId])
+}
+
+model TenantProductRole {
+  id        String   @id @default(uuid())
+  tenantId  String
+  userId    String
+  productId String
+  role      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, userId, productId])
+  @@index([tenantId, productId])
+}
+
+model OutboxEvent {
+  id            String    @id @default(uuid())
+  eventType     String
+  aggregateType String
+  aggregateId   String
+  tenantId      String?
+  productId     String?
+  payload       Json
+  status        String    @default("PENDING")
+  attempts      Int       @default(0)
+  lastError     String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  processedAt   DateTime?
+
+  @@index([status, createdAt])
+  @@index([tenantId])
+}
