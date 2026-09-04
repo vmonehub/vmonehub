@@ -3,12 +3,12 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import * as request from 'supertest';
 import { AppModule } from '../src/app.module';
-import { PrismaService } from '../src/prisma/prisma.service';
-import { TenantPrismaService } from '../src/prisma/tenant-prisma.service';
+import { PrismaService } from '../src/core/prisma/prisma.service';
+import { TenantPrismaService } from '../src/core/prisma/tenant-prisma.service';
 import { JwtService } from '@nestjs/jwt';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import type { Cache } from 'cache-manager';
-import { BLOCKLIST_KEY } from '../src/auth/jwt.strategy';
+import { BLOCKLIST_KEY } from '../src/core/auth/jwt.strategy';
 import { UserRole, TenantStatus } from '@prisma/client';
 
 /**

@@ -1,5 +1,5 @@
 import { PrismaClient } from '@prisma/client';
-import { INDIAN_STATES } from '../src/common/constants/indian-states.constant';
+import { INDIAN_STATES } from '../src/core/common/constants/indian-states.constant';
 
 const prisma = new PrismaClient();
 

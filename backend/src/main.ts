@@ -4,8 +4,8 @@ import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { ValidationPipe } from '@nestjs/common';
 import * as express from 'express';
 import { HttpAdapterHost } from '@nestjs/core';
-import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
-import { monitoringService } from './common/monitoring/monitoring.service';
+import { AllExceptionsFilter } from './core/common/filters/all-exceptions.filter';
+import { monitoringService } from './core/common/monitoring/monitoring.service';
 
 async function bootstrap() {
   await monitoringService.init();
