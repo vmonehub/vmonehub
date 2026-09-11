@@ -3,6 +3,7 @@ import {
   Injectable,
   BadRequestException,
   NotFoundException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { PrismaService } from '../../../core/prisma/prisma.service';
 import { ProductRegistryService } from '../../../core/products/product-registry.service';
@@ -54,6 +55,24 @@ export class SalesService {
     private notificationsService: NotificationsService,
     private productRegistry: ProductRegistryService,
   ) {}
+
+  private assertSalesAccess(
+    sales: any,
+    actor: { id: string; globalRole?: string; role?: string },
+  ) {
+    console.log(
+      '[DEBUG] assertSalesAccess called with actor:',
+      JSON.stringify(actor),
+    );
+    if (!actor) return;
+    const globalRole = actor.globalRole || actor.role;
+    if (globalRole === GlobalRole.SUPER_ADMIN) return;
+    if (sales.userId !== actor.id) {
+      throw new ForbiddenException(
+        'Access denied to this sales executive profile',
+      );
+    }
+  }
 
   private getScalarString(value: unknown) {
     if (
@@ -884,6 +903,7 @@ export class SalesService {
           locality: data.locality,
           state: data.state,
           profileImage: data.profileImage,
+          profileImageAssetId: data.profileImageAssetId,
           status: 'ACTIVE', // Explicitly set active
         },
       });
@@ -893,11 +913,16 @@ export class SalesService {
   }
 
   // Update Profile (Self)
-  async updateProfile(salesId: string, data: UpdateSalesExecutiveProfileDto) {
+  async updateProfile(
+    salesId: string,
+    data: UpdateSalesExecutiveProfileDto,
+    actor?: any,
+  ) {
     const sales = await this.prisma.salesExecutive.findUnique({
       where: { id: salesId },
     });
     if (!sales) throw new NotFoundException('Profile not found');
+    this.assertSalesAccess(sales, actor);
 
     // Check uniqueness if changing
     const nextEmail = data.email?.trim().toLowerCase();
@@ -939,11 +964,12 @@ export class SalesService {
   }
 
   // Change Password
-  async changePassword(salesId: string, newPassword: string) {
+  async changePassword(salesId: string, newPassword: string, actor?: any) {
     const sales = await this.prisma.salesExecutive.findUnique({
       where: { id: salesId },
     });
     if (!sales) throw new NotFoundException('Profile not found');
+    this.assertSalesAccess(sales, actor);
 
     const hash = await bcrypt.hash(newPassword, 10);
 
@@ -953,15 +979,29 @@ export class SalesService {
     });
   }
 
-  async updateProfileImage(salesId: string, imageUrl: string) {
+  async updateProfileImage(salesId: string, imageUrl: string, actor?: any) {
     const sales = await this.prisma.salesExecutive.findUnique({
       where: { id: salesId },
     });
     if (!sales) throw new NotFoundException('Profile not found');
+    this.assertSalesAccess(sales, actor);
 
     return this.prisma.salesExecutive.update({
       where: { id: salesId },
       data: { profileImage: imageUrl },
+    });
+  }
+
+  async updateProfileImageAsset(salesId: string, assetId: string, actor?: any) {
+    const sales = await this.prisma.salesExecutive.findUnique({
+      where: { id: salesId },
+    });
+    if (!sales) throw new NotFoundException('Profile not found');
+    this.assertSalesAccess(sales, actor);
+
+    return this.prisma.salesExecutive.update({
+      where: { id: salesId },
+      data: { profileImageAssetId: assetId },
     });
   }
 
@@ -1679,7 +1719,7 @@ export class SalesService {
     return tenant;
   }
 
-  async getDashboard(idOrUserId: string) {
+  async getDashboard(idOrUserId: string, actor?: any) {
     const salesForBackfill = await this.prisma.salesExecutive.findFirst({
       where: {
         OR: [{ id: idOrUserId }, { userId: idOrUserId }],
@@ -1726,6 +1766,10 @@ export class SalesService {
           commissionRules: true,
         },
       });
+    }
+
+    if (profile) {
+      this.assertSalesAccess(profile, actor);
     }
 
     if (!profile) {
@@ -1810,7 +1854,10 @@ export class SalesService {
     };
   }
 
-  async requestPayoutByUserId(userId: string, amount?: number) {
+  async requestPayoutByUserId(userId: string, amount?: number, actor?: any) {
+    if (actor && actor.globalRole !== 'SUPER_ADMIN' && actor.id !== userId) {
+      throw new ForbiddenException('Access denied');
+    }
     const sales = await this.prisma.salesExecutive.findUnique({
       where: { userId },
       include: {
@@ -2943,7 +2990,7 @@ export class SalesService {
     };
   }
 
-  async getTenantsBySales(salesId: string) {
+  async getTenantsBySales(salesId: string, actor?: any) {
     const activations = await this.prisma.salesActivation.findMany({
       where: { salesId },
       include: {
@@ -3012,7 +3059,9 @@ export class SalesService {
           data: {
             name: 'Trial',
             description: 'System trial plan',
-            productCode: this.productRegistry.getDefaultProductCodes()[0].toUpperCase(),
+            productCode: this.productRegistry
+              .getDefaultProductCodes()[0]
+              .toUpperCase(),
             monthlyPrice: 0,
             yearlyPrice: 0,
             userLimit: 50,
@@ -3356,8 +3405,14 @@ export class SalesService {
     id: string,
     transactionId?: string,
     paymentMethod?: string,
+    actor?: any,
   ) {
-    return this.paymentService.markAsPaid(id, transactionId, paymentMethod);
+    return this.paymentService.markAsPaid(
+      id,
+      transactionId,
+      paymentMethod,
+      actor,
+    );
   }
 
   async verifyPayment(
@@ -3374,12 +3429,13 @@ export class SalesService {
     );
   }
 
-  async createGatewayOrder(paymentRequestId: string) {
-    return this.paymentService.createGatewayOrder(paymentRequestId);
+  async createGatewayOrder(paymentRequestId: string, actor?: any) {
+    return this.paymentService.createGatewayOrder(paymentRequestId, actor);
   }
 
   async confirmGatewayPayment(
     paymentRequestId: string,
+    actor: any,
     data: {
       razorpayOrderId: string;
       razorpayPaymentId: string;
@@ -3387,14 +3443,19 @@ export class SalesService {
       verifiedBy?: string;
     },
   ) {
-    return this.paymentService.confirmGatewayPayment(paymentRequestId, data);
+    return this.paymentService.confirmGatewayPayment(
+      paymentRequestId,
+      actor,
+      data,
+    );
   }
 
   async markPaymentFailed(
     paymentRequestId: string,
     details?: { reason?: string; code?: string; source?: string },
+    actor?: any,
   ) {
-    return this.paymentService.markAsFailed(paymentRequestId, details);
+    return this.paymentService.markAsFailed(paymentRequestId, details, actor);
   }
 
   async markAsRefunded(

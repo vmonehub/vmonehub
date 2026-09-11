@@ -28,7 +28,9 @@ import {
 } from './dto/sales-executive.dto';
 import { RegisterTenantDto } from './dto/register-tenant.dto';
 import { SettingsService } from '../../../core/settings/settings.service';
-import { ObjectStorageService } from '../../../core/common/storage/object-storage.service';
+import { StorageService } from '../../../core/storage/storage.service';
+
+import { FileSignaturePipe } from '../../../core/common/validators/file-signature.pipe';
 
 @Controller('sales')
 @UseGuards(AuthGuard('jwt'))
@@ -36,7 +38,7 @@ export class SalesController {
   constructor(
     private salesService: SalesService,
     private settingsService: SettingsService,
-    private objectStorageService: ObjectStorageService,
+    private storageService: StorageService,
   ) {}
 
   private async assertSalesOnboardingEnabled() {
@@ -107,7 +109,7 @@ export class SalesController {
     },
   ) {
     await this.assertCommissionEngineEnabled();
-    if (req.user?.role !== 'SUPER_ADMIN') {
+    if (req.user?.globalRole !== 'SUPER_ADMIN') {
       throw new ForbiddenException(
         'Only super admin can approve or reject commissions',
       );
@@ -127,7 +129,7 @@ export class SalesController {
     @Body() body: { transactionRef?: string },
   ) {
     await this.assertCommissionEngineEnabled();
-    if (req.user?.role !== 'SUPER_ADMIN') {
+    if (req.user?.globalRole !== 'SUPER_ADMIN') {
       throw new ForbiddenException(
         'Only super admin can mark commission payout as paid',
       );
@@ -162,6 +164,7 @@ export class SalesController {
 
   @Post('commission-rules')
   async upsertCommissionRule(
+    @Req() req: any,
     @Body()
     body: {
       salesId: string;
@@ -173,6 +176,11 @@ export class SalesController {
     },
   ) {
     await this.assertCommissionEngineEnabled();
+    if (req.user?.globalRole !== 'SUPER_ADMIN') {
+      throw new ForbiddenException(
+        'Only super admin can modify commission rules',
+      );
+    }
     return this.salesService.upsertCommissionRule({
       salesId: body.salesId,
       action: body.action,
@@ -185,29 +193,47 @@ export class SalesController {
   }
 
   @Get(':id/dashboard')
-  async getDashboard(@Param('id') id: string) {
-    return this.salesService.getDashboard(id);
+  async getDashboard(@Req() req: any, @Param('id') id: string) {
+    const dashboard = await this.salesService.getDashboard(id, req.user);
+    if (dashboard.profileImageAssetId) {
+      try {
+        const presignedUrl = await this.storageService.getPresignedUrl({
+          tenantId: 'common',
+          product: 'VMBILLX',
+          assetId: dashboard.profileImageAssetId,
+          purpose: 'VIEW',
+          expiresInSeconds: 3600,
+        });
+        dashboard.profileImage = presignedUrl;
+      } catch (e) {
+        console.error(`Failed to generate presigned URL for dashboard profile:`, e);
+      }
+    }
+    return dashboard;
   }
 
   @Patch('executive/:id/profile')
   async updateProfile(
+    @Req() req: any,
     @Param('id') id: string,
     @Body() body: UpdateSalesExecutiveProfileDto,
   ) {
-    return this.salesService.updateProfile(id, body);
+    return this.salesService.updateProfile(id, body, req.user);
   }
 
   @Patch('executive/:id/password')
   async changePassword(
+    @Req() req: any,
     @Param('id') id: string,
     @Body() body: { password: string },
   ) {
-    return this.salesService.changePassword(id, body.password);
+    return this.salesService.changePassword(id, body.password, req.user);
   }
 
   @Patch('executive/:id/image')
   @UseInterceptors(FileInterceptor('profileImage', salesImageUploadConfig))
   async updateProfileImage(
+    @Req() req: any,
     @Param('id') id: string,
     @UploadedFile() file: Express.Multer.File,
   ) {
@@ -215,15 +241,34 @@ export class SalesController {
     if (!file.buffer?.length) {
       throw new BadRequestException('Uploaded image is empty');
     }
-    const uploaded = await this.objectStorageService.uploadBuffer({
-      buffer: file.buffer,
-      originalName: file.originalname,
-      contentType: file.mimetype,
-      scope: 'sales/profiles',
-      tenantId: id,
+    const { Readable } = require('stream');
+    const safeTenantId = String(id || '').replace(/[^a-zA-Z0-9_-]/g, '') || 'common';
+    const uploadedAsset = await this.storageService.upload({
+      tenantId: safeTenantId,
+      product: 'VMBILLX',
+      category: 'SALES_PROFILE',
+      stream: Readable.from(file.buffer as Buffer),
+      originalFilename: file.originalname || 'profile.png',
+      mimeType: file.mimetype || 'image/png',
+      sizeBytes: file.size,
     });
-    const imageUrl = uploaded.url;
-    return this.salesService.updateProfileImage(id, imageUrl);
+    // Store the stable asset ID instead of the expiring URL
+    const updatedSales = await this.salesService.updateProfileImageAsset(id, uploadedAsset.id, req.user);
+    
+    // Generate fresh presigned URL for the response
+    const presignedUrl = await this.storageService.getPresignedUrl({
+      tenantId: safeTenantId,
+      product: 'VMBILLX',
+      assetId: uploadedAsset.id,
+      purpose: 'VIEW',
+      expiresInSeconds: 3600,
+    });
+    
+    return {
+      ...updatedSales,
+      profileImage: presignedUrl,
+      profileImageAssetId: uploadedAsset.id,
+    };
   }
 
   @Post('executive')
@@ -235,21 +280,65 @@ export class SalesController {
     await this.assertSalesOnboardingEnabled();
     // Add file path to data if file was uploaded
     if (file?.buffer?.length) {
-      const uploaded = await this.objectStorageService.uploadBuffer({
-        buffer: file.buffer,
-        originalName: file.originalname,
-        contentType: file.mimetype,
-        scope: 'sales/profiles',
-        tenantId: body?.email || 'common',
+      const { Readable } = require('stream');
+      const safeTenantId = String(body?.email || 'common').replace(/[^a-zA-Z0-9_-]/g, '');
+      const uploadedAsset = await this.storageService.upload({
+        tenantId: safeTenantId || 'common',
+        product: 'VMBILLX',
+        category: 'SALES_PROFILE',
+        stream: Readable.from(file.buffer as Buffer),
+        originalFilename: file.originalname || 'profile.png',
+        mimeType: file.mimetype || 'image/png',
+        sizeBytes: file.size,
       });
-      body.profileImage = uploaded.url;
+      body.profileImageAssetId = uploadedAsset.id;
     }
-    return this.salesService.createExecutive(body);
+    const executive = await this.salesService.createExecutive(body);
+    
+    let presignedUrl = executive.profile?.profileImage;
+    if (executive.profile?.profileImageAssetId) {
+       presignedUrl = await this.storageService.getPresignedUrl({
+         tenantId: String(body?.email || 'common').replace(/[^a-zA-Z0-9_-]/g, '') || 'common',
+         product: 'VMBILLX',
+         assetId: executive.profile.profileImageAssetId,
+         purpose: 'VIEW',
+         expiresInSeconds: 3600,
+       });
+    }
+
+    if (executive.profile) {
+      executive.profile.profileImage = presignedUrl;
+    }
+
+    return executive;
   }
 
   @Get('executives')
   async findAll() {
-    return this.salesService.findAll();
+    const executives = await this.salesService.findAll();
+    return Promise.all(
+      executives.map(async (exec) => {
+        let profileImage = exec.profileImage;
+        if (exec.profileImageAssetId) {
+          try {
+            profileImage = await this.storageService.getPresignedUrl({
+              tenantId: String(exec.user?.email || 'common').replace(/[^a-zA-Z0-9_-]/g, '') || 'common',
+              product: 'VMBILLX',
+              assetId: exec.profileImageAssetId,
+              purpose: 'VIEW',
+              expiresInSeconds: 3600,
+            });
+          } catch (e) {
+            // Log but don't fail the list request if a single image fails
+            console.error(`Failed to get presigned URL for sales executive ${exec.id}:`, e);
+          }
+        }
+        return {
+          ...exec,
+          profileImage,
+        };
+      })
+    );
   }
 
   @Post('quotation/preview')
@@ -290,8 +379,8 @@ export class SalesController {
   }
 
   @Get(':id/tenants')
-  async getTenants(@Param('id') salesId: string) {
-    return this.salesService.getTenantsBySales(salesId);
+  async getTenants(@Req() req: any, @Param('id') salesId: string) {
+    return this.salesService.getTenantsBySales(salesId, req.user);
   }
 
   @Post('payouts/request')
@@ -303,13 +392,14 @@ export class SalesController {
     return this.salesService.requestPayoutByUserId(
       req.user.id,
       body?.amount !== undefined ? Number(body.amount) : undefined,
+      req.user,
     );
   }
 
   @Get('payouts/requests')
   async getPendingPayoutRequests(@Req() req: any) {
     await this.assertCommissionEngineEnabled();
-    if (req.user?.role !== 'SUPER_ADMIN') {
+    if (req.user?.globalRole !== 'SUPER_ADMIN') {
       throw new ForbiddenException('Only super admin can view payout requests');
     }
     return this.salesService.getPendingPayoutRequests();
@@ -400,12 +490,13 @@ export class SalesController {
       id,
       body.transactionId,
       paymentMethod || undefined,
+      req.user,
     );
   }
 
   @Post('payment/:id/gateway/order')
-  async createGatewayOrder(@Param('id') id: string) {
-    return this.salesService.createGatewayOrder(id);
+  async createGatewayOrder(@Req() req: any, @Param('id') id: string) {
+    return this.salesService.createGatewayOrder(id, req.user);
   }
 
   @Post('payment/:id/gateway/confirm')
@@ -419,7 +510,7 @@ export class SalesController {
       razorpaySignature: string;
     },
   ) {
-    return this.salesService.confirmGatewayPayment(id, {
+    return this.salesService.confirmGatewayPayment(id, req.user, {
       razorpayOrderId: body.razorpayOrderId,
       razorpayPaymentId: body.razorpayPaymentId,
       razorpaySignature: body.razorpaySignature,
@@ -429,6 +520,7 @@ export class SalesController {
 
   @Post('payment/:id/mark-failed')
   async markPaymentFailed(
+    @Req() req: any,
     @Param('id') id: string,
     @Body()
     body?: {
@@ -437,7 +529,7 @@ export class SalesController {
       source?: string;
     },
   ) {
-    return this.salesService.markPaymentFailed(id, body);
+    return this.salesService.markPaymentFailed(id, body, req.user);
   }
 
   @Post('payment/:id/mark-refunded')
@@ -450,7 +542,7 @@ export class SalesController {
       transactionId?: string;
     },
   ) {
-    if (req.user?.role !== 'SUPER_ADMIN') {
+    if (req.user?.globalRole !== 'SUPER_ADMIN') {
       throw new ForbiddenException('Only super admin can refund payments');
     }
     return this.salesService.markAsRefunded(id, {
@@ -462,6 +554,7 @@ export class SalesController {
 
   @Post('payment/:id/verify')
   async verifyPayment(
+    @Req() req: any,
     @Param('id') id: string,
     @Body()
     body: {
@@ -470,6 +563,9 @@ export class SalesController {
       transactionId?: string;
     },
   ) {
+    if (req.user?.globalRole !== 'SUPER_ADMIN') {
+      throw new ForbiddenException('Only super admin can verify payments');
+    }
     return this.salesService.verifyPayment(
       id,
       body.verifiedBy,
@@ -488,7 +584,7 @@ export class SalesController {
     @Req() req: any,
     @Body() body?: { dryRun?: boolean },
   ) {
-    if (req.user?.role !== 'SUPER_ADMIN') {
+    if (req.user?.globalRole !== 'SUPER_ADMIN') {
       throw new ForbiddenException(
         'Only super admin can run duplicate payment cleanup',
       );
@@ -502,7 +598,7 @@ export class SalesController {
 
   @Post('trials/backfill-plan')
   async backfillTrialPlanAssignments(@Req() req: any) {
-    if (req.user?.role !== 'SUPER_ADMIN') {
+    if (req.user?.globalRole !== 'SUPER_ADMIN') {
       throw new ForbiddenException(
         'Only super admin can run trial plan backfill',
       );
@@ -515,7 +611,7 @@ export class SalesController {
     @Req() req: any,
     @Param('tenantId') tenantId: string,
   ) {
-    if (req.user?.role !== 'SUPER_ADMIN') {
+    if (req.user?.globalRole !== 'SUPER_ADMIN') {
       throw new ForbiddenException(
         'Only super admin can reconcile tenant payment status',
       );

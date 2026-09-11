@@ -254,6 +254,7 @@ export class StorageService {
   async getPresignedUrl(params: {
     assetId: string;
     tenantId: string;
+    product: string;
     purpose: 'DOWNLOAD' | 'VIEW';
     expiresInSeconds: number;
   }): Promise<string> {
@@ -269,9 +270,9 @@ export class StorageService {
       throw new BadRequestException('File asset has been deleted.');
     }
 
-    if (asset.tenantId !== params.tenantId) {
+    if (asset.tenantId !== params.tenantId || asset.product !== params.product) {
       throw new BadRequestException(
-        'Access denied. Asset does not belong to this tenant.',
+        'Access denied. Asset does not belong to this tenant or product.',
       );
     }
 
@@ -284,15 +285,73 @@ export class StorageService {
   async downloadStream(
     assetId: string,
     tenantId: string,
+    product: string,
   ): Promise<NodeJS.ReadableStream> {
     const asset = await this.prisma.fileAsset.findUnique({
       where: { id: assetId },
     });
 
-    if (!asset || asset.deletedAt || asset.tenantId !== tenantId) {
-      throw new BadRequestException('Asset not available.');
+    if (!asset || asset.deletedAt || asset.tenantId !== tenantId || asset.product !== product) {
+      throw new BadRequestException('Asset not available or access denied.');
     }
 
     return this.objectStorage.downloadStream(asset.objectKey);
+  }
+
+  async deleteAsset(
+    assetId: string,
+    tenantId: string,
+    product: string,
+  ): Promise<void> {
+    const asset = await this.prisma.fileAsset.findUnique({
+      where: { id: assetId },
+      include: { derivatives: true },
+    });
+
+    if (!asset) {
+      throw new BadRequestException('File asset not found.'); // Could be 404, but matching existing style
+    }
+
+    if (asset.tenantId !== tenantId || asset.product !== product) {
+      // Must throw 403 for unauthorized as per contract
+      const { ForbiddenException } = require('@nestjs/common');
+      throw new ForbiddenException('Access denied.');
+    }
+
+    // Collect all object keys to delete (original + derivatives)
+    const keysToDelete = [asset.objectKey];
+    if (asset.derivatives && asset.derivatives.length > 0) {
+      for (const derivative of asset.derivatives) {
+        keysToDelete.push(derivative.objectKey);
+      }
+    }
+
+    if (!asset.deletedAt) {
+      // Soft delete DB record and all derivatives in a transaction
+      await this.prisma.$transaction(async (tx) => {
+        await tx.fileAsset.update({
+          where: { id: assetId },
+          data: { deletedAt: new Date() },
+        });
+        
+        if (asset.derivatives && asset.derivatives.length > 0) {
+          await tx.fileAsset.updateMany({
+            where: { sourceFileId: assetId },
+            data: { deletedAt: new Date() },
+          });
+        }
+      });
+    }
+
+    // S3 Hard Delete
+    try {
+      await this.objectStorage.deleteObjects(keysToDelete);
+    } catch (err) {
+      this.logger.error(
+        `Failed to delete S3 objects for asset ${assetId}`,
+        err instanceof Error ? err.stack : String(err),
+      );
+      // DB succeeded, S3 failed. Accept orphan.
+    }
   }
 }

@@ -11,11 +11,13 @@ import {
   InventoryTxnType,
   Prisma,
 } from '@prisma/client';
+import { sanitizeForCsv } from '../../../core/common/utils/csv-security.util';
 import { PrismaService } from '../../../core/prisma/prisma.service';
 import { extname } from 'path';
 import * as XLSX from 'xlsx';
 import { XMLParser } from 'fast-xml-parser';
-import { ObjectStorageService } from '../../../core/common/storage/object-storage.service';
+import { SubscriptionsService } from '../../../core/subscriptions/subscriptions.service';
+import { StorageService } from '../../../core/storage/storage.service';
 
 const CHUNK_SIZE = 500;
 
@@ -317,7 +319,8 @@ export class ImportsService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly objectStorageService: ObjectStorageService,
+    private readonly storageService: StorageService,
+    private readonly subscriptionsService: SubscriptionsService,
   ) {}
 
   private normalizeHeader(value: unknown) {
@@ -335,11 +338,13 @@ export class ImportsService {
 
   private toCsvValue(value: unknown) {
     if (value === null || value === undefined) return '';
-    const raw = String(value);
-    if (raw.includes(',') || raw.includes('"') || raw.includes('\n')) {
-      return `"${raw.replace(/"/g, '""')}"`;
+    const stringValue = sanitizeForCsv(value);
+
+    // Escape quotes and wrap in quotes if there's a comma
+    if (stringValue.includes(',') || stringValue.includes('"')) {
+      return `"${stringValue.replace(/"/g, '""')}"`;
     }
-    return raw;
+    return stringValue;
   }
 
   private toNumber(value: unknown): number | null {
@@ -990,12 +995,16 @@ export class ImportsService {
       entityType,
       params.requestedSheetName,
     );
-    const storedFile = await this.objectStorageService.uploadBuffer({
-      buffer: params.file.buffer,
-      originalName: params.file.originalname,
-      contentType: params.file.mimetype,
-      scope: 'imports/source-files',
-      tenantId: params.tenantId,
+    const { Readable } = require('stream');
+    const safeTenantId = String(params.tenantId || '').replace(/[^a-zA-Z0-9_-]/g, '') || 'common';
+    const storedAsset = await this.storageService.upload({
+      tenantId: safeTenantId,
+      product: 'VMBILLX',
+      category: 'IMPORTS_SOURCE',
+      stream: Readable.from(params.file.buffer as Buffer),
+      originalFilename: params.file.originalname,
+      mimeType: params.file.mimetype || 'application/octet-stream',
+      sizeBytes: params.file.size,
     });
 
     const mapping = this.buildColumnMapping(parsed.headers, entityType);
@@ -1016,7 +1025,8 @@ export class ImportsService {
         tenantId: params.tenantId,
         entityType,
         fileName: params.file.originalname,
-        filePath: storedFile.uri,
+        filePath: storedAsset.id,
+        fileAssetId: storedAsset.id,
         sheetName: parsed.activeSheet,
         status: ImportStatus.READY,
         totalRows: parsed.dataRows.length,
@@ -1069,7 +1079,11 @@ export class ImportsService {
       );
     }
     try {
-      await this.objectStorageService.readBufferFromUri(importLog.filePath);
+      const stream = await this.storageService.downloadStream(
+        importLog.filePath,
+        importLog.tenantId,
+        'VMBILLX',
+      );
     } catch {
       throw new BadRequestException(
         'Original import file is no longer available.',
@@ -1846,10 +1860,18 @@ export class ImportsService {
           : {};
       const options = this.parseImportOptions(importLog.options || {});
 
-      const sourceFileBuffer =
-        await this.objectStorageService.readBufferFromUri(
-          String(importLog.filePath || ''),
-        );
+      const stream = await this.storageService.downloadStream(
+        String(importLog.filePath || ''),
+        importLog.tenantId,
+        'VMBILLX',
+      );
+      
+      const chunks: Buffer[] = [];
+      for await (const chunk of stream) {
+        chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
+      }
+      const sourceFileBuffer = Buffer.concat(chunks);
+      
       const parsed = this.parseTabularBuffer(
         sourceFileBuffer,
         importLog.fileName,

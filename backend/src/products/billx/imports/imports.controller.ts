@@ -23,26 +23,8 @@ import { JwtAuthGuard } from '../../../core/auth/jwt-auth.guard';
 import { SubscriptionsService } from '../../../core/subscriptions/subscriptions.service';
 import { PrismaService } from '../../../core/prisma/prisma.service';
 
-const ALLOWED_IMPORT_EXTENSIONS = new Set(['.csv', '.xlsx', '.xls', '.xml']);
-
-const importUploadConfig = {
-  storage: memoryStorage(),
-  fileFilter: (_req, file, callback) => {
-    const extension = path.extname(file.originalname || '').toLowerCase();
-    if (!ALLOWED_IMPORT_EXTENSIONS.has(extension)) {
-      return callback(
-        new BadRequestException(
-          'Only CSV, XLSX, XLS, or XML files are supported for imports.',
-        ),
-        false,
-      );
-    }
-    callback(null, true);
-  },
-  limits: {
-    fileSize: 50 * 1024 * 1024,
-  },
-};
+import { importUploadConfig } from '../../../core/common/config/multer.config';
+import { FileSignaturePipe } from '../../../core/common/validators/file-signature.pipe';
 
 @Controller('imports')
 @UseGuards(JwtAuthGuard)
@@ -185,7 +167,7 @@ export class ImportsController {
   @UseInterceptors(FileInterceptor('file', importUploadConfig))
   async analyzeImport(
     @Param('entityType') entityTypeRaw: string,
-    @UploadedFile() file: Express.Multer.File,
+    @UploadedFile(FileSignaturePipe) file: Express.Multer.File,
     @Body('sheetName') sheetName: string,
     @Request() req: any,
   ) {

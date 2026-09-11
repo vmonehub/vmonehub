@@ -41,6 +41,7 @@ import { TeamModule } from './products/taskx/team/team.module';
 import { ProjectModule } from './products/taskx/project/project.module';
 import { TaskModule } from './products/taskx/task/task.module';
 import { CommentModule } from './products/taskx/comment/comment.module';
+import { StoragePlatformModule } from './core/storage/storage.module';
 
 @Module({
   imports: [
@@ -83,6 +84,7 @@ import { CommentModule } from './products/taskx/comment/comment.module';
     ProjectModule,
     TaskModule,
     CommentModule,
+    StoragePlatformModule,
   ],
   controllers: [AppController],
   providers: [AppService, { provide: APP_GUARD, useClass: ThrottlerGuard }],

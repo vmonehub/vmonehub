@@ -28,7 +28,8 @@ import {
   resolvePaymentProfile,
   toLegacyBankDetails,
 } from '../../../core/common/config/payment-profile.config';
-import { ObjectStorageService } from '../../../core/common/storage/object-storage.service';
+import { StorageService } from '../../../core/storage/storage.service';
+import { safeFetch } from '../../../core/common/utils/ssrf-safe-fetch.util';
 
 type InventoryCostingMethod =
   'MOVING_AVERAGE' | 'STANDARD_COST' | 'FIFO' | 'FEFO' | 'BATCH_LOT';
@@ -81,6 +82,7 @@ type InvoiceAttachmentMeta = {
   type?: string;
   lastModified?: number;
   url?: string;
+  assetId?: string;
 };
 
 type InvoicePoReferenceMeta = {
@@ -125,7 +127,7 @@ export class InvoicesService {
     private tenantAccountsService: TenantAccountsService,
     private accountingService: AccountingService,
     private branchInventoryService: BranchInventoryService,
-    private objectStorageService: ObjectStorageService,
+    private storageService: StorageService,
     private auditService: AuditService,
   ) {}
 
@@ -406,6 +408,7 @@ export class InvoicesService {
             ? Number(row.lastModified)
             : undefined,
           url: String(row.url || '').trim() || undefined,
+          assetId: String(row.assetId || '').trim() || undefined,
         } as InvoiceAttachmentMeta;
       })
       .filter((row): row is InvoiceAttachmentMeta => Boolean(row));
@@ -514,6 +517,26 @@ export class InvoicesService {
     }
     if (Object.keys(payload).length === 0) return null;
     return JSON.stringify(payload);
+  }
+
+  private async syncInvoiceAttachments(
+    tx: Prisma.TransactionClient,
+    invoiceId: string,
+    attachments: InvoiceAttachmentMeta[],
+  ) {
+    await tx.invoiceAttachment.deleteMany({ where: { invoiceId } });
+    const attachmentsData: { invoiceId: string; assetId: string }[] = [];
+    for (const attachment of attachments) {
+      if (attachment.assetId) {
+        attachmentsData.push({
+          invoiceId,
+          assetId: attachment.assetId,
+        });
+      }
+    }
+    if (attachmentsData.length > 0) {
+      await tx.invoiceAttachment.createMany({ data: attachmentsData });
+    }
   }
 
   private parseInvoiceWorkflowMetadata(existingPaymentTerms: unknown) {
@@ -958,20 +981,31 @@ export class InvoicesService {
     const uploadableFiles = (Array.isArray(files) ? files : []).filter((file) =>
       Boolean(file?.buffer?.length),
     );
+    const { Readable } = require('stream');
     const normalizedFiles = await Promise.all(
       uploadableFiles.map(async (file) => {
-        const uploaded = await this.objectStorageService.uploadBuffer({
-          buffer: file.buffer as Buffer,
-          originalName: file.originalname,
-          contentType: file.mimetype,
-          scope: 'invoices/attachments',
+        const uploadedAsset = await this.storageService.upload({
           tenantId: safeTenantId,
+          product: 'VMBILLX',
+          category: 'INVOICE_ATTACHMENT',
+          stream: Readable.from(file.buffer as Buffer),
+          originalFilename: file.originalname || 'attachment',
+          mimeType: file.mimetype || 'application/octet-stream',
+          sizeBytes: file.size,
+        });
+        const presignedUrl = await this.storageService.getPresignedUrl({
+          tenantId: safeTenantId,
+          product: 'VMBILLX',
+          assetId: uploadedAsset.id,
+          purpose: 'VIEW',
+          expiresInSeconds: 3600,
         });
         return {
           name: String(file.originalname || '').trim() || 'attachment',
-          size: Number(file.size || uploaded.size || 0),
+          size: Number(file.size || uploadedAsset.sizeBytes || 0),
           type: String(file.mimetype || '').trim() || undefined,
-          url: uploaded.url,
+          url: presignedUrl,
+          assetId: uploadedAsset.id,
           lastModified: Date.now(),
         };
       }),
@@ -1010,22 +1044,33 @@ export class InvoicesService {
       throw new NotFoundException('Invoice not found');
     }
 
+    const { Readable } = require('stream');
     const safeTenantId =
       String(tenantId || '').replace(/[^a-zA-Z0-9_-]/g, '') || 'common';
-    const uploaded = await this.objectStorageService.uploadBuffer({
-      buffer: file.buffer,
-      originalName: file.originalname,
-      contentType: file.mimetype || 'application/pdf',
-      scope: 'invoices/generated',
+    const uploadedAsset = await this.storageService.upload({
       tenantId: safeTenantId,
+      product: 'VMBILLX',
+      category: 'INVOICE_GENERATED',
+      stream: Readable.from(file.buffer as Buffer),
+      originalFilename: file.originalname || 'invoice.pdf',
+      mimeType: file.mimetype || 'application/pdf',
+      sizeBytes: file.size,
+    });
+    const presignedUrl = await this.storageService.getPresignedUrl({
+      tenantId: safeTenantId,
+      product: 'VMBILLX',
+      assetId: uploadedAsset.id,
+      purpose: 'VIEW',
+      expiresInSeconds: 3600,
     });
 
     const generatedAttachment: InvoiceAttachmentMeta = {
       name: this.resolveGeneratedInvoiceName(invoice.number, file.originalname),
-      size: Number(file.size || uploaded.size || 0),
+      size: Number(file.size || uploadedAsset.sizeBytes || 0),
       type: 'application/pdf',
       lastModified: Date.now(),
-      url: uploaded.url,
+      url: presignedUrl,
+      assetId: uploadedAsset.id,
     };
     const existingAttachments = this.parseStoredInvoiceAttachments(
       invoice.paymentTerms,
@@ -1043,12 +1088,16 @@ export class InvoicesService {
       existingPoReferences,
     );
 
-    await this.prisma.invoice.update({
-      where: { id: invoice.id },
+    const updateResult = await this.prisma.invoice.updateMany({
+      where: { id: invoice.id, tenantId },
       data: {
         paymentTerms,
       },
     });
+
+    if (updateResult.count === 0) {
+      throw new NotFoundException('Invoice not found or unauthorized');
+    }
 
     return {
       invoiceId: invoice.id,
@@ -1198,14 +1247,22 @@ export class InvoicesService {
       invoice.paymentTerms,
       nextComplianceMeta,
     );
-    const updated = await this.prisma.invoice.update({
-      where: { id: invoice.id },
+    const updateResult = await this.prisma.invoice.updateMany({
+      where: { id: invoice.id, tenantId },
       data: {
         irn,
         ackNo,
         ewayBillNo,
         paymentTerms: compliancePayload,
       },
+    });
+
+    if (updateResult.count === 0) {
+      throw new NotFoundException('Invoice not found or unauthorized');
+    }
+
+    const updated = (await this.prisma.invoice.findFirst({
+      where: { id: invoice.id, tenantId },
       select: {
         id: true,
         number: true,
@@ -1215,7 +1272,7 @@ export class InvoicesService {
         ewayBillNo: true,
         paymentTerms: true,
       },
-    });
+    }))!;
 
     await this.auditService.log({
       tenantId,
@@ -1982,17 +2039,15 @@ export class InvoicesService {
     const timeoutMs = Number(
       process.env.NOTIFICATIONS_REQUEST_TIMEOUT_MS || 10000,
     );
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      const res = await fetch(url, {
+      const res = await safeFetch(url, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           ...(headers || {}),
         },
         body: JSON.stringify(payload),
-        signal: controller.signal,
+        timeout: timeoutMs,
       });
       if (!res.ok) {
         const text = await res.text().catch(() => '');
@@ -2000,8 +2055,8 @@ export class InvoicesService {
           `HTTP ${res.status}${text ? `: ${text.slice(0, 250)}` : ''}`,
         );
       }
-    } finally {
-      clearTimeout(timeout);
+    } catch (error) {
+      throw new Error(`Request failed: ${(error as Error).message}`);
     }
   }
 
@@ -2158,7 +2213,9 @@ export class InvoicesService {
     const fyDb = `${startYear % 100}-${(startYear + 1) % 100}`; // '25-26'
 
     // Get Branch Code
-    const branch = await tx.branch.findUnique({ where: { id: branchId } });
+    const branch = await tx.branch.findFirst({
+      where: { id: branchId, tenantId },
+    });
     if (!branch) throw new Error('Branch not found for invoice generation');
     const branchCode = branch.code;
 
@@ -2212,8 +2269,8 @@ export class InvoicesService {
       resolvedPrefix !== desiredPrefix &&
       ['QUO', 'PROFORMA', 'DN'].includes(type)
     ) {
-      await tx.invoiceSeries.update({
-        where: { id: series.id },
+      await tx.invoiceSeries.updateMany({
+        where: { id: series.id, tenantId },
         data: { prefix: desiredPrefix },
       });
       resolvedPrefix = desiredPrefix;
@@ -2505,22 +2562,23 @@ export class InvoicesService {
           customerId = customer.id;
           customerGstin = customer.gstin;
         }
-      } else if (
-        customerId &&
-        this.isUuid(customerId) &&
-        (!customerGstin || customerGstin === 'undefined')
-      ) {
-        const customer = await this.prisma.customer.findUnique({
-          where: { id: customerId },
+      } else if (customerId && this.isUuid(customerId)) {
+        const customer = await this.prisma.customer.findFirst({
+          where: { id: customerId, tenantId },
           select: {
             gstin: true,
             stateCode: true,
             stateName: true,
           },
         });
-        customerGstin = customer?.gstin;
-        customerStateCode = this.normalizeStateCode(customer?.stateCode);
-        customerStateName = String(customer?.stateName || '').trim();
+        if (!customer) {
+          throw new NotFoundException('Customer not found');
+        }
+        if (!customerGstin || customerGstin === 'undefined') {
+          customerGstin = customer.gstin;
+          customerStateCode = this.normalizeStateCode(customer.stateCode);
+          customerStateName = String(customer.stateName || '').trim();
+        }
       }
 
       // Sanitize GSTIN strings
@@ -3086,6 +3144,8 @@ export class InvoicesService {
           },
         });
 
+        await this.syncInvoiceAttachments(tx, invoice.id, normalizedInvoiceAttachments);
+
         // Handle Credit Consumption
         if (
           creditsUsed > 0 &&
@@ -3105,8 +3165,8 @@ export class InvoicesService {
               Math.min(Number(credit.balanceAmount), remaining).toFixed(2),
             );
 
-            await tx.customerCredit.update({
-              where: { id: credit.id },
+            await tx.customerCredit.updateMany({
+              where: { id: credit.id, tenantId },
               data: { balanceAmount: { decrement: consume } },
             });
 
@@ -3630,8 +3690,8 @@ export class InvoicesService {
       );
 
       // 1. Update Invoice status and number
-      const invoice = await tx.invoice.update({
-        where: { id },
+      const updateResult = await tx.invoice.updateMany({
+        where: { id, tenantId },
         data: {
           branchId,
           status,
@@ -3656,6 +3716,15 @@ export class InvoicesService {
           profitIsEstimated: Boolean(profitSnapshot.profitIsEstimated),
         },
       });
+
+      if (updateResult.count === 0) {
+        throw new NotFoundException('Quotation not found or unauthorized');
+      }
+
+      const invoice = (await tx.invoice.findFirst({
+        where: { id, tenantId },
+        include: { items: true, customer: true },
+      }))!;
 
       if (
         !shouldReuseDeliveredStock &&
@@ -3751,8 +3820,8 @@ export class InvoicesService {
               Math.min(Number(credit.balanceAmount), remaining).toFixed(2),
             );
 
-            await tx.customerCredit.update({
-              where: { id: credit.id },
+            await tx.customerCredit.updateMany({
+              where: { id: credit.id, tenantId },
               data: { balanceAmount: { decrement: consume } },
             });
 
@@ -3949,8 +4018,8 @@ export class InvoicesService {
       );
       const isFullyPaid = newBalanceDue <= 0.009;
 
-      const updatedInvoice = await tx.invoice.update({
-        where: { id: invoice.id },
+      const updateResult = await tx.invoice.updateMany({
+        where: { id: invoice.id, tenantId },
         data: {
           amountPaid: newAmountPaid,
           balanceDue: newBalanceDue,
@@ -3958,12 +4027,20 @@ export class InvoicesService {
           paymentStatus: isFullyPaid ? 'PAID' : 'PARTIALLY_PAID',
           status: isFullyPaid ? 'PAID' : 'PARTIAL',
         },
+      });
+
+      if (updateResult.count === 0) {
+        throw new NotFoundException('Invoice not found or unauthorized');
+      }
+
+      const updatedInvoice = (await tx.invoice.findFirst({
+        where: { id: invoice.id, tenantId },
         include: {
           customer: true,
           items: true,
           payments: true,
         },
-      });
+      }))!;
 
       if (invoice.customerId) {
         await this.ledgerService.addEntryUsingTransaction(tx, {
@@ -4326,8 +4403,8 @@ export class InvoicesService {
       // The user request emphasizes editing details.
       if (customerId) {
         // Update existing customer if details provided
-        await this.prisma.customer.update({
-          where: { id: customerId },
+        await this.prisma.customer.updateMany({
+          where: { id: customerId, tenantId },
           data: {
             name: data.customerName,
             phone: data.customerPhone,
@@ -4341,18 +4418,25 @@ export class InvoicesService {
     }
 
     let customerGstin = data.customerGstin;
-    if (customerId && (!customerGstin || customerGstin === 'undefined')) {
-      const customer = await this.prisma.customer.findUnique({
-        where: { id: customerId },
+    if (customerId) {
+      const customer = await this.prisma.customer.findFirst({
+        where: { id: customerId, tenantId },
         select: {
           gstin: true,
           stateCode: true,
           stateName: true,
         },
       });
-      customerGstin = customer?.gstin;
-      customerStateCode = this.normalizeStateCode(customer?.stateCode);
-      customerStateName = String(customer?.stateName || '').trim();
+
+      if (!customer) {
+        throw new NotFoundException('Customer not found');
+      }
+
+      if (!customerGstin || customerGstin === 'undefined') {
+        customerGstin = customer.gstin;
+        customerStateCode = this.normalizeStateCode(customer.stateCode);
+        customerStateName = String(customer.stateName || '').trim();
+      }
     }
     const cleanCustomerGstin =
       customerGstin === 'undefined' || !customerGstin ? '' : customerGstin;
@@ -4681,9 +4765,8 @@ export class InvoicesService {
         });
       }
 
-      // 8. Update Invoice
-      const updated = await tx.invoice.update({
-        where: { id },
+      const updateResult = await tx.invoice.updateMany({
+        where: { id, tenantId },
         data: {
           branchId,
           customerId,
@@ -4716,21 +4799,34 @@ export class InvoicesService {
                 existingInvoice.placeOfSupply,
           placeOfDelivery: data.placeOfDelivery,
           paymentTerms: serializedAttachmentPayload,
-          items: {
-            deleteMany: {},
-            create: finalItems.map(
-              ({ total, itemId, lineSubtotal, ...rest }) => ({
-                ...rest,
-                total: round(total),
-                ...(itemId && inventoryCostContext.itemCostById.has(itemId)
-                  ? { item: { connect: { id: itemId } } }
-                  : {}),
-              }),
-            ),
-          },
         },
-        include: { items: true, customer: true },
       });
+
+      if (updateResult.count === 0) {
+        throw new NotFoundException('Invoice not found or unauthorized');
+      }
+
+      await this.syncInvoiceAttachments(tx, id, normalizedInvoiceAttachments);
+
+      await tx.invoiceItem.deleteMany({ where: { invoiceId: id } });
+      if (finalItems.length > 0) {
+        await tx.invoiceItem.createMany({
+          data: finalItems.map(({ total, itemId, lineSubtotal, ...rest }) => ({
+            ...rest,
+            invoiceId: id,
+            total: round(total),
+            itemId:
+              itemId && inventoryCostContext.itemCostById.has(itemId)
+                ? itemId
+                : null,
+          })),
+        });
+      }
+
+      const updated = (await tx.invoice.findFirst({
+        where: { id, tenantId },
+        include: { items: true, customer: true },
+      }))!;
 
       if (updated.customerId) {
         await this.ledgerService.addEntryUsingTransaction(tx, {
@@ -4853,8 +4949,8 @@ export class InvoicesService {
           });
         }
 
-        const updatedDeliveryChallan = await tx.invoice.update({
-          where: { id: invoice.id },
+        const updateResult = await tx.invoice.updateMany({
+          where: { id: invoice.id, tenantId },
           data: {
             status: 'CANCELLED',
             paymentStatus: 'CANCELLED',
@@ -4866,12 +4962,22 @@ export class InvoicesService {
                 : null,
             cancelledById: actor?.id || null,
           },
+        });
+
+        if (updateResult.count === 0) {
+          throw new NotFoundException(
+            'Delivery challan not found or unauthorized',
+          );
+        }
+
+        const updatedDeliveryChallan = (await tx.invoice.findFirst({
+          where: { id: invoice.id, tenantId },
           include: {
             customer: true,
             items: true,
             payments: true,
           },
-        });
+        }))!;
 
         return updatedDeliveryChallan;
       }
@@ -4935,16 +5041,16 @@ export class InvoicesService {
         reference: string | null;
       }>;
       for (const payment of existingPayments) {
-        await tx.payment.update({
-          where: { id: payment.id },
+        await tx.payment.updateMany({
+          where: { id: payment.id, tenantId },
           data: {
             reference: `[CANCELLED] ${payment.reference || ''}`.trim(),
           },
         });
       }
 
-      const updated = await tx.invoice.update({
-        where: { id: invoice.id },
+      const updateResult = await tx.invoice.updateMany({
+        where: { id: invoice.id, tenantId },
         data: {
           status: 'CANCELLED',
           paymentStatus: 'CANCELLED',
@@ -4958,12 +5064,20 @@ export class InvoicesService {
               : null,
           cancelledById: actor?.id || null,
         },
+      });
+
+      if (updateResult.count === 0) {
+        throw new NotFoundException('Invoice not found or unauthorized');
+      }
+
+      const updated = (await tx.invoice.findFirst({
+        where: { id: invoice.id, tenantId },
         include: {
           customer: true,
           items: true,
           payments: true,
         },
-      });
+      }))!;
 
       return updated;
     });
@@ -5033,8 +5147,8 @@ export class InvoicesService {
         }
       }
 
-      return tx.invoice.update({
-        where: { id: invoice.id },
+      const updateResult = await tx.invoice.updateMany({
+        where: { id: invoice.id, tenantId },
         data: {
           amountPaid: nextAmountPaid,
           ...(data?.paymentMode !== undefined
@@ -5045,12 +5159,20 @@ export class InvoicesService {
             : {}),
           paymentStatus: 'CANCELLED',
         },
+      });
+
+      if (updateResult.count === 0) {
+        throw new NotFoundException('Invoice not found or unauthorized');
+      }
+
+      return (await tx.invoice.findFirst({
+        where: { id: invoice.id, tenantId },
         include: {
           customer: true,
           items: true,
           payments: true,
         },
-      });
+      }))!;
     });
   }
 

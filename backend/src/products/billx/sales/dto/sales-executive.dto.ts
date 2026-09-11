@@ -76,6 +76,10 @@ export class CreateSalesExecutiveDto {
   @IsOptional()
   @IsString()
   profileImage?: string;
+
+  @IsOptional()
+  @IsString()
+  profileImageAssetId?: string;
 }
 
 export class UpdateSalesExecutiveProfileDto {

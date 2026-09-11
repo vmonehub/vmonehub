@@ -129,6 +129,8 @@ model SalesExecutive {
   activations           SalesActivation[]
   commissionRules       SalesCommissionRule[]
   user                  User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profileImageAssetId   String?
+  profileImageAsset     FileAsset?            @relation("SalesExecutiveProfileImage", fields: [profileImageAssetId], references: [id])
 }
 
 model RemovedSalesExecutive {
@@ -326,6 +328,8 @@ model Tenant {
   Webhook                 Webhook[]
   platformSubscription    PlatformSubscription?
   tenantProductRoles      TenantProductRole[]
+  profileImageAssetId     String?
+  profileImageAsset       FileAsset?               @relation("TenantProfileImage", fields: [profileImageAssetId], references: [id])
 
   @@index([productCode, status])
 }
@@ -865,11 +869,11 @@ model PincodeMaster {
 }
 
 model Invoice {
-  id                        String             @id @default(uuid())
+  id                        String              @id @default(uuid())
   tenantId                  String
   customerId                String?
   number                    String
-  date                      DateTime           @default(now())
+  date                      DateTime            @default(now())
   dueDate                   DateTime?
   poNumber                  String?
   poDate                    DateTime?
@@ -880,39 +884,39 @@ model Invoice {
   transportMode             String?
   placeOfSupply             String?
   paymentTerms              String?
-  subtotal                  Decimal            @db.Decimal(14, 2)
-  taxTotal                  Decimal            @db.Decimal(14, 2)
-  grandTotal                Decimal            @db.Decimal(14, 2)
-  status                    String             @default("DRAFT")
-  paymentStatus             String             @default("UNPAID")
-  createdAt                 DateTime           @default(now())
-  updatedAt                 DateTime           @updatedAt
-  amountPaid                Decimal            @default(0) @db.Decimal(14, 2)
-  balanceDue                Decimal            @default(0) @db.Decimal(14, 2)
-  paymentMode               String             @default("Cash")
+  subtotal                  Decimal             @db.Decimal(14, 2)
+  taxTotal                  Decimal             @db.Decimal(14, 2)
+  grandTotal                Decimal             @db.Decimal(14, 2)
+  status                    String              @default("DRAFT")
+  paymentStatus             String              @default("UNPAID")
+  createdAt                 DateTime            @default(now())
+  updatedAt                 DateTime            @updatedAt
+  amountPaid                Decimal             @default(0) @db.Decimal(14, 2)
+  balanceDue                Decimal             @default(0) @db.Decimal(14, 2)
+  paymentMode               String              @default("Cash")
   ackNo                     String?
   branchId                  String?
-  cgstTotal                 Decimal            @default(0) @db.Decimal(14, 2)
-  documentType              String?            @default("INV")
+  cgstTotal                 Decimal             @default(0) @db.Decimal(14, 2)
+  documentType              String?             @default("INV")
   financialYear             String?
-  igstTotal                 Decimal            @default(0) @db.Decimal(14, 2)
+  igstTotal                 Decimal             @default(0) @db.Decimal(14, 2)
   irn                       String?
   placeOfDelivery           String?
-  sgstTotal                 Decimal            @default(0) @db.Decimal(14, 2)
-  discountAmount            Decimal            @default(0) @db.Decimal(14, 2)
-  discountPercent           Decimal            @default(0) @db.Decimal(14, 2)
-  costTotal                 Decimal            @default(0) @db.Decimal(14, 2)
-  profitAmount              Decimal            @default(0) @db.Decimal(14, 2)
-  profitMarginPercent       Decimal            @default(0) @db.Decimal(14, 2)
-  profitCostCoveragePercent Decimal            @default(0) @db.Decimal(14, 2)
-  profitIsEstimated         Boolean            @default(true)
+  sgstTotal                 Decimal             @default(0) @db.Decimal(14, 2)
+  discountAmount            Decimal             @default(0) @db.Decimal(14, 2)
+  discountPercent           Decimal             @default(0) @db.Decimal(14, 2)
+  costTotal                 Decimal             @default(0) @db.Decimal(14, 2)
+  profitAmount              Decimal             @default(0) @db.Decimal(14, 2)
+  profitMarginPercent       Decimal             @default(0) @db.Decimal(14, 2)
+  profitCostCoveragePercent Decimal             @default(0) @db.Decimal(14, 2)
+  profitIsEstimated         Boolean             @default(true)
   cancelledAt               DateTime?
   cancelReason              String?
   cancelledById             String?
-  gstr1Filed                Boolean            @default(false)
+  gstr1Filed                Boolean             @default(false)
   gstr1FiledAt              DateTime?
   paymentRef                String?
-  taxMode                   TaxMode            @default(GST)
+  taxMode                   TaxMode             @default(GST)
   createdById               String?
   updatedById               String?
   creditAdjustments         CreditAdjustment[]
@@ -921,15 +925,16 @@ model Invoice {
   debitNotes                DebitNote[]
   deliveryChallan           DeliveryChallan[]
   einvoiceMeta              EInvoiceMeta?
-  branch                    Branch?            @relation(fields: [branchId], references: [id])
-  cancelledBy               User?              @relation("CancelledInvoices", fields: [cancelledById], references: [id])
-  createdBy                 User?              @relation("CreatedInvoices", fields: [createdById], references: [id])
-  customer                  Customer?          @relation(fields: [customerId], references: [id])
-  tenant                    Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  updatedBy                 User?              @relation("UpdatedInvoices", fields: [updatedById], references: [id])
+  branch                    Branch?             @relation(fields: [branchId], references: [id])
+  cancelledBy               User?               @relation("CancelledInvoices", fields: [cancelledById], references: [id])
+  createdBy                 User?               @relation("CreatedInvoices", fields: [createdById], references: [id])
+  customer                  Customer?           @relation(fields: [customerId], references: [id])
+  tenant                    Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  updatedBy                 User?               @relation("UpdatedInvoices", fields: [updatedById], references: [id])
   items                     InvoiceItem[]
   shareLogs                 InvoiceShareLog[]
   payments                  Payment[]
+  attachments               InvoiceAttachment[]
 
   @@index([tenantId, date])
   @@index([tenantId, status])
@@ -1107,6 +1112,8 @@ model Purchase {
   items                 PurchaseItem[]
   payments              PurchasePayment[]
   stockLayers           StockLayer[]
+  attachmentAssetId     String?
+  attachmentAsset       FileAsset?         @relation("PurchaseAttachment", fields: [attachmentAssetId], references: [id])
 
   @@index([tenantId])
   @@index([tenantId, date])
@@ -1446,24 +1453,26 @@ model Supplier {
 }
 
 model Expense {
-  id            String      @id @default(uuid())
-  tenantId      String
-  type          ExpenseType @default(GENERAL)
-  category      String
-  supplierId    String?
-  amount        Decimal     @db.Decimal(14, 2)
-  gstAmount     Decimal?    @default(0)
-  date          DateTime    @default(now())
-  paymentMode   String
-  referenceNo   String?
-  description   String?
-  attachmentUrl String?
-  createdAt     DateTime    @default(now())
-  updatedAt     DateTime    @updatedAt
-  createdById   String?
-  createdBy     User?       @relation("CreatedExpenses", fields: [createdById], references: [id])
-  supplier      Supplier?   @relation(fields: [supplierId], references: [id])
-  tenant        Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  id                String      @id @default(uuid())
+  tenantId          String
+  type              ExpenseType @default(GENERAL)
+  category          String
+  supplierId        String?
+  amount            Decimal     @db.Decimal(14, 2)
+  gstAmount         Decimal?    @default(0)
+  date              DateTime    @default(now())
+  paymentMode       String
+  referenceNo       String?
+  description       String?
+  attachmentUrl     String?
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+  createdById       String?
+  createdBy         User?       @relation("CreatedExpenses", fields: [createdById], references: [id])
+  supplier          Supplier?   @relation(fields: [supplierId], references: [id])
+  tenant            Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  attachmentAssetId String?
+  attachmentAsset   FileAsset?  @relation("ExpenseAttachment", fields: [attachmentAssetId], references: [id])
 
   @@index([tenantId])
   @@index([supplierId])
@@ -1498,6 +1507,8 @@ model ImportLog {
   rollbackBy    User?            @relation("ImportRollbackBy", fields: [rollbackById], references: [id])
   tenant        Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   rows          ImportRowLog[]
+  fileAssetId   String?
+  fileAsset     FileAsset?       @relation("ImportLogFileAsset", fields: [fileAssetId], references: [id])
 
   @@index([tenantId, entityType, createdAt])
   @@index([tenantId, status, createdAt])
@@ -2939,12 +2950,12 @@ model OutboxEvent {
 }
 
 model UserSession {
-  id         String    @id @default(uuid())
-  userId     String
-  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  createdAt  DateTime  @default(now())
-  expiresAt  DateTime
-  revokedAt  DateTime?
+  id             String    @id @default(uuid())
+  userId         String
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt      DateTime  @default(now())
+  expiresAt      DateTime
+  revokedAt      DateTime?
   lastUsedAt     DateTime?
   userAgent      String?
   ipAddress      String?
@@ -2976,4 +2987,55 @@ model RolePermission {
 
   @@unique([role, permissionId])
   @@index([role])
+}
+
+model FileAsset {
+  id       String @id @default(uuid())
+  tenantId String
+  product  String // e.g., 'BILLX'
+  category String // e.g., 'PURCHASE_INVOICE'
+
+  // Physical location & Integrity
+  objectKey       String  @unique
+  storageProvider String  @default("S3")
+  storageClass    String  @default("STANDARD")
+  checksumSha256  String? // Integrity verification
+
+  // Logical Metadata
+  originalFilename String
+  mimeType         String
+  sizeBytes        Int
+
+  // Hierarchy
+  isOriginal     Boolean     @default(true)
+  derivativeType String? // e.g., 'THUMBNAIL_WEBP'
+  sourceFileId   String?
+  sourceFile     FileAsset?  @relation("AssetDerivatives", fields: [sourceFileId], references: [id])
+  derivatives    FileAsset[] @relation("AssetDerivatives")
+
+  // State
+  createdAt DateTime  @default(now())
+  deletedAt DateTime? // Logical soft-delete
+
+  invoiceAttachments InvoiceAttachment[]
+  purchases          Purchase[]          @relation("PurchaseAttachment")
+  expenses           Expense[]           @relation("ExpenseAttachment")
+  salesExecutives    SalesExecutive[]    @relation("SalesExecutiveProfileImage")
+  tenants            Tenant[]            @relation("TenantProfileImage")
+  importLogs         ImportLog[]         @relation("ImportLogFileAsset")
+
+  @@index([tenantId, product, category])
+}
+
+model InvoiceAttachment {
+  id        String   @id @default(uuid())
+  invoiceId String
+  assetId   String
+  createdAt DateTime @default(now())
+
+  invoice Invoice   @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  asset   FileAsset @relation(fields: [assetId], references: [id])
+
+  @@unique([invoiceId, assetId])
+  @@index([invoiceId])
 }

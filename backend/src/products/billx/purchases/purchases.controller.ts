@@ -21,9 +21,11 @@ import { Feature } from '../../../core/common/decorators/feature.decorator';
 import { GlobalRole, TenantRole } from '@prisma/client';
 import { Roles } from '../../../core/auth/roles.decorator';
 import { RolesGuard } from '../../../core/auth/roles.guard';
+import { purchaseInvoiceUploadConfig } from '../../../core/common/config/multer.config';
+import { FileSignaturePipe } from '../../../core/common/validators/file-signature.pipe';
 
-@Controller('purchases')
 @UseGuards(JwtAuthGuard, FeatureGuard)
+@Controller('purchases')
 export class PurchasesController {
   constructor(private readonly purchasesService: PurchasesService) {}
 
@@ -41,7 +43,7 @@ export class PurchasesController {
   @UseGuards(RolesGuard)
   @Roles(TenantRole.ADMIN, TenantRole.USER)
   @Feature('purchases_basic')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(FileInterceptor('file', purchaseInvoiceUploadConfig))
   extractInvoiceDraft(@UploadedFile() file: Express.Multer.File, @Req() req) {
     if (!file) {
       throw new BadRequestException('Invoice file is required');
@@ -54,7 +56,7 @@ export class PurchasesController {
   @UseGuards(RolesGuard)
   @Roles(TenantRole.ADMIN, TenantRole.USER)
   @Feature('purchases_basic')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(FileInterceptor('file', purchaseInvoiceUploadConfig))
   uploadInvoiceOnly(@UploadedFile() file: Express.Multer.File, @Req() req) {
     if (!file) {
       throw new BadRequestException('Invoice file is required');

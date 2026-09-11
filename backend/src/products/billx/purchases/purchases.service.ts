@@ -12,7 +12,7 @@ import { inflateRawSync, inflateSync } from 'node:zlib';
 import { InventoryTxnType, Prisma } from '@prisma/client';
 import { BranchInventoryService } from '../branch-inventory/branch-inventory.service';
 import { PrismaService } from '../../../core/prisma/prisma.service';
-import { ObjectStorageService } from '../../../core/common/storage/object-storage.service';
+import { StorageService } from '../../../core/storage/storage.service';
 
 type ExtractedPurchaseItemDraft = {
   name: string;
@@ -96,7 +96,7 @@ export class PurchasesService {
   constructor(
     private prisma: PrismaService,
     private branchInventoryService: BranchInventoryService,
-    private objectStorageService: ObjectStorageService,
+    private storageService: StorageService,
   ) {}
 
   private roundMoney(value: number) {
@@ -2062,14 +2062,24 @@ export class PurchasesService {
         'Upload must be a PDF invoice or an invoice image (JPG, PNG, TIFF).',
       );
     }
-    const uploadedSource = await this.objectStorageService.uploadBuffer({
-      buffer: file?.buffer,
-      originalName: file?.originalname || 'upload',
-      contentType: file?.mimetype,
-      scope: 'purchases/source-invoices',
+    const { Readable } = require('stream');
+    const uploadedAsset = await this.storageService.upload({
       tenantId,
+      product: 'VMBILLX',
+      category: 'PURCHASE_INVOICE',
+      stream: Readable.from(file.buffer),
+      originalFilename: file.originalname || 'upload',
+      mimeType: file.mimetype,
+      sizeBytes: file.size,
     });
-    return { attachmentUrl: uploadedSource.url };
+    const presignedUrl = await this.storageService.getPresignedUrl({
+      tenantId,
+      product: 'VMBILLX',
+      assetId: uploadedAsset.id,
+      purpose: 'VIEW',
+      expiresInSeconds: 3600,
+    });
+    return { attachmentUrl: presignedUrl, attachmentAssetId: uploadedAsset.id };
   }
 
   async extractInvoiceDraft(file: Express.Multer.File, tenantId: string) {
@@ -2102,12 +2112,22 @@ export class PurchasesService {
       );
     }
     const isImageUpload = isImageByName || isImageByMime;
-    const uploadedSource = await this.objectStorageService.uploadBuffer({
-      buffer: file.buffer,
-      originalName: file.originalname,
-      contentType: file.mimetype,
-      scope: 'purchases/source-invoices',
+    const { Readable } = require('stream');
+    const uploadedSource = await this.storageService.upload({
       tenantId,
+      product: 'VMBILLX',
+      category: 'PURCHASE_INVOICE',
+      stream: Readable.from(file.buffer),
+      originalFilename: file.originalname || 'upload',
+      mimeType: file.mimetype,
+      sizeBytes: file.size,
+    });
+    const presignedUrl = await this.storageService.getPresignedUrl({
+      tenantId,
+      product: 'VMBILLX',
+      assetId: uploadedSource.id,
+      purpose: 'VIEW',
+      expiresInSeconds: 3600,
     });
 
     let rows: unknown[][] = [];
@@ -2459,7 +2479,8 @@ export class PurchasesService {
       .filter((l) => l.length > 1);
 
     return {
-      attachmentUrl: uploadedSource.url,
+      attachmentUrl: presignedUrl,
+      attachmentAssetId: uploadedSource.id,
       invoiceNo: metadata.invoiceNo,
       date: metadata.date,
       dueDate: metadata.dueDate,
@@ -2572,6 +2593,7 @@ export class PurchasesService {
             totalAmount,
             paidAmount,
             attachmentUrl: this.normalizeOptionalText(data.attachmentUrl),
+            attachmentAssetId: data.attachmentAssetId ? String(data.attachmentAssetId) : null,
             balanceDue: Number(totalAmount) - Number(paidAmount), // Ensure consistency
           },
         });
@@ -2753,6 +2775,11 @@ export class PurchasesService {
                   attachmentUrl: this.normalizeOptionalText(data.attachmentUrl),
                 }
               : {}),
+            ...(data.attachmentAssetId !== undefined
+              ? {
+                  attachmentAssetId: data.attachmentAssetId ? String(data.attachmentAssetId) : null,
+                }
+              : {}),
             ...(data.dueDate !== undefined
               ? { dueDate: data.dueDate ? new Date(data.dueDate) : null }
               : {}),
@@ -2905,6 +2932,10 @@ export class PurchasesService {
             data.attachmentUrl !== undefined
               ? this.normalizeOptionalText(data.attachmentUrl)
               : this.normalizeOptionalText(existingPurchase.attachmentUrl),
+          attachmentAssetId:
+            data.attachmentAssetId !== undefined
+              ? (data.attachmentAssetId ? String(data.attachmentAssetId) : null)
+              : existingPurchase.attachmentAssetId,
           status: paymentSnapshot.status,
           paymentMode:
             data.paymentMode !== undefined
@@ -3179,7 +3210,7 @@ export class PurchasesService {
   async remove(id: string, tenantId: string) {
     console.log(`Deleting Purchase ${id} for tenant ${tenantId}`);
 
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       // 1. Fetch existing purchase with items
       const existingPurchase = await tx.purchase.findFirst({
         where: { id, tenantId },
@@ -3228,5 +3259,22 @@ export class PurchasesService {
         where: { id },
       });
     });
+
+    if (result.attachmentAssetId) {
+      try {
+        await this.storageService.deleteAsset(
+          result.attachmentAssetId,
+          tenantId,
+          'VMBILLX',
+        );
+      } catch (e) {
+        console.error(
+          `Best-effort asset deletion failed for purchase ${id}:`,
+          e,
+        );
+      }
+    }
+
+    return result;
   }
 }
