@@ -81,8 +81,8 @@ export class TenantAccountsController {
       actorUserId: req.user?.id,
       allowAdminCreation:
         req.user?.role === TenantRole.ADMIN ||
-        req.user?.role === GlobalRole.SUPER_ADMIN ||
-        req.user?.role === GlobalRole.SALES_EXECUTIVE,
+        req.user?.globalRole === GlobalRole.SUPER_ADMIN ||
+        req.user?.globalRole === GlobalRole.SALES_EXECUTIVE,
     });
   }
 

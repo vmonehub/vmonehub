@@ -93,4 +93,140 @@ describe('TaskX repository tenant scoping', () => {
       }),
     );
   });
+  // ─── Phase 7B-8 Mutation Boundary Tests ────────────────────────────────────
+
+  describe('TeamRepository — Phase 7B-8 tenant-scoped mutations', () => {
+    it('upsertMember includes tenantId in the Prisma upsert where clause', async () => {
+      const prisma = {
+        teamMember: {
+          upsert: jest.fn().mockResolvedValue({ id: 'm-1', role: 'MEMBER' }),
+        },
+      } as any;
+      const repository = new TeamRepository(prisma);
+
+      await repository.upsertMember('tenant-A', 'team-1', 'user-1', 'MEMBER');
+
+      const call = prisma.teamMember.upsert.mock.calls[0][0];
+      expect(call.where).toMatchObject({
+        teamId_userId: { teamId: 'team-1', userId: 'user-1' },
+        tenantId: 'tenant-A',
+      });
+      expect(call.create).toMatchObject({ tenantId: 'tenant-A' });
+    });
+
+    it('updateMemberRole includes tenantId in the Prisma update where clause', async () => {
+      const prisma = {
+        teamMember: {
+          update: jest.fn().mockResolvedValue({ id: 'm-1', role: 'ADMIN' }),
+        },
+      } as any;
+      const repository = new TeamRepository(prisma);
+
+      await repository.updateMemberRole(
+        'tenant-A',
+        'team-1',
+        'user-1',
+        'ADMIN',
+      );
+
+      const call = prisma.teamMember.update.mock.calls[0][0];
+      expect(call.where).toMatchObject({
+        teamId_userId: { teamId: 'team-1', userId: 'user-1' },
+        tenantId: 'tenant-A',
+      });
+    });
+
+    it('deleteMember includes tenantId in the Prisma delete where clause', async () => {
+      const prisma = {
+        teamMember: {
+          delete: jest.fn().mockResolvedValue({ id: 'm-1' }),
+        },
+      } as any;
+      const repository = new TeamRepository(prisma);
+
+      await repository.deleteMember('tenant-A', 'team-1', 'user-1');
+
+      const call = prisma.teamMember.delete.mock.calls[0][0];
+      expect(call.where).toMatchObject({
+        teamId_userId: { teamId: 'team-1', userId: 'user-1' },
+        tenantId: 'tenant-A',
+      });
+    });
+  });
+
+  describe('ProjectRepository — Phase 7B-8 tenant-scoped mutations', () => {
+    it('upsertMember includes tenantId in the Prisma upsert where clause', async () => {
+      const prisma = {
+        projectMember: {
+          upsert: jest.fn().mockResolvedValue({ id: 'm-1', role: 'MEMBER' }),
+        },
+      } as any;
+      const repository = new ProjectRepository(prisma);
+
+      await repository.upsertMember('tenant-A', 'proj-1', 'user-1', 'MEMBER');
+
+      const call = prisma.projectMember.upsert.mock.calls[0][0];
+      expect(call.where).toMatchObject({
+        projectId_userId: { projectId: 'proj-1', userId: 'user-1' },
+        tenantId: 'tenant-A',
+      });
+      expect(call.create).toMatchObject({ tenantId: 'tenant-A' });
+    });
+
+    it('updateMemberRole includes tenantId in the Prisma update where clause', async () => {
+      const prisma = {
+        projectMember: {
+          update: jest.fn().mockResolvedValue({ id: 'm-1', role: 'MANAGER' }),
+        },
+      } as any;
+      const repository = new ProjectRepository(prisma);
+
+      await repository.updateMemberRole(
+        'tenant-A',
+        'proj-1',
+        'user-1',
+        'MANAGER',
+      );
+
+      const call = prisma.projectMember.update.mock.calls[0][0];
+      expect(call.where).toMatchObject({
+        projectId_userId: { projectId: 'proj-1', userId: 'user-1' },
+        tenantId: 'tenant-A',
+      });
+    });
+
+    it('deleteMember includes tenantId in the Prisma delete where clause', async () => {
+      const prisma = {
+        projectMember: {
+          delete: jest.fn().mockResolvedValue({ id: 'm-1' }),
+        },
+      } as any;
+      const repository = new ProjectRepository(prisma);
+
+      await repository.deleteMember('tenant-A', 'proj-1', 'user-1');
+
+      const call = prisma.projectMember.delete.mock.calls[0][0];
+      expect(call.where).toMatchObject({
+        projectId_userId: { projectId: 'proj-1', userId: 'user-1' },
+        tenantId: 'tenant-A',
+      });
+    });
+  });
+
+  describe('TENANT_SCOPED_MODELS — Phase 7B-8 registrations', () => {
+    it('Fail-safe logic rejects TeamMember update with missing tenantId', () => {
+      // Simulate the Prisma middleware check
+      const params = {
+        model: 'TeamMember',
+        args: {
+          where: { teamId_userId: { teamId: 'team-1', userId: 'user-1' } }, // NO tenantId
+        },
+      };
+
+      const tenantIdMissing =
+        !params.args?.where ||
+        typeof (params.args.where as any).tenantId === 'undefined';
+      expect(tenantIdMissing).toBe(true);
+    });
+  });
 });

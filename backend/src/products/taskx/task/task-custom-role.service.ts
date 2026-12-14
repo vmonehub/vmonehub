@@ -67,7 +67,7 @@ export class TaskCustomRoleService {
     const role = await this.findOne(actor, id);
 
     return (this.prisma as any).taskCustomRole.update({
-      where: { id: role.id },
+      where: { id: role.id, tenantId },
       data: {
         ...(dto.name !== undefined && { name: dto.name }),
         ...(dto.description !== undefined && { description: dto.description }),
@@ -87,12 +87,12 @@ export class TaskCustomRoleService {
 
     const role = await this.findOne(actor, id);
 
-    // Check if in use
+    // Check if in use — scoped to this tenant to prevent cross-tenant interference
     const projectMemberCount = await (this.prisma as any).projectMember.count({
-      where: { customRoleId: id },
+      where: { customRoleId: id, tenantId },
     });
     const teamMemberCount = await (this.prisma as any).teamMember.count({
-      where: { customRoleId: id },
+      where: { customRoleId: id, tenantId },
     });
 
     if (projectMemberCount > 0 || teamMemberCount > 0) {
@@ -102,7 +102,7 @@ export class TaskCustomRoleService {
     }
 
     await (this.prisma as any).taskCustomRole.delete({
-      where: { id: role.id },
+      where: { id: role.id, tenantId },
     });
 
     return { success: true };

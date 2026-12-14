@@ -128,13 +128,25 @@ export class TenantsController {
   // @Delete(':id') - Using GET for easier testing, but DELETE is better REST
   // Actually user asked for "remove account to remove completely"
   // Let's use DELETE method
-  delete(@Param('id') id: string) {
+  @UseGuards(AuthGuard('jwt'))
+  delete(@Param('id') id: string, @Req() req: any) {
+    if (req?.user?.globalRole !== GlobalRole.SUPER_ADMIN) {
+      throw new ForbiddenException(
+        'Only super admin can permanently delete a tenant',
+      );
+    }
     // This is the permanent delete
     return this.tenantsService.permanentDelete(id);
   }
 
   @Post(':id/permanent-delete')
-  permanentDelete(@Param('id') id: string) {
+  @UseGuards(AuthGuard('jwt'))
+  permanentDelete(@Param('id') id: string, @Req() req: any) {
+    if (req?.user?.globalRole !== GlobalRole.SUPER_ADMIN) {
+      throw new ForbiddenException(
+        'Only super admin can permanently delete a tenant',
+      );
+    }
     return this.tenantsService.permanentDelete(id);
   }
 
@@ -174,7 +186,7 @@ export class TenantsController {
     @Body() body: { graceDays?: number; dryRun?: boolean },
     @Req() req: any,
   ) {
-    const role = req?.user?.role;
+    const role = req?.user?.globalRole;
     if (role !== GlobalRole.SUPER_ADMIN) {
       throw new ForbiddenException(
         'Only super admin can purge expired trial tenants',
@@ -188,7 +200,7 @@ export class TenantsController {
   @Get(':id/overrides')
   @UseGuards(AuthGuard('jwt'))
   getOverrides(@Param('id') id: string, @Req() req: any) {
-    const role = req?.user?.role;
+    const role = req?.user?.globalRole;
     if (role !== GlobalRole.SUPER_ADMIN) {
       throw new ForbiddenException(
         'Only super admin can view tenant overrides',
@@ -200,7 +212,7 @@ export class TenantsController {
   @Patch(':id/overrides')
   @UseGuards(AuthGuard('jwt'))
   setOverrides(@Param('id') id: string, @Body() body: any, @Req() req: any) {
-    const role = req?.user?.role;
+    const role = req?.user?.globalRole;
     if (role !== GlobalRole.SUPER_ADMIN) {
       throw new ForbiddenException('Only super admin can set tenant overrides');
     }

@@ -248,6 +248,7 @@ export class ProjectRepository {
           projectId,
           userId,
         },
+        tenantId,
       },
       create: {
         tenantId,
@@ -272,6 +273,7 @@ export class ProjectRepository {
   }
 
   updateMemberRole(
+    tenantId: string,
     projectId: string,
     userId: string,
     role: TaskAccessRole,
@@ -283,6 +285,7 @@ export class ProjectRepository {
           projectId,
           userId,
         },
+        tenantId,
       },
       data: {
         role,
@@ -301,6 +304,7 @@ export class ProjectRepository {
   }
 
   deleteMember(
+    tenantId: string,
     projectId: string,
     userId: string,
     tx?: Prisma.TransactionClient,
@@ -311,6 +315,7 @@ export class ProjectRepository {
           projectId,
           userId,
         },
+        tenantId,
       },
     });
   }

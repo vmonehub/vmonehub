@@ -14,18 +14,26 @@ import { ItemsService } from './items.service';
 import { JwtAuthGuard } from '../../../core/auth/jwt-auth.guard';
 import { FeatureGuard } from '../../../core/common/guards/feature.guard';
 import { Feature } from '../../../core/common/decorators/feature.decorator';
-import { GlobalRole, TenantRole } from '@prisma/client';
-import { Roles } from '../../../core/auth/roles.decorator';
-import { RolesGuard } from '../../../core/auth/roles.guard';
+import { TenantContextGuard } from '../../../core/tenants/tenant-context.guard';
+import { ProductContextGuard } from '../../../core/products/product-context.guard';
+import { PermissionGuard } from '../../../core/auth/permission.guard';
+import { RequirePermission } from '../../../core/auth/require-permission.decorator';
+import { RequireProductContext } from '../../../core/products/require-product-context.decorator';
 
 @Controller('items')
-@UseGuards(JwtAuthGuard, FeatureGuard)
+@RequireProductContext('VMBILLX')
+@UseGuards(
+  JwtAuthGuard,
+  TenantContextGuard,
+  ProductContextGuard,
+  FeatureGuard,
+  PermissionGuard,
+)
 export class ItemsController {
   constructor(private readonly itemsService: ItemsService) {}
 
   @Post()
-  @UseGuards(RolesGuard)
-  @Roles(TenantRole.ADMIN, TenantRole.USER)
+  @RequirePermission('items.create')
   @Feature('inventory_basic')
   async create(@Body() createItemDto: any, @Request() req) {
     try {
@@ -38,8 +46,7 @@ export class ItemsController {
   }
 
   @Post('bulk')
-  @UseGuards(RolesGuard)
-  @Roles(TenantRole.ADMIN, TenantRole.USER)
+  @RequirePermission('items.create')
   @Feature('inventory_bulk_import')
   async createBulk(@Body() bulkItems: any[], @Request() req) {
     try {
@@ -61,6 +68,7 @@ export class ItemsController {
   }
 
   @Get()
+  @RequirePermission('items.read')
   @Feature('inventory_basic')
   findAll(@Request() req, @Query('search') search?: string) {
     const tenantId = req.user.tenantId;
@@ -69,6 +77,7 @@ export class ItemsController {
   }
 
   @Get('stock-history')
+  @RequirePermission('items.read')
   @Feature('inventory_basic')
   getStockHistory(@Query() query: any, @Request() req) {
     const tenantId = req.user.tenantId;
@@ -76,6 +85,7 @@ export class ItemsController {
   }
 
   @Get('valuation')
+  @RequirePermission('items.read')
   @Feature('inventory_basic')
   getStockValuation(@Request() req) {
     const tenantId = req.user.tenantId;
@@ -83,6 +93,7 @@ export class ItemsController {
   }
 
   @Get('low-stock')
+  @RequirePermission('items.read')
   @Feature('inventory_basic')
   getLowStockItems(@Request() req, @Query('threshold') threshold?: string) {
     const tenantId = req.user.tenantId;
@@ -93,6 +104,7 @@ export class ItemsController {
   }
 
   @Get(':id/stock-history')
+  @RequirePermission('items.read')
   @Feature('inventory_basic')
   getItemStockHistory(
     @Param('id') id: string,
@@ -104,8 +116,7 @@ export class ItemsController {
   }
 
   @Put(':id')
-  @UseGuards(RolesGuard)
-  @Roles(TenantRole.ADMIN, TenantRole.USER)
+  @RequirePermission('items.update')
   @Feature('inventory_basic')
   async update(
     @Param('id') id: string,
@@ -122,8 +133,7 @@ export class ItemsController {
   }
 
   @Delete(':id')
-  @UseGuards(RolesGuard)
-  @Roles(TenantRole.ADMIN, TenantRole.USER)
+  @RequirePermission('items.delete')
   @Feature('inventory_basic')
   remove(@Param('id') id: string, @Request() req) {
     const tenantId = req.user.tenantId;
@@ -131,8 +141,7 @@ export class ItemsController {
   }
 
   @Post('bulk-delete')
-  @UseGuards(RolesGuard)
-  @Roles(TenantRole.ADMIN, TenantRole.USER)
+  @RequirePermission('items.delete')
   @Feature('inventory_basic')
   async removeBulk(@Body() body: { ids: string[] }, @Request() req) {
     const tenantId = req.user.tenantId;
@@ -140,8 +149,7 @@ export class ItemsController {
   }
 
   @Post('bulk-update')
-  @UseGuards(RolesGuard)
-  @Roles(TenantRole.ADMIN, TenantRole.USER)
+  @RequirePermission('items.update')
   @Feature('inventory_bulk_import')
   async updateBulk(@Body() bulkItems: any[], @Request() req) {
     try {

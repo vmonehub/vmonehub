@@ -55,6 +55,11 @@ export interface AuthenticatedUser {
   readonly role: GlobalRole | TenantRole;
 
   /**
+   * The true global platform role from the JWT, preserved across tenant contexts.
+   */
+  readonly globalRole?: GlobalRole;
+
+  /**
    * Active tenant context. null for SUPER_ADMIN and SALES_EXECUTIVE
    * operating outside a tenant impersonation session.
    */
@@ -109,27 +114,31 @@ export interface AuthenticatedUser {
  * Returns true if the user is operating at platform scope.
  * Platform scope = SUPER_ADMIN OR SALES_EXECUTIVE.
  */
-export function isPlatformUser(user: Pick<AuthenticatedUser, 'role'>): boolean {
+export function isPlatformUser(
+  user: Pick<AuthenticatedUser, 'globalRole'>,
+): boolean {
   return (
-    user.role === GlobalRole.SUPER_ADMIN ||
-    user.role === GlobalRole.SALES_EXECUTIVE
+    user.globalRole === GlobalRole.SUPER_ADMIN ||
+    user.globalRole === GlobalRole.SALES_EXECUTIVE
   );
 }
 
 /**
  * Returns true if the user is a Super Admin (full platform control).
  */
-export function isSuperAdmin(user: Pick<AuthenticatedUser, 'role'>): boolean {
-  return user.role === GlobalRole.SUPER_ADMIN;
+export function isSuperAdmin(
+  user: Pick<AuthenticatedUser, 'globalRole'>,
+): boolean {
+  return user.globalRole === GlobalRole.SUPER_ADMIN;
 }
 
 /**
  * Returns true if the user is a Sales Executive.
  */
 export function isSalesExecutive(
-  user: Pick<AuthenticatedUser, 'role'>,
+  user: Pick<AuthenticatedUser, 'globalRole'>,
 ): boolean {
-  return user.role === GlobalRole.SALES_EXECUTIVE;
+  return user.globalRole === GlobalRole.SALES_EXECUTIVE;
 }
 
 /**
@@ -152,7 +161,7 @@ export function getEffectiveTenantRole(
       r === TenantRole.CA ||
       r === TenantRole.GUEST
     ) {
-      return r as TenantRole;
+      return r;
     }
   }
 

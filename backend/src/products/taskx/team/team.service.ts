@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { TaskAccessRole } from '@prisma/client';
 import { PrismaService } from '../../../core/prisma/prisma.service';
-import { TaskxAccessService } from '../taskx/taskx-access.service';
+import { TaskxAccessService, ROLE_WEIGHT } from '../taskx/taskx-access.service';
 import { AddTeamMemberDto } from './dto/add-team-member.dto';
 import { CreateTeamDto } from './dto/create-team.dto';
 import { ListTeamMembersDto } from './dto/list-team-members.dto';
@@ -167,7 +167,15 @@ export class TeamService {
   async addMember(actor: any, teamId: string, dto: AddTeamMemberDto) {
     const tenantId = this.access.getTenantIdOrThrow(actor);
     await this.access.assertTeamExists(tenantId, teamId);
-    await this.access.assertTeamManageAccess(actor, tenantId, teamId);
+    const actorRole = await this.access.assertTeamManageAccess(
+      actor,
+      tenantId,
+      teamId,
+    );
+
+    if (ROLE_WEIGHT[dto.role] > ROLE_WEIGHT[actorRole]) {
+      throw new ForbiddenException('Cannot assign a role higher than your own');
+    }
 
     await this.ensureUserBelongsToTenant(tenantId, dto.userId);
 
@@ -182,7 +190,15 @@ export class TeamService {
   ) {
     const tenantId = this.access.getTenantIdOrThrow(actor);
     await this.access.assertTeamExists(tenantId, teamId);
-    await this.access.assertTeamManageAccess(actor, tenantId, teamId);
+    const actorRole = await this.access.assertTeamManageAccess(
+      actor,
+      tenantId,
+      teamId,
+    );
+
+    if (ROLE_WEIGHT[dto.role] > ROLE_WEIGHT[actorRole]) {
+      throw new ForbiddenException('Cannot assign a role higher than your own');
+    }
 
     const existing = await this.repository.findMember(tenantId, teamId, userId);
     if (!existing) {
@@ -201,17 +217,27 @@ export class TeamService {
       }
     }
 
-    return this.repository.updateMemberRole(teamId, userId, dto.role);
+    return this.repository.updateMemberRole(tenantId, teamId, userId, dto.role);
   }
 
   async removeMember(actor: any, teamId: string, userId: string) {
     const tenantId = this.access.getTenantIdOrThrow(actor);
     await this.access.assertTeamExists(tenantId, teamId);
-    await this.access.assertTeamManageAccess(actor, tenantId, teamId);
+    const actorRole = await this.access.assertTeamManageAccess(
+      actor,
+      tenantId,
+      teamId,
+    );
 
     const existing = await this.repository.findMember(tenantId, teamId, userId);
     if (!existing) {
       throw new NotFoundException('Team member not found');
+    }
+
+    if (ROLE_WEIGHT[existing.role] > ROLE_WEIGHT[actorRole]) {
+      throw new ForbiddenException(
+        'Cannot remove a member with a role higher than your own',
+      );
     }
 
     if (existing.role === TaskAccessRole.OWNER) {
@@ -223,6 +249,6 @@ export class TeamService {
       }
     }
 
-    return this.repository.deleteMember(teamId, userId);
+    return this.repository.deleteMember(tenantId, teamId, userId);
   }
 }

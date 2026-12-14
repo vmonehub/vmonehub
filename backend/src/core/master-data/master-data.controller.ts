@@ -15,6 +15,8 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { MasterDataService } from './master-data.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { masterDataUploadConfig } from '../common/config/multer.config';
+import { FileSignaturePipe } from '../common/validators/file-signature.pipe';
 
 @Controller('master')
 export class MasterDataController {
@@ -43,7 +45,7 @@ export class MasterDataController {
 
   @Post('hsn/import')
   @UseGuards(JwtAuthGuard)
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(FileInterceptor('file', masterDataUploadConfig))
   async importHSN(@UploadedFile() file: any) {
     if (!file) throw new Error('File not provided');
     return this.masterDataService.importMasterData(file.buffer, 'HSN');
@@ -51,7 +53,7 @@ export class MasterDataController {
 
   @Post('sac/import')
   @UseGuards(JwtAuthGuard)
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(FileInterceptor('file', masterDataUploadConfig))
   async importSAC(@UploadedFile() file: any) {
     if (!file) throw new Error('File not provided');
     return this.masterDataService.importMasterData(file.buffer, 'SAC');
@@ -77,7 +79,7 @@ export class MasterDataController {
 
   @Post('uqc/import')
   @UseGuards(JwtAuthGuard)
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(FileInterceptor('file', masterDataUploadConfig))
   async importUQC(@UploadedFile() file: any) {
     if (!file) throw new Error('File not provided');
     return this.masterDataService.importUQCData(file.buffer);
@@ -122,7 +124,7 @@ export class MasterDataController {
 
   @Post('pincode/import')
   @UseGuards(JwtAuthGuard)
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(FileInterceptor('file', masterDataUploadConfig))
   async importPincode(@UploadedFile() file: any) {
     if (!file) throw new Error('File not provided');
     return this.masterDataService.importPincodeData(file.buffer);
@@ -134,7 +136,7 @@ export class MasterDataController {
 
   @Post('gst-states/import')
   @UseGuards(JwtAuthGuard)
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(FileInterceptor('file', masterDataUploadConfig))
   async importGSTStates(@UploadedFile() file: any) {
     if (!file) throw new Error('File not provided');
     return this.masterDataService.importGSTStateData(file.buffer);
@@ -175,7 +177,7 @@ export class MasterDataController {
 
   @Post('expense-master/import')
   @UseGuards(JwtAuthGuard)
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(FileInterceptor('file', masterDataUploadConfig))
   async importExpenseMaster(@UploadedFile() file: any) {
     if (!file) throw new Error('File not provided');
     return this.masterDataService.importExpenseMasterData(file.buffer);

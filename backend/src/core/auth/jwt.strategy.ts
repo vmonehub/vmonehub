@@ -34,7 +34,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     }
 
     // 1-6. Validate session using SessionService (handles exists, not revoked, not expired)
-    const session = await this.sessionService.validateSession(payload.sessionId);
+    const session = await this.sessionService.validateSession(
+      payload.sessionId,
+    );
 
     // 7-8. Validate user exists and is active
     const user = await this.prisma.user.findUnique({

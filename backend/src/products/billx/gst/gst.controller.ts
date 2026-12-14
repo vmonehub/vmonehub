@@ -13,16 +13,30 @@ import {
 import type { Response } from 'express';
 import { GstService } from './gst.service';
 import { Gstr1Service } from './gstr1.service';
-import { AuthGuard } from '@nestjs/passport';
+import { JwtAuthGuard } from '../../../core/auth/jwt-auth.guard';
+import { TenantContextGuard } from '../../../core/tenants/tenant-context.guard';
+import { ProductContextGuard } from '../../../core/products/product-context.guard';
+import { FeatureGuard } from '../../../core/common/guards/feature.guard';
+import { PermissionGuard } from '../../../core/auth/permission.guard';
+import { RequireProductContext } from '../../../core/products/require-product-context.decorator';
+import { RequirePermission } from '../../../core/auth/require-permission.decorator';
 
 @Controller('gst')
-@UseGuards(AuthGuard('jwt'))
+@RequireProductContext('VMBILLX')
+@UseGuards(
+  JwtAuthGuard,
+  TenantContextGuard,
+  ProductContextGuard,
+  FeatureGuard,
+  PermissionGuard,
+)
 export class GstController {
   constructor(
     private readonly gstService: GstService,
     private readonly gstr1Service: Gstr1Service,
   ) {}
 
+  @RequirePermission('gst.reconcile')
   @Post('reconcile-gstr2b')
   async reconcileGstr2b(
     @Request() req: any,
@@ -34,6 +48,7 @@ export class GstController {
     );
   }
 
+  @RequirePermission('gst.irn.generate')
   @Post('invoices/:id/generate-irn')
   async generateIrn(
     @Request() req: any,
@@ -43,11 +58,13 @@ export class GstController {
     return this.gstService.generateIrn(req.user.tenantId, id, body);
   }
 
+  @RequirePermission('gst.ewaybill.generate')
   @Post('invoices/:id/generate-ewaybill')
   async generateEwayBill(@Request() req: any, @Param('id') id: string) {
     return this.gstService.generateEwayBill(req.user.tenantId, id);
   }
 
+  @RequirePermission('gst.read')
   @Get('invoices')
   async getInvoices(
     @Request() req: any,
@@ -61,11 +78,13 @@ export class GstController {
     );
   }
 
+  @RequirePermission('gst.read')
   @Get('summary')
   async getSummary(@Request() req: any) {
     return this.gstService.getSummary(req.user.tenantId);
   }
 
+  @RequirePermission('gst.irn.generate')
   @Post('invoices/:id/sync-irn')
   async syncIrn(
     @Request() req: any,
@@ -75,6 +94,7 @@ export class GstController {
     return this.gstService.syncIrn(req.user.tenantId, id, body);
   }
 
+  @RequirePermission('gst.read')
   @Get('validate/:gstin')
   async validateGstin(@Param('gstin') gstin: string) {
     return this.gstService.validateGstin(gstin);
@@ -86,6 +106,7 @@ export class GstController {
    * GET /gst/gstr1/preview?month=4&year=2024
    * Returns a human-readable summary of GSTR-1 data for the selected period.
    */
+  @RequirePermission('gst.read')
   @Get('gstr1/preview')
   async getGstr1Preview(
     @Request() req: any,
@@ -105,6 +126,7 @@ export class GstController {
    * GET /gst/gstr1/download?month=4&year=2024
    * Downloads the GSTR-1 JSON payload compatible with the Government's Offline Tool.
    */
+  @RequirePermission('gst.export')
   @Get('gstr1/download')
   async downloadGstr1Json(
     @Request() req: any,

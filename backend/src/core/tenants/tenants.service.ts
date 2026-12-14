@@ -304,201 +304,203 @@ export class TenantsService {
       // 1. Create Tenant
       // Note: We use any cast for enum values to avoid TS errors until client is fully regenerated in IDE context
       const tenantRow = await tx.tenant.create({
-      data: {
-        name: data.name,
-        businessType: data.businessType,
-        address: data.address,
-        pincode: data.pincode,
-        state: data.state,
-        stateCode: data.stateCode,
-        city: data.city,
-        phone: data.phone,
-        gstin: data.gstin,
-        email: data.email,
-        createdById: data.createdById || options?.actorUserId || null,
-        profileImageUrl: this.normalizeTenantProfileImage(data.profileImageUrl),
-        defaultTaxMode: tenantDefaultTaxMode,
-        onboardingChoice: onboardingChoice as any,
-        isTrial: isTrial,
-        trialStartDate: isTrial ? new Date() : null,
-        trialEndDate: trialEndDate,
-        canCreateInvoice: true, // Always true initially (Trial has full access, Subscription has access)
-        onboardedBy: (data.onboardedBy || 'TENANT') as any,
-        onboardedById: data.onboardedById,
-        businessConfig: {
-          invoiceTemplate: 'Classic',
-          inventoryEnabled: true,
-          taxIncluded: false,
-          inventoryCostingMethod: 'MOVING_AVERAGE',
-          allowNegativeStock: false,
-          allowDecimalQty: true,
+        data: {
+          name: data.name,
+          businessType: data.businessType,
+          address: data.address,
+          pincode: data.pincode,
+          state: data.state,
+          stateCode: data.stateCode,
+          city: data.city,
+          phone: data.phone,
+          gstin: data.gstin,
+          email: data.email,
+          createdById: data.createdById || options?.actorUserId || null,
+          profileImageUrl: this.normalizeTenantProfileImage(
+            data.profileImageUrl,
+          ),
           defaultTaxMode: tenantDefaultTaxMode,
-          gstRates: globalGstMaster.rates,
-          defaultGstRate: primary,
-          defaultGstRateSecondary: secondary,
-          payment: {
-            upiId: '',
-            upiPayeeName: data.name,
-            upiQrEnabled: true,
+          onboardingChoice: onboardingChoice as any,
+          isTrial: isTrial,
+          trialStartDate: isTrial ? new Date() : null,
+          trialEndDate: trialEndDate,
+          canCreateInvoice: true, // Always true initially (Trial has full access, Subscription has access)
+          onboardedBy: (data.onboardedBy || 'TENANT') as any,
+          onboardedById: data.onboardedById,
+          businessConfig: {
+            invoiceTemplate: 'Classic',
+            inventoryEnabled: true,
+            taxIncluded: false,
+            inventoryCostingMethod: 'MOVING_AVERAGE',
+            allowNegativeStock: false,
+            allowDecimalQty: true,
+            defaultTaxMode: tenantDefaultTaxMode,
+            gstRates: globalGstMaster.rates,
+            defaultGstRate: primary,
+            defaultGstRateSecondary: secondary,
+            payment: {
+              upiId: '',
+              upiPayeeName: data.name,
+              upiQrEnabled: true,
+              bankDetails: {
+                bankAccountName: '',
+                bankAccountNumber: '',
+                bankIFSC: '',
+                bankName: '',
+                bankBranch: '',
+              },
+            },
             bankDetails: {
-              bankAccountName: '',
-              bankAccountNumber: '',
-              bankIFSC: '',
               bankName: '',
-              bankBranch: '',
+              accountNumber: '',
+              ifscCode: '',
+              branchName: '',
             },
           },
-          bankDetails: {
-            bankName: '',
-            accountNumber: '',
-            ifscCode: '',
-            branchName: '',
-          },
         },
-      },
-    });
+      });
 
       // 2. Handle Subscription if chosen
       if (onboardingChoice === 'SUBSCRIPTION' && data.planId) {
         const plan = await tx.plan.findUnique({
           where: { id: data.planId },
-        include: {
-          features: true,
-        },
-      });
-      if (plan) {
-        const planSnapshot = normalizePlanConfig({
-          config: plan.config,
-          plan: {
-            name: plan.name,
-            productCode: plan.productCode,
-            yearlyPrice: plan.yearlyPrice,
-            monthlyPrice: plan.monthlyPrice,
-            userLimit: plan.userLimit,
-            branchLimit: plan.branchLimit,
-            invoiceLimit: plan.invoiceLimit,
+          include: {
+            features: true,
           },
-          featureKeys: plan.features
-            .filter((feature) => feature.isEnabled)
-            .map((feature) => feature.featureKey),
         });
-        const endDate = new Date();
-        endDate.setFullYear(endDate.getFullYear() + 1);
+        if (plan) {
+          const planSnapshot = normalizePlanConfig({
+            config: plan.config,
+            plan: {
+              name: plan.name,
+              productCode: plan.productCode,
+              yearlyPrice: plan.yearlyPrice,
+              monthlyPrice: plan.monthlyPrice,
+              userLimit: plan.userLimit,
+              branchLimit: plan.branchLimit,
+              invoiceLimit: plan.invoiceLimit,
+            },
+            featureKeys: plan.features
+              .filter((feature) => feature.isEnabled)
+              .map((feature) => feature.featureKey),
+          });
+          const endDate = new Date();
+          endDate.setFullYear(endDate.getFullYear() + 1);
 
           await tx.subscription.create({
             data: {
-            tenantId: tenantRow.id,
-            planId: data.planId,
-            productCode: plan.productCode,
-            termYears: 1,
-            planSnapshot: planSnapshot as any,
-            billingCycle: 'YEARLY',
-            status: 'ACTIVE',
-            startDate: new Date(),
-            endDate: endDate,
-            paymentStatus: 'PAID', // Simulating successful payment
-            amountPaid: 0, // Should come from plan price
-          } as any,
-        });
+              tenantId: tenantRow.id,
+              planId: data.planId,
+              productCode: plan.productCode,
+              termYears: 1,
+              planSnapshot: planSnapshot as any,
+              billingCycle: 'YEARLY',
+              status: 'ACTIVE',
+              startDate: new Date(),
+              endDate: endDate,
+              paymentStatus: 'PAID', // Simulating successful payment
+              amountPaid: 0, // Should come from plan price
+            } as any,
+          });
+        }
       }
-    }
 
-    // 3. Update Sales Stats if onboarded by Sales
-    if (data.onboardedBy === 'SALES' && data.onboardedById) {
-      // onboardedById for SALES should be the User ID or SalesExecutive ID?
-      // Doc says "onboarded_by_user_id". My schema has `SalesExecutive.userId`.
-      // Let's assume passed ID is the `userId` or `id` of SalesExecutive.
-      // Safe to assume it's `userId` usually in this context, but let's check.
-      // If it's the SalesExecutive ID (profile ID), we update directly.
+      // 3. Update Sales Stats if onboarded by Sales
+      if (data.onboardedBy === 'SALES' && data.onboardedById) {
+        // onboardedById for SALES should be the User ID or SalesExecutive ID?
+        // Doc says "onboarded_by_user_id". My schema has `SalesExecutive.userId`.
+        // Let's assume passed ID is the `userId` or `id` of SalesExecutive.
+        // Safe to assume it's `userId` usually in this context, but let's check.
+        // If it's the SalesExecutive ID (profile ID), we update directly.
 
         // Try to find matching SalesExecutive by ID or UserID
         const salesExec = await tx.salesExecutive.findFirst({
           where: {
-          OR: [{ id: data.onboardedById }, { userId: data.onboardedById }],
-        },
-      });
+            OR: [{ id: data.onboardedById }, { userId: data.onboardedById }],
+          },
+        });
 
         if (salesExec) {
           await tx.salesExecutive.update({
             where: { id: salesExec.id },
-          data: {
-            totalTenantsOnboarded: { increment: 1 },
-            activeTenantsCount: { increment: 1 },
-          },
-        });
+            data: {
+              totalTenantsOnboarded: { increment: 1 },
+              activeTenantsCount: { increment: 1 },
+            },
+          });
+        }
       }
-    }
 
       // Tenant admin can own multiple tenants under a single global login.
       if (options?.actorUserId && options?.actorRole === TenantRole.ADMIN) {
         await tx.tenantUser.upsert({
           where: {
-          tenantId_userId: {
+            tenantId_userId: {
+              tenantId: tenantRow.id,
+              userId: options.actorUserId,
+            },
+          },
+          update: {
+            role: TenantRole.ADMIN,
+            isDefault: false,
+          },
+          create: {
             tenantId: tenantRow.id,
             userId: options.actorUserId,
+            role: TenantRole.ADMIN,
+            isDefault: false,
           },
-        },
-        update: {
-          role: TenantRole.ADMIN,
-          isDefault: false,
-        },
-        create: {
-          tenantId: tenantRow.id,
-          userId: options.actorUserId,
-          role: TenantRole.ADMIN,
-          isDefault: false,
-        },
-      });
+        });
 
         // Dual Write to new TenantProductRole
         const productCodeToAssign = 'VMBILLX';
-        
+
         let product = await tx.product.findUnique({
-          where: { code: productCodeToAssign }
-      });
-      
+          where: { code: productCodeToAssign },
+        });
+
         // Auto-seed for development/migration phase if missing
         if (!product) {
           product = await tx.product.create({
             data: {
-            code: productCodeToAssign,
-            name: 'VM BillX',
-            description: 'Invoicing and Billing software',
-          }
-        });
-      }
+              code: productCodeToAssign,
+              name: 'VM BillX',
+              description: 'Invoicing and Billing software',
+            },
+          });
+        }
 
         await tx.tenantProductRole.upsert({
           where: {
-          tenantId_userId_productId: {
+            tenantId_userId_productId: {
+              tenantId: tenantRow.id,
+              userId: options.actorUserId,
+              productId: product.id,
+            },
+          },
+          update: { role: 'ADMIN' },
+          create: {
             tenantId: tenantRow.id,
             userId: options.actorUserId,
             productId: product.id,
-          }
-        },
-        update: { role: 'ADMIN' },
-        create: {
-          tenantId: tenantRow.id,
-          userId: options.actorUserId,
-          productId: product.id,
             role: 'ADMIN',
-        }
-      });
-    }
+          },
+        });
+      }
 
-    await this.outboxService.createEvent(tx, {
-      eventType: 'TenantCreatedEvent',
-      aggregateType: 'Tenant',
-      aggregateId: tenantRow.id,
-      tenantId: tenantRow.id,
-      payload: { name: tenantRow.name, email: tenantRow.email },
+      await this.outboxService.createEvent(tx, {
+        eventType: 'TenantCreatedEvent',
+        aggregateType: 'Tenant',
+        aggregateId: tenantRow.id,
+        tenantId: tenantRow.id,
+        payload: { name: tenantRow.name, email: tenantRow.email },
+      });
+
+      return tenantRow;
     });
 
-    return tenantRow;
-  });
-
-  return tenant;
-}
+    return tenant;
+  }
 
   async findAll(options?: {
     actorRole?: GlobalRole | TenantRole;

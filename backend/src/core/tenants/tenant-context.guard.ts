@@ -8,9 +8,7 @@ import {
 import { Reflector } from '@nestjs/core';
 import { PrismaService } from '../prisma/prisma.service';
 import { GlobalRole } from '@prisma/client';
-import {
-  REQUIRE_TENANT_CONTEXT_KEY,
-} from './require-tenant-context.decorator';
+import { REQUIRE_TENANT_CONTEXT_KEY } from './require-tenant-context.decorator';
 import { TenantContextStorage } from './tenant-context.storage';
 
 /**
@@ -168,9 +166,7 @@ export class TenantContextGuard implements CanActivate {
       : [];
 
     if (jwtTenantIds.length > 0 && !jwtTenantIds.includes(canonicalTenantId)) {
-      throw new ForbiddenException(
-        'You do not have access to this tenant.',
-      );
+      throw new ForbiddenException('You do not have access to this tenant.');
     }
 
     // ── 6. Authoritative DB membership check ─────────────────────────────────
@@ -188,9 +184,7 @@ export class TenantContextGuard implements CanActivate {
     });
 
     if (!membership) {
-      throw new ForbiddenException(
-        'You do not have access to this tenant.',
-      );
+      throw new ForbiddenException('You do not have access to this tenant.');
     }
 
     // ── 7. Propagate canonical context to request and AsyncLocalStorage ────────
@@ -233,7 +227,8 @@ export class TenantContextGuard implements CanActivate {
     request.user = {
       ...user,
       tenantId,
-      role: tenantRole,
+      tenantRole,
+      role: tenantRole, // Preserved for legacy consumers, but globalRole takes precedence where explicit
       tenantRolesById: {
         ...(user.tenantRolesById ?? {}),
         [tenantId]: tenantRole,

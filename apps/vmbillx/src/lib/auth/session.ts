@@ -12,7 +12,7 @@ function buildIdentityFromToken(token: string): SessionIdentity | null {
     const claims = parseAuthToken(token);
     if (!claims) return null;
 
-    const userId = String(claims.sub || claims.id || '').trim();
+    const userId = String(claims.sub || claims.id || claims.userId || '').trim();
     if (!userId) return null;
 
     const role = String(claims.role || '').trim() || null;

@@ -46,8 +46,11 @@ export class RolesGuard implements CanActivate {
     const tenantSpecificRole = activeTenantId
       ? tenantRolesById[activeTenantId]
       : null;
-    const roleToValidate = (tenantSpecificRole || user.role) as
-      GlobalRole | TenantRole;
+    // Preferred semantic resolution: tenant-specific role takes precedence for tenant resources,
+    // otherwise fallback to globalRole (platform authority).
+    const roleToValidate = (tenantSpecificRole ||
+      user.globalRole ||
+      user.role) as GlobalRole | TenantRole;
 
     if (!roleToValidate) {
       throw new ForbiddenException('User role could not be determined');

@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { Prisma, TaskAccessRole } from '@prisma/client';
 import { PrismaService } from '../../../core/prisma/prisma.service';
-import { TaskxAccessService } from '../taskx/taskx-access.service';
+import { TaskxAccessService, ROLE_WEIGHT } from '../taskx/taskx-access.service';
 import { AddProjectMemberDto } from './dto/add-project-member.dto';
 import { CreateProjectDto } from './dto/create-project.dto';
 import { ListProjectMembersDto } from './dto/list-project-members.dto';
@@ -226,13 +226,8 @@ export class ProjectService {
       projectId,
     );
 
-    if (
-      actorRole === TaskAccessRole.MANAGER &&
-      (dto.role === TaskAccessRole.OWNER || dto.role === TaskAccessRole.ADMIN)
-    ) {
-      throw new ForbiddenException(
-        'Managers cannot assign OWNER or ADMIN project roles',
-      );
+    if (ROLE_WEIGHT[dto.role] > ROLE_WEIGHT[actorRole]) {
+      throw new ForbiddenException('Cannot assign a role higher than your own');
     }
 
     await this.ensureUserBelongsToTenant(tenantId, dto.userId);
@@ -258,13 +253,8 @@ export class ProjectService {
       projectId,
     );
 
-    if (
-      actorRole === TaskAccessRole.MANAGER &&
-      (dto.role === TaskAccessRole.OWNER || dto.role === TaskAccessRole.ADMIN)
-    ) {
-      throw new ForbiddenException(
-        'Managers cannot assign OWNER or ADMIN project roles',
-      );
+    if (ROLE_WEIGHT[dto.role] > ROLE_WEIGHT[actorRole]) {
+      throw new ForbiddenException('Cannot assign a role higher than your own');
     }
 
     const existing = await this.repository.findMember(
@@ -276,13 +266,9 @@ export class ProjectService {
       throw new NotFoundException('Project member not found');
     }
 
-    if (
-      actorRole === TaskAccessRole.MANAGER &&
-      (existing.role === TaskAccessRole.OWNER ||
-        existing.role === TaskAccessRole.ADMIN)
-    ) {
+    if (ROLE_WEIGHT[existing.role] > ROLE_WEIGHT[actorRole]) {
       throw new ForbiddenException(
-        'Managers cannot modify OWNER or ADMIN project members',
+        'Cannot modify a member with a role higher than your own',
       );
     }
 
@@ -298,7 +284,12 @@ export class ProjectService {
       }
     }
 
-    return this.repository.updateMemberRole(projectId, userId, dto.role);
+    return this.repository.updateMemberRole(
+      tenantId,
+      projectId,
+      userId,
+      dto.role,
+    );
   }
 
   async removeMember(actor: any, projectId: string, userId: string) {
@@ -318,13 +309,9 @@ export class ProjectService {
       throw new NotFoundException('Project member not found');
     }
 
-    if (
-      actorRole === TaskAccessRole.MANAGER &&
-      (existing.role === TaskAccessRole.OWNER ||
-        existing.role === TaskAccessRole.ADMIN)
-    ) {
+    if (ROLE_WEIGHT[existing.role] > ROLE_WEIGHT[actorRole]) {
       throw new ForbiddenException(
-        'Managers cannot remove OWNER or ADMIN project members',
+        'Cannot remove a member with a role higher than your own',
       );
     }
 
@@ -337,7 +324,7 @@ export class ProjectService {
       }
     }
 
-    return this.repository.deleteMember(projectId, userId);
+    return this.repository.deleteMember(tenantId, projectId, userId);
   }
 
   async updateSettings(

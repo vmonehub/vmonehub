@@ -131,7 +131,7 @@ export class AuthController {
     },
     @Req() req: any,
   ) {
-    if (req.user?.role !== GlobalRole.SUPER_ADMIN) {
+    if (req.user?.globalRole !== GlobalRole.SUPER_ADMIN) {
       throw new ForbiddenException('Only super admin can change this password');
     }
 
@@ -174,7 +174,7 @@ export class AuthController {
   @Post('impersonate/:tenantId')
   @UseGuards(JwtAuthGuard)
   async impersonate(@Req() req: any, @Body() body: { portal?: string }) {
-    if (req.user?.role !== GlobalRole.SUPER_ADMIN) {
+    if (req.user?.globalRole !== GlobalRole.SUPER_ADMIN) {
       throw new ForbiddenException(
         'Only super admins can impersonate tenants.',
       );

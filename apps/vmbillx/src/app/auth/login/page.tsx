@@ -53,9 +53,10 @@ export default function LoginPage() {
 
             if (res.ok) {
                 const data = await res.json();
-                const role = String(data?.user?.role || '');
+                const globalRole = String(data?.user?.globalRole || '');
+                const appAccess: string[] = data?.user?.appAccess || [];
 
-                if (role === 'SUPER_ADMIN') {
+                if (globalRole === 'SUPER_ADMIN') {
                     const adminPanelUrl = String(process.env.NEXT_PUBLIC_ADMIN_PANEL_URL || '').trim();
                     if (adminPanelUrl) {
                         window.location.href = `${adminPanelUrl.replace(/\/$/, '')}/admin/login`;
@@ -64,7 +65,7 @@ export default function LoginPage() {
                     }
                     return;
                 }
-                if (role === 'SALES_EXECUTIVE') {
+                if (globalRole === 'SALES_EXECUTIVE') {
                     const salesPanelUrl = String(process.env.NEXT_PUBLIC_SALES_PANEL_URL || '').trim();
                     if (salesPanelUrl) {
                         window.location.href = `${salesPanelUrl.replace(/\/$/, '')}/sales/login`;
@@ -73,7 +74,7 @@ export default function LoginPage() {
                     }
                     return;
                 }
-                if (role !== 'TENANT_ADMIN' && role !== 'TENANT_USER' && role !== 'TENANT_CA') {
+                if (!appAccess.includes('vmbillx')) {
                     alert('Access denied for this portal.');
                     return;
                 }

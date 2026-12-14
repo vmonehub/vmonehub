@@ -118,7 +118,9 @@ export class AuthService {
       return [productCode.toLowerCase()];
     }
     // Default fallback via central registry instead of hardcoding
-    return this.productRegistry.getDefaultProductCodes().map((c) => c.toLowerCase());
+    return this.productRegistry
+      .getDefaultProductCodes()
+      .map((c) => c.toLowerCase());
   }
 
   private async getUserForAuthByEmail(email: string) {
@@ -382,7 +384,10 @@ export class AuthService {
       preferredTenantId: options?.preferredTenantId || null,
     });
 
-    const sessionId = await this.sessionService.createSession(user.id, options?.metadata);
+    const sessionId = await this.sessionService.createSession(
+      user.id,
+      options?.metadata,
+    );
 
     const payload = {
       userId: user.id,
@@ -466,9 +471,13 @@ export class AuthService {
     );
     const products = resolvedTenant.products;
 
-    const sessionId = await this.sessionService.createSession(superAdminUser.id, metadata, {
-      isImpersonated: true,
-    });
+    const sessionId = await this.sessionService.createSession(
+      superAdminUser.id,
+      metadata,
+      {
+        isImpersonated: true,
+      },
+    );
 
     const payload = {
       userId: superAdminUser.id,
@@ -551,7 +560,11 @@ export class AuthService {
 
   async login(
     user: any,
-    options?: { tenantId?: string | null; portal?: string | null; metadata?: { userAgent?: string; ipAddress?: string } },
+    options?: {
+      tenantId?: string | null;
+      portal?: string | null;
+      metadata?: { userAgent?: string; ipAddress?: string };
+    },
   ) {
     return this.createLoginResponse(user, {
       preferredTenantId: options?.tenantId || null,
@@ -562,7 +575,11 @@ export class AuthService {
 
   async loginByUserId(
     userId: string,
-    options?: { tenantId?: string | null; portal?: string | null; metadata?: { userAgent?: string; ipAddress?: string } },
+    options?: {
+      tenantId?: string | null;
+      portal?: string | null;
+      metadata?: { userAgent?: string; ipAddress?: string };
+    },
   ) {
     const user = await this.getUserForAuthById(userId);
     if (!user) {
@@ -634,7 +651,9 @@ export class AuthService {
       data: {
         email: normalizedEmail,
         passwordHash: hash,
-        role: data.role,
+        // User.role is GlobalRole — always USER for self-registrations.
+        // Tenant-level roles (ADMIN, etc.) live on the TenantUser record.
+        role: GlobalRole.USER,
         phone: data.phone,
       },
     });
@@ -670,6 +689,7 @@ export class AuthService {
         where: { id: userId },
         data: { passwordHash: newHash },
       });
+      await this.sessionService.revokeAllUserSessions(userId);
       return { success: true };
     }
 
@@ -697,6 +717,8 @@ export class AuthService {
       where: { id: userId },
       data: { passwordHash: newHash },
     });
+
+    await this.sessionService.revokeAllUserSessions(userId);
 
     return { success: true };
   }
@@ -738,12 +760,16 @@ export class AuthService {
     }
 
     const resetToken = crypto.randomBytes(32).toString('hex');
+    const resetTokenHash = crypto
+      .createHash('sha256')
+      .update(resetToken)
+      .digest('hex');
     const resetTokenExpiry = new Date(Date.now() + 3600000); // 1 hour from now
 
     await this.prisma.user.update({
       where: { id: user.id },
       data: {
-        resetPasswordToken: resetToken,
+        resetPasswordToken: resetTokenHash,
         resetPasswordExpires: resetTokenExpiry,
       },
     });
@@ -770,9 +796,11 @@ export class AuthService {
     // Enforce password strength at reset time too.
     this.validatePasswordStrength(newPassword);
 
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+
     const user = await this.prisma.user.findFirst({
       where: {
-        resetPasswordToken: token,
+        resetPasswordToken: tokenHash,
         resetPasswordExpires: {
           gt: new Date(),
         },
@@ -795,6 +823,8 @@ export class AuthService {
         resetPasswordExpires: null,
       },
     });
+
+    await this.sessionService.revokeAllUserSessions(user.id);
 
     return { success: true, message: 'Password has been successfully reset.' };
   }

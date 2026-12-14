@@ -1,4 +1,9 @@
-import { Injectable, Logger, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  OnModuleInit,
+  OnModuleDestroy,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { Prisma } from '@prisma/client';
 import { InjectQueue } from '@nestjs/bullmq';
@@ -38,10 +43,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
   /**
    * Helper to write an event to the outbox in the same transaction as the domain mutation.
    */
-  async createEvent(
-    tx: Prisma.TransactionClient,
-    input: OutboxEventInput,
-  ) {
+  async createEvent(tx: Prisma.TransactionClient, input: OutboxEventInput) {
     return tx.outboxEvent.create({
       data: {
         eventType: input.eventType,
@@ -80,8 +82,10 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
       });
 
       if (eventsToProcess.length > 0) {
-        this.logger.debug(`Found ${eventsToProcess.length} pending outbox events. Sending to BullMQ.`);
-        
+        this.logger.debug(
+          `Found ${eventsToProcess.length} pending outbox events. Sending to BullMQ.`,
+        );
+
         const jobs = eventsToProcess.map((event) => ({
           name: event.eventType,
           data: { eventId: event.id, ...event },

@@ -2,6 +2,8 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma, TaxMode } from '@prisma/client';
 import * as XLSX from 'xlsx';
 import { PrismaService } from '../../../core/prisma/prisma.service';
+import { SettingsService } from '../../../core/settings/settings.service';
+import { sanitizeSheetData } from '../../../core/common/utils/csv-security.util';
 import { resolveTaxModeContext } from '../../../core/common/config/tax-mode.config';
 
 type InventoryCostingMethod =
@@ -2080,7 +2082,9 @@ export class ReportsService {
     XLSX.utils.book_append_sheet(
       wb,
       XLSX.utils.json_to_sheet(
-        salesSheet.length ? salesSheet : [{ Info: 'No sales records' }],
+        salesSheet.length
+          ? sanitizeSheetData(salesSheet)
+          : [{ Info: 'No sales records' }],
       ),
       'Sales Register',
     );
@@ -2088,27 +2092,31 @@ export class ReportsService {
       wb,
       XLSX.utils.json_to_sheet(
         purchasesSheet.length
-          ? purchasesSheet
+          ? sanitizeSheetData(purchasesSheet)
           : [{ Info: 'No purchase records' }],
       ),
       'Purchase Register',
     );
     XLSX.utils.book_append_sheet(
       wb,
-      XLSX.utils.json_to_sheet(itcSheet),
+      XLSX.utils.json_to_sheet(sanitizeSheetData(itcSheet)),
       'ITC Claim Summary',
     );
     XLSX.utils.book_append_sheet(
       wb,
       XLSX.utils.json_to_sheet(
-        rateWiseSheet.length ? rateWiseSheet : [{ Info: 'No tax slab data' }],
+        rateWiseSheet.length
+          ? sanitizeSheetData(rateWiseSheet)
+          : [{ Info: 'No tax slab data' }],
       ),
       'Rate-wise GST',
     );
     XLSX.utils.book_append_sheet(
       wb,
       XLSX.utils.json_to_sheet(
-        hsnSheet.length ? hsnSheet : [{ Info: 'No HSN data' }],
+        hsnSheet.length
+          ? sanitizeSheetData(hsnSheet)
+          : [{ Info: 'No HSN data' }],
       ),
       'HSN Summary',
     );

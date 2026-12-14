@@ -205,6 +205,7 @@ export class TeamRepository {
           teamId,
           userId,
         },
+        tenantId,
       },
       create: {
         tenantId,
@@ -229,6 +230,7 @@ export class TeamRepository {
   }
 
   updateMemberRole(
+    tenantId: string,
     teamId: string,
     userId: string,
     role: TaskAccessRole,
@@ -240,6 +242,7 @@ export class TeamRepository {
           teamId,
           userId,
         },
+        tenantId,
       },
       data: {
         role,
@@ -257,13 +260,19 @@ export class TeamRepository {
     });
   }
 
-  deleteMember(teamId: string, userId: string, tx?: Prisma.TransactionClient) {
+  deleteMember(
+    tenantId: string,
+    teamId: string,
+    userId: string,
+    tx?: Prisma.TransactionClient,
+  ) {
     return this.db(tx).teamMember.delete({
       where: {
         teamId_userId: {
           teamId,
           userId,
         },
+        tenantId,
       },
     });
   }

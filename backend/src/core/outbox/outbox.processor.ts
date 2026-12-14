@@ -16,8 +16,16 @@ export class OutboxProcessor extends WorkerHost {
   }
 
   async process(job: Job<any, any, string>): Promise<any> {
-    const { eventId, eventType, aggregateType, aggregateId, payload, tenantId, productId } = job.data;
-    
+    const {
+      eventId,
+      eventType,
+      aggregateType,
+      aggregateId,
+      payload,
+      tenantId,
+      productId,
+    } = job.data;
+
     this.logger.debug(`Processing outbox event: ${eventType} (ID: ${eventId})`);
 
     try {
@@ -35,25 +43,28 @@ export class OutboxProcessor extends WorkerHost {
       // 2. Mark event as completed in database
       await this.prisma.outboxEvent.update({
         where: { id: eventId },
-        data: { 
+        data: {
           status: 'COMPLETED',
-          attempts: { increment: 1 }
+          attempts: { increment: 1 },
         },
       });
 
       this.logger.debug(`Successfully processed outbox event: ${eventId}`);
     } catch (error: any) {
-      this.logger.error(`Failed to process outbox event: ${eventId}`, error.stack);
-      
+      this.logger.error(
+        `Failed to process outbox event: ${eventId}`,
+        error.stack,
+      );
+
       // Update database with failure info. BullMQ will handle retries based on opts.
       const isFinalAttempt = job.attemptsMade >= (job.opts.attempts || 3) - 1;
-      
+
       await this.prisma.outboxEvent.update({
         where: { id: eventId },
         data: {
           status: isFinalAttempt ? 'FAILED' : 'PENDING',
           lastError: error.message || 'Unknown error',
-          attempts: { increment: 1 }
+          attempts: { increment: 1 },
         },
       });
 

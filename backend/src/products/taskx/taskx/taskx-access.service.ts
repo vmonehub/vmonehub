@@ -9,11 +9,14 @@ import { TaskAccessRole, GlobalRole, TenantRole } from '@prisma/client';
 type AuthUser = {
   id?: string;
   userId?: string;
-  role?: string;
+  role?: string; // Legacy fallback
+  tenantRole?: string;
+  globalRole?: string;
+  isImpersonated?: boolean;
   tenantId?: string | null;
 };
 
-const ROLE_WEIGHT: Record<TaskAccessRole, number> = {
+export const ROLE_WEIGHT: Record<TaskAccessRole, number> = {
   OWNER: 5,
   ADMIN: 4,
   MANAGER: 3,
@@ -51,8 +54,14 @@ export class TaskxAccessService {
   }
 
   hasTenantWideManageAccess(user: AuthUser | null | undefined) {
-    const role = String(user?.role || '').trim();
-    return this.isGlobalAdminRole(role) || this.isTenantAdminRole(role);
+    const globalRole = String(user?.globalRole || '').trim();
+    const tenantRole = String(user?.tenantRole || user?.role || '').trim();
+
+    if (this.isGlobalAdminRole(globalRole)) {
+      return Boolean(user?.isImpersonated);
+    }
+
+    return this.isTenantAdminRole(tenantRole);
   }
 
   private highestRole(

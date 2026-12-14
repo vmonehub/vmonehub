@@ -1,5 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { ExecutionContext, BadRequestException, ForbiddenException } from '@nestjs/common';
+import {
+  ExecutionContext,
+  BadRequestException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { TenantContextGuard } from './tenant-context.guard';
 import { PrismaService } from '../prisma/prisma.service';
@@ -190,7 +194,11 @@ describe('TenantContextGuard', () => {
     const ctx = buildContext({
       params: { tenantId: 'tenant-A' },
       headers: { 'x-tenant-id': 'tenant-B' },
-      user: { userId: 'user-1', tenantIds: ['tenant-A', 'tenant-B'], globalRole: 'USER' },
+      user: {
+        userId: 'user-1',
+        tenantIds: ['tenant-A', 'tenant-B'],
+        globalRole: 'USER',
+      },
     });
     await expect(guard.canActivate(ctx)).rejects.toThrow(BadRequestException);
     // DB should not be called — reject at conflict detection
@@ -330,5 +338,25 @@ describe('TenantContextGuard', () => {
     });
     await expect(guard.canActivate(ctx)).rejects.toThrow(ForbiddenException);
   });
-});
 
+  // ─── Phase 7B-9A: Role Namespace Regression Tests ────────────────────────
+
+  it('[SECURITY] globalRole survives TenantContextGuard injection', async () => {
+    requireTenant();
+    withMembership({ role: 'MEMBER' });
+    const ctx = buildContext({
+      params: { tenantId: 'tenant-A' },
+      user: {
+        userId: 'admin-1',
+        tenantIds: ['tenant-A'],
+        globalRole: 'SUPER_ADMIN',
+      },
+    });
+    await guard.canActivate(ctx);
+    const req = ctx.switchToHttp().getRequest();
+    // Tenant role is injected (SUPER_ADMIN gets ADMIN bypass)
+    expect(req.user.role).toBe('ADMIN');
+    // Global role MUST remain SUPER_ADMIN
+    expect(req.user.globalRole).toBe('SUPER_ADMIN');
+  });
+});

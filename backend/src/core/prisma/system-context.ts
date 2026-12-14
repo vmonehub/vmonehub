@@ -6,7 +6,7 @@ export class SystemContext {
   /**
    * Runs the provided function in a privileged SYSTEM context.
    * This explicitly bypasses the Prisma Tenant Isolation fail-safe.
-   * 
+   *
    * WARNING: Only use this for legitimate platform-level background jobs
    * or cross-tenant aggregations. Every bypass should be documented.
    */

@@ -1,6 +1,7 @@
 export type AuthTokenClaims = {
     sub?: string;
     id?: string;
+    userId?: string;
     role?: string;
     tenantId?: string | null;
     tenantIds?: string[];
@@ -53,10 +54,20 @@ export function getAuthClaimsFromStorage(): AuthTokenClaims | null {
     return parseAuthToken(getTokenFromStorage());
 }
 
+function getStoredUser(): Record<string, unknown> | null {
+    if (typeof window === 'undefined') return null;
+    const raw = window.sessionStorage.getItem('user') || window.localStorage.getItem('user');
+    if (!raw) return null;
+    try { return JSON.parse(raw); } catch { return null; }
+}
+
 export function getAuthTenantIdFromStorage(): string | null {
     const claims = getAuthClaimsFromStorage();
-    const tenantId = String(claims?.tenantId || '').trim();
-    return tenantId || null;
+    const fromJwt = String(claims?.tenantId || '').trim();
+    if (fromJwt) return fromJwt;
+    // Fall back to activeTenantId in the stored user object
+    const user = getStoredUser();
+    return String(user?.activeTenantId || '').trim() || null;
 }
 
 export function getAuthTenantIdsFromStorage(): string[] {
@@ -69,7 +80,11 @@ export function getAuthTenantIdsFromStorage(): string[] {
 
 export function getAuthRoleFromStorage(): string {
     const claims = getAuthClaimsFromStorage();
-    return String(claims?.role || '').trim();
+    const fromJwt = String(claims?.role || '').trim();
+    if (fromJwt) return fromJwt;
+    // Fall back to activeTenantRole in the stored user object
+    const user = getStoredUser();
+    return String(user?.activeTenantRole || '').trim();
 }
 
 export function getAuthEmailFromStorage(): string {

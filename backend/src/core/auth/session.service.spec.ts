@@ -55,7 +55,9 @@ describe('SessionService', () => {
       const mockSession = { id: 'session-impersonate-123' };
       (prisma.userSession.create as jest.Mock).mockResolvedValue(mockSession);
 
-      const result = await service.createSession('user-admin', undefined, { isImpersonated: true });
+      const result = await service.createSession('user-admin', undefined, {
+        isImpersonated: true,
+      });
 
       expect(result).toBe('session-impersonate-123');
       expect(prisma.userSession.create).toHaveBeenCalledWith(
@@ -66,8 +68,9 @@ describe('SessionService', () => {
           }),
         }),
       );
-      
-      const createArgs = (prisma.userSession.create as jest.Mock).mock.calls[0][0];
+
+      const createArgs = (prisma.userSession.create as jest.Mock).mock
+        .calls[0][0];
       const expiresAt = createArgs.data.expiresAt;
       const expectedDate = new Date();
       expectedDate.setHours(expectedDate.getHours() + 1);

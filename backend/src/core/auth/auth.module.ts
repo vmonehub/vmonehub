@@ -8,6 +8,7 @@ import { PrismaModule } from '../prisma/prisma.module';
 import { SettingsModule } from '../settings/settings.module';
 import { MailModule } from '../mail/mail.module';
 import { SessionService } from './session.service';
+import { PermissionGuard } from './permission.guard';
 
 @Module({
   imports: [
@@ -20,8 +21,8 @@ import { SessionService } from './session.service';
       signOptions: { expiresIn: '7d' },
     }),
   ],
-  providers: [AuthService, JwtStrategy, SessionService],
+  providers: [AuthService, JwtStrategy, SessionService, PermissionGuard],
   controllers: [AuthController],
-  exports: [AuthService, SessionService],
+  exports: [AuthService, SessionService, PermissionGuard],
 })
 export class AuthModule {}

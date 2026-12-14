@@ -304,20 +304,36 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
     const shopStorageKey = (tenantId: string) => `vmark_shop_details:${tenantId}`;
 
-    // Helper: Decode JWT to get tenant/branch context
+    // Helper: Get tenant/branch context.
+    // The JWT only carries tenantIds[] + globalRole. The active tenant selection
+    // (activeTenantId, activeBranchId, activeTenantRole) is stored in the user
+    // object written to localStorage/sessionStorage at login / tenant-switch.
     const getAuthContext = () => {
         const token = getTokenFromStorage();
         if (!token) return null;
         const parsed = parseAuthToken(token);
         if (!parsed) return null;
 
-        const tenantId = String(parsed.tenantId || '').trim();
-        if (!tenantId) {
-            return null;
+        // Try JWT first (legacy / future-proofing), then fall back to user object.
+        let tenantId = String(parsed.tenantId || '').trim();
+        let branchId = String(parsed.branchId || '').trim() || null;
+        let role = String(parsed.role || '').trim() || null;
+
+        if (!tenantId && typeof window !== 'undefined') {
+            const userRaw =
+                window.sessionStorage.getItem('user') ||
+                window.localStorage.getItem('user');
+            if (userRaw) {
+                try {
+                    const user = JSON.parse(userRaw);
+                    tenantId = String(user?.activeTenantId || '').trim();
+                    branchId = String(user?.activeBranchId || '').trim() || null;
+                    role = String(user?.activeTenantRole || '').trim() || null;
+                } catch { /* ignore */ }
+            }
         }
 
-        const branchId = String(parsed.branchId || '').trim() || null;
-        const role = String(parsed.role || '').trim() || null;
+        if (!tenantId) return null;
         return { tenantId, branchId, role };
     };
 

@@ -9,10 +9,22 @@ describe('TaskxAccessService', () => {
     service = new TaskxAccessService({} as any);
   });
 
-  it('allows SUPER_ADMIN for tenant-wide manage access', () => {
+  it('allows impersonated SUPER_ADMIN for tenant-wide manage access', () => {
     expect(
-      service.hasTenantWideManageAccess({ role: GlobalRole.SUPER_ADMIN }),
+      service.hasTenantWideManageAccess({
+        globalRole: GlobalRole.SUPER_ADMIN,
+        isImpersonated: true,
+      }),
     ).toBe(true);
+  });
+
+  it('denies non-impersonated SUPER_ADMIN for tenant-wide manage access', () => {
+    expect(
+      service.hasTenantWideManageAccess({
+        globalRole: GlobalRole.SUPER_ADMIN,
+        isImpersonated: false,
+      }),
+    ).toBe(false);
   });
 
   it('allows ADMIN for tenant-wide manage access', () => {

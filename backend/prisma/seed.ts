@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { PrismaClient, RegionType, AddOnType, UserRole } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
+import { seedRbac } from './seed-rbac';
 
 const prisma = new PrismaClient();
 
@@ -373,6 +374,9 @@ async function main() {
     }
 
     console.log(`✓ Created ${hsnData.length} HSN/SAC codes`);
+
+    // 12. Seed RBAC Data
+    await seedRbac(prisma);
 
     console.log('✅ Seeding Complete!');
 }

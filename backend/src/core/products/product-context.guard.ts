@@ -9,9 +9,7 @@ import {
 import { Reflector } from '@nestjs/core';
 import { PrismaService } from '../prisma/prisma.service';
 import { GlobalRole } from '@prisma/client';
-import {
-  REQUIRE_PRODUCT_CONTEXT_KEY,
-} from './require-product-context.decorator';
+import { REQUIRE_PRODUCT_CONTEXT_KEY } from './require-product-context.decorator';
 import { ProductContextStorage } from './product-context.storage';
 import { ProductRegistryService } from './product-registry.service';
 
@@ -75,10 +73,9 @@ export class ProductContextGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     // ── 1. Check if this handler requires product context ──────────────────────
-    const metadataValue = this.reflector.getAllAndOverride<string | true | undefined>(
-      REQUIRE_PRODUCT_CONTEXT_KEY,
-      [context.getHandler(), context.getClass()],
-    );
+    const metadataValue = this.reflector.getAllAndOverride<
+      string | true | undefined
+    >(REQUIRE_PRODUCT_CONTEXT_KEY, [context.getHandler(), context.getClass()]);
 
     if (!metadataValue) {
       // Opt-in guard — let through without any product checks
@@ -148,7 +145,12 @@ export class ProductContextGuard implements CanActivate {
     const isImpersonated = user.isImpersonated === true;
 
     if (globalRole === GlobalRole.SUPER_ADMIN && !isImpersonated) {
-      this.applyContext(request, product.code.toUpperCase(), product.id, product.isActive);
+      this.applyContext(
+        request,
+        product.code.toUpperCase(),
+        product.id,
+        product.isActive,
+      );
       return true;
     }
 
@@ -185,18 +187,26 @@ export class ProductContextGuard implements CanActivate {
           );
         }
         // Legacy access confirmed — allow through
-        this.applyContext(request, product.code.toUpperCase(), product.id, product.isActive);
+        this.applyContext(
+          request,
+          product.code.toUpperCase(),
+          product.id,
+          product.isActive,
+        );
         return true;
       }
 
       // No PlatformSubscription and no appAccess — deny
-      throw new ForbiddenException(
-        'Tenant is not entitled to this product.',
-      );
+      throw new ForbiddenException('Tenant is not entitled to this product.');
     }
 
     // ── 9. Entitlement confirmed ──────────────────────────────────────────────
-    this.applyContext(request, product.code.toUpperCase(), product.id, product.isActive);
+    this.applyContext(
+      request,
+      product.code.toUpperCase(),
+      product.id,
+      product.isActive,
+    );
     return true;
   }
 

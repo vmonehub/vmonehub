@@ -10,13 +10,15 @@ import { Request } from 'express';
 
 export const REQUIRE_PRODUCT_KEY = 'require_product';
 
-export const RequireProduct = (productCode: string) => (
-  target: any,
-  key?: string | symbol,
-  descriptor?: PropertyDescriptor,
-) => {
-  Reflector.createDecorator<string>()(productCode)(target, key as any, descriptor as any);
-};
+export const RequireProduct =
+  (productCode: string) =>
+  (target: any, key?: string | symbol, descriptor?: PropertyDescriptor) => {
+    Reflector.createDecorator<string>()(productCode)(
+      target,
+      key as any,
+      descriptor as any,
+    );
+  };
 
 @Injectable()
 export class AuthorizationGuard implements CanActivate {
@@ -44,7 +46,7 @@ export class AuthorizationGuard implements CanActivate {
       throw new ForbiddenException('Missing user or tenant context');
     }
 
-    if (user.role === 'SUPER_ADMIN') {
+    if (user.globalRole === 'SUPER_ADMIN') {
       return true; // Platform bypass
     }
 
@@ -67,7 +69,10 @@ export class AuthorizationGuard implements CanActivate {
 
     // Fallback to legacy appAccess if no new subscription exists (dual-run phase)
     if (!subscriptionItem) {
-      if (user.appAccess && !user.appAccess.includes(requiredProduct.toLowerCase())) {
+      if (
+        user.appAccess &&
+        !user.appAccess.includes(requiredProduct.toLowerCase())
+      ) {
         throw new ForbiddenException('Tenant is not entitled to this product');
       }
     }
@@ -84,7 +89,9 @@ export class AuthorizationGuard implements CanActivate {
     });
 
     // Dual-run phase: if no product role exists yet, fallback to legacy tenantRolesById
-    const effectiveRole = productRole?.role || (user.tenantRolesById && user.tenantRolesById[tenantId]);
+    const effectiveRole =
+      productRole?.role ||
+      (user.tenantRolesById && user.tenantRolesById[tenantId]);
     if (!effectiveRole) {
       throw new ForbiddenException('User has no role in this product');
     }

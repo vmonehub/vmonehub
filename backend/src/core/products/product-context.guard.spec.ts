@@ -147,7 +147,9 @@ describe('ProductContextGuard', () => {
   it('1: should allow when URL productCode is valid and tenant is entitled', async () => {
     requireProduct();
     registry.getProductByCode.mockReturnValue(PRODUCT_A);
-    (prisma.subscriptionItem.findFirst as jest.Mock).mockResolvedValue(activeItem);
+    (prisma.subscriptionItem.findFirst as jest.Mock).mockResolvedValue(
+      activeItem,
+    );
 
     const ctx = buildContext({ params: { productCode: 'VMBILLX' } });
     const result = await guard.canActivate(ctx);
@@ -159,7 +161,9 @@ describe('ProductContextGuard', () => {
   it('2: should normalize lowercase productCode from URL to uppercase', async () => {
     requireProduct();
     registry.getProductByCode.mockReturnValue(PRODUCT_A);
-    (prisma.subscriptionItem.findFirst as jest.Mock).mockResolvedValue(activeItem);
+    (prisma.subscriptionItem.findFirst as jest.Mock).mockResolvedValue(
+      activeItem,
+    );
 
     const ctx = buildContext({ params: { productCode: 'vmbillx' } });
     await guard.canActivate(ctx);
@@ -217,7 +221,9 @@ describe('ProductContextGuard', () => {
   it('8: should allow when canonical tenant context exists (req.user.tenantId)', async () => {
     requireProduct();
     registry.getProductByCode.mockReturnValue(PRODUCT_A);
-    (prisma.subscriptionItem.findFirst as jest.Mock).mockResolvedValue(activeItem);
+    (prisma.subscriptionItem.findFirst as jest.Mock).mockResolvedValue(
+      activeItem,
+    );
 
     const ctx = buildContext({
       params: { productCode: 'VMBILLX' },
@@ -268,7 +274,9 @@ describe('ProductContextGuard', () => {
   it('11: active item with future endDate → allowed', async () => {
     requireProduct();
     registry.getProductByCode.mockReturnValue(PRODUCT_A);
-    (prisma.subscriptionItem.findFirst as jest.Mock).mockResolvedValue(activeItem);
+    (prisma.subscriptionItem.findFirst as jest.Mock).mockResolvedValue(
+      activeItem,
+    );
 
     const ctx = buildContext({ params: { productCode: 'VMBILLX' } });
     expect(await guard.canActivate(ctx)).toBe(true);
@@ -277,7 +285,9 @@ describe('ProductContextGuard', () => {
   it('12: active item with endDate just in the future (today boundary) → allowed', async () => {
     requireProduct();
     registry.getProductByCode.mockReturnValue(PRODUCT_A);
-    (prisma.subscriptionItem.findFirst as jest.Mock).mockResolvedValue(activeItemToday);
+    (prisma.subscriptionItem.findFirst as jest.Mock).mockResolvedValue(
+      activeItemToday,
+    );
 
     const ctx = buildContext({ params: { productCode: 'VMBILLX' } });
     expect(await guard.canActivate(ctx)).toBe(true);
@@ -301,7 +311,10 @@ describe('ProductContextGuard', () => {
     registry.getProductByCode.mockReturnValue(PRODUCT_A);
     (prisma.subscriptionItem.findFirst as jest.Mock).mockResolvedValue(null);
 
-    const ctx = buildContext({ params: { productCode: 'VMBILLX' }, user: buildUser({ appAccess: null }) });
+    const ctx = buildContext({
+      params: { productCode: 'VMBILLX' },
+      user: buildUser({ appAccess: null }),
+    });
     await expect(guard.canActivate(ctx)).rejects.toThrow(ForbiddenException);
 
     // Verify guard sends status: 'ACTIVE' filter — DB is responsible for filtering
@@ -317,7 +330,10 @@ describe('ProductContextGuard', () => {
     registry.getProductByCode.mockReturnValue(PRODUCT_A);
     (prisma.subscriptionItem.findFirst as jest.Mock).mockResolvedValue(null);
 
-    const ctx = buildContext({ params: { productCode: 'VMBILLX' }, user: buildUser({ appAccess: null }) });
+    const ctx = buildContext({
+      params: { productCode: 'VMBILLX' },
+      user: buildUser({ appAccess: null }),
+    });
     await expect(guard.canActivate(ctx)).rejects.toThrow(ForbiddenException);
   });
 
@@ -437,7 +453,9 @@ describe('ProductContextGuard', () => {
   it('24: impersonated session with entitled product → allowed', async () => {
     requireProduct();
     registry.getProductByCode.mockReturnValue(PRODUCT_A);
-    (prisma.subscriptionItem.findFirst as jest.Mock).mockResolvedValue(activeItem);
+    (prisma.subscriptionItem.findFirst as jest.Mock).mockResolvedValue(
+      activeItem,
+    );
 
     const ctx = buildContext({
       params: { productCode: 'VMBILLX' },
@@ -473,7 +491,7 @@ describe('ProductContextGuard', () => {
     expect(prisma.subscriptionItem.findFirst).toHaveBeenCalled();
   });
 
-  it('26: [SECURITY] impersonation cannot use another tenant\'s product entitlement', async () => {
+  it("26: [SECURITY] impersonation cannot use another tenant's product entitlement", async () => {
     requireProduct();
     registry.getProductByCode.mockReturnValue(PRODUCT_A);
     // Only Tenant-B has VMBILLX, but the session is impersonating Tenant-A
@@ -524,7 +542,9 @@ describe('ProductContextGuard', () => {
   it('28: req.resolvedProductCode is set to normalized uppercase after success', async () => {
     requireProduct();
     registry.getProductByCode.mockReturnValue(PRODUCT_A);
-    (prisma.subscriptionItem.findFirst as jest.Mock).mockResolvedValue(activeItem);
+    (prisma.subscriptionItem.findFirst as jest.Mock).mockResolvedValue(
+      activeItem,
+    );
 
     const ctx = buildContext({ params: { productCode: 'vmbillx' } });
     await guard.canActivate(ctx);
@@ -536,7 +556,9 @@ describe('ProductContextGuard', () => {
   it('29: req.resolvedProductId is set to the DB Product.id after success', async () => {
     requireProduct();
     registry.getProductByCode.mockReturnValue(PRODUCT_A);
-    (prisma.subscriptionItem.findFirst as jest.Mock).mockResolvedValue(activeItem);
+    (prisma.subscriptionItem.findFirst as jest.Mock).mockResolvedValue(
+      activeItem,
+    );
 
     const ctx = buildContext({ params: { productCode: 'VMBILLX' } });
     await guard.canActivate(ctx);
@@ -550,7 +572,10 @@ describe('ProductContextGuard', () => {
     registry.getProductByCode.mockReturnValue(PRODUCT_A);
     (prisma.subscriptionItem.findFirst as jest.Mock).mockResolvedValue(null);
 
-    const ctx = buildContext({ params: { productCode: 'VMBILLX' }, user: buildUser({ appAccess: null }) });
+    const ctx = buildContext({
+      params: { productCode: 'VMBILLX' },
+      user: buildUser({ appAccess: null }),
+    });
     try {
       await guard.canActivate(ctx);
     } catch {
@@ -588,7 +613,9 @@ describe('ProductContextGuard', () => {
     // Decorator specifies 'VMBILLX'
     reflector.getAllAndOverride.mockReturnValue('VMBILLX');
     registry.getProductByCode.mockReturnValue(PRODUCT_A);
-    (prisma.subscriptionItem.findFirst as jest.Mock).mockResolvedValue(activeItem);
+    (prisma.subscriptionItem.findFirst as jest.Mock).mockResolvedValue(
+      activeItem,
+    );
 
     const ctx = buildContext({ params: {} }); // no URL productCode
     const result = await guard.canActivate(ctx);
@@ -601,7 +628,9 @@ describe('ProductContextGuard', () => {
     // Decorator says VMTASKX, URL says VMBILLX
     reflector.getAllAndOverride.mockReturnValue('VMTASKX');
     registry.getProductByCode.mockReturnValue(PRODUCT_A);
-    (prisma.subscriptionItem.findFirst as jest.Mock).mockResolvedValue(activeItem);
+    (prisma.subscriptionItem.findFirst as jest.Mock).mockResolvedValue(
+      activeItem,
+    );
 
     const ctx = buildContext({ params: { productCode: 'VMBILLX' } }); // URL wins
     await guard.canActivate(ctx);

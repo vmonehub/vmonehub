@@ -30,7 +30,9 @@ describe('AuthService', () => {
         {
           provide: JwtService,
           useValue: {
-            sign: jest.fn().mockImplementation((payload) => JSON.stringify(payload)),
+            sign: jest
+              .fn()
+              .mockImplementation((payload) => JSON.stringify(payload)),
           },
         },
         {
@@ -65,7 +67,7 @@ describe('AuthService', () => {
         tenantId: 'tenant-1',
         tenant: {
           status: 'ACTIVE',
-          subscription: { productCode: 'VMBILLX' }
+          subscription: { productCode: 'VMBILLX' },
         },
         tenantMemberships: [],
       };
@@ -94,7 +96,10 @@ describe('AuthService', () => {
         role: 'SUPER_ADMIN',
       };
 
-      const result = await service.impersonateTenant(mockSuperAdmin, 'tenant-1');
+      const result = await service.impersonateTenant(
+        mockSuperAdmin,
+        'tenant-1',
+      );
       const decodedPayload = JSON.parse(result.access_token);
 
       expect(decodedPayload).toEqual({

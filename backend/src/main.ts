@@ -27,7 +27,12 @@ async function bootstrap() {
   const expressApp = app.getHttpAdapter().getInstance();
   expressApp.set('trust proxy', 1);
   app.enableCors({
-    origin: true,
+    origin: [
+      'https://app.vmonehub.com',
+      'https://billx.vmonehub.com',
+      'https://admin.vmonehub.com',
+      'http://localhost:3000',
+    ],
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
     credentials: true,
     allowedHeaders: 'Content-Type, Accept, Authorization, X-Tenant-Id',

@@ -82,7 +82,7 @@ export class ScopeGuard implements CanActivate {
   // ─── Scope Assertions ────────────────────────────────────────────
 
   private assertPlatform(user: AuthenticatedUser): boolean {
-    if (user.role !== GlobalRole.SUPER_ADMIN) {
+    if (user.globalRole !== GlobalRole.SUPER_ADMIN) {
       throw new ForbiddenException(
         'This endpoint requires Platform Admin (Super Admin) access.',
       );
@@ -92,7 +92,7 @@ export class ScopeGuard implements CanActivate {
 
   private assertProduct(user: AuthenticatedUser): boolean {
     // Product administration is exclusively a platform concern.
-    if (user.role !== GlobalRole.SUPER_ADMIN) {
+    if (user.globalRole !== GlobalRole.SUPER_ADMIN) {
       throw new ForbiddenException(
         'This endpoint requires Platform Admin access to manage products.',
       );
@@ -103,8 +103,8 @@ export class ScopeGuard implements CanActivate {
   private assertTenant(user: AuthenticatedUser): boolean {
     // Platform users can operate across tenants without a specific tenantId
     if (
-      user.role === GlobalRole.SUPER_ADMIN ||
-      user.role === GlobalRole.SALES_EXECUTIVE
+      user.globalRole === GlobalRole.SUPER_ADMIN ||
+      user.globalRole === GlobalRole.SALES_EXECUTIVE
     ) {
       return true;
     }
@@ -136,11 +136,12 @@ export class ScopeGuard implements CanActivate {
 
     if (
       !user.branchId &&
-      user.role !== GlobalRole.SUPER_ADMIN &&
-      user.role !== GlobalRole.SALES_EXECUTIVE
+      user.globalRole !== GlobalRole.SUPER_ADMIN &&
+      user.globalRole !== GlobalRole.SALES_EXECUTIVE
     ) {
       throw new ForbiddenException(
-        'A branch context is required for this endpoint.',
+        'A branch context is required for this endpoint. ' +
+          'Please ensure you have an active branch session.',
       );
     }
 

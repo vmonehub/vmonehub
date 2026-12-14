@@ -1,6 +1,7 @@
 import {
   BadGatewayException,
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -36,6 +37,48 @@ export class PaymentService {
       (entry) => entry.name === 'Subscription',
     );
     return Boolean(model?.fields?.some((field) => field.name === fieldName));
+  }
+
+  private assertPaymentAccess(
+    payment: any,
+    actor: {
+      id: string;
+      globalRole?: string;
+      role?: string;
+      salesId?: string;
+      email?: string;
+      tenants?: any[];
+    },
+  ) {
+    if (!actor) return;
+    const globalRole = actor.globalRole || actor.role;
+    if (globalRole === 'SUPER_ADMIN') return;
+
+    // If the actor is a sales executive, they can access payments they created
+    if (actor.salesId && payment.salesId === actor.salesId) return;
+
+    // Check if the payment is linked to one of the user's tenants
+    const metadata =
+      payment.metadata && typeof payment.metadata === 'object'
+        ? payment.metadata
+        : {};
+    const tenantId = metadata.tenantId;
+    if (tenantId && actor.tenants && Array.isArray(actor.tenants)) {
+      const isMember = actor.tenants.some(
+        (t: any) => t.tenantId === tenantId || t.id === tenantId,
+      );
+      if (isMember) return;
+    }
+
+    // Self-serve onboarding payments using email
+    if (
+      actor.email &&
+      payment.contactEmail &&
+      actor.email.toLowerCase() === payment.contactEmail.toLowerCase()
+    )
+      return;
+
+    throw new ForbiddenException('Access denied to this payment request');
   }
 
   private getScalarString(value: unknown) {
@@ -535,7 +578,7 @@ export class PaymentService {
     });
   }
 
-  async createGatewayOrder(paymentRequestId: string) {
+  async createGatewayOrder(paymentRequestId: string, actor?: any) {
     const payment = await this.prisma.paymentRequest.findUnique({
       where: { id: paymentRequestId },
     });
@@ -776,7 +819,12 @@ export class PaymentService {
   /**
    * Mark payment as paid (by customer or sales)
    */
-  async markAsPaid(id: string, transactionId?: string, paymentMethod?: string) {
+  async markAsPaid(
+    id: string,
+    transactionId?: string,
+    paymentMethod?: string,
+    actor?: any,
+  ) {
     try {
       const existing = await this.prisma.paymentRequest.findUnique({
         where: { id },
@@ -784,6 +832,7 @@ export class PaymentService {
       if (!existing) {
         throw new NotFoundException('Payment request not found');
       }
+      this.assertPaymentAccess(existing, actor);
 
       const alreadyReceived =
         existing.status === PaymentStatus.PAID ||
@@ -1227,6 +1276,7 @@ export class PaymentService {
   async markAsFailed(
     id: string,
     details?: { reason?: string; code?: string; source?: string },
+    actor?: any,
   ) {
     const existing = await this.prisma.paymentRequest.findUnique({
       where: { id },
@@ -1234,6 +1284,7 @@ export class PaymentService {
     if (!existing) {
       throw new NotFoundException('Payment request not found');
     }
+    this.assertPaymentAccess(existing, actor);
     if (
       existing.status === PaymentStatus.VERIFIED ||
       existing.status === PaymentStatus.PAID

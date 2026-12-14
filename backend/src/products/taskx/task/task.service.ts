@@ -1,4 +1,3 @@
-// @ts-nocheck
 import {
   BadRequestException,
   ForbiddenException,
@@ -98,8 +97,7 @@ export class TaskService {
 
     if (
       assignee.role === 'SUPER_ADMIN' ||
-      assignee.role === 'SALES_EXECUTIVE' ||
-      assignee.role === 'ADMIN'
+      assignee.role === 'SALES_EXECUTIVE'
     ) {
       return;
     }

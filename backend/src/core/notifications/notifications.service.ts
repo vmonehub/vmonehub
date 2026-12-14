@@ -7,6 +7,7 @@ import {
   TenantRole,
 } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { safeFetch } from '../common/utils/ssrf-safe-fetch.util';
 
 type BroadcastRecipient = {
   id: string;
@@ -183,18 +184,16 @@ export class NotificationsService {
   ) {
     const timeoutMs =
       Number(this.getEnv('NOTIFICATIONS_REQUEST_TIMEOUT_MS')) || 10000;
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
     try {
-      const response = await fetch(url, {
+      const response = await safeFetch(url, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           ...(headers || {}),
         },
         body: JSON.stringify(payload),
-        signal: controller.signal,
+        timeout: timeoutMs,
       });
 
       if (!response.ok) {
@@ -203,8 +202,8 @@ export class NotificationsService {
           `HTTP ${response.status}${text ? `: ${text.slice(0, 250)}` : ''}`,
         );
       }
-    } finally {
-      clearTimeout(timeout);
+    } catch (error) {
+      throw new Error(`Request failed: ${(error as Error).message}`);
     }
   }
 
